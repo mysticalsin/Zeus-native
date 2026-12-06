@@ -75,6 +75,22 @@ struct RightOptionHoldTests {
         #expect(hold.phase == .idle)
     }
 
+    @Test func aLetterReleaseWhileRightOptionStaysDownDoesNotShowTheBarAgain() {
+        var hold = RightOptionHold()
+        _ = hold.observe(deviceKeys: [right], ordinaryKeys: [], at: 0)
+        let hidden = hold.observe(deviceKeys: [right], ordinaryKeys: [letter], at: 0.05)
+        #expect(hidden == [.hideBar])
+        let stillHeld = hold.observe(deviceKeys: [right], ordinaryKeys: [], at: 0.1)
+        #expect(stillHeld.isEmpty)
+        #expect(hold.phase == .idle)
+        let later = hold.observe(deviceKeys: [right], ordinaryKeys: [], at: 0.1 + RightOptionHold.listenConfirm)
+        #expect(later.isEmpty)
+        #expect(!later.contains(.listen))
+        _ = hold.observe(deviceKeys: [], ordinaryKeys: [], at: 1)
+        let again = hold.observe(deviceKeys: [right], ordinaryKeys: [], at: 1.1)
+        #expect(again == [.showBar])
+    }
+
     @Test func aRepeatWhileTheBarIsUpDoesNotShowItAgain() {
         var hold = RightOptionHold()
         _ = hold.observe(deviceKeys: [right], ordinaryKeys: [], at: 0)

@@ -38,10 +38,10 @@ public struct TalkHold: Equatable, Sendable {
     public init() {}
 
     /// `flagsChanged`. Exact Control+Option arms the hold. Anything else, including Option alone,
-    /// releases it.
+    /// releases it. A hold that was spoiled does not arm again until Control and Option are both up.
     public mutating func flags(_ modifiers: TalkModifiers, at time: TimeInterval) -> [Signal] {
         if suppressUntilRelease {
-            guard modifiers != .controlOption else { return [] }
+            if modifiers.contains(.control) || modifiers.contains(.option) { return [] }
             suppressUntilRelease = false
         }
         let exact = modifiers == .controlOption
@@ -53,12 +53,23 @@ public struct TalkHold: Equatable, Sendable {
         case .pending:
             guard !exact else { return [] }
             phase = .idle
+            holdBar(modifiers)
             return [.cancelSchedule]
         case .talking:
             guard !exact else { return [] }
             phase = .idle
+            holdBar(modifiers)
+            // A foreign modifier joined. Do not send the turn.
+            if !modifiers.intersection([.shift, .command, .function]).isEmpty {
+                return [.abort]
+            }
             return [.end]
         }
+    }
+
+    /// Keep the next exact chord from arming while Control or Option is still physically down.
+    private mutating func holdBar(_ modifiers: TalkModifiers) {
+        suppressUntilRelease = modifiers.contains(.control) || modifiers.contains(.option)
     }
 
     /// The debounce timer. Begins only if Control+Option is still the pending chord.
@@ -147,17 +158,64 @@ public enum TalkCueFiles {
     }
 
     public static func path(_ kind: TalkCueKind) -> String {
-        for candidate in candidates(kind) where FileManager.default.isReadableFile(atPath: candidate) {
+        for candidate in candidates(kind) where mayOpen(candidate, isRegularFile: regularFile, resolvedPath: resolvedFile) {
             return candidate
         }
         return kind == .start ? startPath : endPath
     }
 
-    public static func resolve(_ kind: TalkCueKind, readable: (String) -> Bool) -> TalkCueSource {
-        for candidate in candidates(kind) where readable(candidate) {
+    private static func regularFile(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue else { return false }
+        let link = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink
+        return link != true
+    }
+
+    private static func resolvedFile(_ path: String) -> String? {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+
+    public static func resolve(_ kind: TalkCueKind, readable: (String) -> Bool,
+                               isRegularFile: (String) -> Bool = { _ in true },
+                               resolvedPath: ((String) -> String?)? = nil) -> TalkCueSource {
+        let approved = candidates(kind)
+        for candidate in approved where readable(candidate) {
+            if let resolvedPath {
+                guard CueFileAdmission.admits(path: candidate, approved: approved,
+                                              isRegularFile: isRegularFile, resolvedPath: resolvedPath) else { continue }
+            } else if !isRegularFile(candidate) {
+                continue
+            }
             return .file(candidate)
         }
         return .system(fallbackSystemSound)
+    }
+
+    /// Production open: the path is one approved cue file, a regular file, and not a link to somewhere else.
+    public static func mayOpen(_ path: String, isRegularFile: (String) -> Bool,
+                               resolvedPath: (String) -> String?) -> Bool {
+        let approved = candidates(.start) + candidates(.end)
+        return CueFileAdmission.admits(path: path, approved: approved,
+                                       isRegularFile: isRegularFile, resolvedPath: resolvedPath)
+    }
+}
+
+/// A talk or Murmur cue file may be opened only when it is one exact approved path.
+/// A URL, a `..` segment, a directory, or a symlink whose target is a different path is refused.
+public enum CueFileAdmission {
+    public static let soundNames: Set<String> = [TalkCueFiles.startFileName, TalkCueFiles.endFileName]
+
+    public static func admits(path: String, approved: [String], isRegularFile: (String) -> Bool,
+                              resolvedPath: (String) -> String?) -> Bool {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        let bundledSound = path.hasSuffix("/Sounds/\(name)") && soundNames.contains(name)
+        guard approved.contains(path) || bundledSound else { return false }
+        if path.contains("\u{0000}") || path.lowercased().contains("://") { return false }
+        let parts = path.split(separator: "/")
+        if parts.contains("..") || parts.contains(".") { return false }
+        guard isRegularFile(path) else { return false }
+        guard let resolved = resolvedPath(path), resolved == path else { return false }
+        return true
     }
 }
 
@@ -175,6 +233,8 @@ public struct TalkCuePlay: Equatable, Sendable {
 public struct TalkRehearsal: Sendable {
     public private(set) var hold = TalkHold()
     public private(set) var plays: [TalkCuePlay] = []
+    /// `.end` sends the turn. `.abort` closes the cue and does not send.
+    public private(set) var closures: [TalkHold.Signal] = []
     public private(set) var preloaded = false
     public var fileIsReadable: @Sendable (String) -> Bool
 
@@ -213,6 +273,7 @@ public struct TalkRehearsal: Sendable {
             case .begin:
                 plays.append(TalkCuePlay(kind: .start, source: TalkCueFiles.resolve(.start, readable: fileIsReadable)))
             case .end, .abort:
+                closures.append(signal)
                 plays.append(TalkCuePlay(kind: .end, source: TalkCueFiles.resolve(.end, readable: fileIsReadable)))
             }
         }

@@ -122,6 +122,7 @@ enum TextInserter {
             case .newline:
                 steps.newline()
             case .text(let chunk):
+                guard TypePieceSafety.admits(chunk) else { return .aborted(piecesTyped: typed) }
                 steps.typeChunk(Array(chunk.utf16))
             }
             typed += 1

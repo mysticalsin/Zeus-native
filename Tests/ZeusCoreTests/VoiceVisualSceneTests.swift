@@ -56,6 +56,12 @@ import Testing
         }
     }
 
+    @Test func aDotDotAssetIdDoesNotEnterTheScene() {
+        #expect(throws: VoiceVisualFailure.unauthorizedAsset) {
+            try VoiceVisualDecoder.event(from: #"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"pic","revision":1,"owner":"assistant","scope":"turn","kind":"image","assetId":"a..b"}}]}}"#)
+        }
+    }
+
     @Test func aUserEditWinsAndTurnClearKeepsPersistentMarks() throws {
         var scene = VoiceVisualScene(sessionId: "s1", turnId: "t1", generationId: "g1")
         scene.objects["kept"] = VoiceVisualObject(id: "kept", revision: 2, owner: .user, scope: .turn, kind: .label,
