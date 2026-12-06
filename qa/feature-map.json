@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-explain-walkthrough-capture",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "explain-walkthrough-capture",
+      "scope": "Caller-supplied Screen Recording bit, words, and capture revision for explain and walkthrough. Secrets and hidden Zeus chrome stay out of the share. A missing grant, a stale revision, or untrusted text cannot attach pixels or verify a click. No ScreenCaptureKit, no permission prompt, no image bytes, and no device recording."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -5604,6 +5611,37 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.explain-walkthrough-capture",
+          "check": "portable-explain-walkthrough-capture",
+          "acceptance": "Explain and walkthrough use one capture and share decision. Without Screen Recording the explain still speaks and draws, and it does not claim a word is on screen or name a target. A secret word and Zeus chrome stay out of the shared text unless the owner chose to show Zeus. Pixel attachment stays off unless that separate authorization is set, and it stays off when a secret or hidden Zeus word was in the capture. A how-do-I ask is a walkthrough, not an explain. A walkthrough step with no current capture asks for confirmation and a verified click does not advance it. A matching current capture can verify once; a stale revision does not. Untrusted text cannot authorize pixels or a click. This contract does not capture a display, request permission, or claim a device recording.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "explainWithoutPermissionDrawsAndSharesNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aGrantedExplainBindsTheMatchingWordAndRefusesPixels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aWalkthroughWithoutACaptureDoesNotVerifyAClick"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+              "function": "untrustedTextCannotAuthorizePixelsOrAClick"
             }
           ]
         }

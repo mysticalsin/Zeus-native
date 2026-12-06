@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "An explain or walkthrough share kept a password or Zeus chrome in the text it would hand onward, or attached pixels after a secret or a hidden Zeus word was in the capture.",
+      "features": ["F09"],
+      "check": "portable-explain-walkthrough-capture",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A walkthrough treated a stale capture revision as the current control, or a second verified click advanced the same step again.",
+      "features": ["F09"],
+      "check": "portable-explain-walkthrough-capture",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+      }
     }
   ]
 }

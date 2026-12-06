@@ -41,6 +41,11 @@ public struct VoiceVisualExplainTurn: Equatable, Sendable {
 
 /// Any explain request becomes a scene protocol turn. A model draft is accepted only when it validates.
 public enum VoiceVisualExplainRouter {
+    /// The words the explain plan can ground, after the same normalization `handles` uses.
+    static func screenSubject(in utterance: String) -> String? {
+        subject(in: normalize(utterance))
+    }
+
     public static func handles(_ utterance: String) -> Bool {
         let key = normalize(utterance)
         if key.hasPrefix("point ") || key.hasPrefix("highlight ") || key.hasPrefix("where is ") { return false }

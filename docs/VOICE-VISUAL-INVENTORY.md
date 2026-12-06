@@ -28,7 +28,8 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | Overlay, composer fixture B | Sibling slice | Not started here. |
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
 | General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
-| Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
+| Capture and share gate | `Sources/ZeusCore/VoiceVisual/ExplainWalkthroughCaptureShare.swift` | Explain and walkthrough ask this gate before treating caller-supplied words as shared screen facts. A missing Screen Recording grant, a secret, hidden Zeus chrome, or a stale revision withholds the share. The gate does not request permission, does not capture a display, and does not hold image bytes. Portable tests cover that contract. A live display capture is unmeasured. |
+| Walkthrough, policy, persistence | `WalkthroughMachine` plus the capture gate. The in-app tour is still `WalkthroughController`. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | The verification machine and the capture decision are in the tree. Live click observation is unmeasured. |
 
 ## Matrix
 
@@ -39,7 +40,7 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F01–F07 | Onboarding, home, talk, type, dictation | User-described | Existing Zeus modules. Not re-audited as passing in this slice. |
 | F08 | Speech output | User-described | `Speaker` exists. Sample-clock sync unmeasured. |
 | F09 | Barge-in | User-described | Protocol cancellation drops turn marks. Live barge-in unmeasured. |
-| F10–F11 | Screen context and grounding | User-described | Screen Recording preflight exists. Live grounding unmeasured. |
+| F10–F11 | Screen context and grounding | User-described | The share gate takes the Screen Recording bit as an input and does not request it. Portable contract tested. Live grounding unmeasured. |
 | F12–F21 | Point through 3D | User-described | Kinds validate. No new renderer in this slice. |
 | F22 | Roadster | User-described | Protocol hook tested: seven phrase cues, ramp jump kept separate from hypothetical hover, follow-up scales only the thrust arrow. No renderer and no recording. |
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
