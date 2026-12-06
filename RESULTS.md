@@ -110,23 +110,36 @@ https://github.com/mysticalsin/Zeus-native/pull/952
 
 No PR-owned portable group. `AgentPeekCardLayout` tests are not in the portable package, so they are **unmeasured** here. Passing shared groups match #951's counts (2441 tests in groups that passed). Pointing failed to compile. Darwin-only suites are Linux-host limitations, not passes. Not merged.
 
-## #953 — running
+## #953 — measured, not merged
 
 https://github.com/mysticalsin/Zeus-native/pull/953
 
-- Tip under test: `0c750cd0796f79d1bf1a619f5d884a24e490337a` (fetched at start; newer than `8907c6a4`)
-- Started: 2026-12-06T01:19:31Z
-- Then, one at a time: **#954 `45a632db`**, #955, **#956**, #957, **#959 `5342b3b1`**. Those SHAs were the branch tips when the queue was armed. Each is fetched again at start.
+- Tip: `0c750cd0796f79d1bf1a619f5d884a24e490337a`
+- Gate: **exit 1**, ended 2026-12-06T01:27:11Z
+- Evidence: `/tmp/zeus-development-953-0c750cd0796f`
 
-## Still queued
+**portable-assistant-delivery passed, 43 tests.** regressions on this tip passed 179 (the shared count on earlier tips was 172). Pointing failed to compile. Darwin-only suites are Linux-host limitations, not passes. Not merged.
 
-| PR | Branch | SHA to measure |
+## Current tips still to measure
+
+These branch tips moved after the earlier runs. They are not counted as measured until a suite finishes on that SHA.
+
+| PR | Current tip | Previous measured tip |
 | --- | --- | --- |
-| #954 | `cursor/whiteboard-tools-ink-dc51` | `45a632dba0de` |
-| #955 | `cursor/assistant-surfaces-state-4af3` | `8caec916bdf9` unless the branch moves before fetch |
-| #956 | `cursor/transparent-whiteboard-overlay-cc77` | `0fdc55441647` unless the branch moves before fetch |
-| #957 | `cursor/whiteboard-scene-protocol-226a` | `07f12b601fa6` (branch was force-updated; previous `9c6d6e7c` is not the tip) |
-| #959 | `cursor/topbar-icon-spacing-8bd7` | `5342b3b17b75` |
+| #947 | `37ed29bbbd4d96632014411d97fa325360916ca5` | `7d16d28d` |
+| #948 | `f1f9c5fd426237c374c0eadbcbb75cd3d7f00c87` | `c8ea5baa` |
+| #956 | `36d407daed0b9b3c7ace151e269d0eb504537a28` | not yet run |
+| #957 | `55d77ae2859a23de0260cf9ca56d80b956ec707b` | not yet run |
+
+## #954 — running on the current tip
+
+https://github.com/mysticalsin/Zeus-native/pull/954
+
+- Tip under test: `f42722c856386daed79e7ed96d28796fcb7f14a9` (`fix(whiteboard): drop empty text and return a cancelled drag`)
+- This is newer than `45a632db`. The suite was already on this SHA when the tip list was refreshed, so it is the current-tip run.
+- Started: 2026-12-06T01:27:11Z
+
+The same serial queue then fetches #955, #956, #957, and #959. #956 and #957 are expected to land on `36d407da` and `55d77ae2` if the branches do not move again. After that queue, #947 `37ed29bb` and #948 `f1f9c5fd` are remeasured. One suite at a time. Nothing is merged.
 
 ## #754
 
