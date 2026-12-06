@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A stale playing sample undid the music-bar pause before the player had answered.",
+      "features": ["F13"],
+      "check": "native-NowPlayingHubTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+        "function": "aStalePlayingSampleInsideTheEchoWindowDoesNotUndoPause"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Play/pause on an idle pinned player was sent to the other running player and the bar flipped the wrong entry.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MusicCommandRoutingTests.swift",
+        "function": "aPinDoesNotStealTheOtherPlayer"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "Each volume tick restarted the notch HUD, so holding a volume key sprang the wings again and again.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SystemHUDRefreshTests.swift",
+        "function": "aVolumeTickContinuesTheSameCue"
+      }
     }
   ]
 }

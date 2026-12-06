@@ -308,6 +308,16 @@ public enum NotchCue: Equatable, Sendable {
         return .earbuds(text: cue.text, connected: cue.connected)
     }
 
+    /// Level ticks of one HUD share a token so the closed notch does not spring on every change.
+    public func stabilizedForWingMotion() -> NotchCue {
+        switch self {
+        case .volume: .volume(0, muted: false)
+        case .brightness: .brightness(0)
+        case .keyboardBacklight: .keyboardBacklight(0)
+        default: self
+        }
+    }
+
     /// How long the cue stays before the notch settles again.
     public var duration: TimeInterval {
         switch self {

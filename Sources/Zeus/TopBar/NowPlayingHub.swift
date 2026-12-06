@@ -54,6 +54,8 @@ final class NowPlayingHub {
     private let model: TopBarModel
     private var arbiter = NowPlayingArbiter()
     private var musicPageObservers: [(Bool) -> Void] = []
+    /// Drops a contradictory play-state sample until the player can answer the press.
+    private var playbackEcho: PlaybackEchoHold?
 
     init(model: TopBarModel, ports: Ports = Ports()) {
         self.model = model
@@ -102,13 +104,20 @@ final class NowPlayingHub {
 
     /// A feed's latest word on one source; nil when it is gone. `announce` is false for a read the feed made on its own
     /// (a launch sync), which must not raise the track cue.
-    func update(_ source: NowPlayingSource, _ playing: NowPlaying?, announce: Bool = true) {
-        guard arbiter.update(source, playing, now: ports.now()) else { return }
+    @discardableResult
+    func update(_ source: NowPlayingSource, _ playing: NowPlaying?, announce: Bool = true) -> Bool {
+        let now = ports.now()
+        if let playbackEcho, !playbackEcho.keeps(source: source, isPlaying: playing?.isPlaying, now: now) {
+            return false
+        }
+        guard arbiter.update(source, playing, now: now) else { return false }
         publish(updated: playing == nil ? nil : source, announce: announce)
+        return true
     }
 
     /// A player quit, a tab closed or a feed went off.
     func remove(where matches: (NowPlayingSource) -> Bool) {
+        if let playbackEcho, matches(playbackEcho.source) { self.playbackEcho = nil }
         arbiter.remove(where: matches)
         publish(updated: nil, announce: false)
     }
@@ -211,6 +220,9 @@ final class NowPlayingHub {
             guess.position = seconds ?? guess.position
             guess.positionAt = now
         case .next, .previous, .open, .toggleShuffle, .cycleRepeat: return sent
+        }
+        if kind == .playPause || kind == .play || kind == .pause {
+            playbackEcho = PlaybackEchoHold(source: target, expectsPlaying: guess.isPlaying, now: now)
         }
         update(target, guess, announce: false)
         if let player = target.scriptedPlayer, kind != .seek {
