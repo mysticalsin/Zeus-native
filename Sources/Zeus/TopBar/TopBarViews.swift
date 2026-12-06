@@ -261,6 +261,76 @@ enum TabRowVoice {
     @MainActor static var speakRow: () -> Void = {}
 }
 
+/// Pins Settings, Close, and More to the trailing edge at a full hit. The capsule takes the
+/// room that is left and scrolls. An unconstrained header reports the open-body width, so the
+/// circles are not asked to shrink to make the row fit.
+private struct SettingsChromeRow: Layout {
+    var accessoryWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let limit = proposal.width ?? SettingsChrome.openContentWidth
+        let width = min(max(limit, 0), SettingsChrome.openContentWidth)
+        return CGSize(width: width, height: GlanceTopBar.tabRowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let fitted = SettingsChrome.reservedAccessory(accessoryWidth, contentWidth: bounds.width)
+        let cluster = SettingsChrome.cluster(contentWidth: bounds.width, rowHeight: bounds.height, accessoryWidth: fitted)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: cluster.capsuleMaxWidth, height: bounds.height))
+        let buttonsX = bounds.maxX - SettingsChrome.clusterWidth
+        if fitted > 0 {
+            let accessoryX = buttonsX - cluster.gap - fitted
+            subviews[1].place(at: CGPoint(x: accessoryX, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: fitted, height: 24))
+        } else {
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: 0, height: 0))
+        }
+        let buttonY = bounds.minY + max(0, (bounds.height - SettingsChrome.hit) / 2)
+        subviews[2].place(at: CGPoint(x: buttonsX, y: buttonY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: SettingsChrome.clusterWidth, height: SettingsChrome.hit))
+    }
+}
+
+/// One trailing circle. The glyph nudge and the inner focus ring come from `SettingsChrome`.
+private struct SettingsChromeButton: View {
+    let control: SettingsChrome.Control
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let glyph = control.glyph
+        Button(action: action) {
+            Image(systemName: control.symbol)
+                .font(.system(size: glyph.pointSize, weight: .bold))
+                .foregroundStyle(Color.white.opacity(SettingsChrome.inkOpacity))
+                .offset(y: glyph.opticalY)
+                .frame(width: SettingsChrome.hit, height: SettingsChrome.hit)
+                .background(Circle().fill(GlanceTint.more))
+                .overlay(Circle().strokeBorder(Color.white.opacity(SettingsChrome.rimOpacity), lineWidth: SettingsChrome.rimWidth))
+                .overlay {
+                    if focused {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(SettingsChrome.focusRingOpacity), lineWidth: SettingsChrome.focusRingWidth)
+                            .padding(SettingsChrome.focusRingInset)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .focused($focused)
+        .help(control.title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(control.title)
+        .accessibilityHint(control.hint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(control.identifier)
+        .accessibilityAction { action() }
+    }
+}
+
 /// The notch header speaks whether the island is closed, peeked, or open, and which card is showing.
 /// It does not open or close the notch.
 enum NotchShapeVoice {
@@ -281,107 +351,100 @@ struct TopBarHeader: View {
     /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
     /// and the tabs live in one glass capsule just under it, the selected one showing its name.
     /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
-    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
-    /// "more" circle on the right. The notch row above stays empty.
+    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and a 30 pt Settings
+    /// circle, a 30 pt Close circle, and a 30 pt More circle on the trailing edge. The capsule
+    /// scrolls in the room that is left. The circles do not shrink. The notch row above stays empty.
     var body: some View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        let quickTabs = dailyQuickTabs
-        let hasEarbuds = topBar.earbudsStatus != nil
-        let tight = !quickTabs.isEmpty || hasEarbuds
-        let crowded = !quickTabs.isEmpty && hasEarbuds
-        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
-        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
-        let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
-        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            let quickTabs = dailyQuickTabs
+            let tight = !quickTabs.isEmpty || topBar.earbudsStatus != nil
+            let crowded = !quickTabs.isEmpty && topBar.earbudsStatus != nil
+            let requestedAccessory: CGFloat = topBar.earbudsStatus == nil
+                ? 0
+                : (quickTabs.isEmpty ? SettingsChrome.earbudWide : SettingsChrome.earbudNarrow)
+            SettingsChromeRow(accessoryWidth: requestedAccessory) {
+                tabCapsule(quickTabs: quickTabs,
+                           mainSpacing: crowded ? 2 : (tight ? 3 : 5),
+                           compactPadding: crowded ? 3 : (tight ? 4 : 6),
+                           quickWidth: crowded ? 20 : 22,
+                           scrolling: !TopBarStyle.isSnapshot)
+                earbudSlot(requestedAccessory)
+                buttonCluster
             }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
-            .frame(height: GlanceTopBar.tabRowHeight)
-            .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
-            if let earbuds = topBar.earbudsStatus {
-                HStack(spacing: 4) {
-                    Image(systemName: "headphones")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.leaf)
-                    Text(earbuds.compactLevels ?? earbuds.displayName)
-                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
-                .layoutPriority(1)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(earbuds.accessibilityLabel)
-            }
-            HStack(spacing: tight ? 4 : 6) {
-                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
-                    topBar.openSettings()
-                }
-                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
-                    NotchControllerBridge.dismissExplicitly()
-                }
-                Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: circleSize, height: circleSize)
-                        .background(Circle().fill(GlanceTint.more))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressableStyle())
-                .help("More")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("More")
-                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("notch.more")
-                .accessibilityAction { MoreMenu.show(topBar: topBar) }
-            }
-        }
-        .frame(height: GlanceTopBar.tabRowHeight)
-        // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
-        // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
-        .animation(nil, value: topBar.selectedTab)
+            // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
+            // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
+            .animation(nil, value: topBar.selectedTab)
         }
     }
 
-    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
-                                    size: CGFloat = GlanceTopBar.moreSize,
-                                    action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: size, height: size)
-                .background(Circle().fill(GlanceTint.more))
-                .contentShape(Circle())
+    private func tabCapsule(quickTabs: [TopBarTab], mainSpacing: CGFloat, compactPadding: CGFloat, quickWidth: CGFloat, scrolling: Bool) -> some View {
+        // ImageRenderer never lays out a ScrollView, so a snapshot keeps the row flat.
+        Group {
+            if scrolling {
+                ScrollView(.horizontal) { tabRow(quickTabs: quickTabs, mainSpacing: mainSpacing, compactPadding: compactPadding, quickWidth: quickWidth) }
+                    .scrollIndicators(.hidden)
+            } else {
+                tabRow(quickTabs: quickTabs, mainSpacing: mainSpacing, compactPadding: compactPadding, quickWidth: quickWidth)
+            }
         }
-        .buttonStyle(PressableStyle())
-        .help(label)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
-        .accessibilityAction { action() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Top bar tabs")
+    }
+
+    private func tabRow(quickTabs: [TopBarTab], mainSpacing: CGFloat, compactPadding: CGFloat, quickWidth: CGFloat) -> some View {
+        HStack(spacing: mainSpacing) {
+            ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
+            ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+        }
+        .padding(.horizontal, GlanceTopBar.capsuleInset.width)
+        .padding(.vertical, GlanceTopBar.capsuleInset.height)
+        .frame(height: GlanceTopBar.tabRowHeight)
+        .background(Capsule().fill(GlanceTint.capsule))
+        .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func earbudSlot(_ width: CGFloat) -> some View {
+        if let earbuds = topBar.earbudsStatus, width > 0 {
+            HStack(spacing: 4) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.leaf)
+                Text(earbuds.compactLevels ?? earbuds.displayName)
+                    .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: 24)
+            .background(Capsule().fill(Color.white.opacity(0.08)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(earbuds.accessibilityLabel)
+        } else {
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+    }
+
+    private var buttonCluster: some View {
+        HStack(spacing: SettingsChrome.spacing) {
+            ForEach(SettingsChrome.Control.allCases, id: \.self) { control in
+                SettingsChromeButton(control: control) { perform(control) }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func perform(_ control: SettingsChrome.Control) {
+        switch control.command {
+        case .openSettings: topBar.openSettings()
+        case .closePanel: NotchControllerBridge.dismissExplicitly()
+        case .showMore: MoreMenu.show(topBar: topBar)
+        }
     }
 
     /// At most fourteen tabs, in your order; the selected one always shows.

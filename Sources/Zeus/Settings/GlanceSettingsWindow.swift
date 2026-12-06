@@ -158,7 +158,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
             window.delegate = self
-            let hosting = NSHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
+            let hosting = SettingsChromeHost(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
@@ -173,16 +173,13 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         MarkButtonVoice.settingsUp = true
     }
 
-    /// Places Settings centered horizontally and below the closed notch band + user offset so the
-    /// status-layer notch never overlaps the window header (traffic-light Close / titlebar hits).
+    /// Places Settings so Close stays below the notch and on the visible frame. A short display
+    /// may let the bottom of the window pass that frame. A narrow display keeps the left edge,
+    /// and Close, on screen. `SettingsWindowChrome` is the formula.
     static func frameOriginBelowNotch(size: CGSize, visible: CGRect, topOffset: CGFloat) -> NSPoint {
-        let notchClearance: CGFloat = max(18, topOffset + NotchClosedBodyLayout.belowNotch + 12)
-        let safeTop = visible.maxY - notchClearance
-        let x = (visible.minX + (visible.width - size.width) / 2).rounded()
-        let centeredY = (visible.minY + (max(0, safeTop - visible.minY) - size.height) / 2).rounded()
-        let maxYOrigin = safeTop - size.height
-        let y = max(visible.minY, min(centeredY, maxYOrigin))
-        return NSPoint(x: x, y: y)
+        let point = SettingsWindowChrome.origin(size: size, visible: visible, topOffset: topOffset,
+                                                notchBand: NotchClosedBodyLayout.belowNotch)
+        return NSPoint(x: point.x, y: point.y)
     }
 
     private static func positionBelowNotch(_ window: NSWindow) {
@@ -220,6 +217,18 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// Gives clicks in the traffic-light band back to the window buttons. The rest of the
+/// window stays with the sidebar and the page.
+private final class SettingsChromeHost: NSHostingView<GlanceSettingsRoot> {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = superview.map { convert(point, from: $0) } ?? point
+        if SettingsWindowChrome.yields(viewPoint: local, viewSize: bounds.size, slop: SettingsWindowChrome.liveButtonSlop) {
+            return nil
+        }
+        return super.hitTest(point)
+    }
+}
+
 struct GlanceSettingsRoot: View {
     let navigation: GSNavigation
     let context: GSContext
@@ -251,8 +260,10 @@ struct GSSidebar: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            MascotTile(pose: .idle, side: 48, animated: false).offset(x: 26, y: 48)
-            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text).offset(x: 90, y: 51)
+            MascotTile(pose: .idle, side: SettingsWindowChrome.mascotSide, animated: false)
+                .offset(x: SettingsWindowChrome.mascotX, y: SettingsWindowChrome.mascotY)
+            Text("Zeus").font(GS.wordmark).tracking(-1.6).foregroundStyle(GS.text)
+                .offset(x: SettingsWindowChrome.wordmarkX, y: SettingsWindowChrome.wordmarkY)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(GSSection.Group.allCases, id: \.self) { group in

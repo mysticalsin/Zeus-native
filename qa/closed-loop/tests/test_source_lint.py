@@ -1903,5 +1903,37 @@ class SpokenProbeChromeLint(unittest.TestCase):
         self.assertEqual(spoken_probe_offenders(kept), [])
 
 
+class SettingsChromeRestoreLint(unittest.TestCase):
+    def test_settings_chrome_restore_is_wired(self):
+        chrome = (ROOT / "Sources/ZeusCore/TopBar/SettingsChrome.swift").read_text(encoding="utf-8")
+        bar = (ROOT / "Sources/ZeusCore/TopBar/GlanceTopBar.swift").read_text(encoding="utf-8")
+        header = (ROOT / "Sources/Zeus/TopBar/TopBarViews.swift").read_text(encoding="utf-8")
+        window = (ROOT / "Sources/Zeus/Settings/GlanceSettingsWindow.swift").read_text(encoding="utf-8")
+        feature_map = (ROOT / "qa/feature-map.json").read_text(encoding="utf-8")
+        registry = (ROOT / "qa/regressions.json").read_text(encoding="utf-8")
+        for literal in (
+            "static let bodyWidth: CGFloat = 870",
+            "static let tabRowInset: CGFloat = 24",
+            "static let rowTrailing: CGFloat = 13",
+        ):
+            self.assertIn(literal, bar)
+            self.assertIn(literal, chrome)
+        self.assertIn("static let tabRowHeight: CGFloat = 34", bar)
+        self.assertIn("static let rowHeight: CGFloat = 34", chrome)
+        self.assertIn("static let moreSize: CGFloat = 30", bar)
+        self.assertIn("static let hit: CGFloat = 30", chrome)
+        self.assertIn("SettingsChromeRow", header)
+        self.assertIn("SettingsChrome.cluster", header)
+        self.assertNotIn("crowded ? 28", header)
+        self.assertIn("SettingsWindowChrome.origin", window)
+        self.assertIn("NotchClosedBodyLayout.belowNotch", window)
+        self.assertIn("SettingsChromeHost", window)
+        self.assertIn("SettingsWindowChrome.mascotY", window)
+        self.assertIn("SettingsWindowChrome.yields", window)
+        self.assertIn("F12.settings-chrome-restore", feature_map)
+        for regression in ("REG-1604", "REG-1605", "REG-1606", "REG-1607"):
+            self.assertIn(regression, registry)
+
+
 if __name__ == "__main__":
     unittest.main()
