@@ -32,7 +32,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 
 ## Matrix
 
-Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured until Totos compares recordings.
+Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `matched` is not used. F38 stays unmeasured until Tony supplies authorized Zeus and reference recordings to `qa/beat-compare`. This checkout has none, and the report does not invent a matched score.
 
 | ID | Capability | Reference evidence | Zeus status |
 | --- | --- | --- | --- |
@@ -45,4 +45,4 @@ Zeus status is `not started`, `tested` (portable contract only), or `blocked`. `
 | F23 | Composer outline | User-described. The example event decodes. A screenshot is not geometry. | Hook tested from caller-supplied bounds. Live edge error unmeasured. |
 | F24 | Speech/visual sync | Proposed budgets | A non-fixture explain schedules cues and overlay marks on the fake clock. Live sync unmeasured. |
 | F25–F37 | Walkthrough through performance | User-described or proposed | Not started here, except user-edit rejection and scoped clear in the reducer. |
-| F38 | Reference parity | Unmeasured | No recording in this checkout. |
+| F38 | Reference parity | Unmeasured | No authorized recording in this checkout. Posture: `qa/beat-compare/f38-posture.json`. |
