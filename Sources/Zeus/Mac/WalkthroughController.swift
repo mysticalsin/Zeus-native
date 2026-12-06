@@ -7,18 +7,32 @@ final class WalkthroughController {
 
     private(set) var session: WalkthroughSession?
     private var shots: [ScreenShot] = []
+    /// Set for a tour whose capture decision allows a fresh shot after each step.
+    private var refreshAfterStep = false
+    private var refreshTask: Task<Void, Never>?
+    /// Production supplies the already-granted capture. The default takes nothing.
+    var captureForStep: @MainActor () async -> [ScreenShot] = { [] }
+    private var visibleInShare = false
     private var resolved: GuidedPresent.ResolvedTarget?
     private var clickMonitors: [Any] = []
     private var escMonitors: [Any] = []
     private var autoAdvance: Task<Void, Never>?
     private var clickAdvance: Task<Void, Never>?
-    weak var buddy: BuddyController?
+    weak var buddy: BuddyController? {
+        didSet { buddy?.applyScreenSharePolicy(visibleInShare: visibleInShare) }
+    }
     var say: ((String) -> Void)?
 
     var isRunning: Bool { session?.state == .running }
 
-    func start(_ walkthrough: Walkthrough, screenshots: [ScreenShot]) {
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        buddy?.applyScreenSharePolicy(visibleInShare: visibleInShare)
+    }
+
+    func start(_ walkthrough: Walkthrough, screenshots: [ScreenShot], refreshAfterStep: Bool = false) {
         stop()
+        self.refreshAfterStep = refreshAfterStep
         session = WalkthroughSession(walkthrough)
         shots = screenshots
         let click: (NSEvent) -> Void = { _ in
@@ -57,7 +71,7 @@ final class WalkthroughController {
         case "next": advance(force: true)
         case "back":
             if var s = session { s.back(); session = s }
-            present()
+            presentFresh()
         default: cancel()
         }
         return true
@@ -101,7 +115,23 @@ final class WalkthroughController {
             stop()
             say?("That's it, you're done.")
         } else {
+            presentFresh()
+        }
+    }
+
+    /// The next step uses a new capture when this tour was allowed to capture.
+    /// A capture that returns nothing keeps the shots the step already has.
+    private func presentFresh() {
+        refreshTask?.cancel()
+        guard refreshAfterStep, let revision = session?.revision else {
             present()
+            return
+        }
+        refreshTask = Task { @MainActor in
+            let fresh = await self.captureForStep()
+            guard !Task.isCancelled, self.session?.revision == revision else { return }
+            if !fresh.isEmpty { self.shots = fresh }
+            self.present()
         }
     }
 
@@ -137,6 +167,9 @@ final class WalkthroughController {
         autoAdvance?.cancel()
         clickAdvance?.cancel()
         clickAdvance = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshAfterStep = false
         (clickMonitors + escMonitors).forEach(NSEvent.removeMonitor)
         clickMonitors.removeAll()
         escMonitors.removeAll()

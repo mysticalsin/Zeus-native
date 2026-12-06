@@ -39,12 +39,18 @@ final class ExplanationOverlay {
     /// Chat annotations sit at `.floating`. The pointing overlay must stay above open menus.
     var windowLevel: NSWindow.Level = .floating
 
+    init() {
+        visibleInShare = ExplainWalkthroughShareHub.visibleInShare
+        ExplainWalkthroughShareHub.track(self)
+    }
+
     var isVisible: Bool { panels.values.contains(where: \.isVisible) }
     var displayIDs: Set<UInt32> { Set(panels.keys) }
     /// Own-process lifecycle fixtures inspect window policy without any capture or input.
     var ownedWindows: [NSWindow] { Array(panels.values) }
 
     isolated deinit {
+        ExplainWalkthroughShareHub.untrack(overlay: self)
         invalidationObservation?.cancel()
         for panel in panels.values { panel.orderOut(nil); panel.contentView = nil; panel.close() }
     }

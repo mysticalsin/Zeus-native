@@ -309,9 +309,10 @@ GROUPS = {
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
-             "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
+             "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift",
+             "ScreenShare/ZeusScreenSharePolicy.swift", "Present/ExplainWalkthroughCaptureShare.swift"),
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
-              "AssistantRecordsTests"),
+              "AssistantRecordsTests", "ExplainWalkthroughCaptureShareTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (

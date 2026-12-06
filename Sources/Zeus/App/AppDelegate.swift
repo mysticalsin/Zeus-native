@@ -2404,6 +2404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         WalkthroughController.shared.buddy = buddy
         WalkthroughController.shared.say = { [weak self] text in self?.voice.walkthroughSaid(text) }
+        WalkthroughController.shared.captureForStep = { await ScreenCapture.captureAll() }
         AnnotationController.shared.onMark = { [weak self] prompt, shots in
             guard let self else { return }
             Task { @MainActor in _ = await self.voice?.annotationTurn(prompt, screenshots: shots) }
