@@ -103,9 +103,20 @@ public enum AssistantAssetPolicy {
         let value = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if value == "localhost" || value.hasSuffix(".local") || value.hasSuffix(".localhost") { return true }
         if value == "::1" || value.hasPrefix("fe80:") { return true }
-        // fc00::/7 and fe80::/10 are addresses. A name such as "fdroid.org" is not one.
+        // fc00::/7 is an address. A name such as "fdroid.org" is not one.
         if value.contains(":"), value.hasPrefix("fc") || value.hasPrefix("fd") { return true }
-        let parts = value.split(separator: ".").compactMap { Int($0) }
+        if let mapped = value.split(separator: ":").last.map(String.init), value.contains("ffff:"), isPrivate(mapped) {
+            return true
+        }
+        return isPrivateIPv4(value)
+    }
+
+    /// Four decimal octets. A leading zero is blocked too: `0177.0.0.1` is not a public host.
+    private static func isPrivateIPv4(_ value: String) -> Bool {
+        let raw = value.split(separator: ".")
+        guard raw.count == 4 else { return false }
+        if raw.contains(where: { $0.count > 1 && $0.hasPrefix("0") }) { return true }
+        let parts = raw.compactMap { Int($0) }
         guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }
         if parts[0] == 0 || parts[0] == 10 || parts[0] == 127 { return true }
         if parts[0] == 169 && parts[1] == 254 { return true }
