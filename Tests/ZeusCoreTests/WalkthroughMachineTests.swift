@@ -150,6 +150,33 @@ import Testing
         #expect(confirmed.state.receipts.first?.clickVerified == false)
     }
 
+    @Test func regroundKeepsTheNewWindowAndDoesNotAdvance() {
+        let state = started([clickStep()])
+        let changed = WalkthroughMachine.reduce(state, .windowChanged(windowID: "other", revision: state.revision))
+        #expect(changed.state.index == 0)
+        #expect(changed.state.guide.steps[0].target?.windowID == "win")
+        if case .recovering(.windowChanged) = changed.state.phase {} else { Issue.record("a new window should wait") }
+        let blank = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " ", revision: changed.state.revision))
+        #expect(blank.state.guide.steps[0].target?.windowID == "win")
+        #expect(blank.state.guide.steps[0].target?.captureRevision == 3)
+        let stale = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 3, windowID: "other", revision: changed.state.revision))
+        #expect(stale.state.guide.steps[0].target?.windowID == "win")
+        #expect(stale.state.guide.steps[0].target?.captureRevision == 3)
+        let found = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: "other", revision: changed.state.revision))
+        #expect(found.state.index == 0)
+        #expect(found.state.receipts.isEmpty)
+        #expect(found.state.phase == .guiding)
+        #expect(found.state.guide.steps[0].target?.windowID == "other")
+        #expect(found.state.guide.steps[0].target?.captureRevision == 4)
+        let sameWindow = WalkthroughMachine.reduce(found.state, .windowChanged(windowID: "other", revision: found.state.revision))
+        #expect(sameWindow.state.phase == .guiding)
+        #expect(sameWindow.effects.isEmpty)
+        let click = WalkthroughMachine.reduce(found.state, .verified(action: .click, targetID: "composer", captureRevision: 4,
+                                                                     method: .accessibilityEvent, revision: found.state.revision))
+        #expect(click.state.phase == .finished)
+        #expect(click.state.receipts.count == 1)
+    }
+
     @Test func unscopedAccessibilityDoesNotRun() {
         var step = clickStep()
         step.needsAccessibility = false

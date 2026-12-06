@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1800",
+      "failure": "After the window changed, reground stored the new capture revision and wrote the previous window id back, so the step stayed on the old window.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1801",
+      "failure": "Replaying a scene log treated a stored user edit as a model write, so the rebuilt object was no longer user-owned.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "replayKeepsAStoredUserEditAsUser"
+      }
+    },
+    {
+      "id": "REG-1802",
+      "failure": "A result card opened a javascript, data, file, or http destination as if it were a local path.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aResultLinkOpensTheGivenDestination"
+      }
     }
   ]
 }

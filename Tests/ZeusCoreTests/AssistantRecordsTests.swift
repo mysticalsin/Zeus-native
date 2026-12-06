@@ -214,6 +214,10 @@ import Testing
         #expect(draft.openedDestination() == nil)
         let script = AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: "javascript:alert(1)")
         #expect(script.openedDestination() == nil)
+        for scheme in ["data:text/html,hi", "file:///etc/passwd", "https://example.com/notes", "http://example.com/notes"] {
+            let card = AssistantJobLedger.ResultCard(kind: .file, title: "Bad", detail: "No", destination: scheme)
+            #expect(card.openedDestination() == nil)
+        }
     }
 
     @Test func theSummaryNamesTimezoneNextRunAndMissedPolicy() {
