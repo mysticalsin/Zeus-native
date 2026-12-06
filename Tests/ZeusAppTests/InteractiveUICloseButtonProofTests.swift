@@ -311,7 +311,7 @@ struct InteractiveUICloseButtonProofTests {
         NotchControllerBridge.dismissExplicitly()
         #expect(controller.model.presentation == .closed, "header X closes even when Polyglot is pinned")
 
-        // Measure unconstrained intrinsic width with the widest tab ("Clipboard"), daily quick tabs, earbuds pill, and Settings/Close/More.
+        // Measure unconstrained intrinsic width with the widest tab ("Clipboard"), the right-hand logos, earbuds, and Settings/Close/More.
         topBar.selectedTab = .clipboard
         let headerWidth = GlanceTopBar.bodyWidth - GlanceTopBar.tabRowInset - GlanceTopBar.rowTrailing
         let headerView = TopBarHeader(

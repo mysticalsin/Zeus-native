@@ -37,8 +37,12 @@ struct GlanceTopBarTests {
         // at 14 pt between tabs. Zeus uses 8 pt so fourteen tabs fit: 6 pt less for each of the 6 gaps.
         #expect(abs(Double(GlanceTopBar.capsuleWidth(tabs: 7, countsExtra: 24.5)) - (411 - 6 * 6)) <= 1)
         #expect(GlanceTopBar.capsuleWidth(tabs: 0) == 0)
-        // Top 38, 34 tall (centre 55), and the cards still start at 82.
-        #expect(Double(GlanceTopBar.tabRowTop) == 38 && Double(GlanceTopBar.tabRowTop + GlanceTopBar.tabRowHeight / 2) == 55)
+        // Glance measured top 38 (centre 55). The icon row sits about 2% of the Home body lower, and the cards still start at 82.
+        #expect(Double(GlanceTopBar.glanceTabRowTop) == 38)
+        #expect(Double(GlanceTopBar.homeBarNotchDropFraction) == 0.02)
+        #expect(Double(GlanceTopBar.homeBarNotchDrop) == 4)
+        #expect(Double(GlanceTopBar.tabRowTop) == 42 && Double(GlanceTopBar.tabRowTop + GlanceTopBar.tabRowHeight / 2) == 59)
+        #expect(GlanceTopBar.tabRowTop + GlanceTopBar.tabRowHeight < GlanceTopBar.cardTop)
         #expect(Double(GlanceTopBar.cardTop) == 82)
     }
 

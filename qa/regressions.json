@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "The open top bar packed its icons on the left of a short capsule, could show Calendar, Music, To-do or Weather twice, and the last icon did not grow when clicked. Those four logos now sit once on the right of one full-width section, every icon grows including the last, Music and the last four share Home's gray selection, and the icon row sits about 2% of the Home body lower so it clears the notch. The closed bar stays flush until the owner moves the slider.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarIconRowTests.swift",
+        "function": "calendarMusicTodoAndWeatherSitOnceOnTheRightAndEveryIconGrows"
+      }
     }
   ]
 }
