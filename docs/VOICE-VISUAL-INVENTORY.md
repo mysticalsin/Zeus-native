@@ -1,6 +1,6 @@
 # Voice and visual inventory (t89u)
 
-Checked against this branch on 2026-12-05. Evidence labels follow the spec: **Observed** is something read in this repo or measured here. **User-described** is a Tony requirement. **Proposed** is an implementation choice. **Unmeasured** has no authorized reference recording and no device number. Nothing here is a claim about HeyClicky’s private code, models, or providers, and nothing here is parity.
+Checked against this branch on 2026-12-06. Evidence labels follow the spec: **Observed** is something read in this repo or measured here. **User-described** is a Tony requirement. **Proposed** is an implementation choice. **Unmeasured** has no authorized reference recording and no device number. Nothing here is a claim about HeyClicky’s private code, models, or providers, and nothing here is parity.
 
 ## Checkout
 
@@ -27,7 +27,7 @@ Linux ran the portable voice-visual tests. It did not play audio, draw an AppKit
 | Fake clock foundation | `Sources/ZeusCore/VoiceVisual/VoiceVisualFakeClock.swift` | Implemented and tested. Playhead moves only by samples. Phrase spans are cumulative sample counts. Pause, seek, lateness, and a cancelled generation are pure functions. No wall clock and no TTS. |
 | Overlay, composer fixture B | Sibling slice | Not started here. |
 | PlaybackClock, CueScheduler, live TTS sync | Sibling slice. It should call `VoiceVisualFakeClock` for tests and a real player clock for device runs. | Not started here. |
-| General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift` | Any explain-shaped ask becomes rings, an arrow, ink, a label, and a card, plus spoken lines in the same turn. A valid model JSON array is the scene. Its target id and capture revision are replaced by Zeus's grounding. The Roadster and composer fixtures stay regression hooks, not the only content. Live model calls are not made here. |
+| General explain path | `Sources/ZeusCore/VoiceVisual/VoiceVisualExplain.swift`, `HeyClickyExplainBar.swift` | Any explain-shaped ask, including a Roadster or Tesla question used only as an example, becomes a ring, an arrow, ink, and cards plus spoken lines in the same turn. The bar schedule visits those marks. The opening frame is not only a ring. Later marks wait for that sentence's audio start when speech is armed. A valid model JSON array is the scene; a ring-only draft gains the missing marks from the local outline. Its target id and capture revision are replaced by Zeus's grounding. The Roadster fixture stays a regression hook, not the spoken script. Live model calls, TTS playback, and a HeyClicky recording are not made here. |
 | Walkthrough, policy, persistence | Sibling slice. Cancellation already drops turn-scoped assistant objects and keeps persistent ones and user-owned objects. | Not started here. |
 
 ## Matrix

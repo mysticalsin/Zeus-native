@@ -46,6 +46,8 @@ final class VoiceTurnController {
 
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
+    /// Bumped when a turn clears, so a late audio start cannot move the next bar.
+    private var explainDrawGeneration: UInt64 = 0
 
     var explainBegan = Date()
 
@@ -266,6 +268,8 @@ final class VoiceTurnController {
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
     func clearDrawingForNewTurn() {
+        explainDrawGeneration &+= 1
+        if explainDrawGeneration == 0 { explainDrawGeneration = 1 }
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
@@ -1076,6 +1080,8 @@ final class VoiceTurnController {
             return speakInstant(local, transcript: transcript, speak: speak)
         }
         if VoiceVisualExplainRouter.handles(transcript) {
+            // General explain, including a Roadster or Tesla question used only as an example.
+            // The bar visits rings, arrows, ink, and cards while those lines play.
             let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
                 return presentProtocolExplain(turn, transcript: transcript, speak: speak)
@@ -1627,45 +1633,83 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
-    /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// Any explain the showcase does not own. The opening frame already has a ring and
+    /// another mark, then speech is queued in the same turn. Later marks wait for that
+    /// sentence's audio start. The bar flies to the ring, the arrow, the ink, and the card.
+    /// It does not call the lone point ring. A display that refuses the marks does not get
+    /// a spoken essay either. The Roadster fixture is not read.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
-        explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
+        let generation = explainDrawGeneration
+        guard let bar = HeyClickyExplainBar.plan(for: turn) else {
+            VoiceLog.log("draw", "explain held: bar needs a ring, an arrow, ink, and a card")
+            return TurnResult()
+        }
+        explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, bar.phraseCount, 1))
         let shot = illustrationShot()
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
-        if ready {
-            presenter.reveal(sentence: 0, token: token)
-            let indexes = Array(Set(draw.marks.map(\.at))).sorted()
-            explainReveal = Task { @MainActor [weak self] in
-                for beat in indexes.dropFirst() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
-                }
-                guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
-            }
+        guard ready else {
+            VoiceLog.log("draw", "explain held: display did not take the marks")
+            return TurnResult()
         }
-        if speak, turn.speaksWhileDrawing {
+        let speechArmed = speak && turn.speaksWhileDrawing
+        buddy.idle()
+        var opened: String?
+        placeExplainBar(bar, at: 0, shot: shot, token: token, speechArmed: speechArmed, lastBolt: &opened)
+        let seeded = opened
+        explainReveal = Task { @MainActor [weak self] in
+            var lastBolt = seeded
+            while !Task.isCancelled {
+                guard let self else { return }
+                let elapsed = Date().timeIntervalSince(self.explainBegan)
+                self.placeExplainBar(bar, at: elapsed, shot: shot, token: token, speechArmed: speechArmed, lastBolt: &lastBolt)
+                let starts = self.explainAudioStarts
+                if bar.isSettled(at: elapsed, audioStarts: starts, speechArmed: speechArmed) { break }
+                if !speechArmed, elapsed >= HeyClickyExplainBar.gap * Double(max(bar.phraseCount, 1)) { break }
+                if speechArmed {
+                    let heard = starts.contains { $0 != nil }
+                    if heard, !self.speaker.isSpeaking { break }
+                    if !heard, elapsed > 12 { break }
+                }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.finishExplainDrawing(token: token, speak: speak)
+        }
+        if speechArmed {
             for (index, phrase) in turn.phrases.enumerated() {
                 speaker.speak(Self.voiced(phrase.text), onStart: { [weak self] in
-                    guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    guard let self, self.explainDrawGeneration == generation, index < self.explainAudioStarts.count else { return }
+                    if self.explainAudioStarts[index] == nil {
+                        self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    }
                 })
             }
         }
         let spoken = turn.phrases.map(\.text).joined(separator: " ")
-        buddy.showCaption(Self.captionTail(spoken))
-        buddy.hideCaption()
         remember(transcript, spoken)
         scheduleFinishChime(for: currentTurn, speak: speak)
         return TurnResult(spoken: spoken)
+    }
+
+    /// Shows the marks whose sentence is due and moves the bar onto the current stop.
+    /// `buddy.point` is not used: that call draws only a ring.
+    private func placeExplainBar(_ bar: HeyClickyExplainBar, at elapsed: TimeInterval, shot: ScreenShot, token: UUID, speechArmed: Bool, lastBolt: inout String?) {
+        for phrase in bar.duePhrases(at: elapsed, audioStarts: explainAudioStarts, speechArmed: speechArmed) {
+            presenter.reveal(sentence: phrase, token: token)
+        }
+        guard let stop = bar.bolt(at: elapsed, audioStarts: explainAudioStarts, speechArmed: speechArmed) else { return }
+        let key = "\(stop.phraseIndex)|\(stop.kind.rawValue)|\(Int(stop.anchor.x.rounded()))|\(Int(stop.anchor.y.rounded()))"
+        guard key != lastBolt else { return }
+        lastBolt = key
+        buddy.flight(to: boltScreen(stop.anchor, shot: shot), label: stop.label)
+        buddy.showCaption(stop.label, autoHideAfter: nil)
     }
 
     /// Speaks the explanation and draws it on the display under the pointer, in one turn.
@@ -1680,6 +1724,7 @@ final class VoiceTurnController {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
+        let generation = explainDrawGeneration
         explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
         let shot = illustrationShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
@@ -1757,8 +1802,10 @@ final class VoiceTurnController {
         if let narration, narration.speaksWhileDrawing {
             for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
-                    guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    guard let self, self.explainDrawGeneration == generation, index < self.explainAudioStarts.count else { return }
+                    if self.explainAudioStarts[index] == nil {
+                        self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    }
                 })
             }
         }

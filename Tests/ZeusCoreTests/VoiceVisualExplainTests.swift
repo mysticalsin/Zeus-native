@@ -56,6 +56,69 @@ import Testing
         #expect(fallback.phrases[0].text.contains("magnets"))
     }
 
+    @Test func theHeyClickyBarVisitsRingsArrowsInkAndCardsWhileLinesAreArmed() throws {
+        let prompts = [
+            "explain how bread rises",
+            "what is a mutex",
+            "How could a Tesla Roadster appear to fly?",
+            "how can this Tesla fly",
+            "explain why the sky is blue",
+        ]
+        for prompt in prompts {
+            let turn = try #require(VoiceVisualExplainRouter.plan(utterance: prompt))
+            let bar = try #require(HeyClickyExplainBar.plan(for: turn))
+            #expect(turn.speaksWhileDrawing)
+            #expect(Set(bar.stops.map(\.kind)) == Set([HeyClickyExplainStop.Kind.ring, .arrow, .ink, .card]))
+            let opening = bar.visibleStops(at: 0, speechArmed: true)
+            #expect(opening.contains { $0.kind == .ring })
+            #expect(opening.contains { $0.kind != .ring })
+            #expect(bar.bolt(at: 0, speechArmed: true)?.kind == .ring)
+            let moved = try #require(bar.bolt(at: 1.5, audioStarts: [0, 2, 4], speechArmed: true))
+            #expect(moved.kind != .ring)
+            let waiting = bar.visibleStops(at: HeyClickyExplainBar.gap * 3, speechArmed: true)
+            #expect(!waiting.contains { $0.kind == .arrow })
+            let early = bar.visibleStops(at: 0.4, audioStarts: [0, 2, 4], speechArmed: true)
+            #expect(!early.contains { $0.kind == .arrow })
+            #expect(early.contains { $0.kind == .ink })
+            let mid = bar.visibleStops(at: 2.1, audioStarts: [0, 2, 4], speechArmed: true)
+            #expect(mid.contains { $0.kind == .arrow })
+            #expect(mid.contains { $0.kind == .ink })
+            let quiet = bar.visibleStops(at: HeyClickyExplainBar.gap * 3, speechArmed: false)
+            #expect(Set(quiet.map(\.kind)).isSuperset(of: [.ring, .arrow, .ink, .card]))
+            #expect(bar.isSettled(at: HeyClickyExplainBar.gap * 3, speechArmed: false))
+            #expect(bar.stops.allSatisfy { $0.label.count <= 40 && !$0.label.isEmpty })
+            let spoken = turn.phrases.map(\.text).joined(separator: " ")
+            #expect(!spoken.contains("ramp jump"))
+            #expect(!spoken.contains("hypothetical hover"))
+            #expect(!spoken.contains("ballistic"))
+            #expect(!turn.events.contains { event in
+                event.cue?.ops.contains { op in
+                    if case .upsert(let object) = op { return object.id == VoiceVisualRoadsterFixture.thrustId }
+                    return false
+                } ?? false
+            })
+        }
+        let ringOnly = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"Magnets align.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"subject","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"magnet-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"target","targetId":"invented","captureRevision":999}}}]}}]
+        """
+        let hint = VoiceVisualScreenHint(targetId: "message-composer", captureRevision: 4)
+        let fixed = try #require(VoiceVisualExplainRouter.plan(utterance: "explain magnets", grounding: hint, modelJSON: ringOnly))
+        let fixedBar = try #require(HeyClickyExplainBar.plan(for: fixed))
+        #expect(fixed.usedModelDraft)
+        #expect(fixed.speaksWhileDrawing)
+        #expect(Set(fixedBar.stops.map(\.kind)).isSuperset(of: [.ring, .arrow, .ink, .card]))
+        #expect(fixedBar.opensBeyondARing)
+        #expect(found(in: fixed, id: "magnet-ring")?.targetId == "message-composer")
+        #expect(!fixed.events.contains { event in
+            event.cue?.ops.contains { op in
+                if case .upsert(let object) = op { return object.id == VoiceVisualRoadsterFixture.thrustId }
+                return false
+            } ?? false
+        })
+        #expect(VoiceVisualExplainRouter.plan(utterance: "point at the password") == nil)
+        #expect(VoiceVisualExplainRouter.plan(utterance: "how can I open Safari") == nil)
+    }
+
     private func kinds(in turn: VoiceVisualExplainTurn) -> Set<VoiceVisualKind> {
         Set(turn.events.flatMap { event in
             event.cue?.ops.compactMap { op -> VoiceVisualKind? in

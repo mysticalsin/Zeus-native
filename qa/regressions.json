@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1424",
+      "failure": "A general explain, including a Roadster or Tesla question, could speak with no drawing or stop on a lone point ring. The bar now visits a ring, an arrow, ink, and a card with the spoken lines, and the ramp-jump fixture stays an example.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "theHeyClickyBarVisitsRingsArrowsInkAndCardsWhileLinesAreArmed"
+      }
     }
   ]
 }
