@@ -249,8 +249,32 @@ struct Gemini38AudioTests {
         """
         let events = GeminiLiveProtocol.parseServerEvents(msg)
         #expect(events.contains(.interrupted))
-        #expect(events.contains(.inputTranscript("hold on")))
+        #expect(events.contains(.inputTranscript(text: "hold on", isFinal: false)))
         #expect(events.contains(.audioPCM24k(Data([11, 22, 33, 44]))))
         #expect(events.contains(.turnComplete))
+    }
+
+    @Test func liveTranscriptFinishedClosesTheChunkAndTextPartsRemainWithoutAnAudioTranscript() {
+        let finished = """
+        {"serverContent":{"inputTranscription":{"text":"on","finished":true},"outputTranscription":{"text":"Ready.","finished":true}}}
+        """
+        let events = GeminiLiveProtocol.parseServerEvents(finished)
+        #expect(events == [
+            .inputTranscript(text: "on", isFinal: true),
+            .outputTranscript(text: "Ready.", isFinal: true),
+        ])
+
+        let textOnly = """
+        {"serverContent":{"modelTurn":{"parts":[{"text":"Standing by."}]}}}
+        """
+        #expect(GeminiLiveProtocol.parseServerEvents(textOnly) == [
+            .outputTranscript(text: "Standing by.", isFinal: false),
+        ])
+
+        let withAudioTranscript = """
+        {"serverContent":{"outputTranscription":{"text":"Heard."},"modelTurn":{"parts":[{"text":"Heard."}]}}}
+        """
+        let parsed = GeminiLiveProtocol.parseServerEvents(withAudioTranscript)
+        #expect(parsed == [.outputTranscript(text: "Heard.", isFinal: false)])
     }
 }

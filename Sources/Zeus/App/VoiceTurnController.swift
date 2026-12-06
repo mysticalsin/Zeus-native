@@ -468,6 +468,7 @@ final class VoiceTurnController {
         }
         listening = false
         speech.onCaptureFailure = nil
+        let heardSession = talkSession
         talkSession = nil
         turnReleasedAt = .now
         VoiceLatency.shared.begin()
@@ -479,7 +480,7 @@ final class VoiceTurnController {
         buddy.think()
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await finishTurn()
+            let result = await finishTurn(session: heardSession, run: run)
             self.onTurnFinished()
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
@@ -578,9 +579,10 @@ final class VoiceTurnController {
         tabTask = chromeInFront ? Task { await ChromeBridge.activeTab(elements: true) } : nil
         buddy.think()
         spokenApprovalCardID = SpokenApprovalCapture.atSpeechStart(displayedCardID: notch.model.approval?.id)
+        let generation = speechGeneration
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await complete(transcript: request, finalAt: heardAt)
+            let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation)
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
@@ -663,33 +665,75 @@ final class VoiceTurnController {
         Task { await brain.cancel(turn: turn) }
     }
 
-    private func finishTurn() async -> TurnResult {
+    private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
-        var transcript = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let engine = turnEngine, let dictation = DictationHub.shared.controller {
-            let samples = speech.takeSamples()
-            transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let engine = turnEngine
+        let live = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard stillCurrent(generation: generation, run: run) else {
+            return dropFinishedTurn(generation: generation)
+        }
+        var transcript = live
+        if let engine, let session, let dictation = DictationHub.shared.controller {
+            let samples = speech.takeSamples(owning: session)
+            guard stillCurrent(generation: generation, run: run) else {
+                return dropFinishedTurn(generation: generation)
+            }
+            if !samples.isEmpty {
+                transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        guard stillCurrent(generation: generation, run: run) else {
+            return dropFinishedTurn(generation: generation)
         }
         turnEngine = nil
         buddy.model.audioLevel = nil
         speech.noteDelivered(generation: generation)
-        return await complete(transcript: transcript, finalAt: .now)
+        return await complete(transcript: transcript, finalAt: .now, run: run, speechGenerationAtRelease: generation)
+    }
+
+    private func stillCurrent(generation: Int, run: UInt64) -> Bool {
+        !Task.isCancelled && speechGeneration == generation && turnRun.isCurrent(run)
+    }
+
+    private func dropFinishedTurn(generation: Int) -> TurnResult {
+        turnEngine = nil
+        buddy.model.audioLevel = nil
+        speech.noteDelivered(generation: generation)
+        spokenApprovalCardID = nil
+        return TurnResult(cancelled: true)
     }
 
     /// A finished transcript: approval answers, walkthrough steering, the fast path, then the LLM.
-    private func complete(transcript: String, finalAt: ContinuousClock.Instant) async -> TurnResult {
+    private func complete(transcript rawTranscript: String, finalAt: ContinuousClock.Instant,
+                          run: UInt64? = nil, speechGenerationAtRelease: Int? = nil) async -> TurnResult {
         guard !Task.isCancelled else {
             spokenApprovalCardID = nil
             return TurnResult(cancelled: true)
         }
-        guard !transcript.isEmpty else {
+        let currentRun = turnRun.generation
+        switch VoicePipelineSeam.admitToModel(
+            transcript: rawTranscript,
+            speechGeneration: speechGenerationAtRelease ?? speechGeneration,
+            currentSpeechGeneration: speechGeneration,
+            run: run ?? currentRun,
+            currentRun: currentRun,
+            cancelled: false,
+            captureFailed: false
+        ) {
+        case .drop:
+            spokenApprovalCardID = nil
+            return TurnResult(cancelled: true)
+        case .nothingHeard:
             spokenApprovalCardID = nil
             VoiceLog.log("transcript", "(\(speech.diagnostics.nothingHeardSummary))")
             buddy.idle()
             buddy.hideCaptionNow()
             return .nothingHeard
+        case .send:
+            break
         }
+        let transcript = rawTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         VoiceLog.logContent("transcript", transcript)
         if turnReleasedAt == nil { turnReleasedAt = finalAt }
         if !VoiceLatency.shared.isActive { VoiceLatency.shared.begin(at: finalAt) }
@@ -2301,7 +2345,7 @@ final class VoiceTurnController {
                     if speak {
                         let index = spokenSentenceCount - 1
                         let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                        speaker.speak(Self.voiced(sentence), onStart: reveal)
+                        if !speakModelLine(sentence, turn: turn, onStart: reveal) { break }
                     } else if let index = TalkDrawReveal.sentenceReady(index: spokenSentenceCount - 1, speak: false, drawingReady: drawBegun) {
                         presenter.reveal(sentence: index, token: drawToken)
                     }
@@ -2463,7 +2507,7 @@ final class VoiceTurnController {
                 spokenSentenceCount += 1
                 if speak {
                     let reveal = revealCallback(index, token: drawBegun ? drawToken : nil)
-                    speaker.speak(Self.voiced(rest), onStart: reveal)
+                    _ = speakModelLine(rest, turn: turn, onStart: reveal)
                 } else if let ready = TalkDrawReveal.sentenceReady(index: index, speak: false, drawingReady: drawBegun) {
                     presenter.reveal(sentence: ready, token: drawToken)
                 }
@@ -2737,6 +2781,19 @@ final class VoiceTurnController {
         } else {
             say(line)
         }
+    }
+
+    /// Model text reaches the speaker only while this turn is still the current one.
+    @discardableResult
+    private func speakModelLine(_ sentence: String, turn: UUID, onStart: (@MainActor () -> Void)?) -> Bool {
+        guard case .speak(let line) = VoicePipelineSeam.admitToSpeech(
+            text: sentence,
+            turn: turn,
+            currentTurn: currentTurn,
+            cancelled: Task.isCancelled
+        ) else { return false }
+        speaker.speak(Self.voiced(line), onStart: onStart)
+        return true
     }
 
     /// Speaks and captions a short message of ZEUS's own (errors, "Approved.").

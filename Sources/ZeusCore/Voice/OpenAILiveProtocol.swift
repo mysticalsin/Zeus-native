@@ -421,8 +421,8 @@ public extension GeminiLiveProtocol.ServerEvent {
         switch self {
         case .setupComplete: .ready
         case .audioPCM24k(let pcm): .audioPCM24k(pcm)
-        case .inputTranscript(let text): .inputTranscript(text: text, isFinal: false)
-        case .outputTranscript(let text): .outputTranscript(text)
+        case .inputTranscript(let text, let isFinal): .inputTranscript(text: text, isFinal: isFinal)
+        case .outputTranscript(let text, _): .outputTranscript(text)
         case .interrupted: .interrupted
         case .turnComplete: .turnComplete
         case .toolCall(let id, let name, let args): .toolCall(id: id, name: name, argsJSON: args)

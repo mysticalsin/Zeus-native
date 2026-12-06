@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "A voice turn that lost the race to the next press could end the new capture and drain its samples into the previous model call, and a live transcript could stick to the next turn.",
+      "features": ["F11"],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+        "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
