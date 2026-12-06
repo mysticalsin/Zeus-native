@@ -38,6 +38,13 @@
       "group": "presentation"
     },
     {
+      "id": "portable-speech-cues",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Fake playback clock and cue scheduler for phrase-aligned speech. No audio device, display, or live speech provider.",
+      "group": "speech-cues"
+    },
+    {
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
@@ -7803,6 +7810,89 @@
             {
               "file": "Tests/ZeusAppTests/SpeakerRouteTextTests.swift",
               "function": "theRouteLineNamesTheUltronEffectOnlyWhenItIsOn"
+            }
+          ]
+        },
+        {
+          "id": "F11.speech-cue-clock",
+          "check": "portable-speech-cues",
+          "acceptance": "A fake playback clock fires phrase cues inside the 50 ms absolute-error budget, keeps the first mark inside 100 ms and phrase onset inside 250 ms, and freezes, buffers, seeks, drops frames, skips obsolete pulses, and invalidates a generation on barge-in. Live 120 ms speech-to-cue error is not measured here.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "fakeClockCueErrorStaysInsideTheFiftyMillisecondBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "firstVisibleMarkLandsWithinOneHundredMilliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "phraseOnsetFiresWithinTwoHundredFiftyMilliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "pauseFreezesPlayheadAndResumeContinues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bufferingDoesNotAdvanceVisualsPastAudibleAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "aDroppedFrameEvaluatesCurrentStateWithoutReplaying"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bargeInInvalidatesTheOldGenerationAndKeepsPersistentCues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "reducedMotionKeepsOrderWithoutTravel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "outputLatencyHoldsVisualsUntilTheSoundIsHeard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "deviceChangeRestartsTheTimelineWithoutDroppingPersistentCues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "phraseSampleCountsResolveTheNextCue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "echoFromTheSpeakerIsNotUserSpeech"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "timingReportMarksAShortSamplePreliminary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speechDrawClockFollowsThePlayheadAndFreezesWithoutIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "seekFrameStaysInsideRetainedAudio"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "speakerAndMicLevelsShareOneScale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "anyExplainScriptUsesTheSamePhraseClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+              "function": "bargeInClockAndEchoStayOnTheLiveListenPath"
             }
           ]
         },

@@ -46,6 +46,8 @@ final class VoiceTurnController {
 
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
+    /// Last speech-clock time the explain pen was allowed to draw.
+    var explainFrozen: Double = 0
 
     var explainBegan = Date()
 
@@ -145,6 +147,10 @@ final class VoiceTurnController {
     private let partialSlot = LatestValueSlot<String>()
 
     private var heardSomething = false
+    /// A live partial cleared the speaker. The final transcript may commit after the level falls.
+    private var liveSpeechAccepted = false
+    /// A live partial was the speaker. That text must not become the committed turn.
+    private var liveEchoRejected = false
 
     private var handsFreeTask: Task<Void, Never>?
 
@@ -217,6 +223,12 @@ final class VoiceTurnController {
     /// One live partial, after a burst has collapsed to the newest text.
     private func consumePartial(_ text: String) {
         guard listening else { return }
+        let input = buddy.model.audioLevel ?? 0
+        guard SpeechEchoGate.acceptsListen(outputActive: speaker.isSpeaking, inputLevel: input, outputLevel: speaker.outputLevel) else {
+            liveEchoRejected = true
+            return
+        }
+        liveSpeechAccepted = true
         lastPartialAt = .now
         heardSomething = !text.trimmingCharacters(in: .whitespaces).isEmpty
         if liveWords.applyPartial(text), !liveWords.visible.isEmpty {
@@ -268,7 +280,7 @@ final class VoiceTurnController {
     func clearDrawingForNewTurn() {
         explainReveal?.cancel()
         explainReveal = nil
-        explainAudioStarts = [nil, nil, nil]
+        explainAudioStarts = []
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -308,7 +320,7 @@ final class VoiceTurnController {
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         ahead.cancel()
-        speaker.stop()
+        speaker.cancelSpeechCues()
         seams.duckEnd()
         wakeConversationActive = false
         buddy.model.captionVisible = false
@@ -402,7 +414,7 @@ final class VoiceTurnController {
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
         ahead.cancel()
         cancelFinishChime()
-        speaker.stop()
+        speaker.bargeInFromUser()
         buddy.model.captionVisible = false
         liveWords.clear()
 
@@ -447,6 +459,8 @@ final class VoiceTurnController {
         seams.duckBegin()
         lastPartialAt = nil
         heardSomething = false
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         FastPath.shared.reset()
         liveWords.clear()
         buddy.model.audioLevel = 0
@@ -547,6 +561,8 @@ final class VoiceTurnController {
         turnEngine = nil
         seams.duckEnd()
         liveWords.clear()
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         buddy.model.audioLevel = nil
         buddy.model.captionVisible = false
         buddy.idle()
@@ -568,7 +584,7 @@ final class VoiceTurnController {
         ahead.cancel()
         turnTask?.cancel()
         if let turn = currentTurn { Task { await brain.cancel(turn: turn) } }
-        speaker.stop()
+        speaker.bargeInFromUser()
         buddy.model.captionVisible = false
         let heardAt = ContinuousClock.now
         VoiceLatency.shared.begin(at: heardAt)
@@ -672,6 +688,12 @@ final class VoiceTurnController {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         turnEngine = nil
+        let input = buddy.model.audioLevel ?? 0
+        if !SpeechEchoGate.acceptsCommitted(acceptedLive: liveSpeechAccepted, rejectedEcho: liveEchoRejected, outputActive: speaker.isSpeaking, inputLevel: input, outputLevel: speaker.outputLevel) {
+            transcript = ""
+        }
+        liveSpeechAccepted = false
+        liveEchoRejected = false
         buddy.model.audioLevel = nil
         speech.noteDelivered(generation: generation)
         return await complete(transcript: transcript, finalAt: .now)
@@ -920,6 +942,7 @@ final class VoiceTurnController {
         guard presenter.begin(draw, shot: shot, token: token) else { return }
         drawActive = true
         explainBegan = Date()
+        explainFrozen = 0
         presenter.reveal(sentence: 0, token: token)
         buddy.flight(to: boltScreen(plan.guide, shot: shot), label: plan.bolt)
         explainReveal = Task { @MainActor [weak self] in
@@ -1688,6 +1711,13 @@ final class VoiceTurnController {
         let ready = surface.begin(draw, shot: shot, token: token)
         drawActive = ready
         explainBegan = Date()
+        explainFrozen = 0
+        explainAudioStarts = Array(repeating: nil, count: plan.sentences.count)
+        if speak {
+            speaker.armExplainCues(plan.sentences.enumerated().map { index, text in
+                ExplainLine(text: text, cueID: "explain-\(index)")
+            })
+        }
         VoiceLog.log("draw", "explain marks=\(draw.marks.count) pen=\(plan.stroke.count) display=\(Int(shot.displayFrame.width))x\(Int(shot.displayFrame.height))")
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()
@@ -1698,7 +1728,7 @@ final class VoiceTurnController {
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
                 while !Task.isCancelled {
                     guard let self else { return }
-                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    let elapsed = self.explainElapsed(speech: speak)
                     guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
@@ -1719,7 +1749,7 @@ final class VoiceTurnController {
                 var beats = plan.schedule.revealed(at: 0).count
                 while !Task.isCancelled {
                     guard let self else { return }
-                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    let elapsed = self.explainElapsed(speech: speak)
                     let shownBeats = plan.schedule.revealed(at: elapsed).count
                     let count = plan.builtInkCount(at: elapsed)
                     if count != ink || shownBeats != beats {
@@ -1743,9 +1773,20 @@ final class VoiceTurnController {
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
                 for (offset, beat) in beats.dropFirst().enumerated() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                    let target = Double(offset + 1) * ExplainBeatSchedule.gap
+                    if speak, self?.speaker.drivesSpeechClock == true {
+                        while !Task.isCancelled {
+                            guard let self else { return }
+                            let elapsed = self.explainElapsed(speech: true)
+                            if elapsed >= target { break }
+                            if !self.speaker.isSpeaking, elapsed + 0.000_001 < target { break }
+                            try? await Task.sleep(for: .milliseconds(40))
+                        }
+                    } else {
+                        try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
+                    }
                     guard !Task.isCancelled else { return }
-                    let elapsed = Double(offset + 1) * ExplainBeatSchedule.gap
+                    let elapsed = self?.explainElapsed(speech: speak) ?? target
                     self?.presenter.reveal(sentence: beat, token: token)
                     self?.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                 }
@@ -1758,7 +1799,12 @@ final class VoiceTurnController {
             for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
                     guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    let sample = self.speaker.sampleSpeechCues()
+                    if self.speaker.drivesSpeechClock, sample.timingAvailable {
+                        self.explainAudioStarts[index] = sample.playhead
+                    } else {
+                        self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    }
                 })
             }
         }
@@ -1768,6 +1814,21 @@ final class VoiceTurnController {
         remember(transcript, spoken)
         scheduleFinishChime(for: currentTurn, speak: speak)
         return TurnResult(spoken: spoken)
+    }
+
+    /// Media time while speech is driving the drawing. A silent explain keeps the phrase-gap schedule.
+    func explainElapsed(speech: Bool) -> Double {
+        guard speech, speaker.drivesSpeechClock else {
+            return Date().timeIntervalSince(explainBegan)
+        }
+        let sample = speaker.sampleSpeechCues()
+        let choice = SpeechDrawClock.choose(playhead: sample.playhead, state: sample.state,
+                                             timingAvailable: sample.timingAvailable, speechEnabled: true, frozen: explainFrozen)
+        if choice.usePhraseSchedule {
+            return Date().timeIntervalSince(explainBegan)
+        }
+        if !choice.frozen { explainFrozen = choice.elapsed }
+        return choice.frozen ? explainFrozen : choice.elapsed
     }
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.

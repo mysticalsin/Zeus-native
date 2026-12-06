@@ -9575,6 +9575,18 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1100",
+      "failure": "Visual cues had no playback clock, so a drawing could move ahead of speech or survive a barge-in on the old generation.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-speech-cues",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+        "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
+      }
     }
   ]
 }
