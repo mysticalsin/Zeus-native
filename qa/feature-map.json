@@ -729,6 +729,13 @@
       "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
     },
     {
+      "id": "portable-tab-logos",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "tab-logos",
+      "scope": "Pure placement of the first tab logos that stay a minimum gap apart, then spread from the leading edge of the bar to the trailing edge. No SwiftUI, no menu-bar drawing, no capture, and no claim that a Linux run shows the open notch."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7954,6 +7961,29 @@
             {
               "file": "Tests/ZeusCoreTests/AgentHubTests.swift",
               "function": "offeredAgentsFollowTheIntegrationToggles"
+            }
+          ]
+        },
+        {
+          "id": "F12.tab-logos",
+          "check": "portable-tab-logos",
+          "acceptance": "One hundred equal logos do not pack onto the leading edge. The first logos that stay at least the minimum gap apart run from the leading edge of the bar to the trailing edge. A single logo sits in the middle. A bar that cannot hold the first logo places nothing, and a non-finite width places nothing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoBarTests.swift",
+              "function": "oneHundredLogosKeepTheFirstDistinctMarksAcrossTheFullBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoBarTests.swift",
+              "function": "oneLogoSitsInTheMiddleOfTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoBarTests.swift",
+              "function": "aNarrowBarDropsTheTailAndStillSpans"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TabLogoBarTests.swift",
+              "function": "aNonFiniteBarPlacesNothing"
             }
           ]
         },
