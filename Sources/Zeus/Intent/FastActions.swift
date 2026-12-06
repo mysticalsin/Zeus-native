@@ -110,7 +110,7 @@ final class FastActions {
             return .plan(Plan(intent: intent, summary: start ? "Start Polyglot" : "Stop Polyglot", ack: acks.line(.polyglot(start: start))) { started in
                 if start {
                     polyglot.start()
-                    self.topBar?.selectedTab = .polyglot
+                    self.topBar?.select(.polyglot)
                 } else {
                     polyglot.stop()
                 }

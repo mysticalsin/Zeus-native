@@ -340,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MusicAwakeHold.shared.setEnabled(SettingsStore.shared.bool(MusicAwakeHold.settingID))
         // The hold shares the session's battery floor and heat setting, so a change there re-runs its rule.
         KeepAwakeSession.shared.onRulesChange = { MusicAwakeHold.shared.evaluate() }
-        topBar.onOpenTab = { [weak self] tab in guard let self else { return }; self.topBar.selectedTab = tab; self.notch.show(.panel) }
+        topBar.onOpenTab = { [weak self] tab in guard let self else { return }; self.topBar.select(tab); self.notch.show(.panel) }
         // A session that ends (time, battery, heat) also lets the Home cup's display hold go.
         KeepAwakeSession.shared.onEnd = { [weak self] in self?.topBar.keepAwake = false }
         KeepAwakeSession.shared.onNotice = { [weak self] text in self?.topBar.show(.keepAwake(text)) }
@@ -1224,7 +1224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return false }
             let lower = tabName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             guard let tab = TopBarTab.allCases.first(where: { $0.rawValue.lowercased() == lower || $0.title.lowercased() == lower }) else { return false }
-            self.topBar.selectedTab = tab
+            self.topBar.select(tab)
             self.notch.show(.panel)
             return true
         }
@@ -1391,7 +1391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if let tab = TopBarTab.allCases.first(where: { $0.rawValue.lowercased() == "dictation" || $0.title.lowercased() == "dictation"
                 || $0.rawValue.lowercased() == "murmure" || $0.title.lowercased() == "murmure" }) {
-                self.topBar.selectedTab = tab
+                self.topBar.select(tab)
             }
             self.notch.show(.panel)
             self.topBar.show(.hint("A link asked Zeus to start dictation. Press the dictation key or mic here to begin."))
@@ -2364,7 +2364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openQuickTodo() {
-        notch.topBar?.selectedTab = .todo
+        notch.topBar?.select(.todo)
         notch.show(.panel)
         TodoController.shared.requestFocus()
     }

@@ -26,7 +26,7 @@ enum NotchControllerBridge {
         if let sessionID, controller.model.sessions.contains(where: { $0.id == sessionID }) {
             controller.model.peekSessionID = sessionID
         }
-        controller.topBar?.selectedTab = .agents
+        controller.topBar?.select(.agents)
         controller.show(.panel)
     }
 }

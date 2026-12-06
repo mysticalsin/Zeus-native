@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1518",
+      "failure": "Music and the daily logos sat in the capsule without Home's gray selected pill, and a second copy of a saved daily logo could take a primary tab's place.",
+      "features": ["F12"],
+      "check": "portable-top-bar-tab-selection",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarTabSelectionTests.swift",
+        "function": "musicAndTheDailyLogosShareHomesGrayPill"
+      }
     }
   ]
 }

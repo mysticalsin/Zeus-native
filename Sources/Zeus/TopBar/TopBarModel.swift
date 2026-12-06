@@ -117,6 +117,12 @@ final class TopBarModel {
     var clipboardFilter: ClipboardFilter = .all
     var shelfTargeted = false
     var selectedTab: TopBarTab = .home
+
+    /// Opens a page. Clicks, menus, cards, and voice actions all come through here,
+    /// so Music and the daily logos cannot grow a second selection path.
+    func select(_ tab: TopBarTab) {
+        selectedTab = TopBarTabSelection.choose(current: selectedTab, requested: tab)
+    }
     /// Snapshots pin a style per model (the setting is shared by every model).
     private var snapshotHalo: HaloStyle?
     /// The notch halo, read from and written to the single `halo.style` setting that every picker uses.
@@ -964,7 +970,7 @@ final class TopBarModel {
         var next = layout
         next.remove(tab)
         layout = next
-        if selectedTab == tab { selectedTab = .home }
+        if selectedTab == tab { select(.home) }
     }
 
     func moveTab(_ tab: TopBarTab, onto target: TopBarTab) {

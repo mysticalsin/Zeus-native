@@ -776,7 +776,7 @@ final class NotchController {
         let mouse = NSEvent.mouseLocation
         let near = abs(mouse.x - anchorFrame(screen).midX) < 330 && mouse.y > screen.frame.maxY - 110
         if near, !(model.presentation == .panel && topBar.selectedTab == .shelf) {
-            topBar.selectedTab = .shelf
+            topBar.select(.shelf)
             show(.panel)
         }
     }
@@ -1080,7 +1080,7 @@ final class NotchController {
         model.completion = nil
         let index = model.sessions.firstIndex { $0.id == model.peekSessionID } ?? 0
         model.picker = AgentPicker(count: model.sessions.count, index: index)
-        topBar?.selectedTab = .agents
+        topBar?.select(.agents)
         show(.panel)
         window?.makeKey()
     }
