@@ -47,6 +47,11 @@ final class VoiceTurnController {
     /// Sentence start times for the explain pen. Nil until that sentence's audio starts.
     private var explainAudioStarts: [TimeInterval?] = [nil, nil, nil]
 
+    /// The Roadster example draws its captions as cards. Other explains leave this off.
+    private var roadsterCaptionCards = false
+    /// True when those cards wait for the sentence's audio. Speech off follows the pen beat.
+    private var roadsterSpeaks = false
+
     var explainBegan = Date()
 
     /// What one turn really sent, for the tests: the brain request, the route it asked for, and every capture the
@@ -269,6 +274,8 @@ final class VoiceTurnController {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = [nil, nil, nil]
+        roadsterCaptionCards = false
+        roadsterSpeaks = false
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -1075,6 +1082,13 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
+        if RoadsterExplainCards.isExample(transcript) {
+            let words = await ScreenTextFinder.frontDisplay().map(\.text)
+            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words),
+               RoadsterExplainCards.isExample(showcase) {
+                return presentExplain(showcase, transcript: transcript, speak: speak)
+            }
+        }
         if VoiceVisualExplainRouter.handles(transcript) {
             let words = await ScreenTextFinder.frontDisplay().map(\.text)
             if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
@@ -1680,6 +1694,8 @@ final class VoiceTurnController {
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
+        roadsterCaptionCards = RoadsterExplainCards.isExample(plan)
+        roadsterSpeaks = speak && roadsterCaptionCards
         explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
         let shot = illustrationShot()
         let draw = plan.scaled(toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
@@ -1696,16 +1712,22 @@ final class VoiceTurnController {
             explainReveal = Task { @MainActor [weak self] in
                 var shown = plan.penFrame(at: 0)?.pointCount ?? 0
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
+                var shownCaptions: Set<Int> = []
                 while !Task.isCancelled {
                     guard let self else { return }
                     let elapsed = Date().timeIntervalSince(self.explainBegan)
                     guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
-                    if frame.pointCount != shown || frame.beat != shownBeat {
+                    let captions = RoadsterExplainCards.captionBeats(
+                        speak: self.roadsterSpeaks, audioStarts: self.explainAudioStarts,
+                        elapsed: elapsed, scheduledBeat: frame.beat)
+                    if frame.pointCount != shown || frame.beat != shownBeat || (self.roadsterCaptionCards && captions != shownCaptions) {
                         shown = frame.pointCount
                         shownBeat = frame.beat
+                        shownCaptions = captions
                         self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
                     }
-                    if frame.finished { break }
+                    let waitingOnSpeech = self.roadsterSpeaks && self.speaker.isSpeaking && captions.count < plan.sentences.count
+                    if frame.finished && !waitingOnSpeech { break }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
@@ -1758,12 +1780,17 @@ final class VoiceTurnController {
             for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
                     guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    self.explainAudioStarts[index] = elapsed
+                    guard self.roadsterCaptionCards, let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
+                    self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
                 })
             }
         }
         let spoken = plan.explanation
-        buddy.showCaption(Self.captionTail(spoken))
+        if !roadsterCaptionCards {
+            buddy.showCaption(Self.captionTail(spoken))
+        }
         buddy.hideCaption()
         remember(transcript, spoken)
         scheduleFinishChime(for: currentTurn, speak: speak)
@@ -1811,7 +1838,16 @@ final class VoiceTurnController {
     private func showPen(_ frame: ExplainPenFrame?, shot: ScreenShot, token: UUID, label: String) {
         guard let frame else { return }
         let scaled = ExplainShowcase.scaled(frame.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
-        guard presenter.showFrame(scaled, token: token) else {
+        let shown: Bool
+        if roadsterCaptionCards {
+            let elapsed = Date().timeIntervalSince(explainBegan)
+            let beats = RoadsterExplainCards.captionBeats(
+                speak: roadsterSpeaks, audioStarts: explainAudioStarts, elapsed: elapsed, scheduledBeat: frame.beat)
+            shown = presenter.showRoadsterFrame(RoadsterExplainCards.keepingCards(in: scaled, beats: beats), token: token)
+        } else {
+            shown = presenter.showFrame(scaled, token: token)
+        }
+        guard shown else {
             if presenter.penShouldStop(token) {
                 buddy.idle()
                 explainReveal?.cancel()

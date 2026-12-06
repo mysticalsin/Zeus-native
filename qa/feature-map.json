@@ -41,7 +41,7 @@
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
-      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
+      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. The Roadster example's captions are sized chips that appear with the sentence that is speaking. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
     },
     {
@@ -6865,7 +6865,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. For the Roadster example only, each callout caption is a sized chip kept on the image and off the pen, and it is admitted with the sentence whose audio has started. Speech off follows the pen beat. A bird or a bread ask is not that example. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -6906,6 +6906,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RoadsterExplainCardsTests.swift",
+              "function": "roadsterExplainCaptionsAreCardsWhileThatSentencePlays"
             }
           ]
         },

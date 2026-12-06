@@ -18,6 +18,8 @@ protocol TalkVisualPresenting: AnyObject {
     /// Replace the visible marks with this frame so a pen stroke can grow one point at a time.
     /// False when this turn has no matching display, so the caller does not fly a pen over nothing.
     func showFrame(_ draw: TalkDraw, token: UUID) -> Bool
+    /// The Roadster example only. Same as `showFrame`, with each caption drawn as a card.
+    func showRoadsterFrame(_ draw: TalkDraw, token: UUID) -> Bool
     /// The pen for `token` should go home. True when that drawing was cleared, or it still owns
     /// the turn and the latest frame could not be drawn. A newer turn does not count.
     func penShouldStop(_ token: UUID) -> Bool
@@ -25,6 +27,7 @@ protocol TalkVisualPresenting: AnyObject {
 
 extension TalkVisualPresenting {
     func showFrame(_ draw: TalkDraw, token: UUID) -> Bool { false }
+    func showRoadsterFrame(_ draw: TalkDraw, token: UUID) -> Bool { showFrame(draw, token: token) }
     func penShouldStop(_ token: UUID) -> Bool { false }
 }
 
@@ -99,10 +102,53 @@ final class TalkVisualPresenter: TalkVisualPresenting {
 
     @discardableResult
     func showFrame(_ draw: TalkDraw, token: UUID) -> Bool {
+        present(draw, token: token) { draw, shot, captureID in
+            TalkDrawScene.objects(draw, shot: shot, captureID: captureID)
+        }
+    }
+
+    @discardableResult
+    func showRoadsterFrame(_ draw: TalkDraw, token: UUID) -> Bool {
+        present(draw, token: token) { draw, shot, captureID in
+            Self.roadsterCaptionObjects(draw, shot: shot, captureID: captureID)
+        }
+    }
+
+    /// Caption cards for the Roadster example. Rings, arrows, and ink stay as the talk scene built them.
+    private static func roadsterCaptionObjects(_ draw: TalkDraw, shot: ScreenShot, captureID: UUID) -> [Int: [ExplanationObject]] {
+        var result = TalkDrawScene.objects(draw, shot: shot, captureID: captureID)
+        let chips = RoadsterExplainCards.chips(in: draw, imageWidth: Double(shot.pixelWidth), imageHeight: Double(shot.pixelHeight))
+        for chip in chips {
+            let id = "td\(chip.markIndex)"
+            for key in Array(result.keys) {
+                guard var marks = result[key] else { continue }
+                let before = marks.count
+                marks.removeAll { $0.id == id }
+                if marks.count == before { continue }
+                if marks.isEmpty {
+                    result[key] = nil
+                } else {
+                    result[key] = marks
+                }
+            }
+            let object = ExplanationObject(
+                id: id, space: .capture, captureID: captureID,
+                geometry: ExplanationGeometry(kind: .card, size: .init(x: chip.width, y: chip.height, z: 0),
+                                              radius: RoadsterExplainCards.cardCornerRadius),
+                transform: ExplanationTransform(position: .init(x: chip.x, y: chip.y)),
+                style: ExplanationStyle(fill: .clear, stroke: .ink, lineWidth: RoadsterExplainCards.cardLineWidth),
+                text: chip.text, accessibleDescription: "Caption card: \(chip.text)")
+            result[chip.beat, default: []].append(object)
+        }
+        return result
+    }
+
+    private func present(_ draw: TalkDraw, token: UUID,
+                         objects: (TalkDraw, ScreenShot, UUID) -> [Int: [ExplanationObject]]) -> Bool {
         guard token == self.token, let capture, let shot, var identity else { return false }
         hideTask?.cancel()
         hideTask = nil
-        let grouped = TalkDrawScene.objects(draw, shot: shot, captureID: capture.geometry.captureID)
+        let grouped = objects(draw, shot, capture.geometry.captureID)
         shown = grouped.keys.sorted().flatMap { grouped[$0] ?? [] }
         pending = [:]
         identity.revision += 1

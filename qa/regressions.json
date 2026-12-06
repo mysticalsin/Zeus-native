@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1755",
+      "failure": "The Roadster example's explain caption was a one-point label the canvas could hide beside the pen. That caption is now a chip whose words sit in the box, admitted with the sentence that is speaking, and kept off the ring. A bird or a bread ask stays off this example.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RoadsterExplainCardsTests.swift",
+        "function": "roadsterExplainCaptionsAreCardsWhileThatSentencePlays"
+      }
     }
   ]
 }
