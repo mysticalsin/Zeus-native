@@ -13,6 +13,19 @@ import Testing
         DisplayMap(id: 4, frame: CGRect(x: 1920, y: 0, width: 3840, height: 2160), scale: 1),
     ])
 
+    @Test func anAccessibilityPointOnTheSecondDisplayStaysThere() {
+        let mapper = ScreenCoordinateMapper(displays: [
+            DisplayMap(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900), scale: 1),
+            DisplayMap(id: 2, frame: CGRect(x: 1440, y: 0, width: 1440, height: 900), scale: 1),
+        ])
+        let main = mapper.convert(CGPoint(x: 120, y: 110), from: .ax, to: .screen, context: MapContext())
+        let side = mapper.convert(CGPoint(x: 1560, y: 110), from: .ax, to: .screen, context: MapContext())
+        #expect(mapper.display(containing: main!)?.id == 1)
+        #expect(mapper.display(containing: side!)?.id == 2)
+        #expect(mapper.display(containing: CGPoint(x: 1440, y: 10))?.id == 2)
+        #expect(!CGRect(x: 0, y: 0, width: 1440, height: 900).contains(side!))
+    }
+
     @Test func companionNeverDrivesTheSystemPointer() {
         #expect(CompanionActuation.movesSystemPointer == false)
     }

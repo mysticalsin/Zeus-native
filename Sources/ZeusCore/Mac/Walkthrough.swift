@@ -10,12 +10,15 @@ public struct Walkthrough: Equatable, Sendable {
         public var targetLabel: String?
         /// When true, the tour waits for a click on the target before "next" advances it.
         public var waitForClick: Bool
+        /// 1-based display for this step. A label without coordinates can still name a screen.
+        public var screen: Int?
 
-        public init(say: String, target: PointTarget? = nil, targetLabel: String? = nil, waitForClick: Bool = false) {
+        public init(say: String, target: PointTarget? = nil, targetLabel: String? = nil, waitForClick: Bool = false, screen: Int? = nil) {
             self.say = say
             self.target = target
             self.targetLabel = targetLabel
             self.waitForClick = waitForClick
+            self.screen = screen
         }
 
         /// A click wait needs a ring on screen. A missing control does not hold the tour.
@@ -74,7 +77,7 @@ public struct Walkthrough: Equatable, Sendable {
             }
             let label = item["target"]?.stringValue ?? item["label"]?.stringValue
             let wait = item["wait"]?.boolValue ?? item["waitForClick"]?.boolValue ?? (target != nil)
-            return Step(say: say, target: target, targetLabel: label, waitForClick: wait)
+            return Step(say: say, target: target, targetLabel: label, waitForClick: wait, screen: screen)
         }
         guard steps.count == raw.count else { return nil }
         return Walkthrough(title: payload["title"]?.stringValue ?? "", steps: steps)
@@ -130,6 +133,63 @@ public struct WalkthroughSession: Equatable, Sendable {
         if ["back", "go back", "previous"].contains(t) { return "back" }
         if ["stop", "cancel", "stop the tour", "end tour"].contains(t) { return "cancel" }
         return nil
+    }
+}
+
+/// Which display a walkthrough step is on, and whether a click there can advance it.
+public struct WalkthroughDisplay: Equatable, Sendable {
+    public var id: Int
+    public var frame: CGRect
+
+    public init(id: Int, frame: CGRect) {
+        self.id = id
+        self.frame = frame
+    }
+}
+
+/// A labeled control already mapped onto one display.
+public struct WalkthroughLabelMatch: Equatable, Sendable {
+    public var displayID: Int
+    /// True when the label matches exactly. A partial match is used only when no exact label is on that display.
+    public var exact: Bool
+
+    public init(displayID: Int, exact: Bool) {
+        self.displayID = displayID
+        self.exact = exact
+    }
+}
+
+public enum WalkthroughDisplayAdvance {
+    /// A step that names no display still accepts the click. A named display accepts only that display.
+    public static func admits(clickDisplay: Int?, stepDisplay: Int?) -> Bool {
+        guard let stepDisplay else { return true }
+        return clickDisplay == stepDisplay
+    }
+
+    /// The display whose frame contains the click. The far edges belong to the next display.
+    public static func displayID(of click: CGPoint, among displays: [WalkthroughDisplay]) -> Int? {
+        guard click.x.isFinite, click.y.isFinite else { return nil }
+        return displays.first { item in
+            item.frame.width > 0 && item.frame.height > 0 && item.frame.contains(click)
+        }?.id
+    }
+
+    public static func admits(click: CGPoint, stepDisplay: Int?, among displays: [WalkthroughDisplay]) -> Bool {
+        admits(clickDisplay: displayID(of: click, among: displays), stepDisplay: stepDisplay)
+    }
+
+    /// Index of the control on the named display. Exact labels win. Another display is not chosen.
+    /// When the step names no display, the first exact label wins, then the first partial label.
+    public static func chosenIndex(_ matches: [WalkthroughLabelMatch], namedDisplay: Int?) -> Int? {
+        func pick(_ exact: Bool, display: Int?) -> Int? {
+            matches.firstIndex { match in
+                match.exact == exact && (display == nil || match.displayID == display)
+            }
+        }
+        if let namedDisplay {
+            return pick(true, display: namedDisplay) ?? pick(false, display: namedDisplay)
+        }
+        return pick(true, display: nil) ?? pick(false, display: nil)
     }
 }
 

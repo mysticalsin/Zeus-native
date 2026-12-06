@@ -57,6 +57,32 @@ struct ScreenAwarenessTests {
 
 @Suite("L4 guided present")
 struct GuidedPresentTests {
+    @Test func aShareOnTheOtherDisplayDoesNotAdvance() {
+        let main = ScreenShot(jpegData: Data(), label: "screen 1", pixelWidth: 1440, pixelHeight: 900,
+                              displayFrame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+        let side = ScreenShot(jpegData: Data(), label: "screen 2", pixelWidth: 1440, pixelHeight: 900,
+                              displayFrame: CGRect(x: 1440, y: 0, width: 1440, height: 900))
+        let snapshot = AXSnapshot(id: 1, app: "Notes", elements: [
+            AXSnapshotElement(role: "AXButton", label: "Share", frame: CGRect(x: 100, y: 100, width: 40, height: 20)),
+            AXSnapshotElement(role: "AXButton", label: "Share", frame: CGRect(x: 1540, y: 100, width: 40, height: 20)),
+        ])
+        let step = Walkthrough.Step(say: "Click Share", targetLabel: "Share", waitForClick: true, screen: 2)
+        guard let target = GuidedPresent.resolve(step: step, shots: [main, side], snapshot: snapshot) else {
+            Issue.record("the second display's Share was not resolved")
+            return
+        }
+        #expect(target.displayID == 2)
+        #expect(target.displayFrame == side.displayFrame)
+        #expect(side.displayFrame.contains(target.screenPoint))
+        #expect(!main.displayFrame.contains(target.screenPoint))
+        #expect(GuidedPresent.clickHits(target.screenPoint, target: target))
+        #expect(!GuidedPresent.clickHits(CGPoint(x: 120, y: 790), target: target))
+        let onlyMain = AXSnapshot(id: 2, app: "Notes", elements: [
+            AXSnapshotElement(role: "AXButton", label: "Share", frame: CGRect(x: 100, y: 100, width: 40, height: 20)),
+        ])
+        #expect(GuidedPresent.resolve(step: step, shots: [main, side], snapshot: onlyMain) == nil)
+    }
+
     @Test func clickMustLandInsideTolerance() {
         let shot = ScreenShot(jpegData: Data(), label: "screen 1", pixelWidth: 1280, pixelHeight: 720,
                               displayFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
