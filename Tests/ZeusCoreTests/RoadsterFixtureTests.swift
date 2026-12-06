@@ -270,4 +270,74 @@ import Testing
         }
         #expect(reason.contains("path"))
     }
+
+    @Test func thrustAndReactionForceStayLabeled() throws {
+        var player = RoadsterPlayer()
+        player.clock.seek(to: 100)
+        let frame = try player.frame()
+        #expect(frame.mark("thrust")?.kind == .arrow)
+        #expect(frame.mark("thrust-label")?.text == "reaction force")
+        #expect(frame.mark("thrust-label")?.accessibleDescription.contains("reaction force") == true)
+    }
+
+    @Test func bothLabelsStayInAccessibleText() throws {
+        var player = RoadsterPlayer()
+        player.clock.seek(to: 100)
+        let scene = try player.admittedScene()
+        #expect(scene.objects["ramp-card"]?.text == "ramp jump")
+        #expect(scene.objects["ramp-card"]?.accessibleDescription.contains("ramp jump") == true)
+        #expect(scene.objects["hover-card"]?.text == "hypothetical hover")
+        #expect(scene.objects["hover-card"]?.accessibleDescription.contains("hypothetical hover") == true)
+        let frame = VisualPrimitiveRenderer.render(scene)
+        #expect(frame.mark("ramp-card")?.text == "ramp jump")
+        #expect(frame.mark("hover-card")?.text == "hypothetical hover")
+    }
+
+    @Test func orderOfLabelsFollowsSpeech() throws {
+        let speech = RoadsterFixture.buildEvents.map(\.speech.text)
+        let joined = speech.joined(separator: " ")
+        let ramp = try #require(joined.range(of: "ramp jump"))
+        let hover = try #require(joined.range(of: "hypothetical hover"))
+        let reaction = try #require(joined.range(of: "reaction force"))
+        #expect(ramp.lowerBound < hover.lowerBound)
+        #expect(hover.lowerBound < reaction.lowerBound)
+        var player = RoadsterPlayer()
+        player.clock.seek(to: 100)
+        let ids = try player.frame().admitted.map(\.cueID)
+        let rampIndex = try #require(ids.firstIndex(of: "jump-label"))
+        let hoverIndex = try #require(ids.firstIndex(of: "hover-show"))
+        let thrustIndex = try #require(ids.firstIndex(of: "thrust-up"))
+        #expect(rampIndex < hoverIndex)
+        #expect(hoverIndex < thrustIndex)
+    }
+
+    @Test func illustrativeCarCalloutStaysLabeled() throws {
+        var player = RoadsterPlayer()
+        player.clock.seek(to: 0.5)
+        let callout = try #require(try player.frame().mark("car-label"))
+        #expect(callout.kind == .callout)
+        #expect(callout.text == "illustrative car")
+        #expect(callout.flatFallback == false)
+    }
+
+    @Test func aUserHideRejectsAStaleModelPatch() throws {
+        var player = RoadsterPlayer()
+        player.clock.seek(to: 100)
+        let before = try player.admittedScene()
+        var hiddenStyle = try #require(before.objects["thrust"]).style
+        hiddenStyle.opacity = 0
+        let hidden = try ExplanationSceneReducer.applyingOperations([
+            .update(id: "thrust", patch: .init(style: hiddenStyle)),
+        ], to: before, resultingRevision: before.revision + 1)
+        #expect(hidden.objects["thrust"]?.style.opacity == 0)
+        #expect(VisualPrimitiveRenderer.render(hidden).mark("thrust") == nil)
+        #expect(hidden.objects["ramp"] == before.objects["ramp"])
+        var late = RoadsterFixture.followUp(baseRevision: before.revision)
+        late.revision = before.revision + 1
+        var blocked: ExplanationFailure?
+        do { _ = try ExplanationSceneReducer.applying(late, to: hidden, activeTurn: late.turnID) }
+        catch let error as ExplanationFailure { blocked = error }
+        #expect(blocked == .revisionConflict)
+        #expect(hidden.objects["thrust"]?.style.opacity == 0)
+    }
 }

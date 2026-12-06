@@ -124,6 +124,23 @@ import Testing
         #expect(afterColor.objects["step-2"]?.style.fill == .blue)
     }
 
+    @Test func aCommandOrABareExplainReturnsNoPlan() {
+        #expect(ExplainSceneBuilder.plan(for: "explain") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "open Safari") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "How can I open Safari") == nil)
+        #expect(ExplainSceneBuilder.plan(for: "point at the password") == nil)
+    }
+
+    @Test func subjectCardNamesTheRequest() throws {
+        let lever = try #require(ExplainSceneBuilder.plan(for: "Explain how a lever lifts a load"))
+        var player = ExplainScenePlayer(plan: lever)
+        player.clock.seek(to: 100)
+        let card = try #require(try player.frame().mark("subject-card"))
+        #expect(card.text?.contains("lever") == true)
+        #expect(card.text?.contains("ramp jump") == false)
+        #expect(card.accessibleDescription.isEmpty == false)
+    }
+
     private func stepTexts(_ plan: ExplainScenePlan) -> [String] {
         var texts: [String] = []
         for event in plan.events {
