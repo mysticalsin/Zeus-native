@@ -1628,6 +1628,8 @@ final class VoiceTurnController {
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
+    /// The opening beat is on screen when the first line is queued. Later beats appear when that
+    /// phrase's audio starts. A 0.7s gap is only the silent sketch. Sample counts are not guessed here.
     private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
@@ -1640,13 +1642,43 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         if ready {
-            presenter.reveal(sentence: 0, token: token)
             let indexes = Array(Set(draw.marks.map(\.at))).sorted()
+            let speaking = speak && turn.speaksWhileDrawing
+            if let first = indexes.first {
+                presenter.reveal(sentence: first, token: token)
+            }
             explainReveal = Task { @MainActor [weak self] in
-                for beat in indexes.dropFirst() {
-                    try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
-                    guard !Task.isCancelled else { return }
-                    self?.presenter.reveal(sentence: beat, token: token)
+                var shown = Set(indexes.prefix(1))
+                var sawSpeech = false
+                var quietSince: Date?
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = Date().timeIntervalSince(self.explainBegan)
+                    let due = VoiceVisualExplainPlayback.visibleBeats(
+                        markIndexes: indexes,
+                        phraseCount: turn.phrases.count,
+                        audioStarts: self.explainAudioStarts,
+                        elapsed: elapsed,
+                        speak: speaking
+                    )
+                    for beat in due where shown.insert(beat).inserted {
+                        self.presenter.reveal(sentence: beat, token: token)
+                    }
+                    if indexes.allSatisfy({ shown.contains($0) }) { break }
+                    if speaking {
+                        if self.speaker.isSpeaking || self.explainAudioStarts.contains(where: { $0 != nil }) {
+                            sawSpeech = true
+                        }
+                        if self.speaker.isSpeaking {
+                            quietSince = nil
+                        } else if sawSpeech {
+                            if quietSince == nil { quietSince = Date() }
+                            if let quietSince, Date().timeIntervalSince(quietSince) >= 0.2 { break }
+                        } else if elapsed >= VoiceVisualExplainPlayback.silentGap {
+                            break
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.finishExplainDrawing(token: token, speak: speak)
