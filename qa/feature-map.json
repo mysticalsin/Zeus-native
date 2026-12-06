@@ -719,7 +719,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, a sample fake clock, and an overlay clock driven by provider speech samples and playhead marks. No drawn overlay, no TTS playback, no capture, no reference-recording parity."
     },
     {
       "id": "portable-roadster-visuals",
@@ -3513,7 +3513,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. The overlay clock stays at zero until a provider speech sample or a rendered playhead mark arrives. Samples advance the playhead after converting onto the clock rate, and a leftover frame stays with the rate that produced it. An alignment mark places a phrase cue and does not move the playhead, so a cue whose atMs is zero stays hidden until the playhead reaches that mark. An alignment that does not fit its phrase is dropped and does not block that phrase. Pause holds both inputs and keeps a cue speech already reached. A rendered mark seeks forward and does not rewind. Cancellation drops the cues. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3570,6 +3570,34 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "providerSamplesAndPlayheadMarksMoveTheOverlayClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "anAlignmentMarkHoldsTheCueUntilSamplesReachIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "aProviderRateConvertsOntoTheClockWithoutAWallClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "aConflictingPhraseAndABadSampleRateAreRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "aRateChangeDoesNotSpendAnotherRatesRemainder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "pauseKeepsACueThatSpeechAlreadyReached"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualOverlayClockTests.swift",
+              "function": "anEarlyAlignmentPastThePhraseDoesNotBlockThatPhrase"
             }
           ]
         },
