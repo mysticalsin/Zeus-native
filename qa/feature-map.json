@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, a scripted accessibility-notice device session across displays, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility API, VoiceOver, Totos run, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,49 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-device-e2e",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A device session advances a walkthrough once when an accessibility notification changes the grounded control. A mouse-down name does not. A focus notice that does not change focus or value does not. A wrong control, a layout shift on a click step, a window change, a destroyed control, two controls with the same id, and an untrusted tree do not. A stale capture, or a focus that arrives in the same notice as a move onto another display, is grounded again and does not advance until a later notification. A display whose AppKit origin is negative is derived from the frame. The same notice cannot advance the next step. No live Accessibility tree is read.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aLiveDeviceWalkthroughAdvancesOnceAcrossDisplays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aMouseDownNameDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aStaleCaptureDoesNotAdvanceUntilRegrounded"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aFocusOnTheMovedDisplayDoesNotAdvanceInThatNotice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "anUntrustedTreeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "twoControlsWithTheSameIdentityDoNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aDestroyedControlDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aFocusNoticeWithoutAStateChangeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughDeviceSessionTests.swift",
+              "function": "aScrollStepAdvancesWhenItsFrameMoves"
             }
           ]
         },
