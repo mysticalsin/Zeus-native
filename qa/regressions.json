@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "The open island capsule used a 1 pt stroke inside its black fill, so the measured gap around the selected pill collapsed to 2 pt.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/IslandCapsuleChromeTests.swift",
+        "function": "thePillKeepsAGapInsideTheHairline"
+      }
+    },
+    {
+      "id": "REG-1603",
+      "failure": "A selected daily icon on the island capsule drew as a plain icon, and the capsule rim was a 1 pt stroke inside the fill instead of the half-point hairline.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_island_capsule_polish.py",
+        "function": "test_the_open_capsule_uses_that_hairline"
+      }
     }
   ]
 }

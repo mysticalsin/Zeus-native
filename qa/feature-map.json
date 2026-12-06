@@ -9904,6 +9904,29 @@
               "function": "githubLinkIsThePublicRepo"
             }
           ]
+        },
+        {
+          "id": "F13.island-capsule-chrome",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The open island tab capsule stays black. Its rim is a 0.5 pt hairline centered on the edge, so the gap around the 28 pt pill stays above the 2 pt left by a 1 pt inside stroke. A selected daily icon uses the same pill as a primary tab, and unselected icons are white at 0.85. Pure geometry on current source. Does not prove how the glass looks on a real desktop.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/IslandCapsuleChromeTests.swift",
+              "function": "theHairlineIsOnePixelAtTwoX"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/IslandCapsuleChromeTests.swift",
+              "function": "thePillKeepsAGapInsideTheHairline"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/IslandCapsuleChromeTests.swift",
+              "function": "aSelectedDailyIconUsesTheSamePill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/IslandCapsuleChromeTests.swift",
+              "function": "unselectedIconsStayAtTheMeasuredWhite"
+            }
+          ]
         }
       ]
     },
