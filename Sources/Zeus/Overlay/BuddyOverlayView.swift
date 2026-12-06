@@ -109,28 +109,27 @@ struct SparkView: View {
     }
 }
 
-/// Five bars driven by the mic level; idles on a slow sine until real audio arrives (PR 03).
+/// Five bars driven by a real mic level. Silence and a finished task draw nothing, so the gold bars
+/// do not keep flashing after the answer when no one is speaking.
 struct WaveformView: View {
     let level: Double?
-    /// Hidden bars must not tick: an always-on .animation timeline redrew the overlay every frame.
+    /// Hidden bars must not tick: an always-on timeline redrew the overlay every frame.
     var active = true
     var reduceMotion = false
     private let profile: [Double] = [0.4, 0.7, 1, 0.7, 0.4]
 
+    private var showsBars: Bool {
+        PostTaskStatusClear.microphoneFlashes(listening: active, level: level ?? 0)
+    }
+
     var body: some View {
-        if active {
-            if reduceMotion {
-                staticBars
-            } else {
-                DisplaySynchronizedView(preferredFramesPerSecond: Motion.ambientFPS) { context in
-                    bars(at: context.date)
-                }
-            }
+        if showsBars, let level {
+            bars(level: level)
         }
     }
 
-    private var staticBars: some View {
-        let value = min(max(level ?? 0.5, 0), 1)
+    private func bars(level: Double) -> some View {
+        let value = min(max(level, 0), 1)
         return HStack(alignment: .center, spacing: 2) {
             ForEach(0..<5, id: \.self) { index in
                 Capsule()
@@ -139,21 +138,7 @@ struct WaveformView: View {
             }
         }
         .frame(height: 16)
-    }
-
-    private func bars(at date: Date) -> some View {
-        let t = date.timeIntervalSinceReferenceDate
-        return HStack(alignment: .center, spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                let simulated = 0.45 + 0.45 * sin(t * 9 + Double(index) * 1.3) * sin(t * 2.3)
-                let value = min(max(level ?? abs(simulated), 0), 1)
-                Capsule()
-                    .fill(Theme.bolt)
-                    .frame(width: 2, height: 3 + pow(value, 0.76) * 10 * profile[index] + 1.5 * sin(t * 3.6 + Double(index)))
-            }
-        }
-        .frame(height: 16)
-        .shadow(color: Theme.bolt.opacity(0.7), radius: 4)
+        .shadow(color: Theme.bolt.opacity(reduceMotion ? 0 : 0.7), radius: reduceMotion ? 0 : 4)
     }
 }
 

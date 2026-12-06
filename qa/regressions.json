@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "After a task finished, the Playing bolt chrome stayed beside Zeus and the gold microphone bars kept flashing.",
+      "features": ["F09"],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "aFinishedTaskClearsPlayingChromeAndStopsTheMicFlash"
+      }
     }
   ]
 }
