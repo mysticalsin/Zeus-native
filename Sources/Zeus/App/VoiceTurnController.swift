@@ -1076,8 +1076,9 @@ final class VoiceTurnController {
             return speakInstant(local, transcript: transcript, speak: speak)
         }
         if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
+            let found = await ScreenTextFinder.frontDisplay()
+            let packet = ExplainWalkthroughCaptureShare.admit(explainCaptureOffer(transcript, words: found))
+            if let turn = packet.explainTurn {
                 return presentProtocolExplain(turn, transcript: transcript, speak: speak)
             }
         }
@@ -1625,6 +1626,46 @@ final class VoiceTurnController {
         }
         remember(transcript, question)
         return TurnResult(spoken: question)
+    }
+
+    /// Screen Recording is an input. This does not request it, and it does not attach pixels.
+    private func explainCaptureOffer(_ transcript: String, words: [ScreenTextFinder.Box]) -> ExplainWalkthroughCaptureShare.Offer {
+        let granted = screenPermission()
+        let readable = granted && !words.isEmpty
+        return ExplainWalkthroughCaptureShare.Offer(
+            flow: .explain,
+            utterance: transcript,
+            screenRecordingGranted: granted,
+            pixelsAuthorized: false,
+            showZeusInShare: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            captureRevision: readable ? 0 : -1,
+            displayID: readable ? "front" : "",
+            windowID: readable ? "front" : "",
+            words: words.map { ExplainWalkthroughCaptureShare.Word(id: $0.id, text: $0.text, fromZeusSurface: false) },
+            wantedTargetID: nil,
+            heldRevision: nil
+        )
+    }
+
+    /// Local tour shots stay only when this look is a current, granted capture. Pixels are not attached.
+    private func walkthroughCaptureOffer(title: String, shots: [ScreenShot]) -> ExplainWalkthroughCaptureShare.Offer {
+        let granted = screenPermission()
+        let readable = granted && !shots.isEmpty
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let utterance = (trimmed.isEmpty || VoiceVisualExplainRouter.handles(trimmed)) ? "how do I continue" : trimmed
+        return ExplainWalkthroughCaptureShare.Offer(
+            flow: .walkthrough,
+            utterance: utterance,
+            screenRecordingGranted: granted,
+            pixelsAuthorized: false,
+            showZeusInShare: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            captureRevision: readable ? 0 : -1,
+            displayID: readable ? "turn" : "",
+            windowID: readable ? "front" : "",
+            words: [],
+            wantedTargetID: nil,
+            heldRevision: nil
+        )
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
@@ -2215,7 +2256,8 @@ final class VoiceTurnController {
                     let tour = Walkthrough.parse(action.payload)
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let share = ExplainWalkthroughCaptureShare.admit(self.walkthroughCaptureOffer(title: tour.title, shots: shots))
+                        WalkthroughController.shared.start(tour, screenshots: share.localCaptureAllowed ? shots : [])
                         return nil
                     }
                 case .presentCard:

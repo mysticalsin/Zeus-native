@@ -49,6 +49,15 @@ GROUPS = {
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
     ),
+    # Foundation only. Explain and walkthrough share one capture decision. No ScreenCaptureKit,
+    # no permission prompt, and no image bytes.
+    "explain-walkthrough-capture": (
+        core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift",
+             "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift",
+             "VoiceVisual/VoiceVisualExplain.swift", "VoiceVisual/ExplainWalkthroughCaptureShare.swift",
+             "Walkthrough/WalkthroughMachine.swift"),
+        tests("ExplainWalkthroughCaptureShareTests"),
+    ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
              "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",
