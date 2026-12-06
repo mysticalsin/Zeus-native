@@ -211,7 +211,9 @@ struct MotionEffect: ViewModifier {
     var active: Bool
     var enabled: Bool = true
     /// Uses `Motion.pressedScale` only while active, enabled, and motion is allowed.
+    /// `scale` replaces that shrink. Top-bar icons pass a grow.
     var presses: Bool = false
+    var scale: CGFloat? = nil
     var curve: Curve = .feedback
     /// Replaces the system value when set, including `false` (`PressableStyle`'s override).
     var forced: Bool? = nil
@@ -223,7 +225,7 @@ struct MotionEffect: ViewModifier {
     func body(content: Content) -> some View {
         let reduced = resolved
         content
-            .scaleEffect(presses && active && enabled && !reduced ? Motion.pressedScale : 1)
+            .scaleEffect(presses && active && enabled && !reduced ? (scale ?? Motion.pressedScale) : 1)
             .animation(animation(reduced), value: active)
             .preference(key: MotionLiveSampleKey.self, value: reduced)
     }
