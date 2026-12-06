@@ -146,13 +146,13 @@
       "id": "F38",
       "capability": "Reference parity for this slice",
       "evidence": "unmeasured",
-      "implementation": "none",
-      "normal_test": "not run",
-      "failure_test": "not run",
+      "implementation": "Sources/ZeusCore/VoiceVisual/VoiceVisualBeatCompare.swift",
+      "normal_test": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift noRecordingStaysUnmeasured",
+      "failure_test": "Tests/ZeusCoreTests/VoiceVisualBeatCompareTests.swift aVerdictFieldCannotAuthorizeAMeasurement",
       "accessibility_test": "not run",
-      "measurement": "No authorized reference recording was compared.",
+      "measurement": "The checkout calls VoiceVisualBeatCompare with no recording. The verdict is unmeasured. A supplied authorized manifest can record onset deltas, and those deltas are not a measured pass.",
       "status": "unmeasured",
-      "evidence_link": ""
+      "evidence_link": "qa/feature-map.json F09.voice-visual-beat-compare"
     }
   ]
 }
