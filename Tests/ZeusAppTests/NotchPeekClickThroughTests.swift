@@ -44,7 +44,8 @@ import ZeusCore
         // Fixture width: the hardware notch is 184 pt.
         #expect(notch.layoutSize.width == 184)
         #expect(size.width == AgentPeekCardLayout.islandWidth(notchWidth: notch.layoutSize.width, floor: 440))
-        #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
+        let extra: CGFloat = model.approval?.extraHeight(barHeight: max(notch.layoutSize.height, 30)) ?? 0
+        #expect(size.height == 32 + 98 + extra)
     }
 
     // MARK: Controller wiring
