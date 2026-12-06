@@ -43,7 +43,7 @@ final class BuddyModel {
     /// 0 → 1 while the arrival ring expands; 1 means hidden.
     var strikeProgress: Double = 1
 
-    /// Live mic level 0…1. nil until audio capture lands; the waveform then idles on its own.
+    /// Live mic level, 0 to 1, while a listen is hearing sound. Nil keeps the yellow bars off.
     var audioLevel: Double?
 
     var sparkVisible: Bool {

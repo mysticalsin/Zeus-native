@@ -154,6 +154,12 @@ final class VoiceTurnController {
     /// A spoken turn just finished. The chat window uses this to leave after an idle wait.
     var onTurnFinished: @MainActor () -> Void = {}
 
+    /// Explain drawing ended while Always On is off. Restarts the three-second stuck-chrome clock.
+    var onStuckChrome: @MainActor () -> Void = {}
+
+    /// Yellow mic bars. A late level after the listen ends cannot turn them back on.
+    private var micIndicator = MicIndicator()
+
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
 
@@ -181,11 +187,11 @@ final class VoiceTurnController {
         self.presenter = presenter ?? TalkVisualPresenter()
         let levels = levelSlot
         let partials = partialSlot
-        speech.onLevel = { [weak buddy, levels] level in
+        speech.onLevel = { [weak self, levels] level in
             guard levels.offer(level) else { return }
             Task { @MainActor in
                 while let next = levels.take() {
-                    buddy?.model.audioLevel = next
+                    self?.publishMicLevel(next)
                 }
             }
         }
@@ -449,8 +455,8 @@ final class VoiceTurnController {
         heardSomething = false
         FastPath.shared.reset()
         liveWords.clear()
-        buddy.model.audioLevel = 0
         buddy.listen()
+        publishMicLevel(nil)
         // Screens are captured while you talk, so the answer isn't waiting on them.
         screenshotsTask = Task { await seams.captureScreens() }
         // With Chrome in front, the extension reads the page you're looking at.
@@ -467,6 +473,7 @@ final class VoiceTurnController {
             return
         }
         listening = false
+        publishMicLevel(nil)
         speech.onCaptureFailure = nil
         talkSession = nil
         turnReleasedAt = .now
@@ -547,7 +554,7 @@ final class VoiceTurnController {
         turnEngine = nil
         seams.duckEnd()
         liveWords.clear()
-        buddy.model.audioLevel = nil
+        publishMicLevel(nil)
         buddy.model.captionVisible = false
         buddy.idle()
         return true
@@ -672,7 +679,7 @@ final class VoiceTurnController {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         turnEngine = nil
-        buddy.model.audioLevel = nil
+        publishMicLevel(nil)
         speech.noteDelivered(generation: generation)
         return await complete(transcript: transcript, finalAt: .now)
     }
@@ -1771,8 +1778,8 @@ final class VoiceTurnController {
     }
 
     /// The marks stay up through the last spoken sentence, then the presenter keeps them a few seconds.
-    /// Also clears the bolt caption / pointing chrome so "Playing" (and other task words) do not stick
-    /// beside Zeus after the answer is done, especially when Always On (bolt in notch) is off.
+    /// The caption leaves in about three seconds. When Always On is off, stuck "Playing"
+    /// beside Zeus leaves on that clock. A guide that is still flying, or flying home, is not idled.
     func finishExplainDrawing(token: UUID, speak: Bool) async {
         if speak {
             while speaker.isSpeaking {
@@ -1781,14 +1788,32 @@ final class VoiceTurnController {
             }
         }
         presenter.answerFinished(token: token)
-        if PostTaskStatusClear.hideCaptionWhenFinished {
-            buddy.hideCaption()
+        let alwaysOn = AvatarStatus.shared.alwaysInNotch
+        let finish = PostTaskStatusClear.explainFinish(
+            alwaysOn: alwaysOn,
+            listening: listening,
+            conversationActive: wakeConversationActive,
+            activity: buddy.postTaskActivity()
+        )
+        if let delay = finish.hideCaptionAfter {
+            buddy.hideCaption(after: delay)
         }
-        if PostTaskStatusClear.shouldReturnAvatarToIdle(
-            conversationActive: wakeConversationActive, listening: listening
-        ) {
+        if finish.idleNow {
             buddy.idle()
+        } else if PostTaskStatusClear.shouldArmStuckChromeDismiss(
+            alwaysOn: alwaysOn,
+            listening: listening,
+            conversationActive: wakeConversationActive
+        ) {
+            onStuckChrome()
         }
+    }
+
+    /// Writes the yellow bars only when the drawn level changes. A closed listen forces them off.
+    private func publishMicLevel(_ raw: Double?) {
+        _ = micIndicator.sample(listening: listening, level: raw)
+        let shown = micIndicator.level
+        if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
     private func flyGuide(_ plan: ExplainShowcase, at elapsed: TimeInterval, shot: ScreenShot, label: String) {
@@ -2237,12 +2262,12 @@ final class VoiceTurnController {
                                 self.speaker.speak(Self.voiced(beat.spoken), onStart: { [weak self] in
                                     self?.buddy.showCaption(beat.bolt)
                                     if isLast {
-                                        self?.buddy.hideCaption(after: 4.5)
+                                        self?.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                                     }
                                 })
                             }
                         } else {
-                            self.buddy.hideCaption(after: 4.5)
+                            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
                         }
                         return nil
                     }
