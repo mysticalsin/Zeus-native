@@ -2220,6 +2220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The loop also ends when Sound feedback is turned off or Meeting mode begins, not only when the agents stop.
         let loopWanted = working > 0 && SettingsStore.shared.bool("sound.runningLoop") && extras.soundsOn && !MeetingState.active
         if loopWanted { ZeusSound.startRunningLoop() } else { ZeusSound.stopRunningLoop() }
+        if dictation != nil { dictation.syncMurmurBed() }
         WelcomeBackCoordinator.shared.poll(notch: notch)
         let options = SettingsStore.shared
         agentsAwake.set(options.bool("general.keepAwake") && working > 0)
@@ -2235,6 +2236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
                     && PolyglotController.shared.activeSource != .system)
             MeetingState.refresh(ownMicInUse: ownMic)
+            if dictation != nil { dictation.syncMurmurBed() }
             earbudsWatch.poll()
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
             let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))

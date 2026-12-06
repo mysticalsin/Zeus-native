@@ -261,6 +261,11 @@ GROUPS = {
              "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),
         tests("ChimeTests", "FinishChimeGateTests"),
     ),
+    # Foundation only. Murmur bed gain and the gray Music note. No player and no window.
+    "murmur-music-polish": (
+        core("Dictation/MurmurAmbientBed.swift", "Present/MusicIconSelection.swift"),
+        tests("MurmurAmbientBedTests", "MusicIconSelectionTests"),
+    ),
     # Foundation only. Snippets and link cleaning. No pasteboard and no network.
     "text-tools": (
         core("TopBar/SnippetDesk.swift", "TopBar/LinkClean.swift"),

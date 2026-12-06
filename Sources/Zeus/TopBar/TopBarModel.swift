@@ -703,6 +703,8 @@ final class TopBarModel {
     var isDraggingFiles = false
     /// The mic is listening for a spoken approval answer.
     var micListening = false
+    /// Gray wash under an open Murmur turn. 0 hides it. It is not a speaker loop.
+    var murmurBedOpacity: Double = 0
     var micLevel: Double = 0
     /// The talk key is held. Copied from the flag the hotkey already publishes. The indicator only reads it.
     var talkHeld = false
