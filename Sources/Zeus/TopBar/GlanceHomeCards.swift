@@ -15,42 +15,49 @@ extension EnvironmentValues {
 
 struct GlanceCard<Content: View>: View {
     var tint: Color
-    @Environment(\.homeBackdropScrim) private var scrim
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
-        let home = CardFinish.home
-        let padded = content
+        content
             .padding(.horizontal, 15)
             .padding(.vertical, 13)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(GlanceCardSurface(tint: tint))
+            .cardHoverLift()
+    }
+}
+
+/// Home's gray selected card: the same fill, rim, and corner on every widget, and on Murmure and Music.
+struct GlanceCardSurface: ViewModifier {
+    var tint: Color
+    @Environment(\.homeBackdropScrim) private var scrim
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: GlanceTopBar.cardRadius, style: .continuous)
+        let home = CardFinish.home
         // Settings > Appearance: Home style (Device, Borderless, Borderless colour) and Card style.
-        Group {
-            switch home.finish {
-            case nil:
-                padded
-                    .background {
-                        ZStack {
-                            if scrim > 0 { shape.fill(Color.black.opacity(scrim)) }
-                            if home.tinted { shape.fill(tint.opacity(0.16)) }
-                        }
+        switch home.finish {
+        case nil:
+            content
+                .background {
+                    ZStack {
+                        if scrim > 0 { shape.fill(Color.black.opacity(scrim)) }
+                        if home.tinted { shape.fill(tint.opacity(0.16)) }
                     }
-                    .clipShape(shape)
-            case .glass?, .liquidGlass?:
-                // Pure pitch-black card interior per owner preference, with a crisp edge rim so quiet cards still frame cleanly.
-                padded
-                    .background(shape.fill(Color.black))
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.24 : 0.18), Color.white.opacity(0.08)],
-                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .clipShape(shape)
-            case let finish?:
-                padded
-                    .background { if scrim > 0 { shape.fill(Color.black.opacity(scrim)) } }
-                    .notchCard(finish, radius: GlanceTopBar.cardRadius)
-            }
+                }
+                .clipShape(shape)
+        case .glass?, .liquidGlass?:
+            // Pure pitch-black card interior per owner preference, with a crisp edge rim so quiet cards still frame cleanly.
+            content
+                .background(shape.fill(Color.black))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(home.finish == .liquidGlass ? 0.24 : 0.18), Color.white.opacity(0.08)],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .clipShape(shape)
+        case let finish?:
+            content
+                .background { if scrim > 0 { shape.fill(Color.black.opacity(scrim)) } }
+                .notchCard(finish, radius: GlanceTopBar.cardRadius)
         }
-        .cardHoverLift()
     }
 }
 

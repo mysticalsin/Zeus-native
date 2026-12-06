@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Selecting Murmure or Music left the plain panel, so the gray card Home already uses for a selected widget never appeared. Wrapping Home again, or wrapping Today, Calendar, To-do, or Weather, was a different page.",
+      "features": ["F13"],
+      "check": "portable-murmur-music-gray",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SelectedPanelSurfaceTests.swift",
+        "function": "murmurAndMusicUseTheGraySelection"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The Murmure and Music gray-card rule could pass while the open page still drew the plain panel, or Home could be wrapped a second time.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_murmur_and_music_pages_wear_the_gray_card"
+      }
     }
   ]
 }
