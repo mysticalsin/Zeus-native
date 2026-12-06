@@ -16,6 +16,7 @@ permissions:
 
 # Each revision/event keeps its own run. A push cannot cancel the PR's required check,
 # and a later push cannot silently discard a revision that still needs validation.
+# The Windows packaging path smoke shares this group. It must not cancel a tip-exact macOS run.
 concurrency:
   group: zeus-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
@@ -379,10 +380,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Packaging path smoke on Windows, beside the macOS tip-exact jobs.
+  # No `needs:` on app or feature-map, so a long Mac run cannot skip or cancel it.
+  windows-path-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Packaging path smoke
+        id: test
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/zeus-results/windows-path-smoke"
+          python -m unittest discover -s qa/closed-loop/tests -p test_packaging_paths.py -v 2>&1 | tee "$RUNNER_TEMP/zeus-results/windows-path-smoke/test.log"
+      - name: Record exact revision and step outcomes
+        if: always()
+        env:
+          ZEUS_STEP_RESULTS: '{"test":"${{ steps.test.outcome }}"}'
+        run: python qa/closed-loop/gate.py record --job windows-path-smoke --output "$RUNNER_TEMP/zeus-results/windows-path-smoke"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zeus-check-windows-path-smoke
+          path: ${{ runner.temp }}/zeus-results/windows-path-smoke
+          if-no-files-found: error
+          retention-days: 30
+
   required-checks:
     name: required-checks
     if: always()
-    needs: [app, extension, release-scripts, feature-map]
+    needs: [app, extension, release-scripts, feature-map, windows-path-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -95,7 +95,8 @@ class RequiredGateTests(unittest.TestCase):
                     (root / f"{check}.log").write_text("command passed\n")
                 lines = {"app": "Test run with 2 tests in 1 suite passed",
                          "extension": "# tests 3\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0",
-                         "release-scripts": "Ran 13 tests in 1.0s\nOK"}
+                         "release-scripts": "Ran 13 tests in 1.0s\nOK",
+                         "windows-path-smoke": "Ran 3 tests in 1.0s\nOK"}
                 (root / "test.log").write_text(lines[job] + "\n")
                 if job == "app":
                     (root / "build.log").write_text("Build complete! (1.0s)\n")
@@ -429,7 +430,8 @@ class RequiredGateTests(unittest.TestCase):
         self.assert_blocked()
         native_path.write_text(original_native)
         self.refresh_file("app", "native-evidence/result.json")
-        for job, line in (("extension", "# tests 0\n"), ("release-scripts", "Ran 0 tests in 1.0s\nOK\n")):
+        for job, line in (("extension", "# tests 0\n"), ("release-scripts", "Ran 0 tests in 1.0s\nOK\n"),
+                           ("windows-path-smoke", "Ran 0 tests in 1.0s\nOK\n")):
             with self.subTest(job=job):
                 log = self.root(job) / "test.log"
                 original = log.read_text()
@@ -450,7 +452,8 @@ class RequiredGateTests(unittest.TestCase):
 
     def test_failed_or_skipped_test_summaries_do_not_pass(self):
         cases = (("extension", "# tests 3\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 1\n# todo 0\n"),
-                 ("release-scripts", "Ran 3 tests in 1.0s\nFAILED (failures=1)\n"))
+                 ("release-scripts", "Ran 3 tests in 1.0s\nFAILED (failures=1)\n"),
+                 ("windows-path-smoke", "Ran 3 tests in 1.0s\nFAILED (failures=1)\n"))
         for job, text in cases:
             with self.subTest(job=job):
                 log = self.root(job) / "test.log"
@@ -855,10 +858,17 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("ZEUS_NEEDS_JSON: ${{ toJSON(needs) }}", aggregate)
         self.assertIn("gate.py evaluate", aggregate)
         self.assertIn("cancel-in-progress: false", workflow)
+        self.assertNotIn("cancel-in-progress: true", workflow)
         self.assertIn("${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}", workflow)
         feature = workflow.split("  feature-map:\n", 1)[1].split("\n  required-checks:", 1)[0]
         self.assertIn('ZEUS_STEP_RESULTS: \'{"map":"${{ steps.map.outcome }}"}\'', feature)
         self.assertNotIn("continue-on-error", feature)
+        smoke = workflow.split("  windows-path-smoke:\n", 1)[1].split("\n  required-checks:", 1)[0]
+        self.assertIn("runs-on: windows-latest", smoke)
+        self.assertIn("ref: ${{ github.sha }}", smoke)
+        self.assertIn("test_packaging_paths.py", smoke)
+        self.assertNotIn("\n    needs:", smoke)
+        self.assertIn("runs-on: macos-15", workflow)
         self.assertEqual(workflow.count("ref: ${{ github.sha }}"), len(gate.REQUIRED) + 1)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("github.event_name == 'schedule'", workflow)

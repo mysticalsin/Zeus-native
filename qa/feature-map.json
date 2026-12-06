@@ -11094,6 +11094,37 @@
               "function": "theReadoutDoesNotSpeakEitherPath"
             }
           ]
+        },
+        {
+          "id": "S06.packaging-paths",
+          "check": "release-mocks",
+          "acceptance": "Package and install stages stay inside their real parent directories. A symlinked build directory, rollback folder, destination parent, or disk image path is refused. A staged app that does not match its source is not installed. A Windows drive, UNC, or backslash path is not an install destination. Mock tools only: this does not sign, notarize, staple, or Gatekeeper-assess a package, and it does not mark S06.2 or S06.3 passed.",
+          "cases": [
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_a_symlinked_build_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_to_publish_over_a_symlinked_disk_image"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_rollback_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_destination_parent"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
+            }
+          ]
         }
       ]
     },

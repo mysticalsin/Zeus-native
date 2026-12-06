@@ -10516,6 +10516,54 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A symlinked build directory let packaging follow the link and publish the disk image outside the checkout.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_package_refuses_a_symlinked_build_directory"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "The installer replaced the installed app with a staged copy that did not match the source.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "A Windows drive, UNC, or backslash receipt path was accepted because Linux does not treat it as absolute.",
+      "features": [
+        "S06"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_packaging_paths.py",
+        "function": "test_windows_drive_unc_and_backslash_receipts_are_rejected"
+      }
+    },
+    {
+      "id": "REG-1484",
+      "failure": "A Windows drive, UNC, or backslash path was accepted as a macOS install source, destination, or rollback folder.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
+      }
     }
   ]
 }

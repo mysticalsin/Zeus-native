@@ -29,7 +29,11 @@ if name == "codesign" and "--display" in args:
 elif name == "ditto":
     if os.environ.get("FAIL_BACKUP") == "1" and "Rollbacks" in args[-1]: sys.exit(1)
     if "-c" in args: pathlib.Path(args[-1]).write_text("zip")
-    else: shutil.copytree(args[-2], args[-1], dirs_exist_ok=True, copy_function=shutil.copy2)
+    else:
+        shutil.copytree(args[-2], args[-1], dirs_exist_ok=True, copy_function=shutil.copy2)
+        staged = args[-1].replace("\\", "/")
+        if os.environ.get("FAIL_STAGE_MISMATCH") == "1" and "/.zeus-install." in staged and staged.endswith("/Zeus.app"):
+            pathlib.Path(args[-1], "Contents/MacOS/Zeus").write_text("tampered-app")
 elif name == "hdiutil":
     if os.environ.get("FAIL_IMAGE") == "1": sys.exit(1)
     pathlib.Path(args[-1]).write_text("new-dmg")
@@ -39,7 +43,10 @@ elif name == "plutil":
     print(json.loads(pathlib.Path(args[-1]).read_text())["status"])
 elif name == "pgrep": sys.exit(0 if os.environ.get("APP_RUNNING") == "1" else 1)
 elif name == "mv":
-    if os.environ.get("FAIL_INSTALL") == "1" and ".zeus-install." in args[-2] and args[-2].endswith("/Zeus.app"):
+    staged = args[-2].replace("\\", "/")
+    parent = staged.rsplit("/", 1)[0]
+    leaf = parent.rsplit("/", 1)[-1]
+    if os.environ.get("FAIL_INSTALL") == "1" and leaf.startswith(".zeus-install.") and staged.endswith("/Zeus.app"):
         sys.exit(1)
     os.execv("/bin/mv", ["mv"] + args)
 elif name == "rm":
@@ -356,6 +363,96 @@ elif args[:1] == ["run"] and "build" in args:
         result = self.run_script("install.sh", source, target, FAIL_BACKUP="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((target / "Contents/MacOS/Zeus").read_text(), "previous-app")
+
+    def test_package_refuses_a_symlinked_build_directory(self):
+        self.package_fixture()
+        real = self.root / "build-real"
+        real.mkdir()
+        (real / "ZEUS.dmg").write_text("outside-dmg")
+        build = self.root / "build"
+        shutil.rmtree(build)
+        build.symlink_to(real, target_is_directory=True)
+        result = self.run_script("package.sh")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("real directory", result.stderr)
+        self.assertEqual((real / "ZEUS.dmg").read_text(), "outside-dmg")
+        self.assertEqual(list(real.glob(".zeus-package.*")), [])
+        self.assertFalse((real / "Zeus.app").exists())
+
+    def test_package_refuses_to_publish_over_a_symlinked_disk_image(self):
+        self.package_fixture()
+        outside = self.root / "outside-dmg"
+        outside.write_text("outside-dmg")
+        link = self.root / "build/ZEUS.dmg"
+        link.unlink()
+        link.symlink_to(outside)
+        result = self.run_script("package.sh")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("redirected disk image", result.stderr)
+        self.assertEqual(outside.read_text(), "outside-dmg")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(list((self.root / "build").glob(".zeus-package.*")), [])
+
+    def test_installer_refuses_a_symlinked_rollback_directory(self):
+        source, target = self.install_fixture()
+        outside = self.root / "outside-rollback"
+        outside.mkdir()
+        link = self.root / "Rollbacks"
+        link.symlink_to(outside, target_is_directory=True)
+        result = self.run_script("install.sh", source, target)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("rollback folder", result.stderr)
+        self.assertEqual((target / "Contents/MacOS/Zeus").read_text(), "previous-app")
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_installer_refuses_a_symlinked_destination_parent(self):
+        source = self.app(self.root / "build/Zeus.app", "new-app")
+        outside = self.root / "outside-apps"
+        outside_app = self.app(outside / "Zeus.app", "outside-app")
+        link = self.root / "Applications"
+        link.symlink_to(outside, target_is_directory=True)
+        self.env["ZEUS_ROLLBACK_DIR"] = str(self.root / "Rollbacks")
+        result = self.run_script("install.sh", source, link / "Zeus.app")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("destination parent", result.stderr)
+        self.assertEqual((outside_app / "Contents/MacOS/Zeus").read_text(), "outside-app")
+        self.assertEqual(list(outside.glob(".zeus-install.*")), [])
+        self.assertFalse((self.root / "Rollbacks").exists())
+
+    def test_installer_refuses_a_staged_app_that_does_not_match_the_source(self):
+        source, target = self.install_fixture()
+        result = self.run_script("install.sh", source, target, FAIL_STAGE_MISMATCH="1")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("does not match", result.stderr)
+        self.assertEqual((target / "Contents/MacOS/Zeus").read_text(), "previous-app")
+        self.assertEqual((source / "Contents/MacOS/Zeus").read_text(), "new-app")
+        self.assertFalse((self.root / "Rollbacks").exists())
+        self.assertEqual(list((self.root / "Applications").glob(".zeus-install.*")), [])
+
+    def test_installer_refuses_windows_drive_unc_and_backslash_paths(self):
+        source, target = self.install_fixture()
+        previous = (target / "Contents/MacOS/Zeus").read_text()
+        refused = (
+            r"C:\repo\Zeus.app",
+            "C:/repo/Zeus.app",
+            "C:Zeus.app",
+            r"\\server\share\Zeus.app",
+            "//server/share/Zeus.app",
+        )
+        for foreign in refused:
+            with self.subTest(foreign=foreign):
+                as_source = self.run_script("install.sh", foreign, target)
+                self.assertNotEqual(as_source.returncode, 0, as_source.stderr)
+                self.assertIn("Windows", as_source.stderr)
+                as_destination = self.run_script("install.sh", source, foreign)
+                self.assertNotEqual(as_destination.returncode, 0, as_destination.stderr)
+                self.assertIn("Windows", as_destination.stderr)
+                self.assertEqual((target / "Contents/MacOS/Zeus").read_text(), previous)
+        rollback = self.run_script("install.sh", source, target, ZEUS_ROLLBACK_DIR=r"C:\Users\me\Rollbacks")
+        self.assertNotEqual(rollback.returncode, 0, rollback.stderr)
+        self.assertIn("Windows", rollback.stderr)
+        self.assertEqual((target / "Contents/MacOS/Zeus").read_text(), previous)
+        self.assertFalse((self.root / "Rollbacks").exists())
 
     def test_running_app_is_not_replaced(self):
         source, target = self.install_fixture()
