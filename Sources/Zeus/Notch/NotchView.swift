@@ -888,19 +888,20 @@ private struct TopBarPanelBody: View {
     let barHeight: CGFloat
     let notchWidth: CGFloat
 
-    /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits at
-    /// y 41 (24 in from the body), the page starts at y 82 (18 in), 14 above the bottom. Ambient
-    /// glow is content-driven (music hue when playing, otherwise copper behind Calendar).
+    /// Glance's layout (TOPBAR-SPEC §2-4): the notch row stays empty, the tab capsule sits under it,
+    /// and the page starts at y 82. Home's row is lowered by about 2% of the Home body so the camera
+    /// housing, which ends flush with the measured row, does not cover it. Cards stay on y 82.
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        let drop = TopBarSection.homeDrop
+        return ZStack(alignment: .topLeading) {
             // Absolute black behind the content: no ambient glow (the owner's choice over the reference look).
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: GlanceTopBar.tabRowTop)
+                Color.clear.frame(height: GlanceTopBar.tabRowTop + drop)
                 TopBarHeader(topBar: topBar, agentCount: model.sessions.count, needsYou: model.status == .needsYou,
                              notchWidth: notchWidth, height: barHeight)
                     .padding(.leading, GlanceTopBar.tabRowInset)
                     .padding(.trailing, GlanceTopBar.rowTrailing)
-                Color.clear.frame(height: GlanceTopBar.cardTop - GlanceTopBar.tabRowTop - GlanceTopBar.tabRowHeight)
+                Color.clear.frame(height: TopBarSection.gapUnderTabRow(drop: drop))
                 VStack(alignment: .leading, spacing: 8) {
                     if let approval = model.approval {
                         ApprovalBody(approval: approval, compact: false)

@@ -215,6 +215,97 @@ public enum RecordlyPageLayout {
     }
 }
 
+/// One top-bar capsule. Calendar, Music, To-do and Weather sit at the right, in that order.
+/// Every icon, including those four, uses Home's gray selected pill and the same press scale.
+/// Today is not drawn beside Weather: the two suns read as the same logo.
+public enum TopBarSection {
+    /// Right-hand cluster when Weather is the sun that shows.
+    public static let standardRight: [TopBarTab] = [.calendar, .music, .todo, .weather]
+
+    /// The symbol that loses when both would be on the bar. Today's sun loses to Weather's sun.
+    public static let lookalikeLoser: [String: String] = [
+        "sun.horizon.fill": "cloud.sun.fill",
+    ]
+
+    /// ~2% of the 210 pt Home body. The drawn row starts this far below the measured tab row,
+    /// so a notch that ends flush with that measurement does not cover Home.
+    public static let homeDropFraction: CGFloat = 0.02
+
+    public static var homeDrop: CGFloat {
+        let body = GlanceTopBar.cardTop + GlanceTopBar.cardHeight + GlanceTopBar.bottomGap
+        return (body * homeDropFraction * 10).rounded() / 10
+    }
+
+    /// Top of the tab row after Home is lowered. The measured `tabRowTop` stays the Glance figure.
+    public static var homeRowTop: CGFloat { GlanceTopBar.tabRowTop + homeDrop }
+
+    /// Space left between the lowered row and the cards. Cards stay on `cardTop`.
+    public static func gapUnderTabRow(drop: CGFloat = homeDrop) -> CGFloat {
+        max(0, GlanceTopBar.cardTop - GlanceTopBar.tabRowTop - GlanceTopBar.tabRowHeight - drop)
+    }
+
+    /// Same gray pill Home uses. Music and the right-hand four are included.
+    public static func usesHomeSelection(_ tab: TopBarTab) -> Bool {
+        tab == .home || tab == .music || standardRight.contains(tab) || tab == .today
+    }
+
+    /// Press scale for every icon, including the last. Shared with the rest of the notch.
+    public static var pressScale: Double { MotionTokens.pressScale }
+
+    public static func symbolsCollide(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        if lookalikeLoser[a] == b || lookalikeLoser[b] == a { return true }
+        return false
+    }
+
+    /// The four on the right. While Today is selected it takes Weather's place, so one sun shows
+    /// and the gray pill still has a tab to grow onto.
+    public static func rightCluster(selected: TopBarTab) -> [TopBarTab] {
+        guard selected == .today else { return standardRight }
+        return [.calendar, .music, .todo, .today]
+    }
+
+    /// Primary tabs on the left, then the right cluster. A tab is not drawn twice.
+    /// A lookalike of a symbol already kept is left out.
+    public static func capsule(primary: [TopBarTab], selected: TopBarTab) -> [TopBarTab] {
+        let right = rightCluster(selected: selected)
+        var blocked = right.map(\.symbol)
+        var left: [TopBarTab] = []
+        for tab in primary {
+            if right.contains(tab) || left.contains(tab) { continue }
+            if blocked.contains(where: { symbolsCollide($0, tab.symbol) }) { continue }
+            left.append(tab)
+            blocked.append(tab.symbol)
+        }
+        return left + right
+    }
+
+    /// One gap size across the bar. A shortfall uses `minimum` (never a negative gap).
+    /// Non-finite input uses `minimum` as well. A single item has no gap.
+    public static func equalGap(barWidth: CGFloat, itemWidths: [CGFloat], inset: CGFloat, minimum: CGFloat = 0) -> CGFloat {
+        let floor = minimum.isFinite ? max(0, minimum) : 0
+        guard itemWidths.count > 1 else { return 0 }
+        guard barWidth.isFinite, inset.isFinite, itemWidths.allSatisfy(\.isFinite) else { return floor }
+        let gaps = CGFloat(itemWidths.count - 1)
+        let raw = (barWidth - inset * 2 - itemWidths.reduce(0, +)) / gaps
+        guard raw.isFinite else { return floor }
+        return max(floor, raw)
+    }
+
+    /// Leading edge of each item when `equalGap` is applied, starting after `inset`.
+    public static func slotStarts(barWidth: CGFloat, itemWidths: [CGFloat], inset: CGFloat, minimum: CGFloat = 0) -> [CGFloat] {
+        let gap = equalGap(barWidth: barWidth, itemWidths: itemWidths, inset: inset, minimum: minimum)
+        var x = inset.isFinite ? inset : 0
+        var starts: [CGFloat] = []
+        for (index, width) in itemWidths.enumerated() {
+            starts.append(x)
+            x += width
+            if index < itemWidths.count - 1 { x += gap }
+        }
+        return starts
+    }
+}
+
 /// The tabs in the Glance row: at most ten, in the person's order, keeping the selected
 /// one visible (it takes the last slot when it would otherwise fall off).
 public enum GlanceTabRow {

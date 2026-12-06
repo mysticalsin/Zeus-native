@@ -267,8 +267,71 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
-/// Tab icons along the top of the open notch, split around the camera housing like the
-/// menu bar itself. The selected tab sits on a sliding pill.
+/// One capsule across the open notch. Tabs share one gap. Calendar, Music, To-do and Weather
+/// are the last tabs. The three trailing controls stay packed at the right edge.
+private struct TopBarSectionLayout: Layout {
+    var minimumGap: CGFloat
+    var trailingSpacing: CGFloat
+    var trailingCount: Int
+    var leadingInset: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let height = max(sizes.map(\.height).max() ?? 0, proposal.height ?? 0)
+        let minWidth = Self.minimumWidth(widths: sizes.map(\.width), minimumGap: minimumGap,
+                                          trailingSpacing: trailingSpacing, trailingCount: trailingCount,
+                                          leadingInset: leadingInset)
+        let width: CGFloat
+        if let proposed = proposal.width, proposed.isFinite {
+            width = max(minWidth, proposed)
+        } else {
+            width = minWidth
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let flexCount = max(0, subviews.count - trailingCount)
+        let flexWidths = Array(widths.prefix(flexCount))
+        let trailWidths = Array(widths.suffix(subviews.count - flexCount))
+        let trailGaps = CGFloat(max(trailWidths.count - 1, 0))
+        let trailBlock = trailWidths.reduce(0, +) + trailingSpacing * trailGaps
+        let between = (flexCount > 0 && !trailWidths.isEmpty) ? trailingSpacing : 0
+        let flexRoom = max(0, bounds.width - trailBlock - between - leadingInset)
+        let gap = TopBarSection.equalGap(barWidth: flexRoom, itemWidths: flexWidths, inset: 0, minimum: minimumGap)
+        var x = bounds.minX + leadingInset
+        for index in flexWidths.indices {
+            place(subviews[index], x: x, width: flexWidths[index], bounds: bounds)
+            x += flexWidths[index] + gap
+        }
+        var trailX = bounds.maxX - trailBlock
+        for (offset, subview) in subviews.suffix(trailWidths.count).enumerated() {
+            place(subview, x: trailX, width: trailWidths[offset], bounds: bounds)
+            trailX += trailWidths[offset] + trailingSpacing
+        }
+    }
+
+    private func place(_ subview: LayoutSubview, x: CGFloat, width: CGFloat, bounds: CGRect) {
+        let size = subview.sizeThatFits(.unspecified)
+        subview.place(at: CGPoint(x: x, y: bounds.midY - size.height / 2),
+                      proposal: ProposedViewSize(width: width, height: size.height))
+    }
+
+    private static func minimumWidth(widths: [CGFloat], minimumGap: CGFloat, trailingSpacing: CGFloat,
+                                     trailingCount: Int, leadingInset: CGFloat) -> CGFloat {
+        let flexCount = max(0, widths.count - trailingCount)
+        let flex = widths.prefix(flexCount)
+        let trail = widths.suffix(widths.count - flexCount)
+        let flexGaps = CGFloat(max(flex.count - 1, 0))
+        let trailGaps = CGFloat(max(trail.count - 1, 0))
+        let between = (flexCount > 0 && !trail.isEmpty) ? trailingSpacing : 0
+        return leadingInset + flex.reduce(0, +) + minimumGap * flexGaps + between + trail.reduce(0, +) + trailingSpacing * trailGaps
+    }
+}
+
+/// Tab icons along the top of the open notch. The selected tab, including Music and the
+/// last four, sits on the same gray sliding pill as Home.
 struct TopBarHeader: View {
     let topBar: TopBarModel
     let agentCount: Int
@@ -278,71 +341,35 @@ struct TopBarHeader: View {
     @Namespace private var pill
     private var reduceMotion: Bool { Motion.reduced }
 
-    /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
-    /// and the tabs live in one glass capsule just under it, the selected one showing its name.
-    /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
-    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
-    /// "more" circle on the right. The notch row above stays empty.
+    /// One 34 pt capsule. Calendar, Music, To-do and Weather are the last tabs and use the same
+    /// gray pill and press scale as Home. Settings, Close and More stay packed on the trailing edge.
     var body: some View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        let quickTabs = dailyQuickTabs
-        let hasEarbuds = topBar.earbudsStatus != nil
-        let tight = !quickTabs.isEmpty || hasEarbuds
-        let crowded = !quickTabs.isEmpty && hasEarbuds
-        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
-        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
-        let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
-        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
-            }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
-            .frame(height: GlanceTopBar.tabRowHeight)
-            .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
-            if let earbuds = topBar.earbudsStatus {
-                HStack(spacing: 4) {
-                    Image(systemName: "headphones")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.leaf)
-                    Text(earbuds.compactLevels ?? earbuds.displayName)
-                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1)
+            let section = TopBarSection.capsule(primary: rowTabs, selected: topBar.selectedTab)
+            let right = TopBarSection.rightCluster(selected: topBar.selectedTab)
+            let leading = section.filter { !right.contains($0) }
+            TopBarSectionLayout(minimumGap: 4, trailingSpacing: 6, trailingCount: 3,
+                                leadingInset: GlanceTopBar.capsuleInset.width) {
+                ForEach(leading) { tab in item(tab) }
+                if let earbuds = topBar.earbudsStatus {
+                    earbudsChip(earbuds)
                 }
-                .padding(.horizontal, 6)
-                .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
-                .layoutPriority(1)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(earbuds.accessibilityLabel)
-            }
-            HStack(spacing: tight ? 4 : 6) {
+                ForEach(right) { tab in item(tab) }
                 headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
+                                   identifier: "notch.settings") {
                     topBar.openSettings()
                 }
                 headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
+                                   identifier: "notch.close") {
                     NotchControllerBridge.dismissExplicitly()
                 }
                 Button { MoreMenu.show(topBar: topBar) } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: circleSize, height: circleSize)
+                        .frame(width: GlanceTopBar.moreSize, height: GlanceTopBar.moreSize)
                         .background(Circle().fill(GlanceTint.more))
                         .contentShape(Circle())
                 }
@@ -355,12 +382,31 @@ struct TopBarHeader: View {
                 .accessibilityIdentifier("notch.more")
                 .accessibilityAction { MoreMenu.show(topBar: topBar) }
             }
+            .frame(height: GlanceTopBar.tabRowHeight)
+            .background(Capsule().fill(GlanceTint.capsule))
+            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Top bar tabs")
+            // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
+            // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
+            .animation(nil, value: topBar.selectedTab)
         }
-        .frame(height: GlanceTopBar.tabRowHeight)
-        // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
-        // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
-        .animation(nil, value: topBar.selectedTab)
+    }
+
+    private func earbudsChip(_ earbuds: TopBarEarbudsStatus) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "headphones")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.leaf)
+            Text(earbuds.compactLevels ?? earbuds.displayName)
+                .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                .foregroundStyle(Theme.cloudSecondary)
+                .lineLimit(1)
         }
+        .padding(.horizontal, 6)
+        .frame(width: 88, height: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(earbuds.accessibilityLabel)
     }
 
     private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
@@ -389,36 +435,9 @@ struct TopBarHeader: View {
         GlanceTabRow.visible(topBar.layout.tabs, selected: topBar.selectedTab)
     }
 
-    /// Daily-driver tabs kept one click away in the same capsule when omitted from the default row.
-    /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
-    private var dailyQuickTabs: [TopBarTab] {
-        guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
-    }
-
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
-        } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
-    }
-
-    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
+    /// Home, Music and the right-hand four share this gray pill. Selecting any of them grows the
+    /// same pill and uses the same press scale, including the last icon.
+    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = 4) -> some View {
         let selected = topBar.selectedTab == tab
         return Button {
             topBar.selectedTab = tab
@@ -459,6 +478,7 @@ struct TopBarHeader: View {
             .frame(height: GlanceTopBar.selectedPill.height)
             .background {
                 if selected {
+                    // Gray pill shared with Home. Music and the right-hand four take this path too.
                     Capsule().fill(GlanceTint.pill)
                         .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
                         .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
