@@ -433,16 +433,21 @@ final class DictationController {
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
             let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
+            if classic { playMurmurEdge(.start) }
             begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
+            if classic, flow.isListening {
+                beginMurmurBed()
+            }
             if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
+                InstalledTalkCuePlayer.shared.stopAmbient()
+                playMurmurEdge(.end)
                 pageCueEnabled = true
             }
             return flow.isListening
         case .finish:
             if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
+                InstalledTalkCuePlayer.shared.stopAmbient()
+                playMurmurEdge(.end)
             }
             finish()
             pageCueEnabled = true
@@ -453,11 +458,35 @@ final class DictationController {
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
             if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
+                InstalledTalkCuePlayer.shared.stopAmbient()
+                playMurmurEdge(.end)
             }
             finish()
             pageCueEnabled = true
         }
+    }
+
+    /// One gate for the classic edges and the ambient bed: dictation sounds, sound feedback, meeting, output mute.
+    private func murmurAudible() -> MurmurHoldCue.Audibility {
+        MurmurHoldCue.Audibility(
+            dictationSounds: settings.sounds,
+            soundsOn: ExtraPreferences.shared.soundsOn,
+            meeting: MeetingState.active,
+            outputMuted: topBar.outputMuted)
+    }
+
+    private func playMurmurEdge(_ kind: TalkCueKind) {
+        guard MurmurHoldCue.playsClassicNow(effectiveBehavior, audible: murmurAudible()) else { return }
+        switch kind {
+        case .start: InstalledTalkCuePlayer.shared.playStart()
+        case .end: InstalledTalkCuePlayer.shared.playEnd()
+        }
+    }
+
+    private func beginMurmurBed() {
+        let audible = murmurAudible()
+        guard MurmurHoldCue.playsAmbient(behavior: effectiveBehavior, listening: flow.isListening, audible: audible) else { return }
+        InstalledTalkCuePlayer.shared.startAmbient(volume: Float(MurmurHoldCue.ambientUnit(cuePercent: settings.cueVolume)))
     }
 
     /// Downloads (first time) and loads Parakeet in the background. `explicit` is a click on Download;
@@ -593,6 +622,7 @@ final class DictationController {
         // A cancelled turn must not leave its preview card waiting on screen.
         Self.dismissPreviewCard()
         speech.onCaptureFailure = nil
+        InstalledTalkCuePlayer.shared.stopAmbient()
         speech.cancel()
         speech.onSamples = nil
         turnStream?.cancel()
@@ -827,6 +857,10 @@ final class DictationController {
 
     func cancel() {
         guard flow.isActive else { return }
+        if MurmurHoldCue.playsClassicFiles(effectiveBehavior), flow.isListening {
+            InstalledTalkCuePlayer.shared.stopAmbient()
+            playMurmurEdge(.end)
+        }
         apply(.cancelRequested)
         topBar.show(.dictation("Dictation cancelled"))
         pruneStoredAudioIfDue()

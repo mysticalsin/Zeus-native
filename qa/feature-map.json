@@ -1620,6 +1620,17 @@
               "function": "aNonLinkIsLeftAlone"
             }
           ]
+        },
+        {
+          "id": "F01.murmur-ambient",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A hold that is listening plays the running_loop ambient bed at half the clamped dictation cue volume, and the classic start and stop files still belong to hold-to-speak. Dictation sounds off, sound feedback off, meeting mode, or a muted output skips the bed and the classic files. Press to start and stop keeps the page cue. The hold does not open the volume HUD. This does not play audio or prove a device.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+            }
+          ]
         }
       ]
     },
@@ -8734,6 +8745,17 @@
             {
               "file": "Tests/ZeusAppTests/MusicAwakeHoldTests.swift",
               "function": "theMusicHoldLeavesTheKeepAwakeSessionsReadingsOn"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-icon-gray",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Mute and an unselected icon use the empty album music note, white at 0.55. A selected icon is full white only while it is not muted. The album uses the same rule: no track is the gray note, and a muted cover is that same gray. This does not draw the notch.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+              "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
             }
           ]
         },

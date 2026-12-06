@@ -103,6 +103,8 @@ struct AlbumTile: View {
 
     /// Glance Home Music art tile is 48 pt (TOPBAR-SPEC §4); empty state keeps the quiet grey fill.
     var size: CGFloat = 48
+    /// Output mute uses the same gray as the empty music note.
+    var muted = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(10, size * 0.22), style: .continuous)
@@ -135,12 +137,21 @@ struct AlbumTile: View {
                     .shadow(color: store.tint(for: playing, saturation: 0.7, brightness: 0.9).opacity(0.45), radius: size * 0.18)
             } else {
                 shape.fill(Color.white.opacity(0.08))
-                    .overlay(Image(systemName: "music.note").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(0.55)))
+                    .overlay(musicNote)
             }
         }
+        .opacity((playing != nil && muted) ? MusicIconTone.grayedOpacity : 1)
+        .overlay { if muted, playing != nil { musicNote } }
         .frame(width: size, height: size)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: art != nil)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: store.currentKey)
+    }
+
+    /// The empty album's note, and the same note laid over a muted cover.
+    private var musicNote: some View {
+        Image(systemName: "music.note")
+            .font(.system(size: min(17, size * 0.45), weight: .medium))
+            .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
     }
 }
 
@@ -293,13 +304,13 @@ struct TopBarHeader: View {
         let crowded = !quickTabs.isEmpty && hasEarbuds
         let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
         let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
-        let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
             // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
+            // Daily logos use the same selected pill. Mute and an unselected icon share the grayed Music note.
             HStack(spacing: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(quickTabs) { tab in item(tab, unselectedPadding: compactPadding) }
             }
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
@@ -397,29 +408,10 @@ struct TopBarHeader: View {
         return wanted.filter { !rowTabs.contains($0) }
     }
 
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
-        } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
-    }
-
     private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
         let selected = topBar.selectedTab == tab
+        let musicMuted = tab == .music && topBar.outputMuted
+        let iconOpacity = MusicIconTone.opacity(selected: selected, muted: musicMuted)
         return Button {
             topBar.selectedTab = tab
         } label: {
@@ -427,7 +419,7 @@ struct TopBarHeader: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 12.5, weight: .semibold))
                     .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
+                    .foregroundStyle(Color.white.opacity(iconOpacity))
                     // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
                     .frame(width: GlanceTopBar.tabIcon)
                 if selected {
@@ -449,7 +441,7 @@ struct TopBarHeader: View {
                     // Plain grey counts beside the icon or label (Clipboard 52, Shelf 7), selected or not; no dots.
                     Text(text)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.55))
+                        .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
                         .fixedSize()
                         .accessibilityHidden(true)
                 }
@@ -473,13 +465,20 @@ struct TopBarHeader: View {
         // One element per tab: its name (and count), whether it is the open one, and what it does.
         // Unselected tabs draw only an icon, so the name must not come from the visible text.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help)
+        .accessibilityLabel(tabAccessibility(tab, musicMuted: musicMuted))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(selected ? "" : "Shows \(tab.title).")
         .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
         // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
         // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
         .accessibilityAction { topBar.selectedTab = tab }
+    }
+
+    /// The tab name, its count, and muted when the Music note is gray because the output is muted.
+    private func tabAccessibility(_ tab: TopBarTab, musicMuted: Bool) -> String {
+        var label = count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help
+        if musicMuted { label += ", muted" }
+        return label
     }
 
     /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items.
@@ -913,7 +912,7 @@ struct MusicPage: View {
         let showLyrics = lyricsToggle.show && shown.contains(.lyrics)
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
-            AlbumTile(playing: topBar.nowPlaying, size: 132)
+            AlbumTile(playing: topBar.nowPlaying, size: 132, muted: topBar.outputMuted)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -2567,6 +2566,11 @@ struct ClosedWings: View {
         return .none
     }
 
+    private var musicWingLabel: String {
+        let name = topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing"
+        return topBar.outputMuted ? "\(name), muted" : name
+    }
+
     var body: some View {
         switch Self.kind(of: topBar) {
         case .recordly:
@@ -2666,9 +2670,9 @@ struct ClosedWings: View {
             }
         case .music:
             wings {
-                AlbumTile(playing: topBar.nowPlaying, size: 18)
+                AlbumTile(playing: topBar.nowPlaying, size: 18, muted: topBar.outputMuted)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing")
+                    .accessibilityLabel(musicWingLabel)
             } right: {
                 LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1), active: true, height: 12)
             }

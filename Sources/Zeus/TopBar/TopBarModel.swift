@@ -141,6 +141,9 @@ final class TopBarModel {
 
     // MARK: Live data
 
+    /// Default output mute. The Music note and a muted selection use the grayed music icon while this is true.
+    var outputMuted = false
+
     var nowPlaying: NowPlaying? {
         didSet {
             guard oldValue?.isPlaying != nowPlaying?.isPlaying else { return }

@@ -151,7 +151,7 @@ struct HomeWidgetCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { topBar.selectedTab = .music } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    AlbumTile(playing: playing, size: 48).accessibilityHidden(true)
+                    AlbumTile(playing: playing, size: 48, muted: topBar.outputMuted).accessibilityHidden(true)
                     titles(playing)
                     Spacer(minLength: 0)
                 }
@@ -169,7 +169,7 @@ struct HomeWidgetCard: View {
         HStack(spacing: 10) {
             TickingView(interval: 1.0 / 24.0, paused: !(playing?.isPlaying ?? false) || !animatesFreely) { context in
                 let angle = animatesFreely ? context.date.timeIntervalSinceReferenceDate * 48 : 0
-                VinylDisc(playing: playing).rotationEffect(.degrees(angle))
+                VinylDisc(playing: playing, muted: topBar.outputMuted).rotationEffect(.degrees(angle))
             }
             .frame(width: 74, height: 74)
             .accessibilityHidden(true)
@@ -811,6 +811,7 @@ private struct ProgressBarLine: View {
 /// A vinyl record: grooves and the cover as its label.
 private struct VinylDisc: View {
     let playing: NowPlaying?
+    var muted = false
     var body: some View {
         ZStack {
             Circle().fill(Color(white: 0.05))
@@ -819,7 +820,7 @@ private struct VinylDisc: View {
                 Circle().strokeBorder(Color.white.opacity(0.05), lineWidth: 0.7).padding(CGFloat(6 + i * 5))
             }
             Circle().fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear], startPoint: .topLeading, endPoint: .center))
-            AlbumTile(playing: playing, size: 28).clipShape(Circle())
+            AlbumTile(playing: playing, size: 28, muted: muted).clipShape(Circle())
             Circle().fill(Color.black).frame(width: 5, height: 5)
         }
     }
