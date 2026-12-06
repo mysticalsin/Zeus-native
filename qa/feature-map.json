@@ -9129,7 +9129,7 @@
         {
           "id": "F13.peek-click-through-wiring",
           "check": "native-NotchPeekClickThroughTests",
-          "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule.",
+          "acceptance": "The notch controller re-reads click-through when a completion, failure, recap, selection edit, work-behind card or stalled session appears under a peek and when an approval is answered, without a mouse move; a bar-only peek follows the closed rule. A Claude Code failure card is tall enough for its wrapped reason and keeps Open and Accept inside the window, where the pointer can reach them.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
@@ -9162,6 +9162,41 @@
             {
               "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
               "function": "aCappedSelectionEditCardTakesTheMouseOverItsAcceptRow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
+              "function": "aClaudeCodeFailurePeekFitsTheMeasuredCard"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
+              "function": "aLongClaudeCodeFailureKeepsOpenAndAcceptInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchPeekClickThroughTests.swift",
+              "function": "aClaudeCodeFailurePeekTakesTheMouseOverTheActionRow"
+            }
+          ]
+        },
+        {
+          "id": "F13.failed-notification-card",
+          "check": "portable-presentation",
+          "acceptance": "A Claude Code failure notice is a full card: the reason wraps on word boundaries, and Open and Accept stay inside the notch window budget. This measures the card. It does not render SwiftUI or prove a click on a Mac.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FailedNotificationCardLayoutTests.swift",
+              "function": "claudeCodeFailureShowsTheFullReasonAndBothControls"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNotificationCardLayoutTests.swift",
+              "function": "aLongFailureKeepsOpenAndAcceptInsideTheWindow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNotificationCardLayoutTests.swift",
+              "function": "aWrappedFailureLineNeverExceedsTheCardWidth"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FailedNotificationCardLayoutTests.swift",
+              "function": "anEmptyFailureStillKeepsOpenAndAccept"
             }
           ]
         },

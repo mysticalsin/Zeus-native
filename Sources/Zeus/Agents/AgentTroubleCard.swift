@@ -32,7 +32,7 @@ enum NotchControllerBridge {
 }
 
 /// The peek card for an agent in trouble: red when its turn failed, amber when it went quiet.
-/// Says why, and offers the way back to its terminal.
+/// The reason wraps, and Open and Accept sit on their own row so the notch outline cannot clip them.
 struct AgentTroubleCard: View {
     enum Kind { case failed, stalled }
 
@@ -41,22 +41,100 @@ struct AgentTroubleCard: View {
     let agent: String
     let project: String
     let reason: String
+    let barHeight: CGFloat
     let dismiss: () -> Void
-
-    static var height: CGFloat { AgentCardLayout<EmptyView>.height }
 
     private var cardKind: AgentCardKind { kind == .failed ? .failed : .quiet }
 
+    private var canOpen: Bool { AgentTerminals.shared.canJump(to: sessionID) || TopBarStyle.isSnapshot }
+
     var body: some View {
-        AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, dismiss: dismiss) {
-            if AgentTerminals.shared.canJump(to: sessionID) {
-                CardButton(title: "Open", tint: cardKind.tint, filled: true) {
-                    AgentTerminals.shared.jump(to: sessionID)
-                    dismiss()
+        let layout = NotchView.troubleCardLayout(reason: reason, canOpen: canOpen, barHeight: barHeight)
+        let metrics = FailedNotificationCardLayout.self
+        VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+            header
+                .frame(height: metrics.headerHeight)
+            VStack(alignment: .leading, spacing: metrics.lineSpacing) {
+                ForEach(Array(layout.lines.enumerated()), id: \.offset) { _, line in
+                    reasonLine(line, primary: true)
                 }
-                .accessibilityHint("Brings \(agent)'s terminal forward.")
+                if let more = layout.moreText {
+                    reasonLine(more, primary: false)
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(layout.spoken)
+            HStack(spacing: 8) {
+                Spacer(minLength: 8)
+                if layout.showsOpen {
+                    TroubleCardButton(title: metrics.openTitle, tint: cardKind.tint, filled: false) {
+                        AgentTerminals.shared.jump(to: sessionID)
+                        dismiss()
+                    }
+                    .accessibilityHint("Brings \(agent)'s terminal forward.")
+                }
+                TroubleCardButton(title: metrics.acceptTitle, tint: Theme.leaf, filled: true, action: dismiss)
+                    .accessibilityHint(kind == .failed ? "Clears this failure." : "Clears this notice.")
+            }
+            .frame(height: metrics.actionRowHeight)
         }
+        .padding(.horizontal, metrics.horizontalPadding)
+        .padding(.bottom, metrics.bottomPadding)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        let hidden = MeetingState.hideDetails
+        return HStack(spacing: 10) {
+            BotAvatarView.forAgent(agent, state: cardKind.avatarState, size: 30)
+                .accessibilityLabel(agent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(agent)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                if !hidden, !project.isEmpty {
+                    Text(project)
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            AgentStatusChip(kind: cardKind)
+        }
+    }
+
+    private func reasonLine(_ text: String, primary: Bool) -> some View {
+        Text(text)
+            .font(.system(size: primary ? 12.5 : 12, weight: .medium, design: .rounded))
+            .foregroundStyle(primary ? Theme.cloudPrimary : Theme.cloudSecondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: FailedNotificationCardLayout.lineHeight,
+                   maxHeight: FailedNotificationCardLayout.lineHeight, alignment: .leading)
+    }
+}
+
+/// Open and Accept on the failure card. Same capsule as the edit card's Accept, so the hit target is the full label.
+private struct TroubleCardButton: View {
+    let title: String
+    let tint: Color
+    let filled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(filled ? Theme.storm : tint)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 28)
+                .background(Capsule().fill(filled ? tint : Color.white.opacity(0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .fixedSize(horizontal: true, vertical: true)
+        .accessibilityLabel(title)
     }
 }
 

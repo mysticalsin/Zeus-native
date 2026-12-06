@@ -141,8 +141,8 @@ GROUPS = {
         core("JSONValue.swift", "Mac/Walkthrough.swift", "Mac/MacActionNumbers.swift", "Mac/DrivePlan.swift", "Mac/DriveStepBeat.swift",
              "Present/SpeechTimeline.swift", "Voice/AssistantBeam.swift", "Voice/MiddleBarTone.swift",
              "ThemeTokens.swift", "Performance/DisplayAnimationPolicy.swift",
-             "TopBar/RecordingFeedback.swift"),
-        tests("WalkthroughRevisionTests", "SpeechTimelineTests", "MacActionNumberTests", "AssistantBeamTests", "DisplayAnimationPolicyTests", "DriveStepBeatTests"),
+             "TopBar/RecordingFeedback.swift", "TopBar/FailedNotificationCardLayout.swift"),
+        tests("WalkthroughRevisionTests", "SpeechTimelineTests", "MacActionNumberTests", "AssistantBeamTests", "DisplayAnimationPolicyTests", "DriveStepBeatTests", "FailedNotificationCardLayoutTests"),
     ),
     "explain-showcase": (
         core("Present/TalkDraw.swift", "Present/ExplainShowcase.swift", "Present/ResearchSourceDraw.swift", "Present/LocalAnswerDraw.swift",

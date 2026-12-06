@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The Claude Code failure notice was one truncated row, so the reason was cut off and Open and Accept were clipped by the notch. The card now wraps the reason and keeps those controls inside the window.",
+      "features": ["F13"],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FailedNotificationCardLayoutTests.swift",
+        "function": "aLongFailureKeepsOpenAndAcceptInsideTheWindow"
+      }
     }
   ]
 }

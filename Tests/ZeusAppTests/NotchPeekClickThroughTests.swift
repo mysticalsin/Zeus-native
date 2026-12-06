@@ -239,4 +239,52 @@ import ZeusCore
         #expect(hit)
         #expect(acceptFromTop < GlanceTopBar.windowHeight)
     }
+
+    // MARK: Claude Code failure card
+
+    private let claudeFailure = "Rate limit reached: 429 Too Many Requests"
+
+    private func failurePeek(_ reason: String) -> NotchModel {
+        let model = NotchModel()
+        model.failure = NotchModel.Failure(sessionID: "cc", agent: "Claude Code", project: "zeus", reason: reason)
+        model.presentation = .peek
+        return model
+    }
+
+    @Test func aClaudeCodeFailurePeekFitsTheMeasuredCard() {
+        let model = failurePeek(claudeFailure)
+        let layout = NotchView.troubleCardLayout(reason: claudeFailure, canOpen: NotchView.troubleCanOpen("cc"), barHeight: 32)
+        let opened = NotchView.troubleCardLayout(reason: claudeFailure, canOpen: true, barHeight: 32)
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        #expect(opened.controls == ["Open", "Accept"])
+        #expect(opened.height == layout.height)
+        #expect(opened.fitsWindow)
+        #expect(size.width == 520)
+        #expect(size.height == 32 + 10 + layout.height)
+    }
+
+    @Test func aLongClaudeCodeFailureKeepsOpenAndAcceptInsideTheWindow() {
+        let reason = Array(repeating: "Claude Code failed while writing the patch", count: 24).joined(separator: " ")
+        let model = failurePeek(reason)
+        let layout = NotchView.troubleCardLayout(reason: reason, canOpen: true, barHeight: 32)
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        #expect(layout.controls == ["Open", "Accept"])
+        #expect(layout.fitsWindow)
+        #expect(size.height == 32 + 10 + layout.height)
+        #expect(lowestOffset + size.height <= GlanceTopBar.windowHeight)
+    }
+
+    @Test func aClaudeCodeFailurePeekTakesTheMouseOverTheActionRow() {
+        let reason = Array(repeating: "Claude Code failed while writing the patch", count: 24).joined(separator: " ")
+        let model = failurePeek(reason)
+        let layout = NotchView.troubleCardLayout(reason: reason, canOpen: true, barHeight: 32)
+        let size = NotchView.peekSize(model: model, footprint: notch)
+        let fromTop = lowestOffset + 32 + 10 + layout.actionRowMinY + FailedNotificationCardLayout.actionRowHeight / 2
+        let hit = NotchController.peekTakesMouse(
+            model: model, footprint: notch, pointer: CGPoint(x: screen.midX + 180, y: screen.maxY - fromTop),
+            screenFrame: screen, topOffset: lowestOffset)
+        #expect(hit)
+        #expect(fromTop < GlanceTopBar.windowHeight)
+        #expect(fromTop < lowestOffset + size.height)
+    }
 }

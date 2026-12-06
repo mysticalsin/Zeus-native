@@ -190,6 +190,25 @@ struct NotchView: View {
         return SelectionEditLayout(rows: rows, hidden: hidden, height: height + (hidden > 0 ? moreLine : 0))
     }
 
+    /// The failure or quiet card under the peek bar: session, and the reason the card will wrap.
+    private static func troublePeek(_ model: NotchModel) -> (sessionID: String, reason: String)? {
+        if let failure = model.failure { return (failure.sessionID, failure.reason) }
+        if let session = stalledPeek(model) { return (session.id, session.reason ?? "No activity for a while") }
+        return nil
+    }
+
+    static func troubleCanOpen(_ sessionID: String) -> Bool {
+        AgentTerminals.shared.canJump(to: sessionID) || TopBarStyle.isSnapshot
+    }
+
+    /// The measured failure card. Privacy replaces the reason; Open and Accept stay in the height.
+    static func troubleCardLayout(reason: String, canOpen: Bool, barHeight: CGFloat) -> FailedNotificationCardLayout {
+        let shown = FailedNotificationCardLayout.displayReason(
+            reason, detailsHidden: MeetingState.hideDetails, inMeeting: MeetingState.active)
+        return FailedNotificationCardLayout.layout(
+            reason: shown, canOpen: canOpen, budget: selectionEditBudget(barHeight: barHeight))
+    }
+
     /// The peek card as drawn (the peek always has the 8 pt shoulders). The window's click-through rule reads it too.
     static func peekSize(model: NotchModel, footprint: NotchFootprint) -> CGSize {
         let notch = footprint.layoutSize
@@ -203,8 +222,9 @@ struct NotchView: View {
         if model.completion != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
         }
-        if model.failure != nil || stalledPeek(model) != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480), height: barHeight + 10 + AgentTroubleCard.height)
+        if let trouble = troublePeek(model) {
+            let layout = troubleCardLayout(reason: trouble.reason, canOpen: troubleCanOpen(trouble.sessionID), barHeight: barHeight)
+            return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + layout.height)
         }
         if let edit = model.selectionEdit {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + selectionEditLayout(edit, barHeight: barHeight).height)
@@ -484,13 +504,14 @@ struct NotchView: View {
                     CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
-                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
+                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project,
+                                     reason: failure.reason, barHeight: barHeight) {
                         NotchControllerBridge.dismissFailure()
                     }
                     .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let session = stalledPeek {
                     AgentTroubleCard(kind: .stalled, sessionID: session.id, agent: session.agent, project: session.project,
-                                     reason: session.reason ?? "No activity for a while") {
+                                     reason: session.reason ?? "No activity for a while", barHeight: barHeight) {
                         model.peekSessionID = nil
                         NotchControllerBridge.closePeek()
                     }

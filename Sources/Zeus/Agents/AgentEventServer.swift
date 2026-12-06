@@ -108,7 +108,7 @@ final class AgentEventServer {
 
         case "StopFailure":
             notch.failSession(id: sessionID, agent: agent, project: project,
-                              reason: event.detail.map(Self.oneLine) ?? "The agent stopped with an error")
+                              reason: event.detail.map(FailedNotificationCardLayout.prepare) ?? FailedNotificationCardLayout.fallback)
 
         case "PermissionRequest":
             if let command = event.input?["command"]?.stringValue, let reason = HandsBlocklist.reason(command) {
