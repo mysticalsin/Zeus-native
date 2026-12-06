@@ -11,23 +11,24 @@ public enum UltronVoicePlan {
         case system
     }
 
-    /// Default order: ElevenLabs when a valid key is saved, else local Kokoro, else the Mac voice.
+    /// Default order: local Kokoro when set up, else ElevenLabs if a valid key is saved, else the Mac voice.
     public static func preferred(kokoroReady: Bool, elevenLabsKeyValid: Bool) -> Engine {
-        if elevenLabsKeyValid { return .elevenLabs }
-        return kokoroReady ? .kokoro : .system
+        if kokoroReady { return .kokoro }
+        return elevenLabsKeyValid ? .elevenLabs : .system
     }
 
     /// The engine a launch starts on. Only an explicit owner pick (`voice.engine.userSelected`) beats the
-    /// default order (ElevenLabs when a valid key is saved, else Kokoro, else the Mac voice).
+    /// default order (local Kokoro when ready, else ElevenLabs when a valid key is saved, else the Mac voice).
     public static func initialEngine(stored: Engine?, userSelected: Bool, kokoroReady: Bool, elevenLabsKeyValid: Bool) -> Engine {
         if let stored, userSelected { return stored }
         return preferred(kokoroReady: kokoroReady, elevenLabsKeyValid: elevenLabsKeyValid)
     }
 
-    /// The provider shown in Settings when the owner never picked one.
+    /// The provider shown in Settings when the owner never picked one: local Kokoro by default.
     public static func defaultProvider(kokoroReady: Bool, elevenLabsKeyValid: Bool) -> VoiceTTSProvider {
         _ = kokoroReady
-        return elevenLabsKeyValid ? .elevenLabs : .kokoro
+        _ = elevenLabsKeyValid
+        return .kokoro
     }
 
     /// How long ElevenLabs stays out of the chain after a failed request: a bad key or empty credits

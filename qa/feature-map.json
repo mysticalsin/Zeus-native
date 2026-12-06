@@ -48,7 +48,7 @@
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
-      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. No model, no capture, no AppKit renderer.",
+      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
     },
     {
@@ -715,6 +715,13 @@
       "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
     },
     {
+      "id": "portable-voice-visual",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-visual",
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
+    },
+    {
       "id": "native-ExplanationAudioTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -1369,6 +1376,14 @@
       "suite": "VoiceRoutingTests",
       "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
       "scope": "Pure voice engine resolution, Google Cloud and ElevenLabs engine mapping, custom ElevenLabs Ultron voice ID request routing and ASCII sanitization, Google Cloud resolved voice defaults/rejection, and settings-import cloud TTS guard. No AVFoundation, Keychain, or network."
+    },
+    {
+      "id": "native-KokoroWhisperOpenAILiveAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "KokoroWhisperOpenAILiveAppTests",
+      "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+      "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
     }
   ],
   "features": [
@@ -3346,6 +3361,69 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.voice-visual-scene",
+          "check": "portable-voice-visual",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. This does not play audio, draw a window, or measure HeyClicky.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "theIllustrativeCueDecodesAndAGapDoesNotChangeTheScene"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aCueAppliesAndAnIdenticalRetryDoesNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aConflictingDuplicateAndABadCueLeaveTheScene"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aUserEditWinsAndTurnClearKeepsPersistentMarks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "phraseSpansAndThePlayheadAreSampleExact"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aZeroSamplePhraseAndABadRateAreRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "everyEventTypeIsCodableAndApprovalDoesNotDraw"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "everyKindRoundTripsAndAChartWithoutProvenanceIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "aGapInsideTheWindowWaitsAndAWiderGapAsksForASnapshot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "theComposerOutlineHugsCallerBoundsAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+              "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "anyExplainAskDrawsAndSpeaksWithoutUsingTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
         },
         {
           "id": "F09.explanation-contracts",
@@ -6051,7 +6129,7 @@
         {
           "id": "F11.ultron-eleven-kokoro",
           "check": "native-ZeusCoreTests",
-          "acceptance": "The Ultron voice defaults to ElevenLabs, then Kokoro (am_michael, same effect chain), then the Mac voice; only an explicit owner pick overrides it. Any ElevenLabs failure leaves Kokoro next: a bad key or empty credits pause it 15 minutes, a network error, timeout or rate limit 60 seconds, and the pause expires so ElevenLabs is retried. The first-audio deadline bounds headers and first audio together, no later route or Studio retry runs past it, and a late fragment is discarded so Kokoro speaks the whole sentence. An imported provider never pins an engine.",
+          "acceptance": "The Ultron voice defaults to local Kokoro (am_michael, same effect chain) when set up, then ElevenLabs and cloud failover, then the Mac voice; only an explicit owner pick overrides it. Any ElevenLabs failure leaves Kokoro next: a bad key or empty credits pause it 15 minutes, a network error, timeout or rate limit 60 seconds, and the pause expires so ElevenLabs is retried. The first-audio deadline bounds headers and first audio together, no later route or Studio retry runs past it, and a late fragment is discarded so Kokoro speaks the whole sentence. An imported provider never pins an engine.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/UltronElevenFirstTests.swift",
@@ -6118,7 +6196,7 @@
         {
           "id": "F11.elevenlabs-google-voice-core",
           "check": "native-ZeusCoreTests",
-          "acceptance": "Automatic voice routing prefers ElevenLabs first (with custom Ultron voice ID when saved), then Google Gemini 3.8 TTS, then Google Cloud Text-to-Speech, then local Kokoro, then Mac voice; explicit picks lead with local fallback; real custom ElevenLabs and Google Cloud voice IDs pass allowlisting and speak in VoiceProviderSession; Google Cloud PCM decoding strips WAV headers and rejects invalid JSON. No network, credentials, or audio hardware.",
+          "acceptance": "Automatic voice routing prefers local Kokoro first when set up, then ElevenLabs (with custom Ultron voice ID when saved), Google Gemini 3.8 TTS, Google Cloud Text-to-Speech, and Mac voice; explicit picks lead with local fallback; real custom ElevenLabs and Google Cloud voice IDs pass allowlisting and speak in VoiceProviderSession; Google Cloud PCM decoding strips WAV headers and rejects invalid JSON. No network, credentials, or audio hardware.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceRouteElevenGoogleTests.swift",
@@ -6170,6 +6248,64 @@
             {
               "file": "Tests/ZeusAppTests/VoiceRoutingTests.swift",
               "function": "settingsImportNeverSelectsGoogleCloudOrElevenLabs"
+            }
+          ]
+        },
+        {
+          "id": "F11.kokoro-whisper-openai-live",
+          "check": "portable-regressions",
+          "acceptance": "OpenAI GA Realtime wire protocol uses Bearer auth headers without leaking keys in URLs, configures 24 kHz PCM16 input and either native Realtime audio or text-only Kokoro output, sanitizes Realtime voices, parses GA and legacy events including failed responses, resamples 16 kHz mic chunks to 24 kHz PCM16 bit-identically across arbitrary splits, and defaults automatic voice/ears routing to Kokoro and Whisper.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "webSocketRequestUsesBearerHeaderNeverURLQueryAndSupportsCustomBaseURL"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "sessionUpdateBuildsGANativeAudioAndKokoroTextOnlyPayloads"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "sanitizedVoiceAcceptsOfficialRealtimeVoicesAndRejectsTTSOnlyNames"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "clientEventsEncodeAudioTextBargeInAndToolOutputs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "serverEventParserHandlesGAAndLegacyEventsAndFailedResponses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "pcm24kResamplerIsDriftFreeAndBitIdenticalAcrossArbitraryChunkSplits"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OpenAILiveProtocolTests.swift",
+              "function": "kokoroAndWhisperLeadDefaultRoutingWithCleanFailover"
+            }
+          ]
+        },
+        {
+          "id": "F11.kokoro-whisper-openai-live-app",
+          "check": "native-KokoroWhisperOpenAILiveAppTests",
+          "acceptance": "App-layer dictation defaults to WhisperKit with engineForVoice enabled while preserving explicit user overrides; OpenAI Live Kokoro mode sentence-streams output text, flushes cleanly on barge-in, rejects stale generation events after stop, fails closed when idle, and KokoroWorker respects explicit model directories. No network, Keychain, or audio hardware.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "dictationSettingsDefaultsToWhisperKitForBothDictationAndVoiceTurns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "openAILiveKokoroModeStreamsCompleteSentencesAndBargeInFlushesCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "openAILiveSendTextFailsClosedWhenIdle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "kokoroWorkerHonorsExplicitModelDirectoryOverride"
             }
           ]
         },
@@ -6440,7 +6576,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -6477,6 +6613,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "thePenFrameStillParsesWithoutASecondBuild"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
             }
           ]
         },

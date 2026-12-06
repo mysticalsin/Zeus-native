@@ -170,7 +170,7 @@ public protocol TranscriptionEngine: Sendable {
 /// engine in `fallbackOrder` (Apple last, so dictation always works). Cloud engines are never
 /// a fallback: audio only leaves the Mac when the person chose that engine.
 public enum EngineSelection {
-    public static let fallbackOrder: [TranscriptionEngineKind] = [.parakeet, .parakeetUltra, .whisperKit, .whisper, .appleAnalyzer, .fasterWhisper, .apple]
+    public static let fallbackOrder: [TranscriptionEngineKind] = [.whisperKit, .whisper, .parakeet, .parakeetUltra, .appleAnalyzer, .fasterWhisper, .apple]
 
     public static func resolve(preferred: TranscriptionEngineKind,
                                availability: [TranscriptionEngineKind: EngineAvailability]) -> TranscriptionEngineKind {

@@ -9317,6 +9317,56 @@
       }
     },
     {
+      "id": "REG-1045",
+      "failure": "A Tesla-fly explain did not draw an arrow with the pen, and how can this Tesla fly never entered the local explain, so the turn was voice-only or a single point ring. The same turn now schedules a ring, an arrow, ink, and callout cards and arms a spoken line for each beat while that overlay is already scheduled.",
+      "features": ["F11"],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+      }
+    },
+    {
+      "id": "REG-1046",
+      "failure": "The t89u visual scene had no validated reducer, so a bad cue or an assistant edit could overwrite a user mark, and cue time could be invented from words per minute.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aUserEditWinsAndTurnClearKeepsPersistentMarks"
+      }
+    },
+    {
+      "id": "REG-1047",
+      "failure": "A Roadster follow-up had no scene hook, so changing the thrust arrow could rebuild the jump diagram, and a composer outline could only be copied from an old screenshot.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
+        "function": "theRoadsterHookKeepsTheJumpAndOnlyScalesTheThrustArrow"
+      }
+    },
+    {
+      "id": "REG-1065",
+      "failure": "A wire visualCue could store owner user, so the mark stayed after clear and cancel, and the decoder accepted an event larger than maxEventBytes.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aWireUpsertCannotMintAUserOwnerAndAnOversizedEventIsRefused"
+      }
+    },
+    {
+      "id": "REG-1066",
+      "failure": "VoiceVisualExplainRouter treated every why question as a local explain, so AheadBrain.canStart refused it and a revised speculative run never armed.",
+      "features": ["F09", "F11"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/InstantTableTests.swift",
+        "function": "aRevisedSpeculativeRunHasNoSideEffects"
+      }
+    },
+    {
       "id": "REG-1100",
       "failure": "Visual cues had no playback clock, so a drawing could move ahead of speech or survive a barge-in on the old generation.",
       "features": [

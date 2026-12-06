@@ -34,7 +34,7 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         #expect(showcase.explanation.contains("No source is on file"))
         #expect(showcase.explanation.contains("does not prove that the end happens"))
         #expect(showcase.stroke.count >= 4)
-        #expect(showcase.draw.marks.count == 4)
+        #expect(showcase.draw.marks.count == 6)
         #expect(TalkDrawParser.parse(showcase.draw.json) == showcase.draw)
         let first = try #require(showcase.penFrame(at: 0))
         #expect(first.pointCount == 2)
@@ -297,6 +297,7 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
             "what time is it", "open Safari", "explain", "explain how",
             Self.tesla, "please explain how birds fly", "can you explain how the car can fly",
             "show me how gears turn", "walk me through the setup", "Could you explain how lifts rise",
+            "how can the Tesla fly", "how can this Tesla fly", "explain how this Tesla car can fly",
         ]
         for request in requests {
             if ExplainShowcase.plan(for: request) != nil {
@@ -367,6 +368,91 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
                 #expect(stroke.allSatisfy { $0.x >= 0 && $0.x <= 640 && $0.y >= 0 && $0.y <= 360 })
             }
         }
+    }
+
+    @Test func teslaFlyExplainSpeaksWhileDrawingTheOverlay() throws {
+        let known = try #require(ExplainShowcase.plan(for: Self.tesla))
+        let phrases = [
+            "explain how the Tesla car can fly",
+            "explain how this Tesla car can fly",
+            "how can the Tesla car fly",
+            "how can the Tesla fly",
+            "how can this Tesla fly",
+            "How can this Tesla fly?",
+            "Hey Zeus, how can this Tesla fly",
+        ]
+        for phrase in phrases {
+            let showcase = try #require(ExplainShowcase.plan(for: phrase))
+            #expect(showcase.travels)
+            #expect(showcase.stroke == known.stroke)
+            #expect(showcase.draw == known.draw)
+            #expect(shapeKinds(showcase.draw) == Set(["ring", "arrow", "ink", "card"]))
+            #expect(ExplainShowcase.blocksModelRace(phrase))
+            #expect(showcase.explanation != "Here.")
+            #expect(showcase.boltCaption(at: 0) != "Here")
+            #expect(showcase.explanation.contains("upward force"))
+            #expect(showcase.explanation.contains("does not prove that the end happens"))
+            #expect(!showcase.explanation.lowercased().contains("it flies"))
+            #expect(!showcase.explanation.lowercased().contains("can fly"))
+            let narration = try #require(showcase.speakDraw(speakReplies: true))
+            #expect(narration.speaksWhileDrawing)
+            #expect(narration.lines == showcase.sentences)
+            #expect(narration.lines.count == 3)
+            #expect(narration.lines.joined(separator: " ").count > 200)
+            #expect(shapeKinds(narration.opening).isSuperset(of: ["ring", "ink", "card"]))
+            #expect(narration.opening.marks.count > 1)
+            #expect(shapeKinds(narration.opening) != Set(["ring"]))
+            #expect(shapeKinds(narration.finished) == Set(["ring", "arrow", "ink", "card"]))
+            #expect(narration.finished.marks.count <= TalkDraw.maxMarks)
+            #expect(TalkDrawParser.parse(narration.finished.json) == narration.finished)
+            let climb = try #require(showcase.scheduledOverlay(at: ExplainBeatSchedule.gap * 2))
+            #expect(shapeKinds(climb).isSuperset(of: ["ring", "arrow", "ink", "card"]))
+            guard case .arrow(let from, let to) = narration.finished.marks.first(where: { mark in
+                if case .arrow = mark.shape { return true }
+                return false
+            })?.shape else {
+                Issue.record("the climb arrow was not scheduled")
+                return
+            }
+            #expect(to != from)
+            #expect(to.y < from.y)
+            let silent = try #require(showcase.speakDraw(speakReplies: false))
+            #expect(silent.speaksWhileDrawing == false)
+            #expect(silent.lines.isEmpty)
+            #expect(shapeKinds(silent.finished) == Set(["ring", "arrow", "ink", "card"]))
+        }
+        let alias = try #require(ExplainShowcase.plan(for: "how can the Tesla car fly"))
+        #expect(alias.sentences == known.sentences)
+        let seen = try #require(ExplainShowcase.plan(for: "how can this Tesla fly", screenWords: ["Tesla Model S"]))
+        #expect(seen.sawSubject)
+        #expect(seen.explanation.hasPrefix("A tesla is on the screen."))
+        let missed = try #require(ExplainShowcase.plan(for: "how can this Tesla fly", screenWords: ["Password"]))
+        #expect(missed.sawSubject == false)
+        #expect(!missed.explanation.contains("Password"))
+        for untouched in [
+            "point at the password",
+            "point at the ring",
+            "show me the Save button",
+            "how can I open Safari",
+            "how does photosynthesis work",
+            "what time is it",
+        ] {
+            #expect(ExplainShowcase.plan(for: untouched) == nil)
+            #expect(ExplainShowcase.blocksModelRace(untouched) == false)
+        }
+    }
+
+    private func shapeKinds(_ draw: TalkDraw) -> Set<String> {
+        var kinds: Set<String> = []
+        for mark in draw.marks {
+            switch mark.shape {
+            case .ring: kinds.insert("ring")
+            case .arrow: kinds.insert("arrow")
+            case .ink: kinds.insert("ink")
+            case .card: kinds.insert("card")
+            }
+        }
+        return kinds
     }
 
     private func inkPoints(_ draw: TalkDraw) -> [TalkDraw.Point] {

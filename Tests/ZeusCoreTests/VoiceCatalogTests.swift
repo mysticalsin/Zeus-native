@@ -147,14 +147,16 @@ struct VoiceCatalogTests {
             kokoroReady: true, chatterboxReady: false, elevenLabsConfigured: true, openAIConfigured: true)
         #expect(VoiceProviderFallback.chain(chosen: .elevenLabs, availability: without) == [.elevenLabs, .kokoro, .openAICompatible])
         let a = UltronEngineAvailability(elevenLabsConfigured: true, openAIConfigured: true, kokoroReady: true)
-        #expect(UltronEngineRouter.chain(choice: .auto, availability: a).map(\.engine) == [.elevenLabs, .kokoro, .system])
+        #expect(UltronEngineRouter.chain(choice: .auto, availability: a).map(\.engine) == [.kokoro, .elevenLabs, .system])
         #expect(UltronEngineRouter.chain(choice: .auto, availability: UltronEngineAvailability()).map(\.engine) == [.system])
         #expect(UltronEngineAvailability().skipReason(.gemini) == "no Gemini key")
     }
 
     @Test func elevenLabsStaysFirstWhenAGeminiKeyIsSaved() {
         let a = UltronEngineAvailability(elevenLabsConfigured: true, openAIConfigured: true, geminiConfigured: true, kokoroReady: true)
-        #expect(UltronEngineRouter.chain(choice: .auto, availability: a).map(\.engine) == [.elevenLabs, .gemini, .kokoro, .system])
+        #expect(UltronEngineRouter.chain(choice: .auto, availability: a).map(\.engine) == [.kokoro, .elevenLabs, .gemini, .system])
+        let cloudOnly = UltronEngineAvailability(elevenLabsConfigured: true, openAIConfigured: true, geminiConfigured: true, kokoroReady: false)
+        #expect(UltronEngineRouter.chain(choice: .auto, availability: cloudOnly).map(\.engine) == [.elevenLabs, .gemini, .system])
         let only = UltronEngineAvailability(geminiConfigured: true)
         #expect(UltronEngineRouter.chain(choice: .auto, availability: only).map(\.engine) == [.gemini, .system])
         let chosen = UltronEngineAvailability(elevenLabsConfigured: true, geminiConfigured: true)
