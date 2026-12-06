@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The explanation card spoke every object description in id order, including hidden and unrevealed marks, and the live drawing overlay announced nothing.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveMarkSpeechTests.swift",
+        "function": "theSpokenSentenceFollowsDrawnMarksInReadingOrder"
+      }
     }
   ]
 }

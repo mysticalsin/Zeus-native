@@ -58,7 +58,14 @@ struct TalkVisualOverlayTests {
         #expect(abs(window.frame.origin.x - f.capture.currentDisplay.frame.x) < 0.5)
         #expect(abs(window.frame.width - f.capture.currentDisplay.frame.width) < 0.5)
 
+        #expect(overlay.liveMarkSpeech == LiveMarkSpeech.sentence(scene: f.scene, reduceMotion: true))
+        #expect(overlay.liveMarkSpeech.contains("Export as PDF"))
+        #expect(overlay.liveMarkSpeech.contains("A ring around a spot on the screen"))
+        #expect(window.isAccessibilityElement() == false)
+        #expect(window.accessibilityHitTest(NSPoint(x: window.frame.midX, y: window.frame.midY)) == nil)
+
         overlay.hide()
+        #expect(overlay.liveMarkSpeech.isEmpty)
         #expect(overlay.ownedWindows.isEmpty && !overlay.isVisible && !window.isVisible && window.contentView == nil)
     }
 
