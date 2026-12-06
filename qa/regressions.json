@@ -9577,7 +9577,7 @@
       }
     },
     {
-      "id": "REG-1417",
+      "id": "REG-1968",
       "failure": "A beat-compare report scored reference parity without an authorized recording, or copied a tip-exact result, a matched score, or a soft digest.",
       "features": ["F13"],
       "check": "closed-loop-selftests",
