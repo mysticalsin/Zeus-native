@@ -174,6 +174,38 @@ public enum AssistantMemoryGate {
         return .refused("No matching preference.")
     }
 
+    /// The row the person pointed at. A shared word in another preference is left alone.
+    public static func edit(id: UUID, replacement: String, userApproved: Bool, held: inout Held) -> Outcome {
+        guard held.enabled else { return .refused("Memory is off.") }
+        guard userApproved else { return .refused("A preference is edited only when you approve it.") }
+        let cleaned = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return .refused("There is nothing to remember.") }
+        if UserMemoryStore.isSensitive(cleaned) { return .refused("A password, code, or payment is not stored.") }
+        if let index = held.store.facts.firstIndex(where: { $0.id == id }) {
+            held.store.facts[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        if let index = held.store.rules.firstIndex(where: { $0.id == id }) {
+            held.store.rules[index].text = cleaned
+            held.generation += 1
+            return .kept
+        }
+        return .refused("No matching preference.")
+    }
+
+    /// Removes that preference only. An older cache cannot write it back, because the generation moves.
+    public static func deletePreference(id: UUID, held: inout Held) -> Outcome {
+        let before = held.store.facts.count + held.store.rules.count
+        held.store.facts.removeAll { $0.id == id }
+        held.store.rules.removeAll { $0.id == id }
+        guard held.store.facts.count + held.store.rules.count < before else {
+            return .refused("No matching preference.")
+        }
+        held.generation += 1
+        return .kept
+    }
+
     /// A background job cannot write a preference unless the person approves that text.
     public static func rememberFromJob(_ text: String, userApproved: Bool, held: inout Held) -> Outcome {
         guard userApproved else { return .refused("A job cannot store a preference.") }

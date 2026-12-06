@@ -9575,6 +9575,96 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A keystroke in the preference field was stored before Remember.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "stagingAPreferenceDoesNotStoreIt"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "Deleting one preference from the list brought it back from an older cache.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "aRowDeleteDoesNotReturnFromAnOlderCache"
+      }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A job waiting on the person was shown as done.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "aWaitingJobIsNotShownAsDone"
+      }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "A draft result card, a script destination, or a password destination offered Open.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "aDraftCardHasNoOpenControl"
+      }
+    },
+    {
+      "id": "REG-1424",
+      "failure": "A suggestion ran before its control was pressed, or a missing credential started a job.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "aSuggestionDoesNothingUntilItsControlIsPressed"
+      }
+    },
+    {
+      "id": "REG-1425",
+      "failure": "Pause changed a routine the person did not name.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "pauseChangesOnlyTheNamedRoutine"
+      }
+    },
+    {
+      "id": "REG-1426",
+      "failure": "Scheduling a routine from the list ran it immediately.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "schedulingDoesNotRunTheRoutine"
+      }
+    },
+    {
+      "id": "REG-1427",
+      "failure": "Reduced motion left the new preference off the list until a later frame.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "reducedMotionCommitsTheRowInTheSameTurn"
+      }
+    },
+    {
+      "id": "REG-1428",
+      "failure": "Screen text or a transcript that said it was approved appeared as a preference.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsBoardTests.swift",
+        "function": "screenTextAndASelfApprovedTranscriptStayOffTheList"
+      }
     }
   ]
 }
