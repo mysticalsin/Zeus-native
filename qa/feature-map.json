@@ -861,6 +861,14 @@
       "scope": "Actual NowPlayingHub and TopBarModel with recording closures for every effect: no player, browser, Apple Event, artwork fetch or permission, and no device acceptance."
     },
     {
+      "id": "native-SystemHUDLiveTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SystemHUDLiveTests",
+      "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+      "scope": "Actual TopBarModel system HUD updates with the shared settings store. No CoreAudio device, no display, and no device acceptance."
+    },
+    {
       "id": "native-PageArtworkDiskTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -8740,7 +8748,7 @@
         {
           "id": "F13.now-playing-hub",
           "check": "native-NowPlayingHubTests",
-          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
+          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, a stale playing sample after pause keeps the paused bar, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
@@ -8785,6 +8793,10 @@
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
               "function": "aPlayerKeepsItsToggleAndFlipsAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+              "function": "aStalePlayingSampleKeepsThePausedBarSteady"
             },
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
@@ -8857,6 +8869,55 @@
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
               "function": "theCommandTargetIsObservedAndFollowsTheSetting"
+            }
+          ]
+        },
+        {
+          "id": "F13.playback-hold",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A play or pause guess stays on the music bar until the same track reports that state, a different track arrives, or the hold ends. Another source does not clear it. No player is launched.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aContradictingSampleKeepsPlayPauseAndTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aMatchingSampleEndsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aNewTrackOrALateSampleWins"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "anotherSourceDoesNotDropTheHold"
+            }
+          ]
+        },
+        {
+          "id": "F13.volume-hud-wing",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Repeated volume readings, including mute, are the same wing motion. A different HUD or a cue that is not a HUD starts a new one. No display is drawn.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aDifferentHudOrAFreshCueStartsTheWing"
+            }
+          ]
+        },
+        {
+          "id": "F13.volume-hud-open",
+          "check": "native-SystemHUDLiveTests",
+          "acceptance": "Presenting volume again, including mute, does not count as a new HUD open. Brightness does. The wing spring is not asked to start over.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+              "function": "aRepeatedVolumeLevelDoesNotOpenTheHudAgain"
             }
           ]
         },

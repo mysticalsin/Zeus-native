@@ -224,6 +224,22 @@ private final class Fired: @unchecked Sendable { var count = 0 }
         #expect(rig.sent.map(\.kind) == [.playPause, .playPause])
     }
 
+    @Test func aStalePlayingSampleKeepsThePausedBarSteady() {
+        let rig = Rig()
+        rig.report(rig.music)
+        rig.advance(0.2)
+        rig.hub.musicCommand(.playPause)
+        let held = rig.model.nowPlaying?.position
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        rig.advance(0.3)
+        rig.hub.update(rig.music, rig.item(rig.music, playing: true, position: 1), announce: false)
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        #expect(rig.model.nowPlaying?.position == held)
+        rig.hub.update(rig.music, rig.item(rig.music, playing: false, position: 44), announce: false)
+        #expect(rig.model.nowPlaying?.isPlaying == false)
+        #expect(rig.model.nowPlaying?.position == 44)
+    }
+
     @Test func theFlipKeepsTheBarWhereItWas() {
         let rig = Rig()
         rig.report(rig.music)

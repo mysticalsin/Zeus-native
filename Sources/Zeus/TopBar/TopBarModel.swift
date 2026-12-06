@@ -646,13 +646,21 @@ final class TopBarModel {
             kind, value: value, previousLevel: previous.seen ? previous.value : value,
             muted: muted, limitEcho: atLowerBound || atUpperBound)
         let volumeLightOn = ignoreSettings || SettingsStore.shared.bool(SystemHUDSettings.settingID(for: .volume))
-        withAnimation(Motion.reducible(Motion.cueGrow)) {
+        let continuing = WingMotion.continues(self.cue, cue)
+        if !continuing { systemHUDOpenCount += 1 }
+        let apply = {
             // The wing cue still fades. The steady mark on the black bar does not.
             if kind == .volume, volumeLightOn {
                 volumeSteady = VolumeSteadyLight(level: value, muted: muted)
             }
-            show(cue)
-            flash(light, ignoreSettings: ignoreSettings)
+            self.show(cue)
+            self.flash(light, ignoreSettings: ignoreSettings)
+        }
+        // The first appearance grows the wings. A later level of the same HUD only moves the mark.
+        if continuing {
+            apply()
+        } else {
+            withAnimation(Motion.reducible(Motion.cueGrow)) { apply() }
         }
         ScreenEdgeGlowController.shared.present(kind: kind, value: value, muted: muted, ignoreSettings: ignoreSettings)
     }
@@ -699,6 +707,9 @@ final class TopBarModel {
     private(set) var lights: [ActiveLight] = []
     /// Volume up or down leaves this mark on the black bar. It stays after the HUD cue fades.
     private(set) var volumeSteady: VolumeSteadyLight?
+    /// Times a system HUD opened from nothing, or from a different cue. Repeating the same
+    /// volume, brightness or keyboard HUD does not count, and does not restart the wing spring.
+    private(set) var systemHUDOpenCount = 0
     /// Files are being dragged somewhere on screen: crests climb the arms.
     var isDraggingFiles = false
     /// The mic is listening for a spoken approval answer.

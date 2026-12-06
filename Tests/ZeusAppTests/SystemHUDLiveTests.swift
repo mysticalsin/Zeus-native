@@ -63,4 +63,21 @@ import ZeusCore
         #expect(previous2 > value2) // retracting, not regrowing from zero
         #expect(!limitEcho2)
     }
+
+    @Test func aRepeatedVolumeLevelDoesNotOpenTheHudAgain() {
+        let id = "lights.hud.volume"
+        let store = SettingsStore.shared
+        let saved = store.string(id)
+        defer { store.set(id, saved) }
+        store.set(id, "true")
+        let topBar = TopBarModel()
+        topBar.presentSystemHUD(.volume, value: 0.2, muted: false)
+        let opened = topBar.systemHUDOpenCount
+        #expect(opened == 1)
+        topBar.presentSystemHUD(.volume, value: 0.45, muted: false)
+        topBar.presentSystemHUD(.volume, value: 0, muted: true)
+        #expect(topBar.systemHUDOpenCount == opened)
+        topBar.presentSystemHUD(.brightness, value: 0.3, muted: false)
+        #expect(topBar.systemHUDOpenCount == opened + 1)
+    }
 }

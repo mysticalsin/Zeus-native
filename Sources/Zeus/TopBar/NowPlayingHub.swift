@@ -54,6 +54,8 @@ final class NowPlayingHub {
     private let model: TopBarModel
     private var arbiter = NowPlayingArbiter()
     private var musicPageObservers: [(Bool) -> Void] = []
+    /// Play/pause shown before the player agrees. A stale sample must not flip the button.
+    private var playbackHold: PlaybackHold.Latch?
 
     init(model: TopBarModel, ports: Ports = Ports()) {
         self.model = model
@@ -103,12 +105,22 @@ final class NowPlayingHub {
     /// A feed's latest word on one source; nil when it is gone. `announce` is false for a read the feed made on its own
     /// (a launch sync), which must not raise the track cue.
     func update(_ source: NowPlayingSource, _ playing: NowPlaying?, announce: Bool = true) {
-        guard arbiter.update(source, playing, now: ports.now()) else { return }
-        publish(updated: playing == nil ? nil : source, announce: announce)
+        if let playing, playing.source != source { return }
+        var sample = playing
+        if let playing {
+            let reconciled = PlaybackHold.reconcile(sample: playing, latch: playbackHold, now: ports.now())
+            sample = reconciled.sample
+            playbackHold = reconciled.latch
+        } else if playbackHold?.source == source {
+            playbackHold = nil
+        }
+        guard arbiter.update(source, sample, now: ports.now()) else { return }
+        publish(updated: sample == nil ? nil : source, announce: announce)
     }
 
     /// A player quit, a tab closed or a feed went off.
     func remove(where matches: (NowPlayingSource) -> Bool) {
+        if let hold = playbackHold, matches(hold.source) { playbackHold = nil }
         arbiter.remove(where: matches)
         publish(updated: nil, announce: false)
     }
@@ -203,6 +215,11 @@ final class NowPlayingHub {
         }
         guard sent, var guess = item else { return sent }
         let now = ports.now()
+        let holdsPlayback = kind == .playPause || kind == .play || kind == .pause
+        if holdsPlayback || kind == .seek || kind == .next || kind == .previous {
+            // The new guess replaces any earlier hold. Next, previous and seek are not a play/pause hold.
+            playbackHold = nil
+        }
         switch kind {
         case .playPause: guess = flipped(guess, isPlaying: !guess.isPlaying, at: now)
         case .play: guess = flipped(guess, isPlaying: true, at: now)
@@ -213,6 +230,7 @@ final class NowPlayingHub {
         case .next, .previous, .open, .toggleShuffle, .cycleRepeat: return sent
         }
         update(target, guess, announce: false)
+        if holdsPlayback { playbackHold = PlaybackHold.begin(guess, now: now) }
         if let player = target.scriptedPlayer, kind != .seek {
             // The display hold follows this guess: read the player once it has settled.
             ports.readBack(player)

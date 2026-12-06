@@ -90,13 +90,13 @@ struct GlanceRoundButton: View {
     var filled = false
     let label: String
     var identifier: String?
+    /// Play and pause swap glyphs without a symbol bounce.
+    var steadySymbol = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(filled ? Color.black : Color.white)
+            glyph
                 .frame(width: size, height: size)
                 .background(Circle().fill(filled ? Color.white : Color.white.opacity(0.08)))
                 .overlay(Circle().strokeBorder(Color.white.opacity(filled ? 0 : 0.16), lineWidth: 1))
@@ -106,6 +106,18 @@ struct GlanceRoundButton: View {
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier ?? "")
         .help(label)
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        let image = Image(systemName: symbol)
+            .font(.system(size: size * 0.4, weight: .semibold))
+            .foregroundStyle(filled ? Color.black : Color.white)
+        if steadySymbol {
+            image.contentTransition(.identity)
+        } else {
+            image
+        }
     }
 }
 

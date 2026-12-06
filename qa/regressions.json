@@ -9567,6 +9567,36 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "A stale playing sample after pause flipped the music-bar play/pause control and rewound the bar.",
+      "features": ["F13"],
+      "check": "native-NowPlayingHubTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+        "function": "aStalePlayingSampleKeepsThePausedBarSteady"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "Each volume key restarted the notch volume HUD wing instead of continuing the same HUD.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+        "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A repeated volume level opened the notch HUD again, so the wing spring restarted.",
+      "features": ["F13"],
+      "check": "native-SystemHUDLiveTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+        "function": "aRepeatedVolumeLevelDoesNotOpenTheHudAgain"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],

@@ -130,7 +130,8 @@ struct HomeWidgetCard: View {
             }
             Spacer()
             GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 2, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                              steadySymbol: true) { topBar.musicCommand(.playPause) }
             Spacer()
             if shown.contains(.next) {
                 GlanceRoundButton(symbol: "forward.fill", size: size, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
@@ -178,7 +179,8 @@ struct HomeWidgetCard: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 28, filled: true,
-                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                                      steadySymbol: true) { topBar.musicCommand(.playPause) }
                     if NowPlayingDisplay.visibleControls(for: playing).contains(.next) {
                         GlanceRoundButton(symbol: "forward.fill", size: 26, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
                     }
@@ -208,7 +210,8 @@ struct HomeWidgetCard: View {
         }
         .overlay(alignment: .topTrailing) {
             GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 24, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                              steadySymbol: true) { topBar.musicCommand(.playPause) }
         }
     }
 
