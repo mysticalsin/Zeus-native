@@ -162,6 +162,11 @@ import Testing
         let stale = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 3, windowID: "other", revision: changed.state.revision))
         #expect(stale.state.guide.steps[0].target?.windowID == "win")
         #expect(stale.state.guide.steps[0].target?.captureRevision == 3)
+        let oldWindow = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: "win", revision: changed.state.revision))
+        #expect(oldWindow.state.guide.steps[0].target?.windowID == "win")
+        #expect(oldWindow.state.guide.steps[0].target?.captureRevision == 3)
+        if case .recovering(.windowChanged) = oldWindow.state.phase {} else { Issue.record("the old window should keep waiting") }
+        #expect(oldWindow.state.receipts.isEmpty)
         let found = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: "other", revision: changed.state.revision))
         #expect(found.state.index == 0)
         #expect(found.state.receipts.isEmpty)

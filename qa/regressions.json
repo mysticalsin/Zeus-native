@@ -9578,7 +9578,7 @@
     },
     {
       "id": "REG-1800",
-      "failure": "After the window changed, reground stored the new capture revision and wrote the previous window id back, so the step stayed on the old window.",
+      "failure": "After the window changed, reground stored the new capture revision and wrote the previous window id back, so the step stayed on the old window. Naming that previous window again, even with a newer capture, kept the step there.",
       "features": ["F09"],
       "check": "portable-assistant-guidance",
       "guard": {
@@ -9598,7 +9598,7 @@
     },
     {
       "id": "REG-1802",
-      "failure": "A result card opened a javascript, data, file, or http destination as if it were a local path.",
+      "failure": "A result card opened a javascript, data, file, or http destination, a scheme-relative URL, or a percent-encoded scheme as if it were a local path.",
       "features": ["F10"],
       "check": "portable-assistant-guidance",
       "guard": {

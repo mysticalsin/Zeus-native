@@ -87,6 +87,20 @@ import Testing
         #expect(replayed.objects.first?.owner == "user")
         #expect(replayed.objects.first?.origin == "user")
         #expect(replayed.objects.first?.userEdited == ["size"])
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "9"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let patched, let preserved, _) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("a model patch should keep the user field")
+            return
+        }
+        #expect(preserved == ["size"])
+        guard case .applied(let again) = SceneSnapshotStore.replay(patched, through: 2) else {
+            Issue.record("replay should keep the user field after the model patch")
+            return
+        }
+        #expect(again.objects.first?.fields["size"] == "1")
+        #expect(again.objects.first?.owner == "user")
+        #expect(again.objects.first?.userEdited == ["size"])
     }
 
     @Test func undoRestoresThePreviousObjects() {

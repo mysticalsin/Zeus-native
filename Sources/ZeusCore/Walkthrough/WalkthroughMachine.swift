@@ -273,7 +273,14 @@ public enum WalkthroughMachine {
                 return [.blocked("That is not the step's control.")]
             }
             let window = windowID.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !window.isEmpty, captureRevision > target.captureRevision else {
+            let printable = !window.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
+            let leftTheOldWindow: Bool
+            if case .recovering(.windowChanged) = state.phase {
+                leftTheOldWindow = window != target.windowID
+            } else {
+                leftTheOldWindow = true
+            }
+            guard printable, !window.isEmpty, captureRevision > target.captureRevision, leftTheOldWindow else {
                 return [.blocked("The control was not found again.")]
             }
             state.guide.steps[state.index].target?.captureRevision = captureRevision
