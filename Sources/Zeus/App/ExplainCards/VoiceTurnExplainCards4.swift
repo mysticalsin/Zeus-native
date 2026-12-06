@@ -127,7 +127,7 @@ extension VoiceTurnController {
         let parts = voiceDesignParts()
         let line = VoiceDesignAsk.line(face: parts.face, hear: parts.hear)
         let plan = VoiceDesignDraw.plan(face: parts.face, hear: parts.hear)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Design", speak: speak)
     }
 
     /// The same design and preview buttons the voice page draws. Nothing is designed or played.
@@ -269,7 +269,7 @@ extension VoiceTurnController {
         let parts = voiceTryParts()
         let line = VoiceTryAsk.line(test: parts.test, hear: parts.hear)
         let plan = VoiceTryDraw.plan(test: parts.test, hear: parts.hear)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .voice, line: line, title: "Try", speak: speak)
     }
 
     /// The same test and answer buttons the voice page draws. Nothing is played.

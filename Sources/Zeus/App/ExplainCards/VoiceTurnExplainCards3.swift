@@ -969,7 +969,7 @@ extension VoiceTurnController {
         let parts = musicCardParts()
         let line = MusicCardAsk.line(see: parts.see, face: parts.face, hear: parts.hear)
         let plan = MusicCardDraw.plan(see: parts.see, face: parts.face, hear: parts.hear)
-        deliverExplainPlan(plan, line: line, speak: speak)
+        deliverCardPlayhead(plan, kind: .music, line: line, title: "Music", speak: speak)
     }
 
     /// The same face the Home music card draws. The title stays unspoken, and nothing is played.

@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-card-playhead",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "card-playhead",
+      "scope": "Music and voice cards reveal from a sample playhead. Alignment, then heard sample counts, then a labeled boundary, then a static fallback that does not move the playhead. A missing beat is not interpolated. Pause, seek, rate, and cancel are pure. No audio, no window, and no wall-clock gap."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3570,6 +3577,57 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aModelDraftBecomesTheSceneAndGroundingReplacesItsTarget"
+            }
+          ]
+        },
+        {
+          "id": "F09.card-playhead",
+          "check": "portable-card-playhead",
+          "acceptance": "A music card and a voice card reveal a later beat only when the sample playhead reaches a supplied mark. Provider alignment beats sample counts, which beat a labeled boundary. A missing beat is not given a time between its neighbors. Static fallback does not move the playhead. Pause holds it and rejects a boundary. Seek hides a card that has not been heard. Rate does not move cue samples. A sample past the audible length does not reveal. Cancel drops a card that has not started and rejects the old epoch. The wall-clock explain gap is not this clock. This does not play audio or draw a window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "alignmentRevealsTheMusicCardAheadOfSampleCounts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "sampleCountsRevealWhenTheProviderHasNoAlignment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "aBestEffortBoundaryIsLabeledAndDoesNotPretendToBeAlignment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "missingTimingUsesAStaticFallbackAndDoesNotMoveThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "aMissingBeatIsNotGivenATimeBetweenItsNeighbors"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "pauseRejectsABoundaryAndKeepsThePlayhead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "seekDropsCardsAfterThePlayheadAndRejectsAStaleBoundary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "rateChangeDoesNotMoveThePlayheadOrCueTimes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "aBoundaryPastAudibleAudioDoesNotRevealTheCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "bargeInDropsAnUnstartedVoiceCardAndKeepsTheOneAlreadyHeard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TTSCardPlayheadTests.swift",
+              "function": "aConflictingMarkAndAReversedSampleAreRefused"
             }
           ]
         },
