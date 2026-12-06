@@ -1168,10 +1168,12 @@ final class DictationController {
         let outcome: TextInserter.Outcome
         if KeystrokeTyping.shouldType(bundleID: context.targetApp?.bundleIdentifier, alwaysType: settings.alwaysType, typedApps: settings.typedApps) {
             onTextReady?("type")
-            outcome = await TextInserter.type(text, pressReturn: pressReturn, deliveryCheck: check)
+            outcome = await TextInserter.type(text, pressReturn: pressReturn, deliveryCheck: check,
+                                              captured: context.insertionField?.element, comparesCapture: true)
         } else {
             outcome = await TextInserter.insert(text, pressReturn: pressReturn, restoreClipboard: settings.restoreClipboard,
-                                                deliveryCheck: check, onPasteKey: { onTextReady?("paste") })
+                                                deliveryCheck: check, onPasteKey: { onTextReady?("paste") },
+                                                captured: context.insertionField?.element, comparesCapture: true)
         }
         if outcome == .pasted, check() == .paste {
             await insertionTracker.acknowledge(text, before: before, target: context.insertionField,
@@ -1199,8 +1201,12 @@ final class DictationController {
     /// Writes into the focused field when it can take text. Does not touch the clipboard.
     private func insertFocusedField(_ text: String, context: DictationTurnContext,
                                     onTextReady: (@MainActor (String) -> Void)?) -> Bool {
+        // A missing captured field is not a changed field, and it is not written.
+        let focusChanged = context.insertionField.map { !insertionTracker.matchesFocus($0) } ?? false
         let choice = FocusedFieldWrite.choose(turnCurrent: ownership.owns(generation: context.generation),
-                                              fieldWritable: TextInserter.focusedFieldCanTakeText())
+                                              fieldWritable: TextInserter.focusedFieldCanTakeText(),
+                                              focusChanged: focusChanged,
+                                              fieldCaptured: context.insertionField != nil)
         guard choice == .writeField, TextInserter.writeFocusedField(text) else { return false }
         onTextReady?("field")
         return true

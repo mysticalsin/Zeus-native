@@ -91,14 +91,15 @@ public enum SpokenPointingAsk {
         }
     }
 
-    /// The same allowlist as a control label, applied to OCR lines. A secret word is not a guide.
-    /// Screen-text ids are not accessibility target ids, so this does not send them through that gate.
+    /// The same label allowlist as a control, applied to text read off the screen.
+    /// Those lines keep their own ids. The model target gate only admits `t` plus digits, so an
+    /// on-screen line is not sent through that gate. A secret word is still not a guide.
     public static func screenTextGuide(in utterance: String, boxes: [ScreenTextBox]) -> Show? {
-        let candidates = boxes.map { PointingProposalCandidate(id: $0.id, isSecure: false, label: $0.text) }
         guard let ask = askedLabel(in: utterance) else { return nil }
+        let candidates = boxes.map { PointingProposalCandidate(id: $0.id, isSecure: false, label: $0.text) }
         guard let match = best(ask.phrase, in: candidates) else { return nil }
         let name = match.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, screenTextID(match.id) else { return nil }
+        guard !name.isEmpty, !isBareSecret(name), screenTextID(match.id) else { return nil }
         let summary = String("\(ask.verb) \(name)".prefix(160))
         let bolt = PointerGuideCaptionSplit.oneLine(summary)
             ?? PointerGuideCaptionSplit.boltText(name)

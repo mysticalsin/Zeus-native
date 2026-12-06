@@ -65,6 +65,7 @@ struct AssistantSettings: View {
                     GlassRow(title: "Keychain", note: message) { EmptyView() }
                 }
             }
+            AssistantIntegrationCard()
             GlassCard(title: "Model") {
                 GlassRow(title: "Provider", note: "Who answers in chat and drafts replies.") {
                     HStack(spacing: 6) {

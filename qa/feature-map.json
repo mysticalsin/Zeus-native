@@ -708,6 +708,13 @@
       "file": "Tests/ZeusAppTests/AudioSamplesConversionTests.swift"
     },
     {
+      "id": "portable-assistant-surface",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "assistant-surface",
+      "scope": "Conversation, input, output, context, approval, job, and routine transitions; talk, type, and dictate decisions; permission and hotkey policy; asset fetch, cache, and placeholder rules. Synthetic state only. No microphone, screen capture, network fetch, or device acceptance."
+    },
+    {
       "id": "portable-explanation",
       "kind": "portable",
       "tier": "contract",
@@ -7846,6 +7853,57 @@
             {
               "file": "Tests/ZeusCoreTests/PTTIndicatorTests.swift",
               "function": "theHoldReachesTheIndicatorInTheSameSample"
+            }
+          ]
+        },
+        {
+          "id": "F11.assistant-surface",
+          "check": "portable-assistant-surface",
+          "acceptance": "Talk, type, and dictate stay on the conversation machines: a grant does not capture unless asked, a partial reply is not completion, a failed typed send keeps the draft, a second send while planning keeps the new draft, a missing captured field is not treated as a changed field, an unrouted send stores no failed notice, and a secure or changed dictation target is not written. Asset checks refuse spaced SVG handlers, character references, and obfuscated private addresses. Names are not resolved.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aPermissionGrantDoesNotStartCaptureUnlessTheUserAsked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aPartialReplyDoesNotCompleteTheTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aTypedFailureKeepsTheUnsentDraft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aSecureOrChangedDestinationKeepsDictation"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "theSessionDoesNotListenUntilCaptureAndKeepsAFailedTypedDraft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "pressTalkActivatesBeforeCaptureAndDoesNotOrphanATypedTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aStaleOrUncertainTargetIsNotActionableAndNeverClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aSecondConnectedSubmitWhilePlanningKeepsTheDraft"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "aMissingCapturedFieldIsNotAChangedField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "anUnroutedSendDoesNotStoreAFailedNotice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+              "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
             }
           ]
         }
