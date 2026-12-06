@@ -1,0 +1,42 @@
+name: Windows path
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Separate from the macOS required-checks aggregate. A Windows receipt is not a
+# feature-map pass, and a Mac receipt is not a Windows pass.
+concurrency:
+  group: zeus-windows-path-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows-path:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Swift 6.2.4
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.2.4-release
+          swift-build: 6.2.4-RELEASE
+      - name: Shared path end to end
+        id: path
+        shell: bash
+        run: python qa/windows-build/run.py --output "$RUNNER_TEMP/zeus-windows-path"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.path.conclusion != 'skipped' }}
+        with:
+          name: zeus-windows-path-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/zeus-windows-path
+          if-no-files-found: error
+          retention-days: 14
