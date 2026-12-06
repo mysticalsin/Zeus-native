@@ -1075,16 +1075,15 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if VoiceVisualExplainRouter.handles(transcript) {
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: VoiceVisualScreenHint(words: words)) {
-                return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+        if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
+            // Already-granted capture only. The share gate keeps secrets, hidden Zeus chrome,
+            // and a soft digest out of the hint before any word is shared. This look does not attach pixels.
+            let reading = await explainReading(for: transcript)
+            if VoiceVisualExplainRouter.handles(transcript),
+               let turn = VoiceVisualExplainRouter.plan(utterance: transcript, grounding: reading.hint) {
+                return presentProtocolExplain(turn, transcript: transcript, speak: speak, display: reading.display)
             }
-        }
-        if ExplainShowcase.plan(for: transcript) != nil {
-            // Already-granted capture only. `frontDisplay` returns nothing and does not prompt otherwise.
-            let words = await ScreenTextFinder.frontDisplay().map(\.text)
-            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: words) {
+            if let showcase = ExplainShowcase.plan(for: transcript, screenWords: reading.hint.words) {
                 return presentExplain(showcase, transcript: transcript, speak: speak)
             }
         }
@@ -1627,13 +1626,66 @@ final class VoiceTurnController {
         return TurnResult(spoken: question)
     }
 
+    /// Words and boxes an explain may use after the share gate. Pixel attachment stays off.
+    /// `frontRead` returns nothing and does not prompt when Screen Recording is off.
+    /// Lines the finder returns are not Zeus chrome; the gate still drops a line marked as Zeus.
+    private func explainReading(for transcript: String) async -> (hint: VoiceVisualScreenHint, display: CGRect?) {
+        let granted = screenPermission()
+        let read = granted ? await ScreenTextFinder.frontRead() : ScreenTextFinder.FrontRead(display: nil, boxes: [], lines: [])
+        let frame = read.display ?? .zero
+        let screen = read.display.flatMap { target in
+            NSScreen.screens.first {
+                abs($0.frame.minX - target.minX) < 1 && abs($0.frame.minY - target.minY) < 1
+                    && abs($0.frame.width - target.width) < 1 && abs($0.frame.height - target.height) < 1
+            }
+        }
+        let displayID = screen?.displayID.map { String($0) } ?? ""
+        let looked = granted && read.display != nil && !displayID.isEmpty
+        let lines = read.lines.map { box in
+            ExplainOCRCaptureShare.Line(
+                id: box.id, text: box.text,
+                minX: Double(box.frame.minX), minY: Double(box.frame.minY),
+                width: Double(box.frame.width), height: Double(box.frame.height),
+                fromZeusSurface: false)
+        }
+        let packet = ExplainOCRCaptureShare.admit(ExplainOCRCaptureShare.Offer(
+            utterance: transcript,
+            screenRecordingGranted: granted,
+            drawOnScreen: drawConsent(),
+            showZeusInShare: ZeusScreenSharePolicy.showInScreenSharing(from: .standard),
+            pixelsAuthorized: false,
+            captureRevision: looked ? 0 : -1,
+            heldRevision: nil,
+            displayID: displayID,
+            displayMinX: Double(frame.minX),
+            displayMinY: Double(frame.minY),
+            displayWidth: Double(frame.width),
+            displayHeight: Double(frame.height),
+            lines: lines,
+            receipt: .live))
+        let kept = Set(packet.keptLineIDs)
+        let marks = read.boxes.filter { kept.contains($0.lineID) }
+        let displayBox = read.display.map { target in
+            VoiceVisualDisplayBox(minX: Double(target.minX), minY: Double(target.minY),
+                                  width: Double(target.width), height: Double(target.height))
+        }
+        let boxes = marks.map { box in
+            VoiceVisualWordBox(text: box.text, minX: Double(box.frame.minX), minY: Double(box.frame.minY),
+                               width: Double(box.frame.width), height: Double(box.frame.height))
+        }
+        let hint = VoiceVisualScreenHint(words: packet.hintWords, boxes: boxes, display: marks.isEmpty ? nil : displayBox)
+        return (hint, read.display)
+    }
+
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
-    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+    /// `display` is the frame the granted OCR read used. The overlay is scaled onto that screen.
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool, display: CGRect? = nil) -> TurnResult {
+        ZeusWindowSharing.refreshFromAppState()
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
         explainAudioStarts = Array(repeating: nil, count: max(turn.phrases.count, 1))
-        let shot = illustrationShot()
+        let shot = illustrationShot(on: display)
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
@@ -1677,6 +1729,7 @@ final class VoiceTurnController {
     /// spoken-only and not painted all at once. No new capture and no model request.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
+        ZeusWindowSharing.refreshFromAppState()
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
@@ -1833,10 +1886,15 @@ final class VoiceTurnController {
 
     /// The display under the pointer, else the main display. The frame is the one
     /// `TalkVisualPresenter` matches, so the marks land on that screen. JPEG bytes stay empty.
-    func illustrationShot() -> ScreenShot {
+    /// `on` keeps a granted OCR read on the display it measured, even if the pointer has since moved.
+    func illustrationShot(on measured: CGRect? = nil) -> ScreenShot {
         let screens = NSScreen.screens
         let pointer = NSEvent.mouseLocation
-        let chosen = screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
+        let matched = measured.flatMap { target in
+            screens.first { abs($0.frame.minX - target.minX) < 1 && abs($0.frame.minY - target.minY) < 1
+                && abs($0.frame.width - target.width) < 1 && abs($0.frame.height - target.height) < 1 }
+        }
+        let chosen = matched ?? screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
         let frame = chosen?.frame ?? CGRect(x: 0, y: 0, width: CGFloat(ExplainShowcase.canvasWidth), height: CGFloat(ExplainShowcase.canvasHeight))
         let scale = Double(chosen?.backingScaleFactor ?? 1)
         let pixels = VisualFlight.pixelSize(width: Double(frame.width), height: Double(frame.height), scale: scale)
@@ -2215,7 +2273,10 @@ final class VoiceTurnController {
                     let tour = Walkthrough.parse(action.payload)
                     task = Task { @MainActor in
                         guard let tour else { return "I couldn't put that tour together." }
-                        WalkthroughController.shared.start(tour, screenshots: shots)
+                        let read = await ScreenTextFinder.frontRead()
+                        let safeLines = Set(read.lines.filter { ExplainOCRCaptureShare.mayPlaceMark(on: $0.text) }.map(\.id))
+                        let words = read.boxes.filter { safeLines.contains($0.lineID) }.map(\.word)
+                        WalkthroughController.shared.start(tour, screenshots: shots, words: words, wordDisplay: read.display)
                         return nil
                     }
                 case .presentCard:

@@ -44,10 +44,14 @@ public enum ExplainSceneBuilder {
     public static let arrowScale = 1.5
 
     /// Nil when the words are not an explanation: a command, a bare "explain", or no subject.
+    /// `words` are OCR boxes the caller already read. Only a granted box can move the subject
+    /// highlight onto that word. An empty list keeps the sketch where it was.
     public static func plan(for request: String, sessionID: UUID = sessionID, turnID: UUID = turnID,
-                            sceneID: UUID = sceneID) -> ExplainScenePlan? {
+                            sceneID: UUID = sceneID, words: [OCRWordBox] = []) -> ExplainScenePlan? {
         guard let parsed = parse(request) else { return nil }
-        let built = beats(subject: parsed.subject, asked: parsed.asked, contrast: parsed.contrast)
+        let landing = OCRWordPlacement.explainLanding(query: parsed.subject, words: words,
+                                                     canvasWidth: canvas.width, canvasHeight: canvas.height)
+        let built = beats(subject: parsed.subject, asked: parsed.asked, contrast: parsed.contrast, landing: landing)
         let events = built.beats.enumerated().map { index, beat in
             ExplanationEvent(sessionID: sessionID, turnID: turnID, sceneID: sceneID, sequence: index,
                              baseRevision: index, revision: index + 1, beatID: beat.id,
@@ -146,7 +150,8 @@ public enum ExplainSceneBuilder {
         return Parsed(subject: subject, asked: asked ?? subject, contrast: contrast)
     }
 
-    private static func beats(subject: String, asked: String, contrast: (String, String)?) -> (beats: [Beat], alignment: [String: [ExplanationAlignmentMark]]) {
+    private static func beats(subject: String, asked: String, contrast: (String, String)?,
+                              landing: OCRExplainLanding?) -> (beats: [Beat], alignment: [String: [ExplanationAlignmentMark]]) {
         let steps = steps(subject: subject, asked: asked)
         let line = pathPoints(steps.count)
         let spokenSteps = steps.joined(separator: " then ")
@@ -157,16 +162,26 @@ public enum ExplainSceneBuilder {
         let closeOps: [ExplanationOperation]
         if let contrast {
             closeSpeech = "Two cards name \(contrast.0) and \(contrast.1). Neither card is proof."
+            let y = closeY(landing)
             closeOps = [
-                card("contrast-left", 80, 600, contrast.0, "Left side of the contrast."),
-                card("contrast-right", 440, 600, contrast.1, "Right side of the contrast."),
+                card("contrast-left", 80, y, contrast.0, "Left side of the contrast."),
+                card("contrast-right", 440, y, contrast.1, "Right side of the contrast."),
             ]
         } else {
             closeSpeech = "The card names the question. It is not evidence about a measured result."
-            closeOps = [card("closing-card", 80, 600, "sketch", "Closing card. The sketch is not a measurement.")]
+            closeOps = [card("closing-card", 80, closeY(landing), "sketch", "Closing card. The sketch is not a measurement.")]
         }
         let start = line[0]
         let end = line[line.count - 1]
+        let bodyX = landing?.highlight.x ?? 80
+        let bodyY = landing?.highlight.y ?? 140
+        let bodyW = landing?.highlight.width ?? 320
+        let bodyH = landing?.highlight.height ?? 72
+        let cardX = landing?.card.x ?? 80
+        let cardY = landing?.card.y ?? 36
+        let subjectLine = landing == nil
+            ? subjectSpeech
+            : subjectSpeech + " The highlight sits on the word read from the screen."
         var pathCues = [
             CueDraft(id: "path-show", anchor: .start, operations: [
                 path("mechanism-path", line, "Path for \(subject)."),
@@ -184,11 +199,11 @@ public enum ExplainSceneBuilder {
             ]))
         }
         let beats = [
-            Beat(id: "subject", speech: subjectSpeech, cues: [
+            Beat(id: "subject", speech: subjectLine, cues: [
                 CueDraft(id: "subject-show", anchor: .start, operations: [
-                    box("subject-body", 80, 140, 320, 72, "Subject \(subject)."),
-                    highlight("subject-highlight", 80, 140, 320, 72, "Highlight around \(subject)."),
-                    card("subject-card", 80, 36, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
+                    box("subject-body", bodyX, bodyY, bodyW, bodyH, "Subject \(subject)."),
+                    highlight("subject-highlight", bodyX, bodyY, bodyW, bodyH, "Highlight around \(subject)."),
+                    card("subject-card", cardX, cardY, clip(subject, limit: 28) ?? subject, "Card naming \(subject)."),
                 ]),
             ]),
             Beat(id: "path", speech: pathSpeech, cues: pathCues),
@@ -204,6 +219,17 @@ public enum ExplainSceneBuilder {
             ]),
         ]
         return (beats, ["path-speech": marks])
+    }
+
+    /// Closing cards stay at y = 600 unless a granted word now occupies that band.
+    private static func closeY(_ landing: OCRExplainLanding?) -> Double {
+        guard let landing else { return 600 }
+        let band = OCRRect(x: 80, y: 600, width: 720, height: 64)
+        if !OCRWordPlacement.intersects(band, landing.highlight), !OCRWordPlacement.intersects(band, landing.card) {
+            return 600
+        }
+        if landing.highlight.y >= 160 { return max(0, landing.highlight.y - 72) }
+        return min(canvas.height - 64, landing.highlight.y + landing.highlight.height + 8)
     }
 
     /// Content words of the subject and the asked end, at most four. One word still yields a path.

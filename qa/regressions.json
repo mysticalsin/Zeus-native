@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "An explain ring or walkthrough share step used a fixed canvas point, so it missed the word a granted screen read had already returned. An ungranted or secret box could still move the mark, and a bad display frame dropped every capture.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OCRWordPlacementTests.swift",
+        "function": "aGrantedWordLandsTheOverlayAndASecretOrUngrantedWordDoesNot"
+      }
+    },
+    {
+      "id": "REG-1067",
+      "failure": "An explain turn that already had granted OCR words still drew its ring at the default sketch point, so the overlay never sat on the word. A secret line and a word outside the display stay on that sketch.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGrantedOCRWordMovesTheExplainRingOntoThatWord"
+      }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "An explain treated raw OCR as a seen vehicle, so a password line that mentioned a car grounded the sketch, and a soft digest could be read as a capture.",
+      "features": ["F11"],
+      "check": "portable-explain-ocr-capture-share",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainOCRCaptureShareTests.swift",
+        "function": "aSecretLineThatNamesACarDoesNotGroundTheExplain"
+      }
     }
   ]
 }

@@ -130,6 +130,14 @@ public enum VisualCapabilityMatrix {
             "badge text; no new wire kind", "section13CapabilitiesAreGeneralSceneRules",
             "performsUserAction is false", "the words name the gesture",
             "not a walkthrough advancement test", "tested"),
+        row("spec-ocr-word", "Explain and walkthrough marks sit on a granted OCR word",
+            "OCRWordPlacement; ExplainSceneBuilder; VoiceVisualExplainRouter",
+            "highlight and ring on an existing canvas; no new geometry kind",
+            "aGrantedWordLandsTheOverlayAndASecretOrUngrantedWordDoesNot",
+            "an ungranted, secret, or out-of-image box does not move the mark",
+            "the highlight names the word that was read",
+            "menu-bar word stays near the top in AppKit points and near y 0 on a top-left canvas; no live capture",
+            "tested"),
     ]
 
     private static func row(_ id: String, _ capability: String, _ path: String, _ kind: String,
