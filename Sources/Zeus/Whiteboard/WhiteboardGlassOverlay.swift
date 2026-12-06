@@ -277,11 +277,10 @@ final class WhiteboardGlassOverlay {
         guard var session, let panel else { return }
         let point = localPoint(event.locationInWindow, in: panel)
         let size = panelSize(panel)
-        let editor = editorBounds(session)
         switch event.type {
         case .leftMouseDown:
             commitEditor(into: &session)
-            session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editor, visible: visible)
+            session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible)
             if session.interaction == .editingText,
                session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible) != .none {
                 panel.allowsKey = true
@@ -337,10 +336,7 @@ final class WhiteboardGlassOverlay {
             commitEditor(into: &session)
         } else {
             (panel.contentView as? WhiteboardEventView)?.removeEditor()
-            if let id = session.editingID {
-                let existing = session.marks.first { $0.id == id }?.text ?? ""
-                _ = session.commitText(id: id, text: existing)
-            }
+            session.cancelTextEdit()
         }
         self.session = session
         let point = localPoint(NSEvent.mouseLocation, on: panel)
@@ -353,7 +349,9 @@ final class WhiteboardGlassOverlay {
         let text = editor.stringValue
         let id = root.editorMarkID
         root.removeEditor()
-        if let id { _ = session.commitText(id: id, text: text) }
+        if let id, !session.commitText(id: id, text: text) {
+            session.cancelTextEdit()
+        }
     }
 
     private func applyPolicy(_ policy: WhiteboardChromePolicy, on panel: WhiteboardGlassPanel) {
@@ -470,8 +468,9 @@ private struct WhiteboardGlassRoot: View {
     private static func draw(_ mark: WhiteboardPresentedMark, in context: inout GraphicsContext) {
         let color = ink(mark.stroke)
         let width = max(1, mark.lineWidth)
-        let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
-                                dash: mark.dashed ? [width * 2.2, width * 1.6] : [])
+        let strokeWidth = CGFloat(width)
+        let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round,
+                                dash: mark.dashed ? [strokeWidth * 2.2, strokeWidth * 1.6] : [])
         if mark.fillOpacity > 0, mark.bounds.width > 1, mark.bounds.height > 1 {
             let wash = ink(mark.fill == "clear" ? mark.stroke : mark.fill).opacity(mark.fillOpacity * mark.opacity)
             context.fill(Path(roundedRect: cg(mark.bounds), cornerRadius: mark.kind == .card ? 12 : 8), with: .color(wash))
@@ -480,7 +479,7 @@ private struct WhiteboardGlassRoot: View {
             var path = Path()
             path.addLines(mark.points.map { CGPoint(x: $0.x, y: $0.y) })
             context.stroke(path, with: .color(Color.black.opacity(0.35 * mark.opacity)),
-                           style: StrokeStyle(lineWidth: width + 2.5, lineCap: .round, lineJoin: .round))
+                           style: StrokeStyle(lineWidth: strokeWidth + 2.5, lineCap: .round, lineJoin: .round))
             context.stroke(path, with: .color(color.opacity(mark.opacity)), style: style)
             if mark.arrow, mark.points.count >= 2 {
                 let tip = mark.points[mark.points.count - 1]
@@ -578,7 +577,7 @@ private final class WhiteboardEventView: NSView, NSTextFieldDelegate {
             button.identifier = NSUserInterfaceItemIdentifier(item.id)
             button.setAccessibilityLabel(item.title)
             button.setAccessibilityElement(true)
-            button.frame = CGRect(x: item.frame.x, y: bounds.height - item.frame.maxY,
+            button.frame = CGRect(x: item.frame.x, y: Double(bounds.height) - item.frame.maxY,
                                   width: item.frame.width, height: item.frame.height)
         }
     }
@@ -601,7 +600,7 @@ private final class WhiteboardEventView: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.isEditable = true
         field.isSelectable = true
-        field.frame = CGRect(x: frame.x, y: bounds.height - frame.maxY, width: frame.width, height: frame.height)
+        field.frame = CGRect(x: frame.x, y: Double(bounds.height) - frame.maxY, width: frame.width, height: frame.height)
         if editor == nil {
             editor = field
             addSubview(field)

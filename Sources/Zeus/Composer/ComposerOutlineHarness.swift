@@ -57,6 +57,9 @@ final class ComposerOutlineHarness {
     func dismiss(ifWindow target: NSWindow? = nil) {
         if let target, window !== target { return }
         mockTask?.cancel()
+        clearObservers()
+        ComposerFieldAnchor.shared.onChange = nil
+        window = nil
         overlay.clearAll()
         lastReceipt = ""
     }

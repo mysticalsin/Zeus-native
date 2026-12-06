@@ -292,7 +292,10 @@ final class UltronAudioChain {
                 let ledgerEpoch = self.ledger.generation
                 ledger.noteCompleted(generation: ledgerGeneration)
                 guard self.ledger.generation == ledgerEpoch, ledgerGeneration == ledgerEpoch else { return }
-                if self.pending.value == 0 { self.releaseDuck(newSchedule: false, drained: true) }
+                if self.pending.value == 0 {
+                    self.outputLevel = 0
+                    self.releaseDuck(newSchedule: false, drained: true)
+                }
                 guard let playhead = MediaClockGate.playhead(scheduledEpoch: clockEpoch, liveEpoch: self.mediaClockEpoch, renderPlayhead: self.rawMediaPlayhead(), origin: self.cueSecondsOrigin, audibleSinceOrigin: self.cueAudibleSeconds) else { return }
                 self.onMediaClock?(playhead, self.cueAudibleSeconds)
             }

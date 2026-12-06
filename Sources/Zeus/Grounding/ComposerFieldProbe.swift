@@ -41,7 +41,7 @@ struct ComposerFieldProbe: NSViewRepresentable {
 }
 
 final class ComposerProbeView: NSView {
-    var cornerRadius: CGFloat = ComposerOutlineFixture.controlCornerRadiusPt
+    var cornerRadius: CGFloat = CGFloat(ComposerOutlineFixture.controlCornerRadiusPt)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

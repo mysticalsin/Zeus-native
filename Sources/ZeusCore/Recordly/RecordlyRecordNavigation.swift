@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Which screen the Record section shows, and what a click on a source tile does.

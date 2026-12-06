@@ -4,7 +4,7 @@
   "whiteboard": {
     "present": true,
     "lookedFor": "Glass whiteboard overlay and scene protocol modules integrated from PR #957.",
-    "note": "Integrated on this branch via Sources/Zeus/Overlay/WhiteboardGlassOverlay.swift and Sources/ZeusCore/Whiteboard/WhiteboardOverlaySession.swift."
+    "note": "Integrated on this branch via Sources/Zeus/Whiteboard/WhiteboardGlassOverlay.swift and Sources/ZeusCore/Whiteboard/WhiteboardOverlaySession.swift."
   },
   "holds": [
     {

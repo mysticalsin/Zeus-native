@@ -1684,6 +1684,7 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         explainFrozen = 0
+        explainAudioStarts = Array(repeating: nil, count: turn.phrases.count)
         let speaksNow = speak && turn.speaksWhileDrawing
         if speaksNow {
             speaker.armExplainCues(turn.phrases.enumerated().map { index, phrase in
@@ -1698,7 +1699,9 @@ final class VoiceTurnController {
                     let target = Double(step + 1) * ExplainBeatSchedule.gap
                     while !Task.isCancelled {
                         guard let self else { return }
-                        if self.explainElapsed(speech: speaksNow) >= target { break }
+                        let elapsed = self.explainElapsed(speech: speaksNow)
+                        if elapsed >= target { break }
+                        if speaksNow, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking, elapsed + 0.000_001 < target { break }
                         try? await Task.sleep(for: .milliseconds(40))
                     }
                     guard !Task.isCancelled else { return }
@@ -1712,7 +1715,12 @@ final class VoiceTurnController {
             for (index, phrase) in turn.phrases.enumerated() {
                 speaker.speak(Self.voiced(phrase.text), onStart: { [weak self] in
                     guard let self, index < self.explainAudioStarts.count else { return }
-                    self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    let sample = self.speaker.sampleSpeechCues()
+                    if self.speaker.drivesSpeechClock, sample.timingAvailable {
+                        self.explainAudioStarts[index] = sample.playhead
+                    } else {
+                        self.explainAudioStarts[index] = Date().timeIntervalSince(self.explainBegan)
+                    }
                 })
             }
         }
@@ -1744,7 +1752,7 @@ final class VoiceTurnController {
         drawActive = ready
         explainBegan = Date()
         explainFrozen = 0
-        explainAudioStarts = Array(repeating: nil, count: max(plan.sentences.count, 3))
+        explainAudioStarts = Array(repeating: nil, count: plan.sentences.count)
         if speak {
             speaker.armExplainCues(plan.sentences.enumerated().map { index, text in
                 ExplainLine(text: text, cueID: "explain-\(index)")
@@ -1768,6 +1776,12 @@ final class VoiceTurnController {
                         self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
                     }
                     if frame.finished { break }
+                    if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
+                        if let final = plan.penFrame(at: 1_000_000, audioStarts: self.explainAudioStarts) {
+                            self.showPen(final, shot: shot, token: token, label: plan.boltCaption(at: 1_000_000))
+                        }
+                        break
+                    }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
@@ -1794,6 +1808,11 @@ final class VoiceTurnController {
                         }
                     }
                     if shownBeats >= plan.schedule.indexes.count { break }
+                    if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
+                        self.showBuilt(plan.builtFrame(at: 1_000_000), shot: shot, token: token)
+                        self.flyGuide(plan, at: 1_000_000, shot: shot, label: plan.boltCaption(at: 1_000_000))
+                        break
+                    }
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }

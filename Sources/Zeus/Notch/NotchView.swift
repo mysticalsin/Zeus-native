@@ -295,11 +295,19 @@ struct NotchView: View {
     }
 
     /// Glance's open panel: 870 x 210 on Home (taller pages get more room), plus the ears.
+    static func topBarCapsuleDrop(hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0,
+                                  footprint: NotchFootprint? = nil, screenHeight: CGFloat = 0) -> CGFloat {
+        let rawBase = GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
+        let baseHeight = min(rawBase.height, GlanceTopBar.windowHeight)
+        return footprint.map { OpenCapsuleClearance.drop(screenHeight: screenHeight, footprint: $0, reservedHeight: baseHeight) } ?? 0
+    }
+
     static func topBarPanelSize(barHeight: CGFloat, hasApproval: Bool, extra: CGFloat = 0, home: Bool = false, homeStrip: CGFloat = 0,
                                  footprint: NotchFootprint? = nil, screenHeight: CGFloat = 0) -> CGSize {
         let rawBase = GlanceTopBar.panelSize(home: home, extra: (hasApproval ? 126 + extra + 8 : 0) + (home ? homeStrip : 0))
         let baseHeight = min(rawBase.height, GlanceTopBar.windowHeight)
-        let drop = footprint.map { OpenCapsuleClearance.drop(screenHeight: screenHeight, footprint: $0, reservedHeight: baseHeight) } ?? 0
+        let drop = topBarCapsuleDrop(hasApproval: hasApproval, extra: extra, home: home, homeStrip: homeStrip,
+                                     footprint: footprint, screenHeight: screenHeight)
         return CGSize(width: rawBase.width, height: min(baseHeight + drop, GlanceTopBar.windowHeight))
     }
 
@@ -540,7 +548,13 @@ struct NotchView: View {
             Group {
                 if let topBar {
                     TopBarPanelBody(model: model, topBar: topBar, barHeight: barHeight, notchWidth: notch.width,
-                                     capsuleDrop: OpenCapsuleClearance.drop(screenHeight: facts?.frame.height ?? 0, footprint: footprint))
+                                     capsuleDrop: Self.topBarCapsuleDrop(
+                                        hasApproval: model.approval != nil,
+                                        extra: model.approval?.extraHeight ?? 0,
+                                        home: topBar.selectedTab == .home,
+                                        homeStrip: topBar.homeExtraHeight,
+                                        footprint: footprint,
+                                        screenHeight: facts?.frame.height ?? 0))
                 } else {
                     PanelBody(model: model, barHeight: barHeight, notchWidth: notch.width)
                 }
