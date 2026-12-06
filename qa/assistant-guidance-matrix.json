@@ -131,6 +131,18 @@
       "evidence_link": "qa/feature-map.json F09.walkthrough-verification"
     },
     {
+      "id": "F41",
+      "capability": "Live walkthrough advances once after its notice and a fresh accessibility read on the same display",
+      "evidence": "proposed",
+      "implementation": "Sources/ZeusCore/Walkthrough/WalkthroughLiveAX.swift and Sources/Zeus/Mac/WalkthroughController.swift",
+      "normal_test": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift aFreshReadAfterTheNoticeAdvancesOnceOnThatDisplay",
+      "failure_test": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift aTimerPointerOrUnreadNoticeDoesNotAdvance",
+      "accessibility_test": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift reducedMotionAnnouncesTheLiveStepAtOnce",
+      "measurement": "One receipt after the notice text is read back and a later read names the same control on the same display, including a display whose origin is negative. A dwell, a speech-length estimate, a pointer with no read, an unread notice, and a read on another display do not advance. Untrusted, ambiguous, and secure controls ask for confirmation. Reduced motion is immediate. This is not a measured end-to-end pass. VoiceOver on a Mac was not run. The portable suite supplies the facts and does not call Accessibility.",
+      "status": "tested",
+      "evidence_link": "qa/feature-map.json F09.walkthrough-live-notice"
+    },
+    {
       "id": "F36",
       "capability": "Untrusted content, secrets, raw media, and private log bodies are refused",
       "evidence": "proposed",

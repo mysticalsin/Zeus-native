@@ -217,6 +217,11 @@ class SourceLint(unittest.TestCase):
         self.assertEqual(len(HANDLER_APIS.findall(text)), 2)
         self.assertEqual(text.count("nonisolated static func"), 2)
 
+    def test_walkthrough_controller_does_not_advance_on_a_sleep(self):
+        path = ROOT / "Sources/Zeus/Mac/WalkthroughController.swift"
+        offenders = [n for n, line in code_lines(path) if re.search(r"\bTask\.sleep\b", line)]
+        self.assertEqual(offenders, [])
+
     def test_pointing_never_sleeps_or_requests_permission_or_uses_the_estimated_clock(self):
         offenders = [f"{p.relative_to(ROOT)}:{n}" for p in sorted(POINTING.rglob("*.swift"))
                      for n, line in code_lines(p) if POINTING_FORBIDDEN.search(line)]

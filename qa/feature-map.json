@@ -457,7 +457,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "assistant-guidance",
-      "scope": "Screenshot walkthrough verification, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
+      "scope": "Screenshot walkthrough verification, live walkthrough advance from supplied accessibility facts and display frames, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, or live app control."
     },
     {
       "id": "portable-mac-utilities",
@@ -3250,6 +3250,29 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-live-notice",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A live walkthrough step grounded on one accessibility control advances once after that step's notice is read back and a later read still names the control on the same display. A speech-length timer, a dwell, a pointer with no read, an unread notice, and a read on another display do not advance and do not invent a click receipt. A control that moves to a display with a negative origin stays on the step until it is grounded there and read again. An untrusted, ambiguous, or secure control asks for confirmation. Reduced motion is immediate, and each step has a text alternative and keyboard actions. No live accessibility call and no app control.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "aFreshReadAfterTheNoticeAdvancesOnceOnThatDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "aTimerPointerOrUnreadNoticeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "aControlOnAnotherDisplayDoesNotAdvanceUntilItIsGroundedAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+              "function": "reducedMotionAnnouncesTheLiveStepAtOnce"
             }
           ]
         },

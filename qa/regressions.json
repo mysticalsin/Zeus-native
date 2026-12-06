@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "A live walkthrough advanced on a speech-length timer, a dwell, a pointer, or a click before the step notice was read back, and invented a click receipt.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughLiveAXTests.swift",
+        "function": "aTimerPointerOrUnreadNoticeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "WalkthroughController advanced a tour on Task.sleep instead of an accessibility read of the same control after the step notice.",
+      "features": ["F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_walkthrough_controller_does_not_advance_on_a_sleep"
+      }
     }
   ]
 }

@@ -1,7 +1,8 @@
 import Foundation
 
 /// `[ACTION:{"type":"mac.walkthrough",...}]`: ZEUS teaches instead of doing. Each step points at
-/// something and says what to do; it moves on when you click there (or say "next").
+/// something and says what to do. The live tour advances when a fresh Accessibility read still
+/// names that control on the same display, after the step's notice. A timer does not.
 public struct Walkthrough: Equatable, Sendable {
     public struct Step: Equatable, Sendable {
         public var say: String

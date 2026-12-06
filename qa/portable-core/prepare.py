@@ -302,15 +302,17 @@ GROUPS = {
              "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift"),
         tests("CLIGateTests", "GeminiPocketJarvisTests"),
     ),
-    # Foundation only. Screenshot walkthrough verification, approval gates, scene snapshots,
+    # Foundation only. Screenshot walkthrough verification, live walkthrough advance from supplied
+    # accessibility facts and display frames, approval gates, scene snapshots,
     # and the memory, job, and routine records. No overlay, capture, microphone, or network.
     "assistant-guidance": (
-        core("Walkthrough/WalkthroughMachine.swift", "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
+        core("Walkthrough/WalkthroughMachine.swift", "Walkthrough/WalkthroughLiveAX.swift",
+             "Policy/PolicyEngine.swift", "Policy/ApprovalLedger.swift",
              "Persistence/SceneSnapshotStore.swift", "Persistence/AssistantMemoryGate.swift",
              "Persistence/AssistantJobLedger.swift", "Persistence/AssistantRoutineGate.swift",
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
-        tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
+        tests("WalkthroughMachineTests", "WalkthroughLiveAXTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
