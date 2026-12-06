@@ -676,39 +676,63 @@ private struct ApprovalBody: View {
         return .needsYou
     }
 
-    /// Shared card grammar: avatar (in the peek), agent and project, the tool, danger flag, status chip.
+    /// Shared card grammar. The peek bar already names the agent and says Needs you, so those
+    /// stay off this row. The panel card names the agent and shows the status chip. Danger is its
+    /// own chip and does not give up its width to a long project or tool.
     private var header: some View {
-        let hidden = MeetingState.hideDetails
+        let identity = NeedsYouPermissionCard.identity(
+            compact: compact, agent: approval.agent, project: approval.project, tool: approval.tool,
+            danger: approval.risk == .high, detailsHidden: MeetingState.hideDetails)
         return HStack(spacing: 6) {
-            if compact {
-                // The peek bar above already names the agent and says "Needs you"; the card shows each once.
-                BotAvatarView.forAgent(approval.agent, state: cardKind.avatarState, size: 22)
-                    .accessibilityLabel(approval.agent)
+            BotAvatarView.forAgent(approval.agent, state: cardKind.avatarState, size: compact ? 22 : 18)
+                .accessibilityHidden(identity.namesAgent)
+                .accessibilityLabel(approval.agent)
+            HStack(spacing: 4) {
+                ForEach(Array(identity.line.enumerated()), id: \.element.id) { index, part in
+                    HStack(spacing: 4) {
+                        if index > 0 {
+                            Text("·")
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .accessibilityHidden(true)
+                        }
+                        Text(part.text)
+                            .font(Self.identityFont(part.role))
+                            .foregroundStyle(Self.identityColor(part.role, compact: compact))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(part.role == .agent ? 1 : 0)
+                    }
+                }
             }
-            if !hidden {
-                Text(approval.project)
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(compact ? Theme.cloudQuiet : Theme.cloudSecondary)
-                    .lineLimit(1)
-                Text("·").foregroundStyle(Theme.cloudQuiet)
-            }
-            Text(approval.tool.uppercased())
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.cloudSecondary)
-                .lineLimit(1)
+            .layoutPriority(0)
             Spacer(minLength: 4)
-            if approval.risk == .high {
-                Label("DANGER", systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(.titleAndIcon)
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .foregroundStyle(Theme.danger)
-                    .background(Theme.danger.opacity(0.15), in: Capsule())
+            if identity.danger {
+                PermissionDangerChip()
+                    .layoutPriority(2)
             }
-            if !compact { AgentStatusChip(kind: cardKind) }
+            if identity.status != nil {
+                AgentStatusChip(kind: cardKind)
+                    .layoutPriority(2)
+            }
         }
         .frame(minHeight: compact ? 22 : 18)
         .accessibilityElement(children: .combine)
+    }
+
+    private static func identityFont(_ role: NeedsYouPermissionCard.Part.Role) -> Font {
+        switch role {
+        case .agent: .system(size: 12, weight: .semibold, design: .rounded)
+        case .project: .system(size: 10.5, weight: .medium, design: .rounded)
+        case .tool: .system(size: 9.5, weight: .bold, design: .rounded)
+        }
+    }
+
+    private static func identityColor(_ role: NeedsYouPermissionCard.Part.Role, compact: Bool) -> Color {
+        switch role {
+        case .agent: Theme.cloudPrimary
+        case .project: compact ? Theme.cloudQuiet : Theme.cloudSecondary
+        case .tool: Theme.cloudSecondary
+        }
     }
 
     var body: some View {
@@ -749,23 +773,27 @@ private struct ApprovalBody: View {
                 if preview {
                     Text(CommandDisplay.plain(approval.command))
                         .accessibilityLabel(approval.command)
+                        .help(approval.command)
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundStyle(Theme.cloudPrimary)
                         .lineLimit(8)
+                        .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 HStack(spacing: 8) {
                     if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
+                        let hidden = MeetingState.hideDetails
+                        Text(hidden ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
+                            .accessibilityLabel(hidden ? "Details hidden" : approval.command)
+                            .modifier(PermissionCommandHelp(command: hidden ? nil : approval.command))
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(Theme.cloudPrimary)
                             .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .truncationMode(NeedsYouPermissionCard.commandTruncatesTail ? .tail : .middle)
+                            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                            .padding(.horizontal, 10)
                             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     // Neither button is the default: approving shouldn't be one reflexive keypress.
@@ -775,27 +803,36 @@ private struct ApprovalBody: View {
                         .accessibilityHint("Lets \(approval.agent) run this once.")
                 }
             }
+            let offersTrust = approval.trustChat != nil && approval.detail?.hasOwnActions != true
             HStack(spacing: 6) {
                 if let deadline = approval.deadline {
                     TickingView(interval: 1) { context in
                         let left = max(Int(deadline.timeIntervalSince(context.date).rounded(.up)), 0)
-                        Text("\(left) s left, \(approval.timeoutNote)")
+                        let footer = NeedsYouPermissionCard.footer(secondsLeft: left, timeoutNote: approval.timeoutNote, offersTrust: offersTrust)
+                        Text(footer.countdown ?? "")
                             .monospacedDigit()
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .truncationMode(.tail)
                     }
+                    .layoutPriority(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     Spacer(minLength: 0)
                 }
-                if let trust = approval.trustChat, approval.detail?.hasOwnActions != true {
+                if offersTrust, let trust = approval.trustChat {
+                    if approval.deadline != nil {
+                        Capsule()
+                            .fill(Theme.cloudQuiet.opacity(0.45))
+                            .frame(width: 1, height: 10)
+                            .accessibilityHidden(true)
+                    }
                     Button(action: trust) {
-                        Text("Allow this whole chat")
+                        Text(NeedsYouPermissionCard.trustTitle)
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(Theme.cloudSecondary)
-                            .underline()
                     }
                     .buttonStyle(PressableStyle())
+                    .layoutPriority(2)
                     .accessibilityHint("Approves this and later requests from \(approval.agent) in this chat, except risky commands, until Zeus quits.")
                 }
             }
@@ -819,6 +856,7 @@ private struct NotchButton: View {
     let tint: Color
     let filled: Bool
     let action: () -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -834,6 +872,46 @@ private struct NotchButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
+        .focused($focused)
+        .overlay {
+            Capsule()
+                .strokeBorder(Theme.cloudPrimary, lineWidth: focused ? 1.5 : 0)
+                .padding(2)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Hover shows the full command. A hidden command stays hidden, including from the tooltip.
+private struct PermissionCommandHelp: ViewModifier {
+    let command: String?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let command, !command.isEmpty {
+            content.help(command)
+        } else {
+            content
+        }
+    }
+}
+
+/// Danger on a permission card, in the same capsule as the Needs you status chip, so the warning
+/// keeps its width when the project or the tool name is long.
+private struct PermissionDangerChip: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 8.5, weight: .bold))
+            Text(NeedsYouPermissionCard.dangerLabel)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+        }
+        .foregroundStyle(Theme.danger)
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background(Capsule().fill(Theme.danger.opacity(0.16)))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NeedsYouPermissionCard.dangerLabel)
     }
 }
 
