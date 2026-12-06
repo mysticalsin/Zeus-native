@@ -3256,7 +3256,7 @@
         {
           "id": "F09.policy-approval",
           "check": "portable-assistant-guidance",
-          "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash. A change requires approval again. An unknown outcome is checked before retry, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict.",
+          "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash. A change requires approval again. An unknown outcome is checked before retry, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict. When Touch ID confirmation is on, only a local match clears the card and the terminal together; a miss, a lockout, a face attempt, or a stored password does not approve.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -3305,6 +3305,38 @@
             {
               "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
               "function": "cancelDuringExecutionChecksTheDestination"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "lowLightFarNearOccludedNoCameraDeniedAndTimeoutEachHaveASentenceAndATouchIDFallback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "lockoutAfterNFailuresCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "theAuditLineHasNoEmbeddingAndTheKillSwitchStopsTheCamera"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "enrolmentStoresNoImage"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "faceUnlockWithNetworkAndLLMStubbedToThrowDoesNotCallEither"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "aLoginPasswordIsNeverStoredForAnApproval"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "aLocalMatchClearsBothSurfacesAndAMissClearsNeither"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+              "function": "theSettingOffApprovesWithoutStoringASecret"
             }
           ]
         },

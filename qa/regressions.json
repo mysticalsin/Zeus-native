@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "An approval card could be confirmed with a stored login password, a face image, or a memory-cached secret, or a failed local biometric could still approve.",
+      "features": ["F09"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FaceApprovalTests.swift",
+        "function": "aLoginPasswordIsNeverStoredForAnApproval"
+      }
     }
   ]
 }

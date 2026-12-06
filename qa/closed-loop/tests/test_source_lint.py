@@ -1264,6 +1264,25 @@ class FacePresenceLint(unittest.TestCase):
         self.assertEqual(face_presence_offenders("_ = ScreenLock.lockWithoutEventsAnyway()", pattern=FACE_LOCK_CALL), ["sample:1"])
 
 
+class ApprovalBiometricLint(unittest.TestCase):
+    def test_approval_biometric_does_not_use_the_password_policy_or_store_a_secret(self):
+        prompt = (APP / "Approval/ApprovalBiometricPrompt.swift").read_text()
+        gate = (ROOT / "Sources/ZeusCore/Approval/ApprovalBiometric.swift").read_text()
+        self.assertIn("deviceOwnerAuthenticationWithBiometricsOrWatch", prompt)
+        self.assertNotIn(".deviceOwnerAuthentication)", prompt)
+        self.assertNotIn(".deviceOwnerAuthentication,", prompt)
+        self.assertNotIn("SecItemAdd", prompt)
+        self.assertNotIn("KeychainStore", prompt)
+        self.assertNotIn("UserDefaults", prompt)
+        self.assertIn("localAuthenticationPolicy = \"deviceOwnerAuthenticationWithBiometricsOrWatch\"", gate)
+        self.assertIn("mayStore", gate)
+        self.assertIn("return false", gate)
+        block = (APP / "App/SettingsStore.swift").read_text()
+        block = block[block.index("static let neverEnabledByImport"):]
+        block = block[:block.index("]")]
+        self.assertIn('"approval.biometric"', block)
+
+
 # --- Per-app equaliser (docs/NOTCH-EQUALISER-PLAN.md, ticket B2b) --------------------------------------------
 # The render callback runs on a realtime thread; the lints below keep it free of allocation and main-actor hops,
 # keep IOProc blocks in audited files, keep every Core Audio listener block in a nonisolated function, and keep
