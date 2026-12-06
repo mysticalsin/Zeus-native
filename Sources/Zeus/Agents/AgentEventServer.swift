@@ -108,7 +108,7 @@ final class AgentEventServer {
 
         case "StopFailure":
             notch.failSession(id: sessionID, agent: agent, project: project,
-                              reason: event.detail.map(Self.oneLine) ?? "The agent stopped with an error")
+                              reason: AgentCardCopy.failure(event.detail))
 
         case "PermissionRequest":
             if let command = event.input?["command"]?.stringValue, let reason = HandsBlocklist.reason(command) {
@@ -136,7 +136,7 @@ final class AgentEventServer {
                 agent: agent,
                 project: project,
                 tool: Self.cardTitle(tool: event.tool),
-                command: Self.command(tool: event.tool, input: event.input),
+                command: AgentCardCopy.prompt(tool: event.tool, input: event.input),
                 risk: risk,
                 timeout: .seconds(100),
                 onTimeout: .ask,
@@ -247,13 +247,6 @@ final class AgentEventServer {
     static func oneLine(_ text: String) -> String {
         let flat = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         return flat.count > 80 ? String(flat.prefix(79)) + "…" : flat
-    }
-
-    static func command(tool: String?, input: JSONValue?) -> String {
-        if let command = input?["command"]?.stringValue { return oneLine(command) }
-        if let path = input?["file_path"]?.stringValue { return "\(tool ?? "Edit") \(URL(fileURLWithPath: path).lastPathComponent)" }
-        if let url = input?["url"]?.stringValue { return "\(tool ?? "Fetch") \(url)" }
-        return tool ?? "tool call"
     }
 
     static func describe(tool: String, input: JSONValue?) -> String {

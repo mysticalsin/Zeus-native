@@ -43,7 +43,7 @@ import ZeusCore
         let size = NotchView.peekSize(model: model, footprint: notch)
         // Fixture width: the hardware notch is 184 pt.
         #expect(notch.layoutSize.width == 184)
-        #expect(size.width == max(notch.layoutSize.width + 2 * 8 + 240, 440))
+        #expect(size.width == AgentPeekCardLayout.islandWidth(notchWidth: notch.layoutSize.width, floor: 440))
         #expect(size.height == 32 + 98 + (model.approval?.extraHeight ?? 0))
     }
 

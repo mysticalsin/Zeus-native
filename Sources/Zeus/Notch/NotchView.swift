@@ -197,14 +197,21 @@ struct NotchView: View {
         let shoulder: CGFloat = 8
         if let approval = model.approval {
             let wide = (approval.detail?.height ?? 0) > 0
-            // 6 pt more than before for the avatar header row of the shared card grammar.
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, wide ? 520 : 440), height: barHeight + 98 + approval.extraHeight)
+            let floor: CGFloat = wide ? 520 : 440
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: floor),
+                          height: barHeight + 98 + approval.extraHeight(barHeight: barHeight))
         }
-        if model.completion != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
+        if let completion = model.completion {
+            let canOpen = AgentTerminals.shared.canJump(to: completion.sessionID)
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
+                          height: barHeight + 10 + AgentNoticeCard.height(summary: completion.summary, canOpen: canOpen, barHeight: barHeight))
         }
         if model.failure != nil || stalledPeek(model) != nil {
-            return CGSize(width: max(notch.width + 2 * shoulder + 240, 480), height: barHeight + 10 + AgentTroubleCard.height)
+            let summary = model.failure?.reason ?? stalledPeek(model)?.reason ?? "No activity for a while"
+            let sessionID = model.failure?.sessionID ?? stalledPeek(model)?.id
+            let canOpen = AgentTerminals.shared.canJump(to: sessionID)
+            return CGSize(width: AgentPeekCardLayout.islandWidth(notchWidth: notch.width, floor: AgentPeekCardLayout.minimumWidth),
+                          height: barHeight + 10 + AgentNoticeCard.height(summary: summary, canOpen: canOpen, barHeight: barHeight))
         }
         if let edit = model.selectionEdit {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 520), height: barHeight + 10 + selectionEditLayout(edit, barHeight: barHeight).height)
@@ -276,7 +283,7 @@ struct NotchView: View {
             return Self.peekSize(model: model, footprint: footprint)
         case .panel:
             if let topBar {
-                return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight ?? 0,
+                return Self.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil, extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
                                             home: topBar.selectedTab == .home, homeStrip: topBar.homeExtraHeight)
             }
             let rows = CGFloat(max(model.sessions.count, 1))
@@ -374,6 +381,9 @@ struct NotchView: View {
                 let glow = halo == .aurora && !Motion.reduced
                     ? Color(hue: (t / 9).truncatingRemainder(dividingBy: 1), saturation: 0.55, brightness: 1)
                     : status.color
+                // Failed and stalled keep their color on the card chip. A stroke around the whole
+                // island read as a broken red outline on the notification.
+                let statusGlow = glowing && AgentPeekCardLayout.drawsIslandOutline(for: status)
                 ZStack(alignment: .top) {
                     shape
                         // Pitch black, closed and open, so the body reads as part of the hardware notch and
@@ -386,15 +396,17 @@ struct NotchView: View {
                         // below, 0.10 at 15 pt, gone by 50 pt; weaker at the sides).
                         .shadow(color: .black.opacity(glanceOpen ? Glass.notchShadow.opacity : 0),
                                 radius: Glass.notchShadow.radius, y: Glass.notchShadow.y)
-                        .shadow(color: glow.opacity(glowing ? 0.28 * breath : 0), radius: 9)
-                        .shadow(color: glow.opacity(glowing ? 0.2 * breath : 0), radius: 3)
-                        .shadow(color: Theme.bolt.opacity(glowing && halo == .storm ? 0.3 * breath : 0), radius: 26)
-                    shape.stroke(glow.opacity(glowing && drawn.outline ? 0.35 + 0.5 * breath : 0), lineWidth: 1.2)
+                        .shadow(color: glow.opacity(statusGlow ? 0.28 * breath : 0), radius: 9)
+                        .shadow(color: glow.opacity(statusGlow ? 0.2 * breath : 0), radius: 3)
+                        .shadow(color: Theme.bolt.opacity(statusGlow && halo == .storm ? 0.3 * breath : 0), radius: 26)
+                    shape.stroke(glow.opacity(statusGlow && drawn.outline ? 0.35 + 0.5 * breath : 0), lineWidth: 1.2)
                 }
             }
 
             content
-                .padding(.horizontal, glanceOpen ? shoulder : shoulder + (model.presentation == .panel ? 18 : 14))
+                .padding(.horizontal, glanceOpen ? shoulder : (model.presentation == .peek
+                    ? AgentPeekCardLayout.contentInset
+                    : shoulder + (model.presentation == .panel ? 18 : 14)))
                 // Laid out at the final size and revealed by the growing outline, like Glance
                 // (laying it out at the in-between size squeezed the cards and cut their text).
                 .frame(width: self.size.width, height: self.size.height, alignment: .top)
@@ -478,19 +490,19 @@ struct NotchView: View {
             VStack(spacing: 10) {
                 peekBar
                 if let approval = model.approval {
-                    ApprovalBody(approval: approval, compact: true)
+                    ApprovalBody(approval: approval, compact: true, barHeight: barHeight)
                         .transition(Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                 } else if let completion = model.completion {
-                    CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
+                    CompletionCardView(completion: completion, barHeight: barHeight) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
-                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
+                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason, barHeight: barHeight) {
                         NotchControllerBridge.dismissFailure()
                     }
                     .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let session = stalledPeek {
                     AgentTroubleCard(kind: .stalled, sessionID: session.id, agent: session.agent, project: session.project,
-                                     reason: session.reason ?? "No activity for a while") {
+                                     reason: session.reason ?? "No activity for a while", barHeight: barHeight) {
                         model.peekSessionID = nil
                         NotchControllerBridge.closePeek()
                     }
@@ -507,10 +519,10 @@ struct NotchView: View {
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 }
             }
-            // Fixed at the peek's own size. Removal is instant: a fade kept the card in the tree and
-            // laid it out at the panel's frame, which stretched it across the growing outline.
-            // Reduce Motion inserts it with no fade either.
-            .frame(width: Self.peekSize(model: model, footprint: footprint).width,
+            // Laid out inside the island's horizontal padding. A frame as wide as the island was then
+            // padded and clipped, which cut the bar's status word and the card's trailing controls.
+            // Removal is instant: a fade kept the card in the tree and laid it out at the panel's frame.
+            .frame(width: peekContentWidth,
                    height: Self.peekSize(model: model, footprint: footprint).height, alignment: .top)
             .transition(.asymmetric(
                 insertion: Motion.reduced ? .identity : .opacity.animation(.easeOut(duration: 0.2).delay(0.1)),
@@ -531,21 +543,31 @@ struct NotchView: View {
         }
     }
 
+    /// The width the peek's text and buttons are laid out in: the island minus the padding the
+    /// canvas adds before it clips to the shape.
+    private var peekContentWidth: CGFloat {
+        max(0, Self.peekSize(model: model, footprint: footprint).width - 2 * AgentPeekCardLayout.contentInset)
+    }
+
     private var peekBar: some View {
         let status = model.status
+        let alarm = !AgentPeekCardLayout.drawsIslandOutline(for: status)
         return HStack(spacing: 7) {
             HStack(spacing: 7) {
                 BoltShape()
-                    .fill(status.color)
+                    .fill(alarm ? Theme.cloudPrimary : status.color)
                     .frame(width: 11, height: 13)
-                    .shadow(color: status.color.opacity(0.9), radius: 4)
-                Text(model.approval?.agent ?? model.peekSession?.agent ?? "Zeus")
+                    .shadow(color: status.color.opacity(alarm ? 0 : 0.9), radius: alarm ? 0 : 4)
+                Text(model.approval?.agent ?? model.failure?.agent ?? model.peekSession?.agent ?? "Zeus")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.cloudPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: hasNotch ? notch.width + 8 : 12, height: 1)
+            Color.clear.frame(minWidth: 12, idealWidth: hasNotch ? notch.width + 8 : 12, maxWidth: hasNotch ? notch.width + 8 : 12)
+                .frame(height: 1)
             HStack(spacing: 7) {
                 if model.canStopAll {
                     GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudSecondary, label: "Stop all agents") {
@@ -558,6 +580,8 @@ struct NotchView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(status.color)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .layoutPriority(2)
                 }
                 if let session = model.peekSession, model.approval == nil, session.status == .working {
                     ElapsedText(since: session.startedAt)
@@ -569,14 +593,8 @@ struct NotchView: View {
     }
 
     private var peekStatusText: String {
-        switch model.status {
-        case .needsYou: "Needs you"
-        case .working: "Running"
-        case .done: "Done"
-        case .failed: "Failed"
-        case .stalled: AgentCardKind.quiet.label
-        case .idle: ""
-        }
+        let chip = model.failure != nil || stalledPeek != nil || model.completion != nil
+        return AgentPeekCardLayout.barStatus(state: model.status, cardShowsStatusChip: chip)
     }
 }
 
@@ -670,6 +688,7 @@ enum VerdictButtonVoice {
 private struct ApprovalBody: View {
     let approval: NotchModel.Approval
     let compact: Bool
+    var barHeight: CGFloat = AgentPeekCardLayout.standardBarHeight
 
     private var cardKind: AgentCardKind {
         if case .questions? = approval.detail?.kind { return .question }
@@ -717,14 +736,13 @@ private struct ApprovalBody: View {
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.
-                let hiddenBody = ApprovalHiddenDetailCard.body(inMeeting: MeetingState.active)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(hiddenBody)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(hiddenBody)
+                let hiddenBody = AgentPeekCardLayout.approvalBody(
+                    command: approval.command, detailsHidden: true, inMeeting: MeetingState.active, offersAccept: true)
+                let lines = AgentPeekCardLayout.bodyLines(hiddenBody)
+                VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+                    PeekFullText(text: hiddenBody, lines: lines, scrolls: false,
+                                 font: .system(size: 12, weight: .medium, design: .rounded),
+                                 color: Theme.cloudSecondary)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         NotchButton(title: ApprovalHiddenDetailCard.secondaryTitle, tint: Theme.cloudSecondary, filled: false) {
@@ -739,40 +757,35 @@ private struct ApprovalBody: View {
                         }
                         .accessibilityHint("Lets \(approval.agent) continue.")
                     }
+                    .frame(height: AgentPeekCardLayout.actionRowHeight)
                 }
             } else if let detail = approval.detail, !MeetingState.hideDetails {
                 // Never built while details are hidden: a diff's file name and source text are the content too.
                 ApprovalDetailView(detail: detail, agent: approval.agent, resolve: approval.resolve)
             }
             if approval.detail?.hasOwnActions != true {
-                let preview = NotchModel.Approval.isChangePreview(approval.command) && !MeetingState.hideDetails
-                if preview {
-                    Text(CommandDisplay.plain(approval.command))
-                        .accessibilityLabel(approval.command)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.cloudPrimary)
-                        .lineLimit(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10).padding(.vertical, 7)
+                let hidden = MeetingState.hideDetails
+                let commandBody = AgentPeekCardLayout.approvalBody(
+                    command: CommandDisplay.plain(approval.command), detailsHidden: hidden,
+                    inMeeting: MeetingState.active, offersAccept: false)
+                let commandLines = AgentPeekCardLayout.visibleCommandLines(text: commandBody, barHeight: barHeight)
+                let commandScrolls = AgentPeekCardLayout.commandScrolls(text: commandBody, barHeight: barHeight)
+                VStack(alignment: .leading, spacing: AgentPeekCardLayout.blockSpacing) {
+                    PeekFullText(text: commandBody, lines: commandLines, scrolls: commandScrolls,
+                                 font: .system(size: 12, weight: .medium, design: hidden ? .rounded : .monospaced),
+                                 color: hidden ? Theme.cloudSecondary : Theme.cloudPrimary)
+                        .padding(.horizontal, 10)
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                HStack(spacing: 8) {
-                    if !preview {
-                        Text(MeetingState.hideDetails ? (MeetingState.active ? "Details hidden (Meeting mode)" : "Details hidden (Settings > Privacy)") : CommandDisplay.plain(approval.command))
-                            .accessibilityLabel(MeetingState.hideDetails ? "Details hidden" : approval.command)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.cloudPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
                     // Neither button is the default: approving shouldn't be one reflexive keypress.
-                    NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
-                        .accessibilityHint("Stops \(approval.agent) from running this.")
-                    NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
-                        .accessibilityHint("Lets \(approval.agent) run this once.")
+                    // They sit under the message so a long command cannot squeeze them off the card.
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        NotchButton(title: "Deny", tint: Theme.cloudSecondary, filled: false) { approval.resolve(.deny) }
+                            .accessibilityHint("Stops \(approval.agent) from running this.")
+                        NotchButton(title: "Approve", tint: Theme.ember, filled: true) { approval.resolve(.allow) }
+                            .accessibilityHint("Lets \(approval.agent) run this once.")
+                    }
+                    .frame(height: AgentPeekCardLayout.actionRowHeight)
                 }
             }
             HStack(spacing: 6) {
@@ -824,6 +837,8 @@ private struct NotchButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(filled ? Theme.storm : tint)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 28)
@@ -867,7 +882,7 @@ private struct PanelBody: View {
             }
 
             if let approval = model.approval {
-                ApprovalBody(approval: approval, compact: false)
+                ApprovalBody(approval: approval, compact: false, barHeight: barHeight)
                     .padding(12)
                     .background(Theme.ember.opacity(0.08), in: RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous).strokeBorder(Theme.ember.opacity(0.35)))
@@ -903,7 +918,7 @@ private struct TopBarPanelBody: View {
                 Color.clear.frame(height: GlanceTopBar.cardTop - GlanceTopBar.tabRowTop - GlanceTopBar.tabRowHeight)
                 VStack(alignment: .leading, spacing: 8) {
                     if let approval = model.approval {
-                        ApprovalBody(approval: approval, compact: false)
+                        ApprovalBody(approval: approval, compact: false, barHeight: barHeight)
                             .padding(12)
                             .background(Theme.ember.opacity(0.08), in: RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: CardFinish.radius, style: .continuous).strokeBorder(Theme.ember.opacity(0.35)))
