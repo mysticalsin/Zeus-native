@@ -256,6 +256,11 @@ GROUPS = {
         core("TopBar/ColorWords.swift"),
         tests("ColorWordsTests"),
     ),
+    # Foundation only. Play and pause glyph, hit size, and reduced-motion swap. No player.
+    "music-play-pause": (
+        core("TopBar/MusicPlayPauseLook.swift"),
+        tests("MusicPlayPauseLookTests"),
+    ),
     "chimes": (
         core("Chime/ChimeSession.swift", "Chime/ChimeSettings.swift", "Chime/ChimeFilePathBox.swift",
              "Chime/ChimeSoundResolver.swift", "Chime/ChimeTone.swift", "Chime/ChimeFileAccess.swift", "Chime/FinishChimeGate.swift"),

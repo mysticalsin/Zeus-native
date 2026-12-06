@@ -836,6 +836,38 @@ enum ModeButtonVoice {
     @MainActor static var speakModes: () -> Void = {}
 }
 
+/// Play and pause on the music bar: a filled disc, a dark glyph, and the play triangle nudged
+/// into the center of that disc. Skip buttons stay glyphs. The glyph crossfades unless Reduce Motion is on.
+struct MusicPlayPauseButton: View {
+    let isPlaying: Bool
+    let diameter: CGFloat
+    let glyph: CGFloat
+    var identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        let symbol = MusicPlayPauseLook.symbol(isPlaying: isPlaying)
+        let label = MusicPlayPauseLook.label(isPlaying: isPlaying)
+        let nudge = CGFloat(MusicPlayPauseLook.glyphNudge(isPlaying: isPlaying, glyph: Double(glyph)))
+        let animates = MusicPlayPauseLook.animatesSymbol(reduceMotion: Motion.reduced)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .contentTransition(animates ? .opacity : .identity)
+                .font(.system(size: glyph, weight: .semibold))
+                .foregroundStyle(Color.black)
+                .offset(x: nudge)
+                .frame(width: diameter, height: diameter)
+                .background(Circle().fill(Color.white))
+                .contentShape(Circle().inset(by: -3))
+        }
+        .buttonStyle(PressableStyle())
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+        .animation(animates ? .easeOut(duration: Motion.feedbackDuration) : nil, value: isPlaying)
+    }
+}
+
 struct MusicControls: View {
     let topBar: TopBarModel
     var size: CGFloat = 13
@@ -848,6 +880,7 @@ struct MusicControls: View {
         let known = Theme.cloudPrimary
         let unknown = Theme.cloudSecondary.opacity(0.5)
         let isPlaying = topBar.nowPlaying?.isPlaying == true
+        let playGlyph = size + 3
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             if shown.contains(.shuffle) {
@@ -860,11 +893,10 @@ struct MusicControls: View {
                             identifier: "music.previous") { topBar.musicCommand(.previous) }
             }
             if shown.contains(.playPause) {
-                GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
-                            label: isPlaying ? "Pause" : "Play",
-                            identifier: "music.playPause") {
-                    topBar.musicCommand(.playPause)
-                }
+                MusicPlayPauseButton(isPlaying: isPlaying,
+                                     diameter: CGFloat(MusicPlayPauseLook.diameter(glyph: Double(playGlyph))),
+                                     glyph: playGlyph,
+                                     identifier: "music.playPause") { topBar.musicCommand(.playPause) }
             }
             if shown.contains(.next) {
                 GlyphButton(symbol: "forward.fill", size: size, label: "Next",

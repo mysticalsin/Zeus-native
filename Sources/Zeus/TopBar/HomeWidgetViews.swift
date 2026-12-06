@@ -129,13 +129,20 @@ struct HomeWidgetCard: View {
                 GlanceRoundButton(symbol: "backward.fill", size: size, label: "Previous track", identifier: "home.music.previous") { topBar.musicCommand(.previous) }
             }
             Spacer()
-            GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 2, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+            playPause(playing, diameter: size + 2)
             Spacer()
             if shown.contains(.next) {
                 GlanceRoundButton(symbol: "forward.fill", size: size, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
             }
         }
+    }
+
+    /// The same filled play and pause disc as the music page, at this card's size.
+    private func playPause(_ playing: NowPlaying?, diameter: CGFloat) -> some View {
+        MusicPlayPauseButton(isPlaying: playing?.isPlaying == true,
+                             diameter: diameter,
+                             glyph: CGFloat(MusicPlayPauseLook.glyph(diameter: Double(diameter))),
+                             identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
     }
 
     private func titles(_ playing: NowPlaying?) -> some View {
@@ -177,8 +184,7 @@ struct HomeWidgetCard: View {
                 titles(playing)
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
-                    GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 28, filled: true,
-                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                    playPause(playing, diameter: 28)
                     if NowPlayingDisplay.visibleControls(for: playing).contains(.next) {
                         GlanceRoundButton(symbol: "forward.fill", size: 26, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
                     }
@@ -207,8 +213,7 @@ struct HomeWidgetCard: View {
             Spacer(minLength: 0)
         }
         .overlay(alignment: .topTrailing) {
-            GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 24, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+            playPause(playing, diameter: 24)
         }
     }
 
