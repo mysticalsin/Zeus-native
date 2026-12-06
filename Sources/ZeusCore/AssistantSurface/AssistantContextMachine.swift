@@ -112,7 +112,8 @@ public enum AssistantContextMachine {
             state.reason = nil
             return []
         case .invalidate(let reason):
-            guard state.phase == .grounded || state.phase == .displayed else {
+            guard state.phase == .capturing || state.phase == .reacquiring
+                    || state.phase == .grounded || state.phase == .displayed else {
                 return [.blocked("There is no target to invalidate.")]
             }
             let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)

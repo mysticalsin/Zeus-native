@@ -771,7 +771,8 @@ final class ExplanationController {
                     self.problem = lease.reason
                 } else if let failure = error as? ExplanationScreenContextFailure, failure == .stale || failure == .cancelled {
                     lease = AssistantContextMachine.reduce(lease, .permissionGranted).0
-                    lease = AssistantContextMachine.reduce(lease, .invalidate("The snapshot is stale.")).0
+                    let reason = failure == .cancelled ? "The snapshot was cancelled." : "The snapshot is stale."
+                    lease = AssistantContextMachine.reduce(lease, .invalidate(reason)).0
                     self.problem = lease.reason
                 } else {
                     lease = AssistantContextMachine.reduce(lease, .clear).0

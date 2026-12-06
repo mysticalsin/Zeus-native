@@ -328,7 +328,7 @@ GROUPS = {
              "AssistantSurface/AssistantRoutineMachine.swift", "AssistantSurface/AssistantDictation.swift",
              "AssistantSurface/AssistantPermissions.swift", "AssistantSurface/AssistantAssetStore.swift",
              "AssistantSurface/AssistantPresence.swift", "AssistantSurface/AssistantArchitecture.swift",
-             "AssistantSurface/AssistantSession.swift"),
+             "AssistantSurface/AssistantSession.swift", "Dictation/FocusedFieldWrite.swift"),
         tests("AssistantSurfaceTests"),
     ),
 }

@@ -99,10 +99,16 @@ public enum AssistantSession {
                 return (state, [.blocked(reason)])
             }
         case .pressTalk:
+            // Activate the turn before capture. A typed turn that is already in flight
+            // must not emit startCapture and then leave it with no turn to finish.
+            guard state.turn.acceptsNewTurn else {
+                effects.append(.blocked("A turn is already in progress."))
+                break
+            }
+            effects += applyTurn(&state, .activate(speechEnabled: true))
             let (input, inputEffects) = AssistantInputMachine.reduce(state.input, .userRequestCapture)
             state.input = input
             effects += inputEffects.map(Effect.input)
-            effects += applyTurn(&state, .activate(speechEnabled: true))
             if state.input.showsListening {
                 effects += applyTurn(&state, .captureReady)
             }
