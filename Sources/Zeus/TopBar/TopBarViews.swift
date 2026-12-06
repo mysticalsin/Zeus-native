@@ -267,6 +267,48 @@ enum NotchShapeVoice {
     @MainActor static var speakShape: () -> Void = {}
 }
 
+/// Spreads the first logos that still sit apart across the width the row is given.
+/// An unspecified width reports the packed row, so an unconstrained header stays within the body.
+private struct FullBarLogoLayout: Layout {
+    var gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let packed = widths.reduce(0, +) + gap * CGFloat(max(widths.count - 1, 0))
+        let height = max(subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0, GlanceTopBar.selectedPill.height)
+        // A concrete width inside the body is the bar to fill. An unspecified or oversized
+        // probe is the packed row, so an unconstrained header does not claim the whole screen.
+        let width: CGFloat
+        if let offered = proposal.width, offered.isFinite, offered > 0, offered <= GlanceTopBar.bodyWidth {
+            width = offered
+        } else {
+            width = packed
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = proposal
+        let widths = subviews.map { Double($0.sizeThatFits(.unspecified).width) }
+        let slots = TabLogoBar.place(widths: widths, bar: Double(bounds.width), gap: Double(gap))
+        let kept = Set(slots.map(\.index))
+        for slot in slots {
+            let view = subviews[subviews.index(subviews.startIndex, offsetBy: slot.index)]
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(slot.x), y: bounds.midY),
+                       anchor: .leading,
+                       proposal: ProposedViewSize(width: CGFloat(slot.width), height: bounds.height))
+        }
+        for index in subviews.indices {
+            let offset = subviews.distance(from: subviews.startIndex, to: index)
+            guard !kept.contains(offset) else { continue }
+            // Outside the clip, at zero size, so a dropped mark is not drawn on top of the first logos.
+            subviews[index].place(at: CGPoint(x: bounds.minX - 2_000, y: bounds.midY),
+                                  anchor: .leading,
+                                  proposal: ProposedViewSize(width: 0, height: 0))
+        }
+    }
+}
+
 /// Tab icons along the top of the open notch, split around the camera housing like the
 /// menu bar itself. The selected tab sits on a sliding pill.
 struct TopBarHeader: View {
@@ -296,19 +338,27 @@ struct TopBarHeader: View {
         let quickWidth: CGFloat = crowded ? 20 : 22
         let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
         HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
+            // Primary tabs, then the daily logos. The first marks that stay apart
+            // run from the leading edge of this capsule to its trailing edge.
+            FullBarLogoLayout(gap: mainSpacing) {
                 ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+                ForEach(quickTabs) { tab in
+                    if topBar.selectedTab == tab {
+                        item(tab, unselectedPadding: compactPadding)
+                    } else {
+                        quickItem(tab, width: quickWidth)
+                    }
+                }
             }
+            .clipped()
             .padding(.horizontal, GlanceTopBar.capsuleInset.width)
             .padding(.vertical, GlanceTopBar.capsuleInset.height)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: GlanceTopBar.tabRowHeight)
             .background(Capsule().fill(GlanceTint.capsule))
             .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
             if let earbuds = topBar.earbudsStatus {
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
