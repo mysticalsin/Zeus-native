@@ -249,6 +249,106 @@ public enum VisualScopeClear {
     }
 }
 
+public enum VisualComposerRefusal: Error, Equatable, Sendable {
+    case refused(String)
+}
+
+/// Caller-supplied control bounds. There is no stored screenshot rectangle.
+public struct VisualComposerGrounding: Equatable, Sendable {
+    public var targetId: String
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    public var cornerRadius: Double
+
+    public init(targetId: String, x: Double, y: Double, width: Double, height: Double, cornerRadius: Double) throws {
+        let bytes = Array(targetId.utf8)
+        let identifier = (1...64).contains(bytes.count) && bytes.allSatisfy {
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }
+        guard identifier, [x, y, width, height, cornerRadius].allSatisfy(\.isFinite),
+              width > 0, height > 0, cornerRadius > 0 else {
+            throw VisualComposerRefusal.refused("grounding")
+        }
+        self.targetId = targetId
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.cornerRadius = cornerRadius
+    }
+
+    public var bounds: VisualRect { .init(x: x, y: y, width: width, height: height) }
+}
+
+/// Highlight and badge for the Message Zeus composer. The outline does not send.
+public struct VisualComposerOutline: Equatable, Sendable {
+    public var frame: ExplanationObject
+    public var pill: ExplanationObject
+    public var targetId: String
+    public var offsetPt: Double
+    public var cornerRadius: Double
+    public var sendsMessage: Bool
+    public var passiveClickThrough: Bool
+}
+
+public enum VisualComposerFixture {
+    public static let offsetPt = 2.0
+    public static let pillText = "Message Zeus"
+    public static let frameID = "composer-frame"
+    public static let pillID = "composer-pill"
+    public static let pillDiameter = 28.0
+    /// No screenshot rectangle is checked in. Callers pass the bounds they measured.
+    public static let storedScreenshot: VisualRect? = nil
+
+    public static func edgeDeviationPt(bounds: VisualRect, frame: VisualRect) -> (median: Double, max: Double) {
+        let edges = [
+            bounds.x - frame.x, frame.maxX - bounds.maxX,
+            bounds.y - frame.y, frame.maxY - bounds.maxY,
+        ].sorted()
+        return ((edges[1] + edges[2]) / 2, edges[3])
+    }
+
+    /// The frame is the control expanded by `offsetPt`. The pill uses the existing slot order
+    /// and must sit outside the control. A canvas with no free slot is refused.
+    public static func outline(grounding: VisualComposerGrounding, canvas: VisualRect) throws -> VisualComposerOutline {
+        let bounds = grounding.bounds
+        guard canvas.width > 0, canvas.height > 0, [canvas.x, canvas.y, canvas.width, canvas.height].allSatisfy(\.isFinite),
+              canvas.contains(bounds) else {
+            throw VisualComposerRefusal.refused("bounds")
+        }
+        let hugged = VisualBoundHug.hug(bounds: bounds, offset: offsetPt, cornerRadius: grounding.cornerRadius)
+        guard hugged.cornerRadius > 0 else { throw VisualComposerRefusal.refused("corner") }
+        let placed = VisualPillPlacement.place(
+            anchor: bounds,
+            pillSize: .init(width: pillDiameter, height: pillDiameter),
+            obstacles: [],
+            canvas: canvas)
+        let pillRect = VisualRect(x: placed.center.x - pillDiameter / 2, y: placed.center.y - pillDiameter / 2,
+                                  width: pillDiameter, height: pillDiameter)
+        guard canvas.contains(pillRect), !pillRect.overlaps(bounds),
+              placed.center.x != 0 || placed.center.y != 0 else {
+            throw VisualComposerRefusal.refused("pill")
+        }
+        let frame = ExplanationObject(
+            id: frameID,
+            geometry: .init(kind: .highlight, size: .init(x: bounds.width, y: bounds.height, z: 0), radius: hugged.cornerRadius),
+            transform: .init(position: .init(x: bounds.x, y: bounds.y, z: 0)),
+            style: .init(fill: .clear, stroke: .red, lineWidth: offsetPt),
+            accessibleDescription: "Outline of the message composer for \(grounding.targetId).")
+        let pill = ExplanationObject(
+            id: pillID,
+            geometry: .init(kind: .badge, radius: pillDiameter / 2),
+            transform: .init(position: placed.center),
+            style: .init(fill: .red, stroke: .red, lineWidth: 1),
+            text: pillText,
+            accessibleDescription: pillText)
+        return VisualComposerOutline(frame: frame, pill: pill, targetId: grounding.targetId, offsetPt: offsetPt,
+                                     cornerRadius: hugged.cornerRadius, sendsMessage: false, passiveClickThrough: true)
+    }
+}
+
 /// What the fixed-audio run and the live provider each established.
 public struct RoadsterAlignmentReport: Equatable, Sendable {
     public var fixedAudio: String
