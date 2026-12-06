@@ -1620,6 +1620,49 @@
               "function": "aNonLinkIsLeftAlone"
             }
           ]
+        },
+        {
+          "id": "F01.voice-input-seam",
+          "check": "portable-regressions",
+          "acceptance": "Talk, type, and dictate share one hotkey arming rule and one voice decision. A missing Accessibility or Input Monitoring grant announces once and a later grant arms once. Talk and dictate ask, then start only while the key is still held. A local dictation engine follows the microphone alone. Type writes a current writable field and otherwise leaves the words off the insertion. No microphone, keyboard, or prompt is opened.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "talkTypeAndDictateArmTheHotkeyTheSameWay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aMissingHotkeyGrantAnnouncesOnceAndALaterGrantArmsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "talkAndDictateShareTheVoiceStepUnlessALocalEngineIsReady"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aPromptThatBecomesReadyWhileHeldStartsTalkAndDictate"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aLocalDictationHoldFollowsTheMicrophoneAlone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aDeniedGrantDoesNotStartOrAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "typeWritesACurrentFieldAndLeavesTheClipboardOtherwise"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aTalkPressThatAlreadyArrivedDoesNotWaitOnTheHotkeyGrant"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceInputSeamTests.swift",
+              "function": "aWaitingPressStaysQuietAndANoteKeepsAZeroWidthSpace"
+            }
+          ]
         }
       ]
     },
