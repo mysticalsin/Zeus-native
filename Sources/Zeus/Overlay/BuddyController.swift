@@ -262,6 +262,18 @@ final class BuddyController: NSObject {
     func think() { wake(); resetPointing(); model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
     func idle() { wake(); resetPointing(); model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
 
+    /// The companion's current activity, for the post-task clear.
+    func postTaskActivity() -> PostTaskStatusClear.Activity {
+        switch model.mode {
+        case .following: .following
+        case .listening: .listening
+        case .thinking: .thinking
+        case .flying: .flying
+        case .pointing: .pointing
+        case .returning: .returning
+        }
+    }
+
     /// Shows `text` as a caption by the spark. Arms a safety auto-hide timer so a finished task
     /// can never strand the caption (or keep `.onCall` Buddy visible) indefinitely.
     func showCaption(_ text: String, autoHideAfter: TimeInterval? = 4.5) {
