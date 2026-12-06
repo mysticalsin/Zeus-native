@@ -1,0 +1,22 @@
+{
+  "claimParity": false,
+  "deltas": [],
+  "exactClone": false,
+  "f38": {
+    "evidence": "unmeasured",
+    "id": "F38",
+    "status": "unmeasured"
+  },
+  "matched": false,
+  "missingBeats": 0,
+  "preliminary": true,
+  "pull754": "untouched",
+  "pull953Harness": "not-used",
+  "recordingsSupplied": false,
+  "schema": 1,
+  "softDigests": "void",
+  "studyVerdict": "unmeasured",
+  "tipExact": "not-run",
+  "tipExactPass": false,
+  "uncertainty": "No authorized Zeus or reference recording was supplied. This checkout does not score reference parity."
+}

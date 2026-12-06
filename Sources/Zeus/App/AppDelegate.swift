@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var explanation: ExplanationController?
     private var pointing: PointingController?
     private var pointingProviders: PointingProviders?
+    private var pointingMicIndicator = MicIndicator()
     private var pointingSettingsObserver: NSObjectProtocol?
     private var tilingSettingsObserver: NSObjectProtocol?
     private var explanationQuitToken: UUID?
@@ -130,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemAudioDucker.end()
         explanation?.stop()
         pointing?.stop()
+        WhiteboardGlassOverlay.shared.hide()
         // Every shaping tap is destroyed and the claim released, so no app is left muted.
         equaliser?.shutdown()
         // The copy readout's timer goes with the process. The icon itself is the status item.
@@ -406,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.voiceTurn) {
             voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
+            voice.onStuckChrome = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
@@ -927,6 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             VoiceStyleVoice.speakStyle = { [weak self] in self?.voice.sayVoiceStyle() }
             LockChimeVoice.speakChimes = { [weak self] in self?.voice.sayLockChimes() }
             FacePresenceSetVoice.speakSet = { [weak self] in self?.voice.sayFacePresenceSet() }
+            FaceAuthVoice.speakAuth = { [weak self] in self?.voice.sayFaceAuth() }
             ResearchSetupVoice.speakSetup = { [weak self] in self?.voice.sayResearchSetup() }
             ScribeSetupVoice.speakSetup = { [weak self] in self?.voice.sayScribeSetup() }
             LanguagePackVoice.speakPacks = { [weak self] in self?.voice.sayLanguagePacks() }
@@ -1419,27 +1423,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Floating chat leaves after three seconds. When the bolt is not always in the notch,
-    /// the open notch and the caption leave on that same clock.
+    /// Floating chat leaves after three seconds. The post-task message uses that same clock.
+    /// When the bolt is not always in the notch, "Playing" beside Zeus leaves with it,
+    /// unless a new listen has started, Zeus is still speaking, or the guide is still flying.
     private func dismissAfterFinishedTask() {
         chatWindow?.armIdleDismiss()
         taskDismiss?.cancel()
-        guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
         taskDismiss = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(TaskSurfaceDismiss.seconds))
+            // Wait for active speech or pointing explanation to finish before starting the 3 s clear.
+            while let self, !Task.isCancelled,
+                  self.voice?.isSpeaking == true || self.pointing?.explanation.isBusy == true {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
             guard let self, !Task.isCancelled else { return }
+            self.buddy.hideCaption(after: PostTaskStatusClear.dismissSeconds)
             guard TaskSurfaceDismiss.shouldAutoDismiss(boltInNotch: AvatarStatus.shared.alwaysInNotch) else { return }
-            guard self.notch.model.approval == nil,
-                  self.topBar.menuOpen != true,
-                  self.topBar.tabEditing != true,
-                  self.topBar.homeCustomizing != true,
-                  self.topBar.prompterActive != true else { return }
-            self.buddy.hideCaptionNow()
-            let presentation = self.notch.model.presentation
-            if presentation == .panel || presentation == .peek {
-                self.notch.dismissAutomatically()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(PostTaskStatusClear.dismissSeconds))
+                guard !Task.isCancelled else { return }
+                let stillActive = self.voice?.isListening == true
+                    || self.voice?.turnRunning == true
+                    || self.voice?.isSpeaking == true
+                    || self.pointing?.explanation.isBusy == true
+                if stillActive { return }
+                let step = PostTaskStatusClear.stuckChromeStep(
+                    alwaysOn: AvatarStatus.shared.alwaysInNotch,
+                    listening: false,
+                    activity: self.buddy.postTaskActivity(),
+                    notchBusy: self.notchChromeIsBusy()
+                )
+                if step.waitAgain { continue }
+                if step.hideCaption { self.buddy.hideCaptionNow() }
+                if step.idleCompanion { self.buddy.idle() }
+                if step.dismissNotch {
+                    let presentation = self.notch.model.presentation
+                    if presentation == .panel || presentation == .peek {
+                        self.notch.dismissAutomatically()
+                    }
+                }
+                return
             }
         }
+    }
+
+    /// The open notch is in the middle of something the person still needs.
+    private func notchChromeIsBusy() -> Bool {
+        if notch.model.approval != nil { return true }
+        if topBar.menuOpen == true { return true }
+        if topBar.tabEditing == true { return true }
+        if topBar.homeCustomizing == true { return true }
+        if topBar.prompterActive == true { return true }
+        return false
+    }
+
+    /// Writes the pointing meter's yellow bars only when the drawn level changes.
+    private func publishPointingMic(listening: Bool, level: Double?) {
+        _ = pointingMicIndicator.sample(listening: listening, level: level)
+        let shown = pointingMicIndicator.level
+        let meter = pointingMicIndicator.meter
+        if topBar.micLevel != meter { topBar.micLevel = meter }
+        if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
@@ -1583,16 +1626,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
-            self.topBar.micLevel = level
-            self.buddy.model.audioLevel = level > 0 ? level : nil
+            let pointingListening = self.pointing?.explanation.microphone.state == .listening
+            guard pointingListening, self.voice?.isListening != true else { return }
+            self.publishPointingMic(listening: true, level: level)
         }
         pointing.onPTTStateChanged = { [weak self] held, listening in
             guard let self else { return }
             if self.topBar.talkHeld != held { self.topBar.talkHeld = held }
             if self.topBar.micListening != listening { self.topBar.micListening = listening }
-            if !held && !listening {
-                self.topBar.micLevel = 0
-                self.buddy.model.audioLevel = nil
+            if !held && !listening, self.voice?.isListening != true {
+                self.publishPointingMic(listening: false, level: nil)
             }
         }
         pointing.onNotice = { [weak self] notice in
@@ -1749,6 +1792,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Set Up ZEUS…", action: #selector(setupFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Whiteboard Overlay", action: #selector(toggleWhiteboardFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
@@ -1813,6 +1857,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openChatFromMenu() {
         guard on(.chatWindow) else { return }
         chatWindow?.show()
+    }
+    @objc private func toggleWhiteboardFromMenu() {
+        guard on(.panelUI) else { return }
+        WhiteboardGlassOverlay.shared.toggle()
     }
     @objc private func openPrompterFromMenu() {
         guard on(.teleprompter) else { return }

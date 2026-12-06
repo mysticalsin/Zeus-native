@@ -13,7 +13,7 @@ opens a setup screen of its own.
 | [Display | Window | Area]                         (permission pill, or nothing)        |  header 30
 +------------------------------------------------------+---------------------------------+
 | stage (glass frame, dims and counts down)            | options                         |
-|                                                      | [Microphone Soon] [System audio]|
+|                                                      | [Microphone]      [System audio]|
 |  Display: the monitors to scale, main one selected   | [Camera Soon]     [Cursor zoom] |
 |  Window:  a grid of window tiles, 3 rows,            |                                 |
 |           paged with  < 1 / 3 >  when they overflow  | notice slot (2 lines, tooltip)  |
@@ -34,7 +34,7 @@ The capture control stays in the same place in every state.
 | [< Back]  Record this window                               Owner app, Window 123       |  header 30
 +------------------------------------+---------------------------------------------------+
 | preview (glass frame)              | options                                           |
-|  display: live thumbnail           | [Microphone Soon] [System audio]                  |
+|  display: live thumbnail           | [Microphone]      [System audio]                  |
 |  window: window glyph, title,      | [Camera Soon]     [Cursor zoom]                   |
 |          owner                     | notice slot                                       |
 |  countdown numeral, live frame     | (O)  Record   Records "Window title"              |
@@ -56,7 +56,9 @@ The capture control stays in the same place in every state.
 
 Pure rules in `ZeusCore/Recordly/RecordlyRecordNavigation.swift`, tested with Swift Testing.
 
-- Display (monitor) tiles: one click selects and opens or refreshes the display preview with a live still.
+- Display (monitor) controls: one click selects that display and fills the preview stage with its local
+  still. Sources returns to the monitor diagram. While capturing, nothing can be selected, so only the
+  selected display opens.
 - Window tiles: one click selects on the grid; a double click opens the detail screen. While capturing,
   nothing can be selected, so only the selected source opens.
 - Back (button, or the accessibility action) returns to the grid.
@@ -88,12 +90,12 @@ Snapshots never use a scroll view (ImageRenderer cannot draw one).
 | Existing option | Where it is now |
 |---|---|
 | Display / Window / Area switcher | grid header, left |
-| Display picker (main selected by default, others selectable) | stage diagram tiles; one click selects and refreshes the live still preview |
+| Display picker (main selected by default, others selectable) | monitor icon and stage tiles; one click fills the stage with that display's local still |
 | Display legend (name, size, Main tag) | tile labels and the detail header |
 | Window list (load, loading + cancel, stale, denied, failed, refresh) | window tile grid with the same states and buttons, pager and Refresh at the bottom |
 | Permission banner | header pill (grid), notice slot (detail) |
 | Display, action, selection and failure notices, Try again | notice slot, 2 lines, full text in the tooltip |
-| Microphone (soon), System audio, Camera bubble (soon), Cursor zoom | options grid, both screens |
+| Microphone, System audio, Camera bubble (soon), Cursor zoom | options grid, both screens |
 | Capture control, headline and caption | bottom of the side column, both screens |
 | Countdown (numeral, ring, Esc to cancel) | stage or preview, and the control |
 | Live capsule (timer, meters) | side column while capturing |

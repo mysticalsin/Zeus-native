@@ -577,7 +577,8 @@ final class NotchController {
         switch model.presentation {
         case .closed, .peek:
             if PointerZone.shared.overNotchPanel { PointerZone.shared.overNotchPanel = false }
-            // Closed, the window takes the mouse over a drawn notch's body and nowhere else.
+            // Closed, the window takes the mouse over a drawn notch's body, and over a hardware notch
+            // or the pill only while the music bar is asking for the pointer.
             if model.presentation == .closed { setIgnoresMouse(ignoresMouseWhileClosed()) }
             // The slim notification line takes the mouse only while the pointer is on it.
             if model.notificationLine != nil, model.presentation == .closed {
@@ -620,8 +621,10 @@ final class NotchController {
             let size: CGSize
             if topBar != nil {
                 size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
-                                                 extra: model.approval?.extraHeight ?? 0, home: topBar?.selectedTab == .home,
-                                                 homeStrip: topBar?.homeExtraHeight ?? 0)
+                                                 extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
+                                                 home: topBar?.selectedTab == .home,
+                                                 homeStrip: topBar?.homeExtraHeight ?? 0,
+                                                 footprint: footprint, screenHeight: screen.frame.height)
             } else {
                 let rows = CGFloat(max(model.sessions.count, 1))
                 size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
@@ -703,6 +706,10 @@ final class NotchController {
                                           point: NSEvent.mouseLocation, zone: zone) else { return false }
         if model.presentation == .peek, model.canStopAll, !clickThrough,
            NSEvent.mouseLocation.x > anchorFrame(screen).midX {
+            return false
+        }
+        if model.presentation == .closed, let topBar, ClosedWings.kind(of: topBar) == .music,
+           NSEvent.mouseLocation.x > anchorFrame(screen).midX + footprint.wingBase / 2 {
             return false
         }
         show(.panel)
@@ -792,22 +799,33 @@ final class NotchController {
         localDragEndMonitor = nil
     }
 
-    /// Where the Approve button sits on screen while an approval peek is open (global AppKit coordinates).
+    /// Where the Approve or Accept button sits on screen while an approval peek is open.
     var approveButtonPoint: CGPoint? {
-        guard let screen else { return nil }
-        // Mirrors NotchView's approval peek: a diff card is 520 wide, the plain one 440. The button row
-        // sits 10 pt under the bar, after the 22 pt header row and 8 pt of spacing (its centre is about 55 pt
-        // below the bar); a diff detail above the buttons pushes them down by its height plus 8 pt, and a
-        // multi-line change preview by its own height.
-        let hiddenOwn = ApprovalHiddenDetailCard.showsAcceptWithDeny(
-            detailsHidden: MeetingState.hideDetails,
-            hasOwnActions: model.approval?.detail?.hasOwnActions == true
-        )
-        let detailHeight = hiddenOwn ? ApprovalHiddenDetailCard.compactExtraHeight : (model.approval?.detail?.height ?? 0)
-        let wide = (model.approval?.detail?.height ?? 0) > 0
-        let peekWidth = max(footprint.layoutSize.width + 16 + 240, wide ? 520 : 440)
-        let rowOffset: CGFloat = 55 + (hiddenOwn ? 24 : (detailHeight > 0 ? detailHeight + 8 : 0)) + (hiddenOwn ? 0 : (model.approval?.previewHeight ?? 0))
-        return CGPoint(x: anchorFrame(screen).midX + peekWidth / 2 - 60, y: screen.frame.maxY - topOffset - max(footprint.layoutSize.height, 30) - rowOffset)
+        guard let screen, let approval = model.approval else { return nil }
+        let bar = max(footprint.layoutSize.height, 30)
+        let hidden = MeetingState.hideDetails
+        let own = approval.detail?.hasOwnActions == true
+        let accept = ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: hidden, hasOwnActions: own)
+        let wide = (approval.detail?.height ?? 0) > 0
+        let floor: CGFloat = wide ? 520 : 440
+        let width = AgentPeekCardLayout.islandWidth(notchWidth: footprint.layoutSize.width, floor: floor)
+        let body = AgentPeekCardLayout.approvalBody(
+            command: CommandDisplay.plain(approval.command), detailsHidden: hidden,
+            inMeeting: MeetingState.active, offersAccept: accept)
+        let below: CGFloat
+        if own && !hidden && !accept {
+            // Plan and question buttons sit at the bottom of their own detail.
+            below = 10 + AgentPeekCardLayout.titleHeight + AgentPeekCardLayout.blockSpacing + (approval.detail?.height ?? 0) - 20
+        } else {
+            let lines = accept
+                ? AgentPeekCardLayout.bodyLines(body)
+                : AgentPeekCardLayout.visibleCommandLines(text: body, barHeight: bar)
+            let shownDetail: CGFloat = (accept || hidden) ? 0 : (approval.detail?.height ?? 0)
+            below = AgentPeekCardLayout.approveCenterBelowBar(visibleLines: lines, detailHeight: shownDetail)
+        }
+        let x = anchorFrame(screen).midX + width / 2 - AgentPeekCardLayout.approveTrailingInset
+        let y = screen.frame.maxY - topOffset - bar - below
+        return CGPoint(x: x, y: y)
     }
 
     // MARK: Window
@@ -1064,12 +1082,16 @@ final class NotchController {
         }
     }
 
-    /// Where the line sits, in screen coordinates: centred under the notch.
+    /// Where the capsule sits, in screen coordinates. The top matches the view, including an idle pill
+    /// whose body is shorter than the 30 pt bar.
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
-        let top = screen.frame.maxY - topOffset - NotchFootprintRules.closedBarHeight(footprint) - 6
-        // Room for the fanned stack and the hover actions, so the pointer stays on the capsule while it grows.
-        let height = AlertCapsule.actionHeight + 24
-        return CGRect(x: anchorFrame(screen).midX - AlertCapsule.width / 2, y: top - height, width: AlertCapsule.width, height: height)
+        let wings = topBar.map(ClosedWingsFacts.init(of:)) ?? .noWings
+        let body = NotchFootprintRules.closedHeight(footprint, wings: wings)
+        return AlertSurfaceFit.hitRect(
+            screenMaxY: screen.frame.maxY,
+            anchorMidX: anchorFrame(screen).midX,
+            closedBodyHeight: body,
+            topOffset: topOffset)
     }
 
     // MARK: Keyboard agent picker

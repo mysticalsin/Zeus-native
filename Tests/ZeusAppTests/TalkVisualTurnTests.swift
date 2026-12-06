@@ -499,4 +499,31 @@ struct TalkVisualTurnTests {
         #expect(miss == nil)
         #expect(log.events.isEmpty)
     }
+
+    @Test func spokenTextTurnRegistersCurrentTurnAndSpeaksModelReply() async {
+        let provider = ScriptedProvider(id: .codexCLI, capabilities: [.streaming], delayMs: 20, reply: "Typed answer spoken.")
+        let log = TurnLog()
+        let host = controller(consent: false, log: log)
+        host.seams = .silent()
+        host.onFinishChimePlayed = {}
+        defer { host.buddy.stop() }
+        host.engineCandidatesOverride = { [(.codex, "codex", provider)] }
+        let result = await host.textTurn("where do I export this as a PDF", turn: UUID(), deep: false, speak: true)
+        #expect(result.error == nil)
+        #expect(log.events.contains("line Typed answer spoken."))
+    }
+
+    @Test func cancellingTextTurnSilencesSubsequentModelSpeech() async {
+        let provider = ScriptedProvider(id: .codexCLI, capabilities: [.streaming], delayMs: 10, reply: "First cancelled line. Second cancelled line.")
+        let log = TurnLog()
+        let host = controller(consent: false, log: log)
+        host.seams = .silent()
+        host.onFinishChimePlayed = {}
+        defer { host.buddy.stop() }
+        host.engineCandidatesOverride = { [(.codex, "codex", provider)] }
+        let turnID = UUID()
+        host.turnObserver = { [weak host] _ in host?.cancel(turn: turnID) }
+        _ = await host.textTurn("where do I export this as a PDF", turn: turnID, deep: false, speak: true)
+        #expect(!log.events.contains { $0.hasPrefix("line ") })
+    }
 }

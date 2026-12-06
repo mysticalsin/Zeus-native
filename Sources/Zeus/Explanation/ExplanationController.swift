@@ -108,6 +108,7 @@ final class ExplanationController {
     private var capacity: CheckedContinuation<Void, Error>?
     private var replayEvents: [ExplanationEvent] = []
     private var completedBeatIDs = Set<String>()
+    private var unsentPrompt: String?
     private var saveWork: Task<Void, Never>?
     private var pendingSaves: [UUID: ExplanationHistory] = [:]
     private var failedSaves: [UUID: ExplanationHistory] = [:]
@@ -261,7 +262,7 @@ final class ExplanationController {
         if let resolve = pointing?.resolveDeixis { pointing?.context.deixis = resolve(text) }
         if pointing == nil { onSubmission?(text) }
         linkedHistoryIDs.insert(history!.id)
-        stop(); draft = ""; problem = nil; isReplaying = false
+        stop(); unsentPrompt = text; draft = ""; problem = nil; isReplaying = false
         activePointing = pointing; pointingFirstBeatSeen = false; pointingFirstValidBeatSeen = false
         beatObjectIDs = []; cardAnchors = nil
         // The card is bound to this turn's generation token (stop() above issued a new one).
@@ -436,7 +437,8 @@ final class ExplanationController {
             }
         }
         if let scene, screenContext.annotationContext != nil {
-            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: reduceMotion)
+            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: reduceMotion,
+                                clockTime: playback?.presentationTime ?? 0)
         }
         updateDesktopCard()
     }
@@ -455,8 +457,9 @@ final class ExplanationController {
         return ids
     }
 
-    /// Pointing turns only: charts, cards, diagrams and 3D have no overlay surface, so they go to the
-    /// desktop card, beside (never over) what the owner pointed at. Capture-space marks stay on the overlay.
+    /// Pointing turns: charts, cards, and diagrams go to the desktop card, beside what the owner
+    /// pointed at. Capture-space marks stay on the overlay. A bounded F21 snapshot from the same
+    /// playback sample can also sit on that overlay; a host failure draws the flat marks there.
     private func updateDesktopCard() {
         guard let pointing = activePointing, !isReplaying, let scene else { return }
         if let capture = screenContext.annotationContext {
@@ -475,9 +478,10 @@ final class ExplanationController {
 
     /// Barge-in during speech: stops audio/stream immediately and keeps the current overlay frame frozen in place.
     func freezeSpeechAndKeepDrawing() {
+        let frozenTime = playback?.presentationTime ?? 0
         let frozen: ExplanationScene?
         if let presentation {
-            frozen = (try? presentation.sample(at: playback?.presentationTime ?? 0, reduceMotion: true)) ?? scene
+            frozen = (try? presentation.sample(at: frozenTime, reduceMotion: true)) ?? scene
         } else {
             frozen = scene
         }
@@ -495,7 +499,7 @@ final class ExplanationController {
         if let frozen {
             scene = frozen
             if screenContext.annotationContext != nil {
-                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true)
+                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true, clockTime: frozenTime)
             }
         }
     }
@@ -527,7 +531,7 @@ final class ExplanationController {
             }
         } else { sampled = nil }
         generation = UUID(); turnID = nil
-        inputAttemptID = nil
+        inputAttemptID = nil; unsentPrompt = nil
         work?.cancel(); work = nil; inputWork?.cancel(); inputWork = nil
         if screenContext.isCapturing { screenContext.cancel() }
         microphone.cancel(); speech.cancelAll(); player.stopAll(); prepared.removeAll()
@@ -819,6 +823,8 @@ final class ExplanationController {
     }
     private func fail(_ error: Error) {
         var rejectedEdit = false
+        let restorePrompt = completedBeatIDs.isEmpty ? unsentPrompt : nil
+        unsentPrompt = nil
         if let failure = error as? ExplanationFailure, case .editRejected = failure { rejectedEdit = true; rejectedModelEdits += 1 }
         if let diagnosticTurn {
             let category: ExplanationDiagnostics.Failure = error is ExplanationProviderError ? .provider
@@ -826,6 +832,9 @@ final class ExplanationController {
             diagnostics.recordFailure(category, for: diagnosticTurn)
         }
         stop()
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let restorePrompt {
+            draft = restorePrompt
+        }
         if rejectedEdit { problem = "The explanation stopped: a change to the 3D scene named a part that is missing, or the scene had changed. Your last valid scene is retained." }
         else if let provider = error as? ExplanationProviderError { problem = provider.localizedDescription }
         else if error is ExplanationAudioError { problem = "Narration is unavailable. Switch to Captions and try again." }

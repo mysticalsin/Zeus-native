@@ -626,13 +626,11 @@ private struct AppearancePage: View {
     }
 
     private var hudCard: some View {
-        GSCard("Volume, brightness and keys") {
-            light("lights.hud.volume", "speaker.wave.2", "Volume in the notch", "Level glow and wings when the output volume changes.")
+        GSCard("Brightness and keys") {
             light("lights.hud.brightness", "sun.max", "Brightness in the notch", "Level glow when the built-in display brightness changes.")
             light("lights.hud.keyboard", "light.max", "Keyboard backlight in the notch", "Level glow when keyboard illumination changes. Skipped on Macs without a backlight.")
-            light("lights.hud.mute", "speaker.slash", "Mute pulse", "A dim slash when the output is muted.")
             light("lights.hud.replaceSystem", "rectangle.on.rectangle", "Replace the macOS volume and brightness HUD", "Needs Accessibility in Settings \u{203A} Permissions. Without it, both HUDs can show.")
-            light("lights.hud.screenEdge", "rectangle.dashed", "Screen-edge glow", "A glow runs around every screen edge and joins the notch, filled to the level.")
+            light("lights.hud.screenEdge", "rectangle.dashed", "Screen-edge glow", "A glow runs around every screen edge when brightness or the keyboard backlight changes.")
             light("lights.shortcutPeeks", "command", "Shortcut peeks", "Shows a card for command shortcuts. Needs Accessibility access.")
             light("lights.eventGlow", "calendar.badge.plus", "Glow when an event is added", "A cyan ribbon after you add a calendar event.", last: true)
         }

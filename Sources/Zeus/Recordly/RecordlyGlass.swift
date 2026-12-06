@@ -204,8 +204,8 @@ struct RecordlyLiveMeters: View {
 
 // MARK: Live capsule
 
-/// Glass capsule while capturing: live dot, "Recording", the timer in monospaced digits, then the meters.
-/// Red is only the dot and the timer.
+/// Glass capsule while a capture is starting, recording, or saving.
+/// Starting and Saving stay quiet. The red dot and the red timer appear only while recording.
 struct RecordlyLiveCapsule: View {
     let recordly: RecordlyController
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -213,21 +213,28 @@ struct RecordlyLiveCapsule: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                RecordlyPulseDotView()
-                Text(recordly.isStopping ? "Saving" : "Recording")
+                if recordly.isRecording {
+                    RecordlyPulseDotView()
+                } else {
+                    Circle().fill(Theme.cloudPrimary.opacity(0.45)).frame(width: 9, height: 9)
+                        .frame(width: 20, height: 20)
+                        .accessibilityLabel(recordly.isStopping ? "Saving" : "Starting")
+                }
+                Text(recordly.isStopping ? "Saving" : (recordly.isStarting ? "Starting" : "Recording"))
                     .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
-                if recordly.isStopping { ProgressView().controlSize(.small) }
+                if recordly.isStarting || recordly.isStopping { ProgressView().controlSize(.small) }
                 Spacer(minLength: 6)
                 timer
             }
             if let name = recordly.selectedSourceName {
                 Text(name).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
             }
-            if !recordly.isStopping { RecordlyLiveMeters(recordly: recordly) }
+            if recordly.isRecording { RecordlyLiveMeters(recordly: recordly) }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .recordlyGlassFrame(radius: 18, glow: TopBarStyle.rec, glowOpacity: reduceTransparency ? 0 : 0.12)
+        .recordlyGlassFrame(radius: 18, glow: recordly.isRecording ? TopBarStyle.rec : Theme.accent,
+                            glowOpacity: reduceTransparency ? 0 : 0.12)
     }
 
     /// A run-loop tick twice a second (so the seconds turn over on time) that stops when the window is hidden and
@@ -237,7 +244,7 @@ struct RecordlyLiveCapsule: View {
             let seconds = recordly.startedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? recordly.elapsed
             Text(RecordlyElapsed.format(seconds))
                 .font(TopBarStyle.label(26, .bold).monospacedDigit())
-                .foregroundStyle(TopBarStyle.rec)
+                .foregroundStyle(recordly.isRecording ? TopBarStyle.rec : Theme.cloudPrimary)
                 .contentTransition(.numericText())
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(RecordlyElapsed.spoken(seconds))
@@ -266,10 +273,25 @@ struct RecordlyPulseDotView: View {
     }
 }
 
+// MARK: Selection capsule
+
+/// The top-bar selected surface: a fill and a rim from `SurfaceAffordance`. Off has neither.
+/// Reduce Transparency uses a solid fill so the state does not depend on blending.
+enum SelectionCapsule {
+    static func fill(selected: Bool, reduceTransparency: Bool) -> Color {
+        guard selected else { return .clear }
+        return reduceTransparency ? Color(hex: 0x3A4150) : Color.white.opacity(SurfaceAffordance.fill(selected: true))
+    }
+
+    static func stroke(selected: Bool) -> Color {
+        Color.white.opacity(SurfaceAffordance.stroke(selected: selected))
+    }
+}
+
 // MARK: Source chip
 
-/// One toggle chip with a clear state: on (filled, check), off (outline), needs permission (lock, amber),
-/// unavailable (dim, "Soon" in the tooltip and VoiceOver value).
+/// One toggle chip with a clear state: on (top-bar capsule and a check), off (outline), needs permission (lock, amber),
+/// unavailable (dim, "Soon" in the tooltip and VoiceOver value). On never uses recording red.
 struct RecordlySourceChip: View {
     let symbol: String
     let title: String
@@ -292,7 +314,6 @@ struct RecordlySourceChip: View {
             .padding(.horizontal, 9).frame(height: 26)
             .background(shape.fill(fill))
             .overlay(shape.strokeBorder(stroke, lineWidth: 1))
-            .shadow(color: state == .on && !reduceTransparency ? Theme.accent.opacity(0.28) : .clear, radius: 6)
             .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
@@ -308,7 +329,7 @@ struct RecordlySourceChip: View {
     private var badge: some View {
         switch state {
         case .on:
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.cloudPrimary)
         case .off:
             Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1).frame(width: 9, height: 9)
         case .needsPermission:
@@ -328,7 +349,7 @@ struct RecordlySourceChip: View {
 
     private var fill: Color {
         switch state {
-        case .on: Theme.accent.opacity(reduceTransparency ? 0.4 : 0.20)
+        case .on: SelectionCapsule.fill(selected: true, reduceTransparency: reduceTransparency)
         case .off, .needsPermission: reduceTransparency ? Color(hex: 0x242933) : Color.white.opacity(0.07)
         case .unavailable: reduceTransparency ? Color(hex: 0x1D2129) : Color.white.opacity(0.04)
         }
@@ -336,7 +357,7 @@ struct RecordlySourceChip: View {
 
     private var stroke: Color {
         switch state {
-        case .on: Theme.accent.opacity(0.75)
+        case .on: SelectionCapsule.stroke(selected: true)
         case .needsPermission: Theme.bolt.opacity(0.55)
         case .off: Color.white.opacity(0.12)
         case .unavailable: Color.clear

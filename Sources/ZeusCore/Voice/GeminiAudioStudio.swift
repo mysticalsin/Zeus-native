@@ -676,8 +676,8 @@ public enum GeminiLiveProtocol {
     public enum ServerEvent: Equatable, Sendable {
         case setupComplete
         case audioPCM24k(Data)
-        case inputTranscript(String)
-        case outputTranscript(String)
+        case inputTranscript(text: String, isFinal: Bool)
+        case outputTranscript(text: String, isFinal: Bool)
         case interrupted
         case turnComplete
         case toolCall(id: String, name: String, argsJSON: String)
@@ -793,11 +793,15 @@ public enum GeminiLiveProtocol {
             if serverContent["interrupted"] as? Bool == true {
                 events.append(.interrupted)
             }
-            if let inputT = (serverContent["inputTranscription"] as? [String: Any])?["text"] as? String, !inputT.isEmpty {
-                events.append(.inputTranscript(inputT))
+            if let inputObj = serverContent["inputTranscription"] as? [String: Any],
+               let inputT = inputObj["text"] as? String, !inputT.isEmpty {
+                events.append(.inputTranscript(text: inputT, isFinal: inputObj["finished"] as? Bool ?? false))
             }
-            if let outputT = (serverContent["outputTranscription"] as? [String: Any])?["text"] as? String, !outputT.isEmpty {
-                events.append(.outputTranscript(outputT))
+            var sawOutputTranscription = false
+            if let outputObj = serverContent["outputTranscription"] as? [String: Any],
+               let outputT = outputObj["text"] as? String, !outputT.isEmpty {
+                sawOutputTranscription = true
+                events.append(.outputTranscript(text: outputT, isFinal: outputObj["finished"] as? Bool ?? false))
             }
             if let modelTurn = serverContent["modelTurn"] as? [String: Any],
                let parts = modelTurn["parts"] as? [[String: Any]] {
@@ -808,6 +812,8 @@ public enum GeminiLiveProtocol {
                        let encoded = inline["data"] as? String,
                        let pcm = Data(base64Encoded: encoded), !pcm.isEmpty {
                         events.append(.audioPCM24k(pcm))
+                    } else if !sawOutputTranscription, let text = part["text"] as? String, !text.isEmpty {
+                        events.append(.outputTranscript(text: text, isFinal: false))
                     }
                 }
             }

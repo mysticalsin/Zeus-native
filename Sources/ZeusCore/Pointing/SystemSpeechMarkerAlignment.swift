@@ -31,8 +31,9 @@ public struct SystemSpeechMarkerFact: Equatable, Sendable {
 /// one whitespace-delimited word. The time is the caller's measured time.
 /// A word with no word fact is left out. No time is invented from a word count.
 /// Sentence and phoneme facts are ignored. Nothing here calls the synthesizer,
-/// reads a clock, or opens a connection. The marks are not applied to playback.
-/// A blank is read from `SystemSpeechMarkerAlignmentBox`.
+/// reads a clock, or opens a connection. `wordMarks` renumbers the kept words.
+/// `sentenceWordMarks` keeps each word's place in the utterance so the overlay
+/// clock can meet that cue. A blank is read from `SystemSpeechMarkerAlignmentBox`.
 public enum SystemSpeechMarkerAlignment {
     public static let maxMarks = 4_096
     public static let maxMarkers = 8_192
@@ -42,6 +43,26 @@ public enum SystemSpeechMarkerAlignment {
         text: String,
         markers: [SystemSpeechMarkerFact],
         duration: Double
+    ) -> [ExplanationAlignmentMark] {
+        collectedMarks(text: text, markers: markers, duration: duration, keepSentenceIndex: false)
+    }
+
+    /// Same measured times as `wordMarks`, with each index left as its place in the utterance.
+    /// A missing word is omitted and is not given a neighbor's index. `OverlaySampleClock` uses
+    /// these indexes so a cue anchored at that word meets the spoken sample.
+    public static func sentenceWordMarks(
+        text: String,
+        markers: [SystemSpeechMarkerFact],
+        duration: Double
+    ) -> [ExplanationAlignmentMark] {
+        collectedMarks(text: text, markers: markers, duration: duration, keepSentenceIndex: true)
+    }
+
+    private static func collectedMarks(
+        text: String,
+        markers: [SystemSpeechMarkerFact],
+        duration: Double,
+        keepSentenceIndex: Bool
     ) -> [ExplanationAlignmentMark] {
         guard text.utf8.count <= maxTextBytes, markers.count <= maxMarkers,
               duration.isFinite, duration > 0 else { return [] }
@@ -81,7 +102,8 @@ public enum SystemSpeechMarkerAlignment {
             }
             let start = min(max(choice.time, previousEnd), duration)
             let end = min(max(nextTime, start), duration)
-            marks.append(ExplanationAlignmentMark(wordIndex: marks.count, start: start, end: end))
+            let index = keepSentenceIndex ? wordIndex : marks.count
+            marks.append(ExplanationAlignmentMark(wordIndex: index, start: start, end: end))
             previousEnd = end
         }
         return marks

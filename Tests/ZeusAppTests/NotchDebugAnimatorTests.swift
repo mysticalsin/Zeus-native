@@ -9,10 +9,20 @@ import ZeusCore
     private func lit(_ topBar: TopBarModel) -> Bool { !topBar.lights.isEmpty || topBar.cue != nil }
 
     @Test func pulseAirdropAndBatteryLightTheNotch() {
-        for name in ["pulse", "airdrop", "battery", "charging", "volume", "brightness", "keyboard", "mute", "copy", "capslock", "shiftcrest", "entrance", "bloom"] {
+        for name in ["pulse", "airdrop", "battery", "charging", "brightness", "keyboard", "copy", "capslock", "shiftcrest", "entrance", "bloom"] {
             let topBar = TopBarModel()
             #expect(NotchDebugAnimator.run(name, topBar: topBar, avatar: AvatarStatus()), "\(name)")
             #expect(lit(topBar), "\(name) left nothing lit")
+        }
+    }
+
+    @Test func volumeAndMuteLeaveTheNotchDark() {
+        for name in ["volume", "mute"] {
+            let topBar = TopBarModel()
+            #expect(NotchDebugAnimator.run(name, topBar: topBar, avatar: AvatarStatus()), "\(name)")
+            #expect(topBar.lights.isEmpty, "\(name)")
+            #expect(topBar.cue == nil, "\(name)")
+            #expect(topBar.volumeSteady == nil, "\(name)")
         }
     }
 

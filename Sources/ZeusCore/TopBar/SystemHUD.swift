@@ -88,6 +88,17 @@ public enum SystemHUDSettings {
         bool(settingID(for: kind))
     }
 
+    /// The notch volume HUD is retired. Brightness and the keyboard backlight still follow their switches.
+    /// `forced` is the debug path; it cannot bring the volume HUD back.
+    public static func showsNotchHUD(_ kind: SystemHUDKind, enabled: (String) -> Bool, forced: Bool = false) -> Bool {
+        switch kind {
+        case .volume:
+            false
+        case .brightness, .keyboardBacklight:
+            forced || isEnabled(kind, bool: enabled)
+        }
+    }
+
     public static let replaceSystemID = "lights.hud.replaceSystem"
     public static let muteEffectsID = "lights.hud.mute"
     /// The level-light rows speak which of the three are on. They do not change them.
@@ -101,6 +112,8 @@ public enum SystemHUDSettings {
 
 /// One-shot migration from the old combined `lights.volume` toggle.
 public enum SystemHUDMigration {
+    public static let volumeRetiredKey = "opt.lights.hud.volume.retired"
+
     public static func run(defaults: UserDefaults = .standard) {
         guard !defaults.bool(forKey: SystemHUDSettings.migrationKey) else { return }
         let legacyOff = defaults.string(forKey: "opt.\(SystemHUDSettings.legacyVolumeID)") == "false"
@@ -110,6 +123,13 @@ public enum SystemHUDMigration {
             }
         }
         defaults.set("true", forKey: SystemHUDSettings.migrationKey)
+    }
+
+    /// A stored "on" from the old default still opened the notch volume HUD. Turn that switch off once.
+    public static func retireNotchVolumeHUD(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: volumeRetiredKey) else { return }
+        defaults.set("false", forKey: "opt.\(SystemHUDSettings.settingID(for: .volume))")
+        defaults.set(true, forKey: volumeRetiredKey)
     }
 }
 

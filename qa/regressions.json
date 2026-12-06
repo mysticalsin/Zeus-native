@@ -9269,7 +9269,9 @@
     {
       "id": "REG-1040",
       "failure": "A point ask said it could not find the target and drew nothing when the words were on screen or named a ring.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/SpokenPointingAskTests.swift",
@@ -9279,7 +9281,9 @@
     {
       "id": "REG-1041",
       "failure": "Zeus and chat stayed open past three seconds after a finished task when the bolt was not always in the notch.",
-      "features": ["F12"],
+      "features": [
+        "F12"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
@@ -9289,7 +9293,9 @@
     {
       "id": "REG-1042",
       "failure": "The notch More press returned AX -25204 because the menu tracking loop ran inside the press, so Halo settings were not reached from that action.",
-      "features": ["F12"],
+      "features": [
+        "F12"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
@@ -9299,7 +9305,9 @@
     {
       "id": "REG-1043",
       "failure": "A route change left speech silent because the output chain stayed wired to the old device.",
-      "features": ["F11"],
+      "features": [
+        "F11"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
@@ -9309,7 +9317,9 @@
     {
       "id": "REG-1044",
       "failure": "Hold-to-speak did not use the classic start and stop cues, and a hold was free to open the volume HUD.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
@@ -9319,7 +9329,9 @@
     {
       "id": "REG-1045",
       "failure": "A Tesla-fly explain did not draw an arrow with the pen, and how can this Tesla fly never entered the local explain, so the turn was voice-only or a single point ring. The same turn now schedules a ring, an arrow, ink, and callout cards and arms a spoken line for each beat while that overlay is already scheduled.",
-      "features": ["F11"],
+      "features": [
+        "F11"
+      ],
       "check": "portable-explain-showcase",
       "guard": {
         "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -9329,7 +9341,9 @@
     {
       "id": "REG-1046",
       "failure": "The t89u visual scene had no validated reducer, so a bad cue or an assistant edit could overwrite a user mark, and cue time could be invented from words per minute.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-voice-visual",
       "guard": {
         "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -9339,7 +9353,9 @@
     {
       "id": "REG-1047",
       "failure": "A Roadster follow-up had no scene hook, so changing the thrust arrow could rebuild the jump diagram, and a composer outline could only be copied from an old screenshot.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-voice-visual",
       "guard": {
         "file": "Tests/ZeusCoreTests/VoiceVisualFixtureTests.swift",
@@ -9349,7 +9365,9 @@
     {
       "id": "REG-1065",
       "failure": "A wire visualCue could store owner user, so the mark stayed after clear and cancel, and the decoder accepted an event larger than maxEventBytes.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-voice-visual",
       "guard": {
         "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -9359,7 +9377,10 @@
     {
       "id": "REG-1066",
       "failure": "VoiceVisualExplainRouter treated every why question as a local explain, so AheadBrain.canStart refused it and a revised speculative run never armed.",
-      "features": ["F09", "F11"],
+      "features": [
+        "F09",
+        "F11"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/InstantTableTests.swift",
@@ -9367,9 +9388,47 @@
       }
     },
     {
+      "id": "REG-1102",
+      "failure": "The open notch icon row sat in a tight cluster, and the trailing daily icons (Today, Music, Calendar, To-do, Weather) never grew on press. The spare width was a spacer after the capsule, and those five icons used a fixed-size button with no selected pill. The capsule now fills the bar, every gap is equal, and every icon including the last uses the same selection spring.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarIconStripTests.swift",
+        "function": "theLastIconGrowsWithTheSameSpringAsTheFirst"
+      }
+    },
+    {
+      "id": "REG-1105",
+      "failure": "The open capsule sat on the measured 38 pt row, so the Home icon ran under the Mac notch. On a hardware notch the capsule now drops by 2% of the display height, the page keeps its gap under the capsule, and the taller panel still fits the notch window.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "theOpenCapsuleDropsTwoPercentBelowAHardwareNotch"
+      }
+    },
+    {
+      "id": "REG-1106",
+      "failure": "Selecting Music or a trailing daily icon (Today, Calendar, To-do, Weather) left the tab unhighlighted instead of wearing Home's gray selected pill in the unified top-bar strip, and an unpadded outer page wrapper clipped daily controls.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "musicAndTheTrailingDailyPagesUseHomesGrayedPanel"
+      }
+    },
+    {
       "id": "REG-1062",
       "failure": "A verified walkthrough click advanced the same step twice, or a late click advanced the next step.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -9379,7 +9438,9 @@
     {
       "id": "REG-1063",
       "failure": "A walkthrough with no observation invented a click receipt and advanced.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -9389,7 +9450,9 @@
     {
       "id": "REG-1064",
       "failure": "An approval stayed valid after the target, revision, or content changed, and the old approval could still execute.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9399,7 +9462,9 @@
     {
       "id": "REG-1048",
       "failure": "An unknown tool outcome was retried without checking a receipt, or a second execution was issued.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9409,7 +9474,9 @@
     {
       "id": "REG-1049",
       "failure": "A model scene patch overwrote a field the user had edited.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -9419,7 +9486,9 @@
     {
       "id": "REG-1050",
       "failure": "A scene snapshot save replaced a newer generation, or a load could not read the saved session.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -9429,7 +9498,9 @@
     {
       "id": "REG-1051",
       "failure": "A deleted preference came back from an older memory cache.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9439,7 +9510,9 @@
     {
       "id": "REG-1052",
       "failure": "A job waiting on the user was marked completed.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9449,7 +9522,9 @@
     {
       "id": "REG-1053",
       "failure": "Scheduling a routine ran it immediately, or a missed slot was admitted more than once.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9459,7 +9534,9 @@
     {
       "id": "REG-1054",
       "failure": "The routine bridge ignored RoutineSchedule, so the next run or the missed slot disagreed with the existing calendar, including across the daylight-saving change.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/RoutineControlBridgeTests.swift",
@@ -9469,7 +9546,9 @@
     {
       "id": "REG-1055",
       "failure": "A walkthrough treated a pointer position as a completed click.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -9479,7 +9558,9 @@
     {
       "id": "REG-1056",
       "failure": "An approval card hid the destination, terms, or consequences, or a timeout was reported as confirmed.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9489,7 +9570,9 @@
     {
       "id": "REG-1057",
       "failure": "A restarted job repeated an irreversible effect that had already been committed.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9499,7 +9582,9 @@
     {
       "id": "REG-1058",
       "failure": "A background job wrote a deleted preference back into memory.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9509,7 +9594,9 @@
     {
       "id": "REG-1059",
       "failure": "A model tool payload that said it was already approved skipped the approval gate.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9519,7 +9606,9 @@
     {
       "id": "REG-1061",
       "failure": "Rebuilding the approval ledger let the same idempotency key execute again.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9529,7 +9618,9 @@
     {
       "id": "REG-1060",
       "failure": "A transcript was stored as a preference, or evicted conversation text came back from a cache.",
-      "features": ["F10"],
+      "features": [
+        "F10"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -9539,7 +9630,9 @@
     {
       "id": "REG-1410",
       "failure": "A scene event that named its own origin as user became the owner and locked those fields as user-edited, and a model clear removed user-owned objects.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -9549,7 +9642,9 @@
     {
       "id": "REG-1411",
       "failure": "Cancel during an execution that had already spent its idempotency key skipped the destination check.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/PolicyEngineTests.swift",
@@ -9557,9 +9652,23 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "The Record page went back to a scrolling source list beside a fixed preview, so options, notices and the start/stop control no longer stayed in the preferred fixed grid.",
+      "features": [
+        "F08"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_record_page_keeps_the_preferred_fixed_grid"
+      }
+    },
+    {
       "id": "REG-1416",
       "failure": "A model clear or remove deleted objects the person owned when the event claimed a user origin.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -9567,13 +9676,845 @@
       }
     },
     {
+      "id": "REG-1101",
+      "failure": "A failed Claude Code peek drew a red outline around the whole island, clipped the status word, and replaced the message with a one-line privacy stub, so the card looked broken and the body and actions were not fully shown.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
+        "function": "aFailureLongerThanTheOldCutStaysWholeAndTheActionRowStaysInsideTheWindow"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The gold mic bars flashed on a fake wave during silence and could stay yellow after the listen ended.",
+      "features": [
+        "F09",
+        "F11"
+      ],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "yellowBarsStayOffInSilenceAndAfterTheListenEnds"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "After a task finished, the post-task message stayed up, and Playing beside Zeus stayed when Always On was off.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "playingWithZeusClearsWhenAlwaysOnIsOff"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "A repeated mic level republished the gold bars, so the indicator flashed while the listen had not changed.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MicIndicatorTests.swift",
+        "function": "aRepeatedLevelDoesNotFlashTheYellowBars"
+      }
+    },
+    {
+      "id": "REG-1100",
+      "failure": "Visual cues had no playback clock, so a drawing could move ahead of speech or survive a barge-in on the old generation.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-speech-cues",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SpeechCueSchedulerTests.swift",
+        "function": "fixtureScriptSpeaksPhraseMarksAndFiresCuesTogether"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "An arbitrary explain kept guessed cue times and could finish as voice only or a single ring. The Roadster, Message Zeus, and Tesla-fly fixtures were the paths that lined speech up with several marks. The general path now stamps cue times from the sample clock and shows the ring, arrow, ink, and card with those phrases.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
+      }
+    },
+    {
+      "id": "REG-1104",
+      "failure": "Mouse-down on empty glass while a capturing whiteboard tool was armed entered drawing and stopped ignoring the mouse until the overlay was hidden or disarmed.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-whiteboard-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
+        "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+      }
+    },
+    {
+      "id": "REG-1200",
+      "failure": "Whiteboard ink was not a scene-protocol kind, so a user stroke could be overwritten by an assistant patch and a spoken phrase could reveal a later stroke early.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+        "function": "aUserStrokeSurvivesAnAssistantPatch"
+      }
+    },
+    {
+      "id": "REG-1201",
+      "failure": "A wire visualCue upsert trusted owner, so freehand, sticky, and shape could be minted as user and then survive clear and cancel.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WhiteboardSceneTests.swift",
+        "function": "aWireUpsertCannotMintAUserOwnedFreehandStickyOrShape"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-roadster-visuals",
       "guard": {
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
+      }
+    },
+    {
+      "id": "REG-1422",
+      "failure": "A composer outline could miss its grounded control, intercept clicks on the Message Zeus field, or linger after the target moved, scrolled, or became covered. The coordinate contract, click-through overlay policy, and Fixture B grounding now keep the outline aligned within budget, pass typing through, and clear on stale or occluded targets.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-composer-outline",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
+      }
+    },
+    {
+      "id": "REG-1300",
+      "failure": "A Roadster fixture measurement could be reported from PlaybackClockStub.source stub-pending-voice-clock, which is not a playback timeline.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStubClockCannotBecomeTheDeliveryClock"
+      }
+    },
+    {
+      "id": "REG-1423",
+      "failure": "Holding Command to start Murmur listening did not play the bundled Murmur sound. The classic file was asked for before the microphone opened, and the player could not decode the m4a, so the hold was silent or a system tink.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "holdCommandListenStartPlaysTheBundledMurmurSound"
+      }
+    },
+    {
+      "id": "REG-1424",
+      "failure": "Alerts rows left a blank 40 pt gap where the app icon belongs, and a long title was cut off. On a Mac without a notch the incoming capsule was drawn under the 9 pt pill but the click target used the 30 pt bar, so the top of the card did not take the pointer and a click did not open the app.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+        "function": "anIdlePillAlertCoversTheLiftedGlassAndTheRowKeepsItsWords"
+      }
+    },
+    {
+      "id": "REG-1425",
+      "failure": "The closed music bar hid while a track was paused and had no play control the pointer could press on a hardware notch.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+        "function": "musicBarStaysWhileATrackIsPaused"
+      }
+    },
+    {
+      "id": "REG-1426",
+      "failure": "A volume change still opened the notch volume HUD when the stored switch was on.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+        "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+      }
+    },
+    {
+      "id": "REG-1427",
+      "failure": "Clicking a monitor in the Record top bar no longer showed a local still of that screen.",
+      "features": [
+        "F08"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "monitorClickShowsThatDisplaysLocalStill"
+      }
+    },
+    {
+      "id": "REG-1428",
+      "failure": "The Settings gear and Close button were pushed outside the open notch, so they did not appear or receive a click.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "settingsAndCloseStayInsideTheOpenNotch"
+      }
+    },
+    {
+      "id": "REG-1429",
+      "failure": "The monitor preview and the Settings and Close controls were present as rules but not wired to the top bar.",
+      "features": [
+        "F08",
+        "F12"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_monitor_preview_and_header_chrome_are_wired"
+      }
+    },
+    {
+      "id": "REG-1430",
+      "failure": "On a short display the Settings window's close button sat under the notch.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "settingsWindowCloseStaysBelowTheNotch"
+      }
+    },
+    {
+      "id": "REG-1431",
+      "failure": "A beat-compare report scored reference parity without an authorized recording, or copied a tip-exact result, a matched score, or a soft digest.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_beat_compare.py",
+        "function": "test_absent_manifest_stays_unmeasured"
+      }
+    },
+    {
+      "id": "REG-1432",
+      "failure": "A verified accessibility press advanced the same walkthrough step twice, or the same revision advanced the next step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "anAccessibilityPressAdvancesExactlyOnce"
+      }
+    },
+    {
+      "id": "REG-1433",
+      "failure": "A repeated press on the control that finished the previous step advanced the next step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aRepeatedPressDoesNotAdvanceTheNextStep"
+      }
+    },
+    {
+      "id": "REG-1434",
+      "failure": "A pointer inside the grounded control was treated as a completed click.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aPointerInsideTheControlDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1435",
+      "failure": "A wrong click advanced a walkthrough step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aWrongClickDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1436",
+      "failure": "A scroll advanced a walkthrough step that was waiting for a click.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aScrollDoesNotAdvanceAClickStep"
+      }
+    },
+    {
+      "id": "REG-1437",
+      "failure": "A window change advanced a walkthrough step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aWindowChangeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1438",
+      "failure": "A stale capture advanced a walkthrough step before the control was grounded again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aStaleCaptureRegroundsBeforeAVerifiedPress"
+      }
+    },
+    {
+      "id": "REG-1439",
+      "failure": "A control that moved to another display advanced on the old grounding.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aMoveToAnotherDisplayRegroundsWithoutAdvancing"
+      }
+    },
+    {
+      "id": "REG-1440",
+      "failure": "A stale accessibility ref advanced a step, or a press on the relocated control never counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aStaleAccessibilityRefRegroundsByRoleAndLabel"
+      }
+    },
+    {
+      "id": "REG-1441",
+      "failure": "A click on another display, including one whose origin is negative, counted as a hit on the grounded control.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aNegativeOriginDisplayAcceptsOnlyItsOwnPress"
+      }
+    },
+    {
+      "id": "REG-1442",
+      "failure": "VoiceOver lost the step's text alternative, or a hover advanced the step while VoiceOver was on.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "voiceOverUsesTheTextAlternative"
+      }
+    },
+    {
+      "id": "REG-1443",
+      "failure": "Reduce Motion reported by the device still waited on an animation before showing the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "reduceMotionFromTheDeviceIsImmediate"
+      }
+    },
+    {
+      "id": "REG-1444",
+      "failure": "A click during permission recovery advanced the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aVerifiedClickDuringPermissionRecoveryDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1445",
+      "failure": "A click while the window was still changing advanced the step.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1446",
+      "failure": "A walkthrough advanced on a hover, a wrong click, a scroll, or a window change, or the press after a stale move to another display advanced more than once.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
+        "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
+      }
+    },
+    {
+      "id": "REG-1447",
+      "failure": "A model script, shader, mesh, or camera outside the overlay limits could reach a 3D renderer, or a renderer failure could leave that clock sample without a flat drawing.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+        "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
+      }
+    },
+    {
+      "id": "REG-1448",
+      "failure": "Full-mode feature-map linked Zeus without libzeus_visual.a. The archive is gitignored, and only the app job and bundle.sh built it, so the native compiler barrier stopped with library 'zeus_visual' not found and every native fixture stayed blocked. The barrier and the feature-map job now run scripts/build-visual-lib.sh before swift build.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_visual_library_failure_blocks_the_compiler_before_swift"
+      }
+    },
+    {
+      "id": "REG-1449",
+      "failure": "Parity-capture evidence treated consent or a capture request as a recording, forwarded an unnamed beat, or wrote a measured parity result.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_parity_capture.py",
+        "function": "test_absent_request_stays_unmeasured"
+      }
+    },
+    {
+      "id": "REG-1450",
+      "failure": "A preliminary measured parity study marked phase 8 contractTested while section 9 stayed unmeasured.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aPreliminaryStudyDoesNotFinishSectionNineOrPhaseEight"
+      }
+    },
+    {
+      "id": "REG-1451",
+      "failure": "A parity study without system audio consent was scored as measured. The harness does not capture audio.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-assistant-delivery",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantDeliveryHarnessTests.swift",
+        "function": "aStudyWithoutSystemAudioConsentStaysUnmeasured"
+      }
+    },
+    {
+      "id": "REG-1452",
+      "failure": "Full-mode feature-map needed the hosted core-module budget: ZeusCoreTests exceeded the 1800s default and the 90 minute job could not hold portable checks plus native suites. Feature-map now allows 3600s for each native check, 180 minutes for the job, and restores the SwiftPM caches while portable checks keep 1800s.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_native_budget_stays_above_the_hosted_core_module"
+      }
+    },
+    {
+      "id": "REG-1453",
+      "failure": "A Canopy blank id or a levels update that could not stay on the connected device was dropped without a sentence, or that sentence was spoken for a shown offer or a protected hold, or named the device.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CanopyDropReadoutTests.swift",
+        "function": "aBlankIdSaysBlankEvenOverAProtectedCueAndANoteKeepsTheThreeScalars"
+      }
+    },
+    {
+      "id": "REG-1454",
+      "failure": "A Windows support path that reused the Mac Library/Application Support suffix would create that Mac folder under the Windows profile.",
+      "features": [
+        "S06"
+      ],
+      "check": "portable-windows-path",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+        "function": "windowsSupportIsTheRoamingZeusFolder"
+      }
+    },
+    {
+      "id": "REG-1455",
+      "failure": "A pointer on a top-bar tab was stored as a completed walkthrough click, or a second observation of the same revision advanced the next tab.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "topbarJourneyAdvancesOncePerVerifiedTab"
+      }
+    },
+    {
+      "id": "REG-1456",
+      "failure": "A music walkthrough ran a player script, or included Next for a source that cannot skip.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "musicJourneyDoesNotPlayAndOmitsNextOnChrome"
+      }
+    },
+    {
+      "id": "REG-1457",
+      "failure": "Empty whiteboard glass, or a mark shorter than 4 points, completed the stroke step, or the portable path opened a panel.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "whiteboardJourneyKeepsEmptyGlassAndDoesNotOpenAPanel"
+      }
+    },
+    {
+      "id": "REG-1458",
+      "failure": "A HeyClicky ring click was stored as a verified walkthrough receipt.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughPathTests.swift",
+        "function": "heyClickyRingClickDoesNotBecomeAWalkthroughReceipt"
+      }
+    },
+    {
+      "id": "REG-1459",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/Wave2UtilitiesTests.swift",
+        "function": "automaticFanRestoreClearsModeAndForceBitAndHeatRefusesManualRPM"
+      }
+    },
+    {
+      "id": "REG-1460",
+      "failure": "An explanation drawing could appear from a fixture word estimate or from heard samples running ahead of the provider, so the overlay and the voice were not on the same sample.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlaySampleClockTests.swift",
+        "function": "providerWordMarksAdmitEachStepOnThatSample"
+      }
+    },
+    {
+      "id": "REG-1461",
+      "failure": "An explain or walkthrough share kept a password or Zeus chrome in the text it would hand onward, or attached pixels after a secret or a hidden Zeus word was in the capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aSecretOrHiddenZeusWordStaysOutOfTheShare"
+      }
+    },
+    {
+      "id": "REG-1462",
+      "failure": "A walkthrough treated a stale capture revision as the current control, or a second verified click advanced the same step again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainWalkthroughCaptureShareTests.swift",
+        "function": "aCurrentCaptureVerifiesOnceAndAStaleCaptureDoesNot"
+      }
+    },
+    {
+      "id": "REG-1463",
+      "failure": "An explain overlay kept its fixed canvas point when a granted OCR line named the subject, and a reading supplied with draw-on-screen off was still applied.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainOverlayCaptureTests.swift",
+        "function": "aGrantedLineMovesTheSubjectRingOntoThatWord"
+      }
+    },
+    {
+      "id": "REG-1464",
+      "failure": "A general explain revealed later beats on a fixed 0.7s gap instead of phrase audio starts, or rejected cousin kinds (.frame/.highlight/.connector) from speaksWhileDrawing.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "generalExplainRevealsMarksOnPhraseAudioStartAndHonorsCousinKinds"
+      }
+    },
+    {
+      "id": "REG-1465",
+      "failure": "A voice turn that lost the race to the next press could end the new capture and drain its samples into the previous model call, and a live transcript could stick to the next turn.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
+        "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+      }
+    },
+    {
+      "id": "REG-1466",
+      "failure": "Murmur hold shaping exceeded the level cap on hot or near-silent cues or leaked non-finite samples into PCM encoding.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TaskSurfaceDismissTests.swift",
+        "function": "aHotOrNearSilentHoldCueStaysWithinTheLevelCap"
+      }
+    },
+    {
+      "id": "REG-1467",
+      "failure": "A muted hold still played the murmur ambient bed or the classic start and stop files, or a live hold skipped the bed.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+      }
+    },
+    {
+      "id": "REG-1468",
+      "failure": "Mute or an unselected music note used a different gray than the empty album music note, or a selected unmuted music note stayed gray.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
+        "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
+      }
+    },
+    {
+      "id": "REG-1469",
+      "failure": "The desktop SceneKit card could cover the open Home panel and a lowered notch. Placement now reserves that Home panel and any closed notch that hangs outside it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+      }
+    },
+    {
+      "id": "REG-1470",
+      "failure": "The click-through SceneKit card used the chat pane's 4x multisampling, 60 fps display link, physically based lighting and camera sweep. The overlay budget now caps the link at 30 fps, drops multisampling, uses simpler lighting, clears the background, and jumps the camera.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+      }
+    },
+    {
+      "id": "REG-1471",
+      "failure": "The live drawing overlay hid every mark from VoiceOver, and a pointing ring or ink stroke had no name. A hidden mark stays silent, a guidance badge does not claim the gesture was performed, and an empty drawing does not become an accessibility element.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
+        "function": "aHiddenMarkAndAnEmptyDrawingSayNothing"
+      }
+    },
+    {
+      "id": "REG-1472",
+      "failure": "The Record monitor preview stage waited for Screen Recording pixels before computing a display-aspect frame, or broke on displays left of main.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+      }
+    },
+    {
+      "id": "REG-1473",
+      "failure": "A long Claude Code Accept prompt was truncated at 80 chars or could push Accept/Deny outside the 470pt notch window instead of scrolling cleanly.",
+      "features": [
+        "F06"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AgentPeekCardLayoutTests.swift",
+        "function": "aLongAcceptPromptKeepsTheWholeCommandAndHidesItWhenDetailsAreOff"
+      }
+    },
+    {
+      "id": "REG-1474",
+      "failure": "Alerts capsule hover lift exceeded the gap below the body or word-boundary ellipsization cut mid-word.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AlertSurfaceFitTests.swift",
+        "function": "aLongAlertEndsOnAWordAndTheActionWordsStillFit"
+      }
+    },
+    {
+      "id": "REG-1475",
+      "failure": "A returning or flying companion guide was snapped to idle mid-flight when an explain finished, or stuck Playing chrome stopped retrying after waiting out a flight.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-buddy",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
+        "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
+      }
+    },
+    {
+      "id": "REG-1476",
+      "failure": "A disabled Record shutter button used an ad-hoc white opacity and still moved on press/hover instead of sharing Music's grayed selection affordance and staying still.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+        "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+      }
+    },
+    {
+      "id": "REG-1477",
+      "failure": "Record chips and source tiles used recording red or mismatched accent glows instead of sharing the neutral SurfaceAffordance capsule, or a seekable Music progress line hid its playhead knob.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
+        "function": "recordingRedIsOnlyTheLiveStopSquare"
+      }
+    },
+    {
+      "id": "REG-1478",
+      "failure": "Record's Starting and Saving phases stayed on the setup options column instead of transitioning quietly to the live feedback capsule.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyRecordNavigationTests.swift",
+        "function": "runningReplacesOptionsWithLiveFeedback"
+      }
+    },
+    {
+      "id": "REG-1479",
+      "failure": "The Settings window's full-size SwiftUI glass swallowed traffic-light clicks, or Settings/Close/More glyphs drifted off optical center in the open notch header.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TopBarHeaderChromeTests.swift",
+        "function": "headerGlyphsAndSidebarIdentityClearTheirChromeBounds"
+      }
+    },
+    {
+      "id": "REG-1480",
+      "failure": "An open approval on a hardware-notched display pushed the tall top bar panel past the 470pt notch window instead of shrinking the page frame first down to 180pt.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
+        "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
     }
   ]

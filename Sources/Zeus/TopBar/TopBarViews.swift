@@ -103,6 +103,8 @@ struct AlbumTile: View {
 
     /// Glance Home Music art tile is 48 pt (TOPBAR-SPEC §4); empty state keeps the quiet grey fill.
     var size: CGFloat = 48
+    /// Output mute uses the same gray as the empty music note.
+    var muted = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(10, size * 0.22), style: .continuous)
@@ -135,12 +137,21 @@ struct AlbumTile: View {
                     .shadow(color: store.tint(for: playing, saturation: 0.7, brightness: 0.9).opacity(0.45), radius: size * 0.18)
             } else {
                 shape.fill(Color.white.opacity(0.08))
-                    .overlay(Image(systemName: "music.note").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(0.55)))
+                    .overlay(musicNote)
             }
         }
+        .opacity((playing != nil && muted) ? MusicIconTone.grayedOpacity : 1)
+        .overlay { if muted, playing != nil { musicNote } }
         .frame(width: size, height: size)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: art != nil)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.35), value: store.currentKey)
+    }
+
+    /// The empty album's note, and the same note laid over a muted cover.
+    private var musicNote: some View {
+        Image(systemName: "music.note")
+            .font(.system(size: min(17, size * 0.45), weight: .medium))
+            .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
     }
 }
 
@@ -183,8 +194,9 @@ final class ScrubState {
     var fraction: Double?
 }
 
-/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: press or drag anywhere on it
-/// and the bar follows the pointer; the seek is sent when the pointer is released.
+/// A thin progress bar. Give it `onSeek` and it becomes a scrubber: the playhead stays visible
+/// before the drag, press or drag anywhere on it and the bar follows the pointer; the seek is sent
+/// when the pointer is released.
 /// Sixteen-step level bar for volume, brightness and keyboard backlight HUD cues.
 struct HUDSegmentBar: View {
     let fraction: Double
@@ -214,16 +226,18 @@ struct ProgressLine: View {
         let scrub = ScrubState.shared
         let dragging = onSeek != nil ? scrub.fraction : nil
         let shown = min(max(dragging ?? fraction, 0), 1)
+        let seekable = onSeek != nil
         GeometryReader { proxy in
-            let barHeight: CGFloat = dragging == nil ? 3 : 5
+            let barHeight = CGFloat(PlayheadAffordance.barHeight(seekable: seekable))
+            let knob = CGFloat(PlayheadAffordance.knob)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12)).frame(height: barHeight)
                 Capsule().fill(tint).frame(width: proxy.size.width * shown, height: barHeight)
                     .shadow(color: tint.opacity(0.6), radius: 3)
-                if dragging != nil {
-                    Circle().fill(Color.white).frame(width: 11, height: 11)
+                if PlayheadAffordance.showsKnob(seekable: seekable) {
+                    Circle().fill(Color.white).frame(width: knob, height: knob)
                         .shadow(color: .black.opacity(0.4), radius: 2)
-                        .offset(x: min(max(proxy.size.width * shown - 5.5, 0), proxy.size.width - 11))
+                        .offset(x: CGFloat(PlayheadAffordance.knobOrigin(fraction: shown, width: Double(proxy.size.width))))
                 }
             }
             .frame(maxHeight: .infinity)
@@ -236,12 +250,13 @@ struct ProgressLine: View {
                     onSeek?(end)
                 })
         }
-        .frame(height: onSeek == nil ? 3 : 22)
+        .frame(height: seekable ? 22 : 3)
         .animation(Motion.reduced ? nil : .easeOut(duration: 0.12), value: dragging == nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(onSeek == nil ? "Progress" : "Playback position")
+        .accessibilityLabel(seekable ? "Playback position" : "Progress")
         .accessibilityValue("\(Int(shown * 100)) percent")
-        .accessibilityIdentifier(onSeek == nil ? "progress.line" : "music.scrub")
+        .accessibilityHint(seekable ? "Drag to move through the track." : "")
+        .accessibilityIdentifier(seekable ? "music.scrub" : "progress.line")
         .accessibilityAdjustableAction { direction in
             guard let onSeek else { return }
             onSeek(min(max(fraction + (direction == .increment ? 0.05 : -0.05), 0), 1))
@@ -276,112 +291,154 @@ struct TopBarHeader: View {
     let notchWidth: CGFloat
     let height: CGFloat
     @Namespace private var pill
+    @FocusState private var focusedChrome: TopBarHeaderChrome.Control?
     private var reduceMotion: Bool { Motion.reduced }
 
-    /// Glance's layout: the menu-bar row stays clear around the notch (Mini ZEUS sits left of it),
-    /// and the tabs live in one glass capsule just under it, the selected one showing its name.
-    /// Glance's tab row (TOPBAR-SPEC §3): one 34 pt capsule of mono icons on white 10 %, the
-    /// selected tab on an 80 x 28 pill with its name, plain grey counts, and only a 30 pt
-    /// "more" circle on the right. The notch row above stays empty.
+    /// One glass capsule under the notch row. Icons share it (#944) and the spare width is split
+    /// into equal gaps, so the logos fill the bar instead of sitting in a cluster. Settings, Close
+    /// and More stay on the trailing edge.
     var body: some View {
         if topBar.tabEditing {
             TabEditorRow(topBar: topBar)
         } else {
-        let quickTabs = dailyQuickTabs
-        let hasEarbuds = topBar.earbudsStatus != nil
-        let tight = !quickTabs.isEmpty || hasEarbuds
-        let crowded = !quickTabs.isEmpty && hasEarbuds
-        let mainSpacing: CGFloat = crowded ? 2 : (tight ? 3 : 5)
-        let compactPadding: CGFloat = crowded ? 3 : (tight ? 4 : 6)
-        let quickWidth: CGFloat = crowded ? 20 : 22
-        let circleSize: CGFloat = crowded ? 28 : GlanceTopBar.moreSize
-        HStack(spacing: crowded ? 4 : (tight ? 5 : 6)) {
-            // One continuous capsule: primary tabs + daily logos (Today/Music/Calendar/To-do/Weather).
-            HStack(spacing: mainSpacing) {
-                ForEach(rowTabs) { tab in item(tab, unselectedPadding: compactPadding) }
-                ForEach(quickTabs) { tab in quickItem(tab, width: quickWidth) }
+            let tabs = stripTabs
+            let hasEarbuds = topBar.earbudsStatus != nil
+            let metrics = TopBarHeaderChromeMetrics.resolve(hasDailyTabs: !dailyQuickTabs.isEmpty, hasEarbuds: hasEarbuds)
+            let earbudsWidth: CGFloat = hasEarbuds
+                ? (dailyQuickTabs.isEmpty ? TopBarHeaderChromeMetrics.earbudsCapWide : TopBarHeaderChromeMetrics.earbudsCap)
+                : 0
+            let placement = TopBarHeaderChrome.placement(
+                contentWidth: TopBarHeaderChromeMetrics.openContentWidth,
+                button: metrics.circle,
+                buttonSpacing: metrics.circleGap,
+                clusterGap: metrics.outerGap,
+                accessoryWidth: earbudsWidth)
+            HStack(spacing: metrics.outerGap) {
+                iconStrip(tabs, maxWidth: placement.capsuleMaxWidth)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let earbuds = topBar.earbudsStatus {
+                    earbudsChip(earbuds, maxWidth: earbudsWidth)
+                }
+                controlCluster(metrics)
             }
-            .padding(.horizontal, GlanceTopBar.capsuleInset.width)
-            .padding(.vertical, GlanceTopBar.capsuleInset.height)
-            .frame(height: GlanceTopBar.tabRowHeight)
-            .background(Capsule().fill(GlanceTint.capsule))
-            .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Top bar tabs")
-            Spacer(minLength: 0)
-            if let earbuds = topBar.earbudsStatus {
-                HStack(spacing: 4) {
-                    Image(systemName: "headphones")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.leaf)
-                    Text(earbuds.compactLevels ?? earbuds.displayName)
-                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 24)
-                .frame(maxWidth: quickTabs.isEmpty ? 148 : 96)
-                .layoutPriority(1)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .padding(.trailing, 1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(earbuds.accessibilityLabel)
-            }
-            HStack(spacing: tight ? 4 : 6) {
-                headerCircleButton(symbol: "gearshape", label: "Settings", hint: "Opens Zeus Settings.",
-                                   identifier: "notch.settings", size: circleSize) {
-                    topBar.openSettings()
-                }
-                headerCircleButton(symbol: "xmark", label: "Close", hint: "Closes the notch panel.",
-                                   identifier: "notch.close", size: circleSize) {
-                    NotchControllerBridge.dismissExplicitly()
-                }
-                Button { MoreMenu.show(topBar: topBar) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: circleSize, height: circleSize)
-                        .background(Circle().fill(GlanceTint.more))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressableStyle())
-                .help("More")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("More")
-                .accessibilityHint("Opens a menu with settings and the Zeus pointer toggle.")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("notch.more")
-                .accessibilityAction { MoreMenu.show(topBar: topBar) }
-            }
-        }
-        .frame(height: GlanceTopBar.tabRowHeight)
-        // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
-        // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
-        .animation(nil, value: topBar.selectedTab)
+            .frame(width: placement.contentWidth, height: GlanceTopBar.tabRowHeight, alignment: .leading)
+            // N9 (parity/N9-glance-switch): new label appears at once; pill slides about 3 frames later
+            // (~50 ms) and settles by about 420 ms. Labels use a blur-out removal, not a shared spring.
+            .animation(nil, value: topBar.selectedTab)
         }
     }
 
-    private func headerCircleButton(symbol: String, label: String, hint: String, identifier: String,
-                                    size: CGFloat = GlanceTopBar.moreSize,
-                                    action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
+    /// The capsule fills the room `TopBarHeaderChrome` leaves before the trailing controls.
+    /// Icons share `DistributedIconStrip` with equal gaps when they fit, and scroll horizontally
+    /// if crowded, so Settings, Close, and More are never pushed past the open notch edge.
+    private func iconStrip(_ tabs: [TopBarTab], maxWidth: CGFloat) -> some View {
+        let innerTarget = max(0, maxWidth - 2 * GlanceTopBar.capsuleInset.width)
+        return tabScroller {
+            DistributedIconStrip(targetWidth: innerTarget) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    StripIconButton(
+                        topBar: topBar,
+                        tab: tab,
+                        index: index,
+                        count: tabs.count,
+                        countValue: count(for: tab),
+                        pill: pill)
+                }
+            }
+        }
+        .padding(.horizontal, GlanceTopBar.capsuleInset.width)
+        .frame(maxWidth: maxWidth, alignment: .leading)
+        .frame(height: GlanceTopBar.tabRowHeight)
+        .background(Capsule().fill(GlanceTint.capsule))
+        .overlay(Capsule().strokeBorder(GlanceTint.capsuleRim, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Top bar tabs")
+    }
+
+    @ViewBuilder
+    private func tabScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if TopBarStyle.isSnapshot {
+            content()
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                content()
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+
+    private func earbudsChip(_ earbuds: TopBarEarbudsStatus, maxWidth: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "headphones")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.leaf)
+            Text(earbuds.compactLevels ?? earbuds.displayName)
+                .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                .foregroundStyle(Theme.cloudSecondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 24)
+        .frame(maxWidth: maxWidth)
+        .layoutPriority(1)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(.trailing, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(earbuds.accessibilityLabel)
+    }
+
+    private func controlCluster(_ metrics: TopBarHeaderChromeMetrics) -> some View {
+        HStack(spacing: metrics.circleGap) {
+            ForEach(TopBarHeaderChrome.Control.allCases, id: \.rawValue) { control in
+                headerCircleButton(control, size: metrics.circle)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(2)
+        .zIndex(1)
+    }
+
+    private func headerCircleButton(_ control: TopBarHeaderChrome.Control, size: CGFloat = GlanceTopBar.moreSize) -> some View {
+        let glyph = control.glyph
+        return Button { perform(control) } label: {
+            Image(systemName: control.symbol)
+                .font(.system(size: glyph.pointSize, weight: .bold))
+                .foregroundStyle(Color.white.opacity(TopBarHeaderChrome.inkOpacity))
+                .offset(y: glyph.opticalY)
                 .frame(width: size, height: size)
                 .background(Circle().fill(GlanceTint.more))
+                .overlay(Circle().strokeBorder(Color.white.opacity(TopBarHeaderChrome.rimOpacity), lineWidth: TopBarHeaderChrome.rimWidth))
+                .overlay {
+                    if focusedChrome == control {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(TopBarHeaderChrome.focusRingOpacity), lineWidth: TopBarHeaderChrome.focusRingWidth)
+                            .padding(TopBarHeaderChrome.focusRingInset)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
-        .help(label)
+        .focused($focusedChrome, equals: control)
+        .help(control.title)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
+        .accessibilityLabel(control.title)
+        .accessibilityHint(control.hint)
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
-        .accessibilityAction { action() }
+        .accessibilityIdentifier(control.identifier)
+        .accessibilityAction { perform(control) }
+    }
+
+    private func perform(_ control: TopBarHeaderChrome.Control) {
+        switch control.command {
+        case .openSettings:
+            topBar.openSettings()
+        case .closePanel:
+            NotchControllerBridge.dismissExplicitly()
+        case .showMore:
+            MoreMenu.show(topBar: topBar)
+        }
     }
 
     /// At most fourteen tabs, in your order; the selected one always shows.
@@ -393,93 +450,12 @@ struct TopBarHeader: View {
     /// To-do sits here with Music/Calendar/Weather so the checklist is not duplicated in the primary row.
     private var dailyQuickTabs: [TopBarTab] {
         guard !TopBarStyle.isSnapshot else { return [] }
-        let wanted: [TopBarTab] = [.today, .music, .calendar, .todo, .weather]
-        return wanted.filter { !rowTabs.contains($0) }
+        return TopBarIconStripLayout.dailyOrder.filter { !rowTabs.contains($0) }
     }
 
-    private func quickItem(_ tab: TopBarTab, width: CGFloat = 24) -> some View {
-        Button {
-            topBar.selectedTab = tab
-        } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: width, height: GlanceTopBar.selectedPill.height)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.help)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        .accessibilityAction { topBar.selectedTab = tab }
-    }
-
-    private func item(_ tab: TopBarTab, unselectedPadding: CGFloat = GlanceTopBar.tabPadding) -> some View {
-        let selected = topBar.selectedTab == tab
-        return Button {
-            topBar.selectedTab = tab
-        } label: {
-            HStack(spacing: selected ? 7 : 4) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(Color.white.opacity(selected ? 1 : 0.78))
-                    // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
-                    .frame(width: GlanceTopBar.tabIcon)
-                if selected {
-                    // Glance's geometric label (12.5 pt: its "Home" is 35 pt wide). Appears at once;
-                    // the outgoing label blurs out (parity/N9 right column).
-                    Text(tab.title)
-                        .font(TopBarStyle.tabLabel)
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .transition(reduceMotion ? .identity : .asymmetric(
-                            insertion: .opacity.animation(.easeOut(duration: 0.05)),
-                            removal: .modifier(active: TabLabelBlur(blur: 5, opacity: 0),
-                                               identity: TabLabelBlur(blur: 0, opacity: 1))
-                                .animation(.easeOut(duration: 0.18))
-                        ))
-                }
-                if let text = TabBadge.text(count(for: tab) ?? 0) {
-                    // Plain grey counts beside the icon or label (Clipboard 52, Shelf 7), selected or not; no dots.
-                    Text(text)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .fixedSize()
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, selected ? 12 : unselectedPadding)
-            .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
-            .frame(height: GlanceTopBar.selectedPill.height)
-            .background {
-                if selected {
-                    Capsule().fill(GlanceTint.pill)
-                        .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
-                        .matchedGeometryEffect(id: "pill", in: pill, properties: reduceMotion ? [] : .frame)
-                        // Pill lags the label by about 3 frames at 60 fps, then springs (~420 ms).
-                        .animation(Motion.page(reduceMotion: reduceMotion)?.delay(0.05), value: topBar.selectedTab)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .help(tab.help)
-        // One element per tab: its name (and count), whether it is the open one, and what it does.
-        // Unselected tabs draw only an icon, so the name must not come from the visible text.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count(for: tab).map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint(selected ? "" : "Shows \(tab.title).")
-        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
-        // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
-        // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
-        .accessibilityAction { topBar.selectedTab = tab }
+    /// Primary logos and the daily logos, in one list. Every index is a `StripIconButton`.
+    private var stripTabs: [TopBarTab] {
+        TopBarIconStripLayout.orderedTabs(primary: rowTabs, daily: dailyQuickTabs)
     }
 
     /// Counts shown as numbers (Glance): alerts from the last day, files in the Inbox, clipboard items.
@@ -496,6 +472,44 @@ struct TopBarHeader: View {
 
 }
 
+/// Equal gaps across the capsule. When icons fit inside `targetWidth`, spare width is split into
+/// equal gaps even inside a horizontal `ScrollView` (which proposes `nil`). If icons overflow
+/// `targetWidth`, the strip returns its natural compact width so the scroll view can pan cleanly.
+private struct DistributedIconStrip: Layout {
+    var targetWidth: CGFloat? = nil
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        let compact = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: nil)
+        let effectiveWidth: CGFloat?
+        if let offered = proposal.width, offered.isFinite {
+            effectiveWidth = offered
+        } else if let targetWidth, targetWidth.isFinite, compact.width <= targetWidth {
+            effectiveWidth = targetWidth
+        } else {
+            effectiveWidth = nil
+        }
+        let placed = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: effectiveWidth)
+        return CGSize(width: placed.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let offered: CGFloat? = bounds.width.isFinite ? bounds.width : nil
+        let placed = TopBarIconStripLayout.distribute(slotWidths: widths, proposed: offered)
+        let hits = placed.hitSlots
+        for index in subviews.indices {
+            let height = subviews[index].sizeThatFits(.unspecified).height
+            let hit = index < hits.count ? hits[index] : (origin: CGFloat(0), width: widths[index])
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + hit.origin, y: bounds.midY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: hit.width, height: height))
+        }
+    }
+}
+
 /// Blur + fade used when a tab label leaves the selected pill (N9 Glance right column).
 private struct TabLabelBlur: ViewModifier {
     var blur: CGFloat
@@ -505,6 +519,103 @@ private struct TabLabelBlur: ViewModifier {
         content.blur(radius: blur).opacity(opacity)
     }
 }
+
+/// One icon button for every logo in the strip, including the last daily tabs.
+/// The selected pill, its spring, and the press scale do not change with the index.
+private struct StripIconButton: View {
+    let topBar: TopBarModel
+    let tab: TopBarTab
+    let index: Int
+    let count: Int
+    let countValue: Int?
+    var pill: Namespace.ID
+    @State private var hovered = false
+    private var reduceMotion: Bool { Motion.reduced }
+
+    var body: some View {
+        let motion = TopBarIconMotionPlan.plan(index: index, count: count, reduceMotion: reduceMotion)
+        let selected = topBar.selectedTab == tab
+        let musicMuted = tab == .music && topBar.outputMuted
+        let iconOpacity = musicMuted ? MusicIconTone.grayedOpacity : (selected ? 1 : 0.78)
+        let badge = countValue.flatMap { TabBadge.text($0) }
+        let spring = motion.animates ? Motion.spring(motion.spring, reduceMotion: false) : nil
+        let baseLabel = countValue.map { $0 > 0 ? "\(tab.help), \($0)" : tab.help } ?? tab.help
+        let spokenLabel = musicMuted ? "\(baseLabel), muted" : baseLabel
+        Button {
+            topBar.selectedTab = tab
+        } label: {
+            HStack(spacing: selected ? 7 : 4) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.white.opacity(iconOpacity))
+                    // A fixed 13 pt slot: symbol boxes are wider than their ink, which spread the row.
+                    .frame(width: GlanceTopBar.tabIcon)
+                    // Same glyph spring for hover and selection, on the first icon and the last.
+                    .scaleEffect(motion.animates && (hovered || selected) ? TopBarIconMotionPlan.emphasisScale : 1)
+                    .animation(spring, value: hovered)
+                    .animation(spring, value: topBar.selectedTab)
+                if selected {
+                    // Glance's geometric label (12.5 pt: its "Home" is 35 pt wide). Appears at once;
+                    // the outgoing label blurs out (parity/N9 right column).
+                    Text(tab.title)
+                        .font(TopBarStyle.tabLabel)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(reduceMotion ? .identity : .asymmetric(
+                            insertion: .opacity.animation(.easeOut(duration: 0.05)),
+                            removal: .modifier(active: TabLabelBlur(blur: 5, opacity: 0),
+                                               identity: TabLabelBlur(blur: 0, opacity: 1))
+                                .animation(.easeOut(duration: 0.18))
+                        ))
+                }
+                if let badge {
+                    // Plain grey counts beside the icon or label (Clipboard 52, Shelf 7), selected or not; no dots.
+                    Text(badge)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(MusicIconTone.grayedOpacity))
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, selected ? 12 : TopBarIconStripLayout.iconPadding)
+            .frame(minWidth: selected ? GlanceTopBar.selectedPill.width : nil)
+            .frame(height: GlanceTopBar.selectedPill.height)
+            // Width springs with the same token for every index. The value is this icon's own
+            // selection, so the header's animation(nil) on the tab change does not cancel it.
+            .animation(spring, value: selected)
+            .background {
+                if selected {
+                    Capsule().fill(GlanceTint.pill)
+                        .overlay(Capsule().strokeBorder(GlanceTint.pillRim, lineWidth: 1))
+                        .matchedGeometryEffect(id: "pill", in: pill, properties: motion.animates ? .frame : [])
+                        // Pill lags the label by about 3 frames at 60 fps, then springs (~420 ms).
+                        .animation(spring?.delay(0.05), value: topBar.selectedTab)
+                }
+            }
+            // The layout offers the icon plus the gap after it. The pill stays on the ink; the
+            // rest of the slot and vertical glass rim are the hit target, including for the last icon.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, GlanceTopBar.capsuleInset.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hovered = $0 }
+        .help(tab.help)
+        // One element per tab: its name (and count), whether it is the open one, and what it does.
+        // Unselected tabs draw only an icon, so the name must not come from the visible text.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(selected ? "" : "Shows \(tab.title).")
+        .accessibilityIdentifier("notch.tab.\(tab.rawValue)")
+        // `.ignore` replaces the Button with a new element that has no default action of its own, so AXPress
+        // from outside (VoiceOver, Switch Control) did nothing. Say what pressing it does.
+        .accessibilityAction { topBar.selectedTab = tab }
+    }
+}
+
 
 /// The ... button's menu: Settings, and where Zeus shows beside the pointer.
 @MainActor
@@ -724,6 +835,8 @@ struct TopBarPage: View {
     let topBar: TopBarModel
     let agentSummary: String
     let agents: AnyView
+    /// Fitted page height when the open island yields room for a hardware-notch drop and approval.
+    var pageFrameHeight: CGFloat? = nil
     private var reduceMotion: Bool { Motion.reduced }
 
     var body: some View {
@@ -737,7 +850,9 @@ struct TopBarPage: View {
     }
 
     private var page: some View {
-        Group {
+        let naturalHeight = GlanceTopBar.pageHeight(home: topBar.selectedTab == .home)
+            + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0)
+        return Group {
             switch topBar.selectedTab {
             case .home:
                 VStack(spacing: HomeStrip.gap) {
@@ -773,7 +888,7 @@ struct TopBarPage: View {
             case .notifications: NotificationsPage(topBar: topBar, notifications: .shared)
             }
         }
-        .frame(height: GlanceTopBar.pageHeight(home: topBar.selectedTab == .home) + (topBar.selectedTab == .home ? topBar.homeExtraHeight : 0), alignment: .top)
+        .frame(height: pageFrameHeight ?? naturalHeight, alignment: .top)
     }
 }
 
@@ -846,7 +961,7 @@ struct MusicControls: View {
         let shown = NowPlayingDisplay.visibleControls(for: topBar.nowPlaying)
         // Until the player has answered, a mode control is drawn subdued; it still takes a press.
         let known = Theme.cloudPrimary
-        let unknown = Theme.cloudSecondary.opacity(0.5)
+        let unknown = Theme.cloudSecondary.opacity(ToggleOnLook.grayedOpacity)
         let isPlaying = topBar.nowPlaying?.isPlaying == true
         HStack(spacing: 8) {
             Spacer(minLength: 0)
@@ -913,7 +1028,7 @@ struct MusicPage: View {
         let showLyrics = lyricsToggle.show && shown.contains(.lyrics)
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
-            AlbumTile(playing: topBar.nowPlaying, size: 132)
+            AlbumTile(playing: topBar.nowPlaying, size: 132, muted: topBar.outputMuted)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -2562,7 +2677,7 @@ struct ClosedWings: View {
         let avatar = AvatarStatus.shared
         if avatar.posePreview != nil || avatar.current != .idle { return .avatar(avatar.current) }
         if topBar.focus.phase != .idle, SettingsStore.shared.bool("lights.timer") { return .focus }
-        if topBar.liveMusicWings, topBar.nowPlaying?.isPlaying == true { return .music }
+        if MusicBarTransport.shows(liveWings: topBar.liveMusicWings, hasTrack: topBar.nowPlaying != nil) { return .music }
         if avatar.alwaysInNotch { return .avatar(.idle) }
         return .none
     }
@@ -2665,12 +2780,33 @@ struct ClosedWings: View {
                 }
             }
         case .music:
+            let playing = topBar.nowPlaying?.isPlaying == true
+            let musicName = topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing"
             wings {
-                AlbumTile(playing: topBar.nowPlaying, size: 18)
+                AlbumTile(playing: topBar.nowPlaying, size: 18, muted: topBar.outputMuted)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing")
+                    .accessibilityLabel(topBar.outputMuted ? "\(musicName), muted" : musicName)
+                    .allowsHitTesting(false)
             } right: {
-                LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1), active: true, height: 12)
+                Button {
+                    topBar.musicCommand(.playPause)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: MusicBarTransport.symbol(isPlaying: playing))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .frame(width: 22, height: 22)
+                        LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1),
+                                  active: playing, height: 12)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .help(MusicBarTransport.label(isPlaying: playing))
+                .accessibilityLabel(MusicBarTransport.label(isPlaying: playing))
+                .accessibilityIdentifier("music.bar.playPause")
             }
         case .none:
             EmptyView()
@@ -2705,6 +2841,7 @@ struct ClosedWings: View {
         case .scribe: return RecordlyController.shared.topBarFeedback() != nil ? 300 : 230
         case .recordingFeedback:
             return RecordlyController.shared.topBarFeedback() != nil && ScribeController.shared.topBarFeedback() != nil ? 300 : 180
+        case .music: return MusicBarTransport.closedWingExtra
         case .none: return 0
         default: return 0
         }

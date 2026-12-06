@@ -150,6 +150,40 @@ import Testing
         #expect(confirmed.state.receipts.first?.clickVerified == false)
     }
 
+    @Test func aVerifiedActionAfterAWrongClickAdvancesOnce() {
+        var state = started([clickStep(), clickStep().withID("second")])
+        let wrong = WalkthroughMachine.reduce(state, .wrongAction(.click, revision: state.revision))
+        #expect(wrong.state.receipts.isEmpty)
+        #expect(wrong.state.index == 0)
+        state = wrong.state
+        let good = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "composer", captureRevision: 3,
+                                                             method: .accessibilityEvent, revision: state.revision))
+        #expect(good.state.receipts.count == 1)
+        #expect(good.state.index == 1)
+        let late = WalkthroughMachine.reduce(good.state, .verified(action: .click, targetID: "composer", captureRevision: 3,
+                                                                  method: .accessibilityEvent, revision: state.revision))
+        #expect(late.state.receipts.count == 1)
+        #expect(late.state.index == 1)
+    }
+
+    @Test func aVerifiedClickDuringPermissionRecoveryDoesNotAdvance() {
+        let state = started([clickStep()])
+        let denied = WalkthroughMachine.reduce(state, .permissionDenied(revision: state.revision))
+        let click = WalkthroughMachine.reduce(denied.state, .verified(action: .click, targetID: "composer", captureRevision: 3,
+                                                                     method: .accessibilityEvent, revision: denied.state.revision))
+        #expect(click.state.receipts.isEmpty)
+        #expect(click.state.index == 0)
+    }
+
+    @Test func aVerifiedClickDuringAWindowChangeDoesNotAdvance() {
+        let state = started([clickStep()])
+        let moved = WalkthroughMachine.reduce(state, .windowChanged(windowID: "other", revision: state.revision))
+        let click = WalkthroughMachine.reduce(moved.state, .verified(action: .click, targetID: "composer", captureRevision: 3,
+                                                                    method: .accessibilityEvent, revision: moved.state.revision))
+        #expect(click.state.receipts.isEmpty)
+        #expect(click.state.index == 0)
+    }
+
     @Test func unscopedAccessibilityDoesNotRun() {
         var step = clickStep()
         step.needsAccessibility = false

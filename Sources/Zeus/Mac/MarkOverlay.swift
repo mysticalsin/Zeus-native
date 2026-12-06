@@ -97,7 +97,7 @@ final class MarkOverlay {
     private var panels: [NSPanel] = []
     private var panelsByID: [String: NSPanel] = [:]
     private var screenObserver: NSObjectProtocol?
-    private var announcedLabels: [String] = []
+    private var announcedSpeech = ""
     private(set) var capturesMouse = false
     /// The panels, for own-process window-policy checks.
     var ownedWindows: [NSWindow] { panels }
@@ -184,7 +184,7 @@ final class MarkOverlay {
         let retiring = Array(panels)
         panels = []
         panelsByID = [:]
-        announcedLabels = []
+        announcedSpeech = ""
         for panel in retiring { panel.orderOut(nil) }
     }
 
@@ -228,7 +228,12 @@ final class MarkOverlay {
         for panel in removed.values { panel.orderOut(nil) }
         panelsByID = next
         panels = attached.compactMap { next[Self.screenID($0)] }
-        announce(placed)
+        let speech = LiveMarkAccessibility.screenMarks(
+            pins: placed.map(\.accessibilityLabel),
+            pointerRing: MarkModel.shared.pointerMarker != nil,
+            inkStroke: MarkModel.shared.strokes.contains { $0.count > 1 },
+            reduceMotion: Motion.reduced)
+        announce(speech.announcement)
     }
 
     private static func screenID(_ screen: NSScreen) -> String {
@@ -272,24 +277,30 @@ final class MarkOverlay {
             host.autoresizingMask = [.width, .height]
             view.addSubview(host)
         }
-        let labels = MarkLayout { [screen] }.place(MarkModel.shared.pins).map(\.accessibilityLabel)
-        view.setAccessibilityElement(!labels.isEmpty)
-        if labels.isEmpty {
-            view.setAccessibilityLabel(nil)
-        } else {
-            view.setAccessibilityLabel(labels.joined(separator: ", "))
-        }
+        let speech = Self.words(pins: MarkModel.shared.pins, pointer: MarkModel.shared.pointerMarker,
+                                strokes: MarkModel.shared.strokes, screen: screen)
+        view.setAccessibilityElement(!speech.label.isEmpty)
+        view.setAccessibilityLabel(speech.label.isEmpty ? nil : speech.label)
     }
 
-    private func announce(_ placed: [PlacedScreenMark]) {
-        let labels = placed.map(\.accessibilityLabel)
-        guard labels != announcedLabels, !labels.isEmpty else {
-            if labels.isEmpty { announcedLabels = [] }
-            return
+    /// `pins`, `pointer`, and `strokes` are read by the caller so a SwiftUI body observes them.
+    fileprivate static func words(pins: [MarkPin], pointer: CGPoint?, strokes: [[CGPoint]],
+                                  screen: MarkScreen) -> LiveOverlayWords {
+        let labels = MarkLayout { [screen] }.place(pins).map(\.accessibilityLabel)
+        let pointerHere = pointer.map { screen.frame.contains($0) } ?? false
+        let ink = strokes.contains { stroke in
+            stroke.count > 1 && stroke.contains { screen.frame.contains($0) }
         }
-        announcedLabels = labels
+        return LiveMarkAccessibility.screenMarks(pins: labels, pointerRing: pointerHere, inkStroke: ink,
+                                                 reduceMotion: Motion.reduced)
+    }
+
+    private func announce(_ announcement: String) {
+        guard announcement != announcedSpeech else { return }
+        announcedSpeech = announcement
+        guard !announcement.isEmpty else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-            .announcement: labels.joined(separator: ". "),
+            .announcement: announcement,
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
     }
@@ -328,8 +339,8 @@ private struct MarkCanvas: View {
         let trail = model.trail
         let ink = model.inkColor ?? Theme.accent
         let pointer = model.pointerMarker
-        let pins = model.pins
         let reduced = Motion.reduced
+        let speech = MarkOverlay.words(pins: model.pins, pointer: pointer, strokes: strokes, screen: screen)
         let variant = PointingInkVariant.resolve(reduceMotion: reduced, reduceTransparency: reduceTransparency)
         let stroke = variant.stroke
         let markerStyle = variant.marker
@@ -390,6 +401,7 @@ private struct MarkCanvas: View {
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MarkLayout { [screen] }.place(pins).map(\.accessibilityLabel).joined(separator: ", "))
+        .accessibilityLabel(speech.label)
+        .accessibilityHidden(speech.label.isEmpty)
     }
 }
