@@ -430,20 +430,18 @@ final class DictationController {
 
     /// Whether the press took: a begin that left the flow listening did, and so did a finish.
     private func handleDictationKeyPress() -> Bool {
+        let lane = MurmurHoldCue.Lane.dictation(effectiveBehavior)
         switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
         case .begin:
-            let classic = MurmurHoldCue.playsClassicFiles(effectiveBehavior)
-            if classic { InstalledTalkCuePlayer.shared.playStart() }
-            begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
-            if classic, !flow.isListening {
-                InstalledTalkCuePlayer.shared.playEnd()
+            MurmurHoldCuePlayback.play(MurmurHoldCue.opening(lane), on: InstalledTalkCuePlayer.shared)
+            begin(pageCue: MurmurHoldCue.playsPageCue(lane))
+            if !flow.isListening {
+                MurmurHoldCuePlayback.play(MurmurHoldCue.closing(lane), on: InstalledTalkCuePlayer.shared)
                 pageCueEnabled = true
             }
             return flow.isListening
         case .finish:
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
+            MurmurHoldCuePlayback.play(MurmurHoldCue.closing(lane), on: InstalledTalkCuePlayer.shared)
             finish()
             pageCueEnabled = true
             return true
@@ -452,9 +450,8 @@ final class DictationController {
 
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
-            if MurmurHoldCue.playsClassicFiles(effectiveBehavior) {
-                InstalledTalkCuePlayer.shared.playEnd()
-            }
+            let lane = MurmurHoldCue.Lane.dictation(effectiveBehavior)
+            MurmurHoldCuePlayback.play(MurmurHoldCue.closing(lane), on: InstalledTalkCuePlayer.shared)
             finish()
             pageCueEnabled = true
         }

@@ -28,6 +28,21 @@ import Testing
             #expect(!MurmurHoldCue.playsClassicFiles(behavior))
         }
     }
+
+    @Test func dictationHoldAndPushToTalkShareTheClassicCue() {
+        let hold = MurmurHoldCue.Lane.dictation(.holdToSpeak)
+        let talk = MurmurHoldCue.Lane.pushToTalk
+        #expect(MurmurHoldCue.opening(hold) == [.classicStart])
+        #expect(MurmurHoldCue.opening(talk) == MurmurHoldCue.opening(hold))
+        #expect(MurmurHoldCue.closing(talk) == [.classicEnd])
+        #expect(MurmurHoldCue.closing(hold) == MurmurHoldCue.closing(talk))
+        #expect(!MurmurHoldCue.playsPageCue(talk))
+        #expect(MurmurHoldCue.playsPageCue(hold) == MurmurHoldCue.playsPageCue(talk))
+        #expect(!MurmurHoldCue.opensVolumeHUD)
+        #expect(MurmurHoldCue.opening(.dictation(.pressToToggle)).isEmpty)
+        #expect(MurmurHoldCue.closing(.dictation(.pressToToggle)).isEmpty)
+        #expect(MurmurHoldCue.playsPageCue(.pressToToggle))
+    }
 }
 
 @Suite struct NotchMorePressTests {
