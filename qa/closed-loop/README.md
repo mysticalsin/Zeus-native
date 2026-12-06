@@ -76,8 +76,12 @@ into the run output and records them as the check artifacts with a positive test
 validation on those copies in full mode and does not trust the row. Without a valid receipt the row stays
 `blocked` with the exact reason. CI never selects or runs this check.
 
-Both full mode on macOS and the CI app entrypoint first compile the native test
-target once with `swift build --build-tests`, then save compiled discovery once.
+Both full mode on macOS and the CI app entrypoint first build `libzeus_visual`
+with `scripts/build-visual-lib.sh`, then compile the native test target once
+with `swift build --build-tests`, then save compiled discovery once. The visual
+archive is gitignored, so a fresh checkout has none until that script runs. A
+failed visual build does not start the compiler. The recorded compiler command
+stays `swift build --build-tests --jobs N`.
 A failed compiler barrier records its exact source hash and compiler log; every
 native fixture is `blocked` by that failure, and no native test command runs.
 After verified current-source compilation and discovery, each mapped native check

@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "The native compiler barrier ran swift build --build-tests on a fresh checkout before libzeus_visual.a existed, so the link stopped with library 'zeus_visual' not found.",
+      "features": ["S06"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_visual_library_is_built_before_the_compiler_barrier"
+      }
     }
   ]
 }

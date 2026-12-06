@@ -24,6 +24,9 @@ from contracts import (ROOT, Invalid, case_passed, digest, evaluate_features, lo
 
 
 TRUSTED_COMMAND = "scripts/trusted-ax-journey.sh"
+# A fresh checkout gitignores Sources/CZeusVisual/lib. swift build then stops
+# with library 'zeus_visual' not found. This runs before that compiler command.
+VISUAL_LIBRARY_COMMAND = ["bash", "scripts/build-visual-lib.sh"]
 PORTABLE_LOG_ATTEMPTS = 3
 
 
@@ -183,13 +186,23 @@ def compile_native(args, output, source_hash):
     folder = output / "native-build"
     folder.mkdir()
     log = folder / "build.log"
+    visual_log = output / "visual-lib" / "build.log"
     row = {"status": "failed", "command": [], "exit_code": None,
            "source_snapshot_sha256": source_hash, "artifacts": [], "duration_seconds": 0}
     try:
         require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
+        visual_log.parent.mkdir()
+        # libzeus_visual.a is gitignored. Build it before swift build, and do not
+        # start the compiler if that build fails or changes the source snapshot.
+        row["command"] = list(VISUAL_LIBRARY_COMMAND)
+        code, seconds = execute(row["command"], visual_log, args.timeout)
+        row.update(exit_code=code, duration_seconds=seconds)
+        require(code == 0, f"visual library command exited {code}")
+        require(snapshot(output)["sha256"] == source_hash, "Source changed before the native compiler barrier")
         row["command"] = ["swift", "build", "--build-tests", "--jobs", str(args.jobs)]
         code, seconds = execute(row["command"], log, args.timeout)
-        row.update(exit_code=code, duration_seconds=seconds, artifacts=[artifact(log, output)])
+        row.update(exit_code=code, duration_seconds=round(row["duration_seconds"] + seconds, 3),
+                   artifacts=[artifact(log, output)])
         require(code == 0, f"native compiler command exited {code}")
         require(snapshot(output)["sha256"] == source_hash, "Source changed during the native compiler barrier")
         row["status"] = "passed"
@@ -197,7 +210,10 @@ def compile_native(args, output, source_hash):
     except (Invalid, OSError, ValueError) as error:
         row.update(status="failed", reason=str(error))
         if not log.exists():
-            log.write_text(f"NATIVE BUILD NOT EXECUTED: {error}\n")
+            detail = ""
+            if visual_log.is_file() and not visual_log.is_symlink():
+                detail = visual_log.read_bytes()[-16384:].decode("utf-8", errors="replace")
+            log.write_text(f"NATIVE BUILD NOT EXECUTED: {error}\n{detail}")
         row["artifacts"] = [artifact(log, output)]
     return row
 
