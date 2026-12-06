@@ -15,7 +15,7 @@ enum RecordingActivityWings {
                 .scaleEffect(CGFloat(frame.scale))
                 .opacity(frame.opacity)
                 .shadow(color: frame.haloRadius > 0 ? TopBarStyle.rec.opacity(0.8) : .clear, radius: CGFloat(frame.haloRadius))
-                .animation(pulse == .steady ? nil : .linear(duration: RecordingMotion.sampleInterval), value: frame)
+                .animation(reduceMotion || pulse == .steady ? nil : .linear(duration: RecordingMotion.sampleInterval), value: frame)
                 .accessibilityHidden(true)
         }
     }

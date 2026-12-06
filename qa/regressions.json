@@ -10516,6 +10516,54 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A dictate history folder, audio recording, mode file, or vocabulary file followed a symlink or parent path, or let a mismatched metadata id prune another folder.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+        "function": "aSymlinkOrHardLinkIsNeverFollowedOutsideHistory"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "An empty Canopy session treated a visible earbuds cue as the connected device, a clear notch forgot the remembered device, and a blank id could publish levels before refusal.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+        "function": "anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "Settings toggles, setup steps, the theme preview, the prompter, the mic meter, alert rows, chat bubbles, countdown digits, and the voice ring kept a spring, slide, digit roll, or 0.3 s fade while Reduce Motion was on.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_motion_bypass_lint.py",
+        "function": "test_reduce_motion_polishes_raw_ui_animations"
+      }
+    },
+    {
+      "id": "REG-1484",
+      "failure": "Opening a notification on the notch left it on the Alerts page, and clearing it on the page left the notch capsule up.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-notification-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+        "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+      }
     }
   ]
 }

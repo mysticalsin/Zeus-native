@@ -186,7 +186,7 @@ struct AboutYouView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 16)), removal: .opacity))
+            .transition(Motion.reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(x: 16)), removal: .opacity))
             .id(model.step)
             if let problem = model.problem {
                 Text(problem).font(TopBarStyle.label(11.5)).foregroundStyle(Theme.danger)
@@ -198,7 +198,7 @@ struct AboutYouView: View {
         .padding(.bottom, 20)
         .background(Theme.storm)
         .preferredColorScheme(.dark)
-        .animation(.spring(response: 0.36, dampingFraction: 0.85), value: model.step)
+        .animation(Motion.reduced ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.36, dampingFraction: 0.85), value: model.step)
     }
 
     private var progress: some View {

@@ -478,7 +478,7 @@ struct ScribeMeetingCardGlow: View {
             .opacity(level)
             .allowsHitTesting(false)
             .onAppear {
-                guard let breath else { return }
+                guard let breath, !Motion.reduced else { return }
                 withAnimation(.easeInOut(duration: breath.halfCycle).repeatCount(breath.count, autoreverses: true)) {
                     level = ScribeMeetingCardMotion.glowHigh
                 }
@@ -520,7 +520,7 @@ struct ScribeMeetingCardRing: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            guard !still, let plan = ScribeMeetingCardMotion.sweep(deadline: deadline, uptime: uptime, total: total,
+            guard !reduceMotion, !still, let plan = ScribeMeetingCardMotion.sweep(deadline: deadline, uptime: uptime, total: total,
                                                                    reduceMotion: reduceMotion) else { return }
             withAnimation(.linear(duration: plan.duration)) { share = 0 }
         }

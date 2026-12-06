@@ -940,7 +940,7 @@ private struct RecordlyNotices: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(.easeOut(duration: 0.2), value: summary)
+        .animation(Motion.reduced ? nil : .easeOut(duration: 0.2), value: summary)
     }
 
     private var summary: String? {

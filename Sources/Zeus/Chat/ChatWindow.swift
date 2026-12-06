@@ -359,7 +359,7 @@ private struct ChatBubble: View {
             }
             if !isUser { Spacer(minLength: compact ? 30 : 60) }
         }
-        .transition(.opacity.combined(with: .offset(y: 4)))
+        .transition(Motion.reduced ? .opacity : .opacity.combined(with: .offset(y: 4)))
         .contextMenu {
             if !message.text.isEmpty, !message.failed {
                 Button("Make Sticky") { StickiesController.shared.new(text: message.text) }

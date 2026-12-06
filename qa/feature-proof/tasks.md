@@ -7,6 +7,7 @@ Linux cases, executed by the twins:
 - canopy.levels-then-disconnect-blocks-levels
 - canopy.levels-same-id-only
 - canopy.blank-id-refused
+- canopy.empty-session-keeps-levels
 - canopy.zero-width-id-kept
 - canopy.presence-cue-maps-levels
 - heyclicky.hold-begins-listening

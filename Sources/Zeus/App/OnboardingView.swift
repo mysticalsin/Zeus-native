@@ -79,7 +79,7 @@ struct OnboardingView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .transition(.asymmetric(
+                    .transition(Motion.reduced ? .opacity : .asymmetric(
                         insertion: .opacity.combined(with: .move(edge: .trailing)),
                         removal: .opacity.combined(with: .move(edge: .leading))
                     ))
@@ -87,7 +87,7 @@ struct OnboardingView: View {
                 }
                 .padding(.horizontal, 40)
                 .padding(.top, 28)
-                .animation(.spring(response: 0.38, dampingFraction: 0.86), value: model.step)
+                .animation(Motion.reduced ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.38, dampingFraction: 0.86), value: model.step)
 
                 HStack {
                     Button("Back") { back() }
@@ -314,17 +314,28 @@ struct OnboardingView: View {
 
     // MARK: Footer
 
+    /// Steps slide when motion is on. Reduce Motion crossfades and does not wait out the celebrate hop.
+    private func moveStep(_ change: () -> Void) {
+        withAnimation(Motion.reduced ? .easeInOut(duration: Motion.crossfadeDuration) : .spring(response: 0.36, dampingFraction: 0.86)) {
+            change()
+        }
+    }
+
+    private func finishAfterCelebrate(after seconds: Double) {
+        if Motion.reduced { finish() } else { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { finish() } }
+    }
+
     private func back() {
         guard let previous = OnboardingModel.Step(rawValue: model.step.rawValue - 1) else { return }
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { model.step = previous }
+        moveStep { model.step = previous }
     }
 
     private func advance() {
         if let next = OnboardingModel.Step(rawValue: model.step.rawValue + 1) {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { model.step = next }
+            moveStep { model.step = next }
         } else {
             model.react(.celebrate, celebrate: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { finish() }
+            finishAfterCelebrate(after: 0.6)
         }
     }
 
@@ -352,7 +363,7 @@ struct OnboardingView: View {
                 }
             case .learn:
                 model.react(.celebrate, celebrate: true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { finish() }
+                finishAfterCelebrate(after: 0.55)
             default:
                 advance()
             }

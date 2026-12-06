@@ -100,6 +100,7 @@ private struct InsomniaRunning: View {
 
     var body: some View {
         let session = insomnia.session
+        let reduceMotion = Motion.reduced
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: insomnia.lidArmed ? "laptopcomputer" : "cup.and.saucer.fill")
@@ -110,7 +111,7 @@ private struct InsomniaRunning: View {
             Text(session.isOpenEnded ? "∞" : KeepAwakeLength.countdown(session.remaining))
                 .font(.system(size: 54, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(Theme.cloudPrimary)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .identity : .numericText())
                 .accessibilityLabel(session.isOpenEnded ? "Awake until you stop it" : "\(KeepAwakeLength.countdown(session.remaining)) left")
             Text(session.isOpenEnded ? "Until you stop it" : session.endsAt.map { "Until \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
                 .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary)

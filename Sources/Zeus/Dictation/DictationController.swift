@@ -544,7 +544,7 @@ final class DictationController {
 
     /// Removes a custom mode's file. A built-in mode comes back as its original.
     func deleteMode(key: String) {
-        try? FileManager.default.removeItem(at: modesFolder.appendingPathComponent("\(key).json"))
+        store.deleteMode(key: key)
         if topBar.selectedModeKey == key { topBar.selectedModeKey = "voice" }
         reloadModesAndHistory()
     }

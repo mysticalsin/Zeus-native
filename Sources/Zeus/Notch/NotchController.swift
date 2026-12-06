@@ -67,6 +67,8 @@ final class NotchController {
     private var alertWake: Task<Void, Never>?
     /// Alerts waiting out their ten minute snooze, by alert id.
     private var snoozeTasks: [String: Task<Void, Never>] = [:]
+    /// Accept or dismiss already recorded for a notification id. A later action cannot reopen it.
+    private var notificationSettled: [String: NotificationDecision.Kind] = [:]
     /// What happens when the notification line is clicked.
     var openNotificationLine: (NotchModel.NotificationLine) -> Void = { _ in }
 
@@ -981,6 +983,7 @@ final class NotchController {
     /// `whileOpen` queues the alert even when the notch is open (a snoozed alert coming back must not be lost); it then
     /// shows, with its full time, when the notch closes.
     func postAlert(_ item: AlertItem, whileOpen: Bool = false) {
+        if notificationSettled[item.id] != nil { return }
         switch NotchHoverNotify.alertAdmission(surface: .init(model.presentation), hoverArmed: hoverArmed, whileOpen: whileOpen) {
         case .hold:
             heldAlerts.append(item)
@@ -1013,19 +1016,52 @@ final class NotchController {
     }
 
     func dismissNotificationLine() {
-        model.alerts.clear()
-        alertsChanged()
+        for id in model.alerts.items.map(\.id) {
+            settleNotification(.dismiss, id: id, performOpen: false)
+        }
     }
 
     func dismissAlert(_ id: String) {
-        model.alerts.dismiss(id: id, now: now())
-        alertsChanged()
+        settleNotification(.dismiss, id: id, performOpen: false)
     }
 
     func openAlert(_ id: String) {
-        guard let item = model.alerts.items.first(where: { $0.id == id }) else { return }
-        openNotificationLine(.init(id: Int64(item.id) ?? 0, app: item.appID, title: item.title, detail: item.body))
-        dismissAlert(id)
+        settleNotification(.accept, id: id)
+    }
+
+    /// Accept opens the source and removes the id from the capsule and the Alerts page.
+    /// Dismiss removes it from both and does not open the source. A settled id is left as it is.
+    func settleNotification(_ kind: NotificationDecision.Kind, id: String, performOpen: Bool = true) {
+        let notchIDs = Set(model.alerts.items.map(\.id))
+        let pageItems = NotificationsController.shared.visibleItems
+        let pageIDs = Set(pageItems.map { String($0.id) })
+        let result = NotificationDecision.apply(kind, id: id, settled: notificationSettled, surfaces: .init(notch: notchIDs, page: pageIDs))
+        notificationSettled = result.settled
+        guard let effect = result.effect else { return }
+        snoozeTasks[effect.id]?.cancel()
+        snoozeTasks[effect.id] = nil
+        heldAlerts.removeAll { $0.id == effect.id }
+        if performOpen, effect.openSource {
+            openSettledNotification(effect.id, pageItems: pageItems)
+        }
+        if model.alerts.items.contains(where: { $0.id == effect.id }) {
+            model.alerts.dismiss(id: effect.id, now: now())
+            alertsChanged()
+        }
+        if pageIDs.contains(effect.id), let numeric = Int64(effect.id) {
+            NotificationsController.shared.noteDismissed(numeric)
+        }
+    }
+
+    private func openSettledNotification(_ id: String, pageItems: [MirroredNotification]) {
+        if let item = model.alerts.items.first(where: { $0.id == id }) {
+            openNotificationLine(.init(id: Int64(item.id) ?? 0, app: item.appID, title: item.title, detail: item.body))
+            return
+        }
+        guard let numeric = Int64(id), let item = pageItems.first(where: { $0.id == numeric }) else { return }
+        let name = NotificationsController.shared.appName(item.app)
+        let title = item.title.isEmpty ? name : item.title
+        openNotificationLine(.init(id: item.id, app: item.app, title: title, detail: item.body))
     }
 
     /// Opens the source app on a reply to the alert (a draft the owner sends). Without a reply URL, or when the
@@ -1035,13 +1071,15 @@ final class NotchController {
         guard let url = AlertReply.url(for: item), AlertReplyLauncher.open(url, bundleID: item.appID) else {
             return openAlert(id)
         }
-        dismissAlert(id)
+        settleNotification(.accept, id: id, performOpen: false)
     }
 
     /// Hides the alert and brings it back in ten minutes.
     func snoozeAlert(_ id: String) {
         guard let item = model.alerts.items.first(where: { $0.id == id }) else { return }
-        dismissAlert(id)
+        // Snooze is not a settlement: the page keeps the row, and the capsule comes back.
+        model.alerts.dismiss(id: id, now: now())
+        alertsChanged()
         // One snooze per alert: snoozing it again replaces the pending return instead of doubling it.
         snoozeTasks[id]?.cancel()
         snoozeTasks[id] = Task { @MainActor [weak self] in

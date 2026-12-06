@@ -91,6 +91,7 @@ struct AlertGroupStack: View {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.cloudQuiet)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .fixedSize()
+                        .animation(Motion.reduced ? nil : .spring(response: 0.36, dampingFraction: 0.82), value: expanded)
                 }
                 .padding(.horizontal, AlertSurfaceFit.rowInset).frame(minHeight: 34)
                 .contentShape(Rectangle())
@@ -103,7 +104,7 @@ struct AlertGroupStack: View {
                 VStack(spacing: 2) {
                     ForEach(group.items) { item in
                         AlertRow(item: item, notifications: notifications)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+                            .transition(Motion.reduced ? .opacity : .opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 .padding(.bottom, 4)
@@ -126,6 +127,10 @@ struct AlertRow: View {
     @State private var hovered = false
     @State private var drag: CGFloat = 0
 
+    private var rowAnimation: Animation {
+        Motion.reduced ? .easeInOut(duration: AlertMotion.reducedFade) : .spring(response: 0.36, dampingFraction: 0.82)
+    }
+
     var body: some View {
         let detail = [item.subtitle, item.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         let title = item.title.isEmpty ? notifications.appName(item.app) : item.title
@@ -140,9 +145,9 @@ struct AlertRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             AlertRelativeTimeText(date: item.date)
             if hovered {
-                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { notifications.openApp(item.app) }
+                AlertActionButton(title: "Open", symbol: "arrow.up.forward.app.fill", tint: nil) { withAnimation(rowAnimation) { notifications.accept(item.id) } }
                     .fixedSize(horizontal: true, vertical: false)
-                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation { notifications.clear(item.id) } }
+                AlertActionButton(title: "Clear", symbol: "xmark", tint: nil) { withAnimation(rowAnimation) { notifications.clear(item.id) } }
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -155,19 +160,19 @@ struct AlertRow: View {
         .gesture(DragGesture(minimumDistance: 16)
             .onChanged { drag = min(0, $0.translation.width) }
             .onEnded { value in
-                if value.translation.width < -80 { withAnimation { notifications.clear(item.id) } }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
+                if value.translation.width < -80 { withAnimation(rowAnimation) { notifications.clear(item.id) } }
+                withAnimation(Motion.reduced ? nil : .spring(response: 0.3, dampingFraction: 0.8)) { drag = 0 }
             })
-        .onTapGesture { notifications.openApp(item.app) }
+        .onTapGesture { withAnimation(rowAnimation) { notifications.accept(item.id) } }
         .contextMenu {
-            Button("Open") { notifications.openApp(item.app) }
-            Button("Clear") { withAnimation { notifications.clear(item.id) } }
+            Button("Open") { withAnimation(rowAnimation) { notifications.accept(item.id) } }
+            Button("Clear") { withAnimation(rowAnimation) { notifications.clear(item.id) } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(detail). \(AlertRelativeTime.text(from: item.date, now: Date()))")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { notifications.openApp(item.app) }
-        .accessibilityAction(named: "Open") { notifications.openApp(item.app) }
+        .accessibilityAction { notifications.accept(item.id) }
+        .accessibilityAction(named: "Open") { notifications.accept(item.id) }
         .accessibilityAction(named: "Clear") { notifications.clear(item.id) }
     }
 }

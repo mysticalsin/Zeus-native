@@ -406,6 +406,9 @@ private struct ThemeStep: View {
     let options: OnboardingOptions
     private var style: String { options.string("appearance.cardStyle") }
     @Environment(\.ob) private var ob
+    private var systemReduceMotion: Bool { Motion.reduced }
+    @Environment(\.onboardingReduceMotion) private var motionOverride
+    private var reduceMotion: Bool { OnboardingMotionPolicy.reduced(system: systemReduceMotion, override: motionOverride) }
     static let choices = ["Glass", "Liquid Glass", "Physical"]
 
     var body: some View {
@@ -417,7 +420,7 @@ private struct ThemeStep: View {
                 .accessibilityLabel("Home and Music preview, \(style)")
             HStack(spacing: 12) {
                 ForEach(Self.choices, id: \.self) { choice in
-                    Button { withAnimation(.easeInOut(duration: 0.2)) { options.set("appearance.cardStyle", choice) } } label: {
+                    Button { withAnimation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.2)) { options.set("appearance.cardStyle", choice) } } label: {
                         HStack(spacing: 10) {
                             Image(systemName: style == choice ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 13))

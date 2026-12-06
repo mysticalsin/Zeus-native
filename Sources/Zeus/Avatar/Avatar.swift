@@ -192,7 +192,7 @@ struct AvatarView: View {
                 BoltShape().fill(Theme.bolt).padding(size * 0.12)
             }
         }
-        if animated, state.pulses, !TopBarStyle.isSnapshot {
+        if animated, state.pulses, !Motion.reduced, !TopBarStyle.isSnapshot {
             base.phaseAnimator([false, true]) { content, high in
                 content
                     .scaleEffect(high ? 1.05 : 1)

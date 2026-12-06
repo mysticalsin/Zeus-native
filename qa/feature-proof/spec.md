@@ -13,6 +13,7 @@ HeyClicky name, mark, or layout.
 - A levels update for a different id is dropped.
 - A blank id is dropped. An id that is only a zero-width space plus text is kept.
 - A dropped blank id says Blank, including over a protected cue. A levels update on an empty slot says Empty, on another cue says Elsewhere, after a disconnect says Disconnected, and on another device says Other device. A shown offer says nothing in that sentence. A protected hold with a real id stays with the hold sentence. The device name is not in these words.
+- An empty session does not adopt a visible earbuds cue. A remembered id that trims to blank is empty. After a connect, a clear notch still accepts levels for that device, and a different id or a blank id is dropped.
 - A presence cue that carries levels becomes a levels update. The cue's description does not include the device name.
 
 The TopBar path calls `CanopySlot.offer` before an earbud cue is shown. Pixel proof is pending on a Mac.

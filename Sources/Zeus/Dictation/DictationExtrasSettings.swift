@@ -90,7 +90,7 @@ private struct MicLevelMeter: View {
                 Capsule().fill(Color.secondary.opacity(0.2))
                 Capsule().fill(level > 0.95 ? Color.orange : Color.green)
                     .frame(width: proxy.size.width * level)
-                    .animation(.linear(duration: 0.08), value: level)
+                    .animation(Motion.reduced ? nil : .linear(duration: 0.08), value: level)
             }
         }
     }

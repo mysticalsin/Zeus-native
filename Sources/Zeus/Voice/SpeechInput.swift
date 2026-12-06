@@ -850,8 +850,10 @@ final class SpeechInput: @unchecked Sendable {
     @discardableResult
     private func cancelTurn(ifSession only: Int?) -> Bool {
         let taken = lock.withLock { () -> (SFSpeechRecognitionTask?, Capture)? in
-            if let only, generation != only { return nil }
+            let owner = only ?? generation
+            if generation != owner { return nil }
             stopRequested = true
+            samples = DictateCaptureRelease.keptSamples(owner: owner, current: generation, samples: samples)
             delivery.cancel()
             traceCancelled = delivery.traceCancelled
             defer { task = nil }

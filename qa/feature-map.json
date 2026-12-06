@@ -13,7 +13,7 @@
       "id": "portable-regressions",
       "kind": "portable",
       "tier": "contract",
-      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts; no native insertion, playback or capture.",
+      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts, and dictate history/modes/vocabulary folder containment. No native insertion, playback or capture.",
       "group": "regressions"
     },
     {
@@ -1378,7 +1378,7 @@
       "tier": "native-integration",
       "suite": "ActCanopyGuardsTests",
       "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
-      "scope": "Own-process Canopy earbuds presenter/output watch guards, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
+      "scope": "Own-process Canopy earbuds presenter/output watch guards, including a blank device id and an empty session that must not publish battery levels, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -1434,6 +1434,13 @@
       "tier": "contract",
       "group": "windows-path",
       "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
+    },
+    {
+      "id": "portable-notification-decision",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "notification-decision",
+      "scope": "Accept and dismiss remove one notification id from both the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A later action does not reopen or restore it. No Notification Center, no window, and no live app open."
     }
   ],
   "features": [
@@ -1698,6 +1705,41 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
               "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+            }
+          ]
+        },
+        {
+          "id": "F01.dictate-asset-lifecycle",
+          "check": "portable-regressions",
+          "acceptance": "A dictate recording, mode file, and vocabulary file stay inside the dictate folder via fd-relative O_NOFOLLOW I/O. A parent segment, slash, URL, symlink directory, or symlink target file is refused; a hard-linked metadata file is replaced without rewriting the outside target. A metadata id that names another folder does not release it, and an older capture cancel does not clear current samples.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aParentOrSlashIdDoesNotLeaveHistory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aMismatchedIdDoesNotReleaseAnotherDictateAsset"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aSymlinkOrHardLinkIsNeverFollowedOutsideHistory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aModeKeyOrModesSymlinkDoesNotLeaveTheFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aVocabularySymlinkIsNotFollowed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "releaseRemovesAudioAndASecondReadIsEmpty"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "anOlderCancelDoesNotClearTheCurrentDictateSamples"
             }
           ]
         }
@@ -4455,7 +4497,7 @@
         {
           "id": "F09.quality-lane",
           "check": "portable-regressions",
-          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. The listening-mode row keeps one choice list.",
+          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. An empty session does not adopt a visible earbuds cue, and a clear notch keeps the remembered device. The listening-mode row keeps one choice list.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
@@ -4480,6 +4522,10 @@
             {
               "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
               "function": "theSlotDropReadoutMatchesThePolicyAndOmitsTheName"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+              "function": "anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice"
             }
           ]
         },
@@ -5828,7 +5874,7 @@
         {
           "id": "F09.act-canopy-guards",
           "check": "native-ActCanopyGuardsTests",
-          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
+          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, drops a blank device id before publishing battery levels, refuses levels for an empty session, and still shows levels for the remembered device after the notch cue clears. HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
@@ -5861,6 +5907,10 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "aBlankIdAndAnEmptySessionDoNotPublishLevels"
             }
           ]
         },
@@ -6088,6 +6138,29 @@
             {
               "file": "Tests/ZeusCoreTests/LiveMarkAccessibilityTests.swift",
               "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
+            }
+          ]
+        },
+        {
+          "id": "F09.notification-decision",
+          "check": "portable-notification-decision",
+          "acceptance": "Accept and dismiss of one notification remove that id from the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A second action does not reopen or restore it. A blank or absent id is unchanged. This is a pure contract: no Notification Center write, no window, and no live app open.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "dismissRemovesItFromBothAndDoesNotOpenTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aLaterActionDoesNotReopenOrRestoreASettledNotification"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aBlankOrAbsentNotificationIsUnchanged"
             }
           ]
         }

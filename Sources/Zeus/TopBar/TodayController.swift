@@ -283,9 +283,33 @@ final class NotificationsController {
     /// The rasterised, cached app icon (nil when it cannot be drawn). See `AppIconCache`.
     func icon(_ bundleID: String) -> NSImage? { AppIconCache.shared.entry(for: bundleID).image }
 
-    func clear(_ id: Int64) { dismissed.insert(id) }
+    /// Open the source and hide this alert on the page and, when the notch is up, on the capsule.
+    func accept(_ id: Int64) {
+        if let controller = NotchControllerBridge.controller {
+            controller.settleNotification(.accept, id: String(id))
+            return
+        }
+        guard let item = visibleItems.first(where: { $0.id == id }) else { return }
+        openApp(item.app)
+        dismissed.insert(id)
+    }
+
+    func clear(_ id: Int64) {
+        if let controller = NotchControllerBridge.controller {
+            controller.settleNotification(.dismiss, id: String(id))
+            return
+        }
+        dismissed.insert(id)
+    }
+
+    /// The notch settlement hid this id. The page must drop the same row.
+    func noteDismissed(_ id: Int64) { dismissed.insert(id) }
 
     func clearAll() {
+        let showing = visibleItems.map { String($0.id) }
+        if let controller = NotchControllerBridge.controller {
+            for id in showing { controller.settleNotification(.dismiss, id: id, performOpen: false) }
+        }
         guard let newest = items.map(\.id).max() else { return }
         clearedThrough = max(clearedThrough, newest)
         dismissed = []

@@ -2,7 +2,9 @@ import Foundation
 import ZeusCore
 
 /// Puts an earbud connect, disconnect, or battery level update on the closed notch and says the sentence.
-/// The TopBar offer asks Canopy. A refusal leaves the notch unchanged. A blank device id is dropped.
+/// The TopBar offer asks Canopy. A refusal leaves the notch unchanged. A blank device id is dropped
+/// before the top bar or the notch changes. A levels update publishes its charge only when Canopy shows it.
+/// An empty session does not adopt the notch placeholder, and a clear notch still uses the remembered device.
 @MainActor
 final class EarbudsNotchPresenter {
     weak var topBar: TopBarModel?
@@ -15,15 +17,23 @@ final class EarbudsNotchPresenter {
     }
 
     func present(_ facts: EarbudsCueFacts, id: String, speak: Bool, kind: EarbudsCueShow.Kind? = nil) {
+        let resolvedKind: EarbudsCueShow.Kind = kind ?? (facts.connected ? .connected : .disconnected)
+        // The same trim as the cue policy. A zero-width space stays, so it is still an id.
+        guard !EarbudsCuePolicyBox.trimmedID(id).isEmpty else { return }
+
         let hidden = hideDetails()
-        topBar?.updateEarbuds(facts.connected ? facts : nil, hideDetails: hidden)
+        if resolvedKind != .levels {
+            topBar?.updateEarbuds(facts.connected ? facts : nil, hideDetails: hidden)
+        }
         let line = EarbudsNotchCue.make(facts, hideDetails: hidden)
         let notchCue = NotchCue.earbuds(facts, hideDetails: hidden)
         guard let topBar, topBar.canShowOnNotch(notchCue) else { return }
-        let resolvedKind: EarbudsCueShow.Kind = kind ?? (facts.connected ? .connected : .disconnected)
         let request = EarbudsCueShow(id: id, name: facts.name, kind: resolvedKind)
         let decision = canopy.offer(request, visible: occupant(topBar.cue))
         guard decision.shown else { return }
+        if resolvedKind == .levels {
+            topBar.updateEarbuds(facts.connected ? facts : nil, hideDetails: hidden)
+        }
         topBar.show(notchCue)
         if speak, resolvedKind != .levels, !line.spoken.isEmpty { say(line.spoken) }
     }

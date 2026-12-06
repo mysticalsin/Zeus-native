@@ -90,6 +90,10 @@ GROUPS = {
              "Grounding/ComposerGrounding.swift", "Composer/ComposerOutlineFixture.swift"),
         tests("GuidanceCoordinateContractTests", "GuidanceOverlayPolicyTests", "ComposerOutlineFixtureTests"),
     ),
+    "notification-decision": (
+        core("Alerts/NotificationDecision.swift"),
+        tests("NotificationDecisionTests"),
+    ),
     "socket-safety": (
         core("UnixSocket.swift", "PeerCredentials.swift", "PeerSigning.swift", "PeerBinaryRule.swift", "ZeusPaths.swift"),
         tests("UnixSocketSafetyTests", "PeerCredentialsTests", "PeerBinaryRuleTests", "PollingWait"),
