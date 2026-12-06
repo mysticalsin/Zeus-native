@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-9602",
+      "failure": "The SceneKit desktop card could cover the open Home panel.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "sceneKitCardStaysClearOfTheOpenHomePanel"
+      }
+    },
+    {
+      "id": "REG-9603",
+      "failure": "A SceneKit desktop card could exceed the overlay area budget, or its world viewport could exceed the height cap.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "sceneKitCardStaysInsideTheOverlayBudget"
+      }
     }
   ]
 }

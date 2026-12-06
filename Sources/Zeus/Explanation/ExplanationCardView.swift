@@ -63,7 +63,7 @@ struct ExplanationCardView: View {
     @ViewBuilder private var world: some View {
         if let scene = model.scene, model.worldHeight > 0 {
             ExplanationSceneView(scene: scene, selection: $selection, isActive: true, isInteractive: false, compact: true)
-                .frame(height: model.worldHeight)
+                .frame(height: min(model.worldHeight, CGFloat(SceneKitOverlayBudget.maxWorldHeight)))
                 .overlay(alignment: .bottomLeading) {
                     Text("Illustration, not to scale").font(.system(size: 10)).foregroundStyle(.secondary).padding(6)
                 }

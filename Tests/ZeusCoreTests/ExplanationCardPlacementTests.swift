@@ -326,6 +326,54 @@ struct ExplanationCardPlacementTests {
         try ExplanationSceneReducer.validate(shifted)
     }
 
+    @Test func sceneKitCardStaysClearOfTheOpenHomePanel() throws {
+        let screen = rect(0, 0, 1440, 900)
+        let home = HomeClearance.openPanel(on: screen)
+        #expect(near(home.width, 925) && near(home.height, 210))
+        #expect(near(home.x, (1440 - 925) / 2) && near(home.y + home.height, 900))
+        let closed = HomeClearance.closedPanel(on: screen)
+        #expect(closed.x >= home.x && closed.y >= home.y)
+        #expect(closed.x + closed.width <= home.x + home.width + 0.001)
+        #expect(closed.y + closed.height <= home.y + home.height + 0.001)
+        let shifted = HomeClearance.openPanel(on: rect(-2000, -400, 1440, 900))
+        #expect(near(shifted.x, -2000 + (1440 - 925) / 2))
+        #expect(near(shifted.y + shifted.height, 500))
+
+        let world = ExplanationCardContent(visual: nil, hasWorld: true, captionCharacters: 0)
+        let uncovered = Placement.place(request(screen, anchor: nil, content: world))
+        #expect(Placement.intersects(try #require(uncovered.frame), home))
+        let cleared = Placement.place(request(screen, anchor: nil, reserved: [home], content: world))
+        let frame = try #require(cleared.frame)
+        #expect(!Placement.intersects(frame, home))
+        #expect(cleared.worldHeight > 0 && cleared.worldHeight <= SceneKitOverlayBudget.maxWorldHeight)
+        #expect(SceneKitOverlayBudget.allows(cardWidth: frame.width, cardHeight: frame.height, usable: screen))
+        let gapped = HomeClearance.keepingClear(home, gap: Placement.edgeInset)
+        let heldOff = Placement.place(request(screen, anchor: nil, reserved: [gapped], content: world))
+        #expect(!Placement.intersects(try #require(heldOff.frame), home))
+    }
+
+    @Test func sceneKitCardStaysInsideTheOverlayBudget() {
+        #expect(SceneKitOverlayBudget.maxPanels == 3)
+        #expect(SceneKitOverlayBudget.maxFramesPerSecond == 30)
+        #expect(SceneKitOverlayBudget.maxSampleCount == 0)
+        #expect(SceneKitOverlayBudget.compactWorldHeight <= SceneKitOverlayBudget.maxWorldHeight)
+        #expect(SceneKitOverlayBudget.minimumWorldHeight <= SceneKitOverlayBudget.compactWorldHeight)
+        #expect(SceneKitOverlayBudget.worldHeight(tier: .full) == SceneKitOverlayBudget.maxWorldHeight)
+        let roomyWorld = ExplanationCardContent(visual: nil, hasWorld: true, captionCharacters: 24)
+        let shown = Placement.place(request(roomy, anchor: rect(700, 200, 80, 40), protected: [rect(700, 200, 80, 40)],
+                                            content: roomyWorld))
+        #expect(shown.rung != .speechOnly)
+        #expect(shown.worldHeight <= SceneKitOverlayBudget.maxWorldHeight)
+        if let frame = shown.frame {
+            #expect(SceneKitOverlayBudget.allows(cardWidth: frame.width, cardHeight: frame.height, usable: roomy))
+        }
+        let tight = rect(0, 0, 520, 420)
+        let refused = Placement.place(request(tight, anchor: nil,
+                                              content: ExplanationCardContent(visual: nil, hasWorld: true, captionCharacters: 0)))
+        #expect(refused.rung == .speechOnly && refused.frame == nil && refused.worldHeight == 0)
+        #expect(SceneKitOverlayBudget.allows(cardWidth: .nan, cardHeight: 10, usable: roomy) == false)
+    }
+
     @Test func cardContentReportsWorldAndCaptionSizeForPlacement() {
         let box = ExplanationObject(id: "b", space: .world, geometry: .init(kind: .box, size: .init(x: 1, y: 1, z: 1)),
                                     accessibleDescription: "d")

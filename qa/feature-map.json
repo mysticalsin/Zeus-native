@@ -712,7 +712,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "explanation",
-      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
+      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. The SceneKit card stays clear of the open Home panel, and its area and world height stay inside the overlay budget. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
     },
     {
       "id": "portable-voice-visual",
@@ -4137,6 +4137,14 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
               "function": "cardContentReportsWorldAndCaptionSizeForPlacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "sceneKitCardStaysClearOfTheOpenHomePanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "sceneKitCardStaysInsideTheOverlayBudget"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
