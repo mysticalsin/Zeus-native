@@ -247,14 +247,32 @@ public enum SpeechEchoGate {
         guard outputActive, outputLevel > 0.000_1 else { return true }
         return acceptsUserSpeech(inputLevel: inputLevel, outputLevel: outputLevel, outputActive: true)
     }
+
+    /// The recogniser's final text. A live partial that cleared the speaker still counts after the level falls.
+    /// Echo that was rejected does not become the turn when the final result arrives.
+    public static func acceptsCommitted(acceptedLive: Bool, rejectedEcho: Bool, outputActive: Bool, inputLevel: Double, outputLevel: Double) -> Bool {
+        if acceptedLive { return true }
+        if rejectedEcho { return false }
+        return acceptsListen(outputActive: outputActive, inputLevel: inputLevel, outputLevel: outputLevel)
+    }
 }
 
 /// Old player callbacks must not move a cue generation that started after them.
 public enum MediaClockGate {
-    public static func playhead(scheduledEpoch: UInt64, liveEpoch: UInt64, renderPlayhead: Double?) -> Double? {
+    /// `origin` is the queued timeline at the last barge-in. Time before it belongs to the old generation.
+    /// `audibleSinceOrigin` caps a stale node time after the player timeline is discarded.
+    public static func playhead(scheduledEpoch: UInt64, liveEpoch: UInt64, renderPlayhead: Double?, origin: Double = 0, audibleSinceOrigin: Double? = nil) -> Double? {
         guard scheduledEpoch == liveEpoch else { return nil }
         guard let renderPlayhead, renderPlayhead.isFinite, renderPlayhead >= 0 else { return nil }
-        return renderPlayhead
+        guard origin.isFinite, origin >= 0 else { return nil }
+        let relative = renderPlayhead - origin
+        guard relative >= -0.000_001 else { return nil }
+        let heard = max(0, relative)
+        if let audibleSinceOrigin {
+            guard audibleSinceOrigin.isFinite, audibleSinceOrigin >= 0 else { return nil }
+            guard heard <= audibleSinceOrigin + 0.05 else { return nil }
+        }
+        return heard
     }
 }
 

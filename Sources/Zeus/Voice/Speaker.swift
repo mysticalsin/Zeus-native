@@ -195,7 +195,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     private func endAnswer() {
-        _ = speechCues.closeOpenChunk(atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
+        _ = speechCues.closeOpenChunk(atFrame: chain.cueFrameIndex, sampleRate: chain.outputSampleRate)
         answerPin.reset()
         answerHadAudio = false
     }
@@ -266,8 +266,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         if let fraction = decision.duckFraction {
             chain.duckPlayback(fraction: fraction)
         }
+        _ = speechCues.closeOpenChunk(atFrame: chain.cueFrameIndex, sampleRate: chain.outputSampleRate)
         chain.invalidateMediaClock()
-        _ = speechCues.closeOpenChunk(atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
         spokenPhraseCount = 0
         _ = speechCues.bargeIn(policy: .duck)
         endAnswer()
@@ -282,7 +282,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     func sampleSpeechCues() -> CueFrame {
         speechCues.outputLatency = chain.outputLatencySeconds()
         speechCues.reducedMotion = Motion.reduced
-        return speechCues.ingest(playhead: chain.mediaPlayheadSeconds(), audibleThrough: chain.scheduledSeconds,
+        return speechCues.ingest(playhead: chain.mediaPlayheadSeconds(), audibleThrough: chain.cueAudibleSeconds,
                                   generation: speechCues.generation)
     }
 
@@ -291,7 +291,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     private func haltAudio() {
-        _ = speechCues.closeOpenChunk(atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
+        _ = speechCues.closeOpenChunk(atFrame: chain.cueFrameIndex, sampleRate: chain.outputSampleRate)
         queue.removeAll()
         // Cancel the in-flight provider utterance before the pump task resumes and plays it.
         PluginVoiceBridge.cancelSpeaking()
@@ -319,7 +319,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     func pauseSpeechCues() {
         if let playhead = chain.mediaPlayheadSeconds() {
-            _ = speechCues.ingest(playhead: playhead, audibleThrough: chain.scheduledSeconds, generation: speechCues.generation)
+            _ = speechCues.ingest(playhead: playhead, audibleThrough: chain.cueAudibleSeconds, generation: speechCues.generation)
         }
         chain.pausePlayback()
         _ = speechCues.pause()
@@ -332,7 +332,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     @discardableResult
     func seekSpeechCues(to mediaTime: Double) -> CueFrame {
-        speechCues.clock.setAudibleThrough(chain.scheduledSeconds)
+        speechCues.clock.setAudibleThrough(chain.cueAudibleSeconds)
         let frame = speechCues.seek(to: mediaTime)
         if chain.seekPlayback(to: mediaTime) {
             _ = speechCues.noteDeviceChange()
@@ -542,7 +542,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         spokenPhraseCount += 1
         speechCues.reducedMotion = Motion.reduced
         let phraseID = speechCues.takeLivePhraseID(fallback: spokenPhraseCount)
-        _ = speechCues.openChunk(phraseID: phraseID, atFrame: chain.scheduledFrames, sampleRate: chain.outputSampleRate)
+        _ = speechCues.openChunk(phraseID: phraseID, atFrame: chain.cueFrameIndex, sampleRate: chain.outputSampleRate)
         let playhead = chain.mediaPlayheadSeconds()
         _ = onPhraseBoundary(PhraseBoundary(
             phraseID: phraseID,
