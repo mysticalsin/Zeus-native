@@ -130,11 +130,21 @@ import Testing
             Issue.record("a stale generation conflicts")
             return
         }
-        guard case .success(let second) = SceneSnapshotStore.save(scene, to: url, expecting: 1) else {
+        var revised = scene
+        revised.sessionID = "session-2"
+        guard case .success(let second) = SceneSnapshotStore.save(revised, to: url, expecting: 1) else {
             Issue.record("the current generation should save")
             return
         }
         #expect(second.generation == 2)
+        guard case .success(let reloaded) = SceneSnapshotStore.load(from: url) else {
+            Issue.record("the replaced snapshot should still load")
+            return
+        }
+        #expect(reloaded.generation == 2)
+        #expect(reloaded.document.sessionID == "session-2")
+        let mode = try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o600)
         try? FileManager.default.removeItem(at: url)
     }
 

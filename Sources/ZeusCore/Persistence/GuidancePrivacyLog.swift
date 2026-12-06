@@ -123,21 +123,23 @@ public enum GuidancePrivacyLog {
 }
 
 enum GuidanceFile {
+    /// Replaces the file in one rename, so a failed save leaves the previous bytes in place.
     static func write(_ data: Data, to url: URL) -> Bool {
         let directory = url.deletingLastPathComponent()
+        let temp = directory.appendingPathComponent(".guidance-\(UUID().uuidString).tmp")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let temp = directory.appendingPathComponent(".guidance-\(UUID().uuidString).tmp")
             guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
                 return false
             }
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
+            if rename(temp.path, url.path) != 0 {
+                try? FileManager.default.removeItem(at: temp)
+                return false
             }
-            try FileManager.default.moveItem(at: temp, to: url)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             return true
         } catch {
+            try? FileManager.default.removeItem(at: temp)
             return false
         }
     }

@@ -288,21 +288,7 @@ public enum SceneSnapshotStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(envelope) else { return .failure(.failedToWrite) }
-        let directory = url.deletingLastPathComponent()
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let temp = directory.appendingPathComponent(".scene-\(UUID().uuidString).tmp")
-            guard FileManager.default.createFile(atPath: temp.path, contents: data) else {
-                return .failure(.failedToWrite)
-            }
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
-            }
-            try FileManager.default.moveItem(at: temp, to: url)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        } catch {
-            return .failure(.failedToWrite)
-        }
+        guard GuidanceFile.write(data, to: url) else { return .failure(.failedToWrite) }
         return .success(envelope)
     }
 
