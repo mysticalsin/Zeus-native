@@ -313,6 +313,10 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    "capsule-share": (
+        core("TopBar/CapsuleShare.swift"),
+        tests("CapsuleShareTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

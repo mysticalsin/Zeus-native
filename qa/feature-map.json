@@ -1391,6 +1391,13 @@
       "suite": "KokoroWhisperOpenAILiveAppTests",
       "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
       "scope": "Isolated DictationSettings WhisperKit & engineForVoice defaults, OpenAILiveController synthetic Kokoro sentence-streaming & barge-in flush, stale generation rejection, fail-closed idle sendText, and KokoroWorker modelDir override. No network, Keychain, or audio hardware."
+    },
+    {
+      "id": "portable-capsule-share",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "The preferred Record experience stays the fixed grid, and a music capsule share is a title line plus a public link only. No share sheet, no capture, and no network.",
+      "group": "capsule-share"
     }
   ],
   "features": [
@@ -3186,6 +3193,21 @@
             {
               "file": "Tests/ZeusAppTests/RecordlyDefaultSourceTests.swift",
               "function": "ensureDefaultDisplaySourceRestoresAClearedPick"
+            }
+          ]
+        },
+        {
+          "id": "F08.preferred-record",
+          "check": "portable-capsule-share",
+          "acceptance": "The preferred Record experience is the fixed grid. An empty or unknown stored token, including a scrolling stage, stays on that grid. A zero offer does not scroll. Window tiles are two columns by three rows.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+              "function": "preferredExperienceStaysTheFixedGrid"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+              "function": "aFullPageDoesNotScrollAndAShortMeasurementDoes"
             }
           ]
         },
@@ -9902,6 +9924,25 @@
             {
               "file": "Tests/ZeusAppTests/AboutPageTests.swift",
               "function": "githubLinkIsThePublicRepo"
+            }
+          ]
+        },
+        {
+          "id": "F13.music-capsule-share",
+          "check": "portable-capsule-share",
+          "acceptance": "The top-bar music capsule shares the track line only when it has a title. A Spotify track or a public https page may ride along. An empty title, an episode, and a private or non-https page do not. Nothing is sent.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+              "function": "anEmptyTitleIsNotShared"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+              "function": "aTrackWithoutALinkSharesTheLineOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+              "function": "anHttpsPageAndASpotifyURLCanBeShared"
             }
           ]
         }

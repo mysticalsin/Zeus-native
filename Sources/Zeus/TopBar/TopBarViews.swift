@@ -903,8 +903,8 @@ struct MusicPage: View {
     @StateObject private var lyricsToggle = LyricsToggle()
     @ObservedObject private var soundDesk = SoundDeskModel.shared
     private static let buttonGap: CGFloat = 8
-    /// Output, Sound, Lyrics and Open: four 30 pt buttons and the gaps between them.
-    private static let trailingWidth: CGFloat = 4 * 30 + 3 * buttonGap
+    /// Output, Sound, Lyrics, Share and Open: five 30 pt buttons and the gaps between them.
+    private static let trailingWidth: CGFloat = 5 * 30 + 4 * buttonGap
 
     var body: some View {
         let scrub = ScrubState.shared
@@ -988,12 +988,13 @@ struct MusicPage: View {
                                         active: showLyrics, value: ToggleOnLook.spoken(showLyrics),
                                         identifier: "music.lyrics") { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
                         }
+                        MusicCapsuleShareButton(playing: topBar.nowPlaying, size: 12)
                         GlyphButton(symbol: "arrow.up.forward.app", size: 12, tint: Theme.cloudSecondary,
                                     label: NowPlayingDisplay.openLabel(for: topBar.commandTarget),
                                     identifier: "music.openPlayer") { topBar.musicCommand(.open) }
                     }
                     // The trailing buttons keep the width of the full set, so the transport stays where it is when
-                    // the Lyrics button is not drawn.
+                    // Lyrics or Share is not drawn.
                     .frame(minWidth: Self.trailingWidth, alignment: .trailing)
                 }
                 if soundDesk.notch.visible {
@@ -2670,7 +2671,10 @@ struct ClosedWings: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing")
             } right: {
-                LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1), active: true, height: 12)
+                HStack(spacing: 6) {
+                    LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1), active: true, height: 12)
+                    MusicCapsuleShareButton(playing: topBar.nowPlaying, size: 11)
+                }
             }
         case .none:
             EmptyView()
@@ -2705,6 +2709,7 @@ struct ClosedWings: View {
         case .scribe: return RecordlyController.shared.topBarFeedback() != nil ? 300 : 230
         case .recordingFeedback:
             return RecordlyController.shared.topBarFeedback() != nil && ScribeController.shared.topBarFeedback() != nil ? 300 : 180
+        case .music: return 16
         case .none: return 0
         default: return 0
         }

@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1608",
+      "failure": "The Record page could treat a stored scroll token as its layout and keep scrolling at the normal top bar size. The preferred experience is the fixed grid, and an unknown token stays there.",
+      "features": ["F08"],
+      "check": "portable-capsule-share",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+        "function": "preferredExperienceStaysTheFixedGrid"
+      }
+    },
+    {
+      "id": "REG-1609",
+      "failure": "The music capsule could share an empty title, or invent a link for a track that has none. A share needs a title, and a link is only a Spotify track or a public https page.",
+      "features": ["F13"],
+      "check": "portable-capsule-share",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CapsuleShareTests.swift",
+        "function": "anEmptyTitleIsNotShared"
+      }
     }
   ]
 }
