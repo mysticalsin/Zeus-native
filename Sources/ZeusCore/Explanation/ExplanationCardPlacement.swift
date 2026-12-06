@@ -105,7 +105,7 @@ public enum ExplanationCardPlacement {
         // The 3D view is nonessential beside a diagram: only the full tier keeps it.
         // A diagram that is not a real size is left off, so the caption and world can still show.
         let showsWorld = content.hasWorld && (diagram == nil || tier == .full)
-        let worldHeight = showsWorld ? (tier == .full ? 220.0 : tier == .compact ? 190.0 : 170.0) : 0
+        let worldHeight = showsWorld ? ExplanationSceneRenderBudget.worldHeight(tier: tier) : 0
         let lines = captionLines(characters: content.captionCharacters, width: width)
         guard lines <= maxCaptionLines else { return nil }
         let captionHeight = lines == 0 ? 0 : Double(lines) * captionLineHeight + captionPadding
@@ -138,6 +138,7 @@ public enum ExplanationCardPlacement {
             -> (frame: ExplanationRect, size: Size, base: Bool)? {
             guard let size = sizing(for: content, tier: tier, maxHeight: maxHeight),
                   size.width <= area.width, size.height <= area.height,
+                  ExplanationSceneRenderBudget.allows(cardWidth: size.width, cardHeight: size.height, usable: request.usable),
                   let spot = bestSpot(width: size.width, height: size.height, area: area, blocked: blocked,
                                       anchor: request.anchor, focus: focus) else { return nil }
             return (spot.frame, size, spot.base)

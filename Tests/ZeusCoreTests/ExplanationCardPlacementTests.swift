@@ -97,6 +97,74 @@ struct ExplanationCardPlacementTests {
         #expect(isClear(layout, usable: roomy, protected: [subject], reserved: [dock]))
     }
 
+    /// 925 by 210 is the open Home panel. A closed island dropped below that panel stays reserved too.
+    @Test func cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch() throws {
+        let screen = rect(0, 0, 1440, 900)
+        let home = ExplanationNotchClearance.Island(width: 925, height: 210)
+        let closed = ExplanationNotchClearance.Island(width: 1200, height: 40, offset: 40, drop: 200)
+        let reserved = ExplanationNotchClearance.bands(screen: screen, home: home, closed: closed)
+        #expect(reserved.count == 2)
+        let homeBand = reserved[0]
+        #expect(near(homeBand.width, 925) && near(homeBand.height, 210))
+        #expect(near(homeBand.x, (1440 - 925) / 2) && near(homeBand.y, 900 - 210))
+        let closedBand = reserved[1]
+        #expect(near(closedBand.x, (1440 - 1200) / 2 + 40) && near(closedBand.y, 900 - 200 - 40))
+        #expect(near(closedBand.width, 1200) && near(closedBand.height, 40))
+        let nested = ExplanationNotchClearance.bands(screen: screen, home: home,
+                                                    closed: .init(width: 200, height: 36))
+        #expect(nested.count == 1)
+        let shifted = try #require(ExplanationNotchClearance.band(
+            screen: rect(-1920, 0, 1920, 1080), island: .init(width: 925, height: 210, offset: 800)))
+        let rawX: Double = -1920 + (1920 - 925) / 2 + 800
+        #expect(near(shifted.x, rawX) && near(shifted.y, 1080 - 210))
+        #expect(near(shifted.width, -rawX) && near(shifted.height, 210))
+        #expect(ExplanationNotchClearance.band(screen: screen, island: .init(width: 925, height: 210, offset: 5000)) == nil)
+        #expect(ExplanationNotchClearance.band(screen: screen, island: .init(width: .nan, height: 10)) == nil)
+        #expect(ExplanationNotchClearance.bands(screen: rect(0, 0, 0, 900), home: home, closed: nil).isEmpty)
+
+        let subject = rect(700, 500, 80, 30)
+        let layout = Placement.place(request(screen, anchor: subject, protected: [subject], reserved: reserved,
+                                            content: .init(hasWorld: true, captionCharacters: 40)))
+        let frame = try #require(layout.frame)
+        #expect(layout.rung != .speechOnly)
+        #expect(frame.y + frame.height <= closedBand.y + 0.001)
+        #expect(isClear(layout, usable: screen, protected: [subject], reserved: reserved))
+    }
+
+    @Test func overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample() {
+        let overlay = ExplanationSceneRenderBudget.overlay
+        let interactive = ExplanationSceneRenderBudget.interactive
+        #expect(overlay.minimumFrameRate == 15 && overlay.preferredFrameRate == 30 && overlay.maximumFrameRate == 30)
+        #expect(interactive.minimumFrameRate == 30 && interactive.preferredFrameRate == 60 && interactive.maximumFrameRate == 60)
+        #expect(overlay.maximumFrameRate < interactive.maximumFrameRate)
+        #expect(overlay.antialiasingSamples == 0 && interactive.antialiasingSamples == 4)
+        #expect(overlay.radialSegments == 12 && interactive.radialSegments == 24)
+        #expect(overlay.sweepsCamera == false && interactive.sweepsCamera)
+        #expect(overlay.clearsBackground && overlay.simpleLighting)
+        #expect(interactive.clearsBackground == false && interactive.simpleLighting == false)
+        #expect(overlay.minimumFrameRate <= overlay.preferredFrameRate && overlay.preferredFrameRate <= overlay.maximumFrameRate)
+        #expect(ExplanationSceneRenderBudget.maxPanels == 3)
+        #expect(ExplanationSceneRenderBudget.maxWorldHeight == 220)
+        #expect(ExplanationSceneRenderBudget.worldHeight(tier: .compact) == 190)
+        #expect(ExplanationSceneRenderBudget.worldHeight(tier: .minimum) == 170)
+    }
+
+    /// A SceneKit card whose area would pass a quarter of the usable screen drops down the ladder.
+    @Test func sceneKitCardStaysInsideTheOverlayBudget() throws {
+        let modest = rect(0, 0, 900, 500)
+        let subject = rect(400, 220, 40, 30)
+        let world = ExplanationCardContent(hasWorld: true, captionCharacters: 0)
+        let layout = Placement.place(request(modest, anchor: subject, protected: [subject], content: world))
+        let frame = try #require(layout.frame)
+        #expect(layout.tier != .full && layout.showsWorld)
+        #expect(layout.worldHeight <= ExplanationSceneRenderBudget.compactWorldHeight)
+        let budget = modest.width * modest.height * ExplanationSceneRenderBudget.maxAreaFraction
+        #expect(frame.width * frame.height <= budget + 0.001)
+        let tiny = rect(0, 0, 400, 300)
+        let refused = Placement.place(request(tiny, anchor: rect(80, 80, 40, 30), content: world))
+        #expect(refused.rung == .speechOnly && refused.frame == nil && refused.showsWorld == false)
+    }
+
     @Test func cardPlacementShiftsAwayFromAScreenEdge() throws {
         let subject = rect(1380, 400, 40, 40)
         let layout = Placement.place(request(roomy, anchor: subject, protected: [subject]))

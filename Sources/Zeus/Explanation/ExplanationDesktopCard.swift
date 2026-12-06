@@ -297,6 +297,7 @@ final class ExplanationDesktopCard {
         guard let screen else { return nil }
         let full = screen.frame, visible = screen.visibleFrame
         var reserved = [ExplanationRect(x: full.minX, y: full.maxY - 40, width: full.width, height: 40)] // menu bar
+        reserved.append(contentsOf: notchBands(on: screen))
         if let defaults = UserDefaults(suiteName: "com.apple.dock"), defaults.bool(forKey: "autohide") {
             switch defaults.string(forKey: "orientation") ?? "bottom" {
             case "left": reserved.append(ExplanationRect(x: full.minX, y: full.minY, width: 96, height: full.height))
@@ -305,5 +306,24 @@ final class ExplanationDesktopCard {
             }
         }
         return (ExplanationRect(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height), reserved)
+    }
+
+    /// Open Home hangs below the menu bar into the usable area, and a drawn notch can sit wider than that
+    /// panel. The SceneKit card reserves both so it stays off Home. At most the card, its close control,
+    /// and the connector are opened (`ExplanationSceneRenderBudget.maxPanels`).
+    static func notchBands(on screen: NSScreen) -> [ExplanationRect] {
+        let full = screen.frame
+        let screenRect = ExplanationRect(x: full.minX, y: full.minY, width: full.width, height: full.height)
+        let footprint = DrawnNotchModel.shared.footprint(for: NotchController.facts(of: screen))
+        let offset = Double(NotchAnchor.offset(footprint))
+        let home = GlanceTopBar.panelSize(home: true)
+        let closed = NotchFootprintRules.closedSize(
+            footprint,
+            wings: ClosedWingsFacts(kindIsNone: false, hasLights: false, hasLiveActivity: false, extraWidth: 0))
+        return ExplanationNotchClearance.bands(
+            screen: screenRect,
+            home: .init(width: Double(home.width), height: Double(home.height), offset: offset),
+            closed: .init(width: Double(closed.width), height: Double(closed.height), offset: offset,
+                          drop: TopBarPositionModel.shared.offset))
     }
 }

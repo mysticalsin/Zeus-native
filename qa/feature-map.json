@@ -712,7 +712,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "explanation",
-      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance) and the desktop card's pure placement, fallback ladder and lifecycle with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
+      "scope": "Exact Foundation scene protocol, bounded NDJSON/SSE, reducer, actual-clock consumer, coordinates, local history, bounded numeric diagnostics, chart scales (nice ticks, zero-inclusive bars, finite plans, provenance), the desktop card's pure placement, fallback ladder and lifecycle, Home-panel and lowered-notch clearance, and the overlay SceneKit render budget, with synthetic data. No native rendering, sound, capture, provider requests, measured hardware performance or physical-device acceptance."
     },
     {
       "id": "portable-voice-visual",
@@ -726,7 +726,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no SceneKit, no capture, and no hardware frame-time claim."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot, including a grouped child, a cutaway, and flow markers posed at the clock sample, or rejects it. A host failure is a flat projection of that snapshot. This group does not execute SceneKit, RealityKit, or a shader."
     },
     {
       "id": "native-ExplanationAudioTests",
@@ -766,7 +766,7 @@
       "tier": "native-integration",
       "suite": "ExplanationRendererTests",
       "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
-      "scope": "Production Canvas/SceneKit rendering in an owned inert AppKit host: generated scene pixels, geometry, accessibility, reveal and disposal. No physical display cadence or provider acceptance."
+      "scope": "Production Canvas/SceneKit rendering in an owned inert AppKit host: generated scene pixels, geometry, accessibility, reveal and disposal. The overlay budget clears the host background, drops multisampling, and lowers sphere detail. No physical display cadence or provider acceptance."
     },
     {
       "id": "native-ExplanationTalkButtonTests",
@@ -3576,7 +3576,7 @@
         {
           "id": "F09.explanation-contracts",
           "check": "portable-explanation",
-          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics.",
+          "acceptance": "Versioned typed events reject untrusted operations, incorrect identities, revision conflicts and resource exhaustion. A plain JSON string matches a decoder, and an escape or a raw control byte stays on the decoder. Escaped speech still round-trips. Only real playback observations or explicit caption advance admit cues; interruption/replay, history/undo and coordinate transforms retain their stated boundaries. Bounded numeric diagnostics reject stale/invalid samples, exclude content and identity, and do not infer physical sound, photons or process metrics. The desktop card reserves the open Home panel and a lowered notch that hangs outside that panel. The overlay SceneKit budget caps the display link at 30 fps, uses no multisampling, skips the camera sweep, clears the background, and keeps the card within a quarter of the usable screen. That budget is not a measured frame time.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplanationCompletionStreamTests.swift",
@@ -4068,6 +4068,18 @@
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+              "function": "sceneKitCardStaysInsideTheOverlayBudget"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
               "function": "cardPlacementShiftsAwayFromAScreenEdge"
             },
             {
@@ -4466,7 +4478,7 @@
         {
           "id": "F09.ExplanationRendererTests",
           "check": "native-ExplanationRendererTests",
-          "acceptance": "Production Canvas/SceneKit rendering in an owned inert AppKit host: generated scene pixels, geometry, accessibility, reveal and disposal. No physical display cadence or provider acceptance.",
+          "acceptance": "Production Canvas/SceneKit rendering in an owned inert AppKit host: generated scene pixels, geometry, accessibility, reveal and disposal. The overlay budget clears the host background, drops multisampling, and lowers sphere detail. No physical display cadence or provider acceptance.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
@@ -4515,6 +4527,10 @@
             {
               "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
               "function": "nativeSceneRejectsMalformedGeometryAndReadOnlyModeNeverEmitsKeyboardEdits"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationRendererTests.swift",
+              "function": "overlayBudgetClearsTheBackgroundAndDropsMultisamplingWithoutAClock"
             }
           ]
         },
@@ -5559,7 +5575,7 @@
         {
           "id": "F09.roadster-visuals",
           "check": "portable-roadster-visuals",
-          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed.",
+          "acceptance": "ExplainSceneBuilder turns an arbitrary explanation into path, arrow, card, and highlight marks on ExplainScenePlayer. A lever request does not reuse the Roadster script. Golden fixture A still distinguishes a ramp jump from a hypothetical hover. The car, ground, ramp, ballistic arc, ramp-jump label, hover label, downward airflow, and the upward reaction arrow plus its label appear in speech order on the stub playback clock. A follow-up scales only the upward arrow. A user hide blocks a stale model patch. Section 13 covers click-through points and rings, frames that do not cover text, resize-stable paths, curved and straight arrowheads, collision-aware pills, heading cards, charts with units and provenance, licensed photos with a failure label, generated images that require consent, shaded 3D primitives, and guidance marks that do not perform an action. No geometry kind is added. Pause, seek, and buffering hold the stub clock. Interrupt cancels later cues and keeps the ramp. A hover card scales in and the thrust label fades in on the clock. RoadsterAlignmentReport records phrase-plus-fixture-word-marks and that the live provider was not run. SceneKit, URL fetch, and reference-recording parity are not claimed. Section 13 F21 admits box, sphere, cylinder, cone, and a thin box as a plane on the overlay clock, with shade, metalness, and roughness on each solid. A grouped child uses the parent yaw. A cutaway hides or dims the named part. Flow markers and part spin are posed at the clock sample and stay at rest under Reduced Motion. A script, shader, mesh, or out-of-range camera is rejected. A renderer failure projects that same sample to flat marks and does not advance the clock. The portable group does not execute SceneKit or RealityKit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
@@ -5604,6 +5620,26 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainSceneBuilderTests.swift",
               "function": "anArbitraryRequestBuildsTheSamePrimitivesAsTheRoadsterFixture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aSafePrimitiveIsAdmittedOnTheOverlayClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aShaderScriptMeshOrOutOfRangeCameraIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aGroupedChildAndAClockPosedFlowGoBeyondAStaticPrimitive"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+              "function": "aCutawayAndABoundedRepeatChangeTheSameSnapshot"
             }
           ]
         }

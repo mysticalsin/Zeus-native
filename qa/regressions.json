@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "The overlay clock could admit only a static primitive list, so a grouped child stayed at its local origin, a flow marker did not move with the clock sample, and a renderer failure had no flat projection of that same sample.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+        "function": "aGroupedChildAndAClockPosedFlowGoBeyondAStaticPrimitive"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "The desktop SceneKit card could cover the open Home panel and a lowered notch. Placement reserved a menu-bar strip and an auto-hidden Dock, while Home hangs into the usable area from the top of the screen. The card now reserves that Home panel and any closed notch that hangs outside it.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "cardPlacementStaysBelowTheOpenHomePanelAndALoweredNotch"
+      }
+    },
+    {
+      "id": "REG-1421",
+      "failure": "The click-through SceneKit card used the chat pane's 4x multisampling, 60 fps display link, physically based lighting and camera sweep, and a card could grow past a quarter of the usable screen. The overlay budget caps the link at 30 fps, drops multisampling, uses simpler lighting, clears the background, jumps the camera, and refuses a card past that area. The budget is not a measured frame time.",
+      "features": ["F09"],
+      "check": "portable-explanation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplanationCardPlacementTests.swift",
+        "function": "overlayRenderBudgetIsCappedAndDoesNotSweepOrMultisample"
+      }
     }
   ]
 }
