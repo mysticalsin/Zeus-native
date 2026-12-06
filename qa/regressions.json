@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A Windows support path that reused the Mac Library/Application Support suffix would create that Mac folder under the Windows profile.",
+      "features": ["S06"],
+      "check": "portable-windows-path",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
+        "function": "windowsSupportIsTheRoamingZeusFolder"
+      }
     }
   ]
 }
