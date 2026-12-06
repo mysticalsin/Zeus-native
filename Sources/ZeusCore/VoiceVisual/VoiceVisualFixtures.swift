@@ -39,8 +39,14 @@ public enum VoiceVisualEncoder {
             return ["phraseId": phraseId, "sampleRate": rate, "sampleCount": count]
         case .audioReference(let assetId):
             return ["assetId": assetId]
-        case .alignment(let phraseId, let start, let count):
-            return ["phraseId": phraseId, "startSample": start, "sampleCount": count]
+        case .alignment(let phraseId, let start, let count, let words):
+            var body: [String: Any] = ["phraseId": phraseId, "startSample": start, "sampleCount": count]
+            if !words.isEmpty {
+                body["words"] = words.map {
+                    ["wordIndex": $0.wordIndex, "startSample": $0.startSample, "sampleCount": $0.sampleCount]
+                }
+            }
+            return body
         case .cue(let cue):
             var body: [String: Any] = [
                 "cueId": cue.cueId,

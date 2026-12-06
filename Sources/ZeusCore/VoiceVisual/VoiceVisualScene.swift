@@ -27,6 +27,10 @@ public enum VoiceVisualLimits {
     public static let maxEventBytes = 65_536
     /// How many sequences a receiver may hold before it must ask for a snapshot.
     public static let reorderCapacity = 4
+    /// Word marks carried on one alignment event. A longer list is refused.
+    public static let maxWords = 64
+    /// Highest word index an alignment mark may name. A gap is allowed; the index is not a clock.
+    public static let maxWordIndex = 4096
 }
 
 public enum VoiceVisualFailure: Error, Equatable, Sendable {
@@ -220,13 +224,28 @@ public enum VoiceVisualEventType: String, Equatable, Sendable, CaseIterable {
 }
 
 /// Typed payload. Model text and scene ops stay separate from trusted ids and from audio bytes.
+/// One measured word inside a phrase alignment. Times are sample offsets on the
+/// turn audio clock. A missing word is a gap, not a duration guessed from the index.
+public struct VoiceVisualAlignmentWord: Equatable, Sendable {
+    public var wordIndex: Int
+    public var startSample: Int
+    public var sampleCount: Int
+    public var endSample: Int { startSample + sampleCount }
+
+    public init(wordIndex: Int, startSample: Int, sampleCount: Int) {
+        self.wordIndex = wordIndex
+        self.startSample = startSample
+        self.sampleCount = sampleCount
+    }
+}
+
 public enum VoiceVisualPayload: Equatable, Sendable {
     case none
     case text(String, phraseId: String?)
     case groundedTarget(id: String, captureRevision: Int)
     case audioMetadata(phraseId: String, sampleRate: Int, sampleCount: Int)
     case audioReference(assetId: String)
-    case alignment(phraseId: String, startSample: Int, sampleCount: Int)
+    case alignment(phraseId: String, startSample: Int, sampleCount: Int, words: [VoiceVisualAlignmentWord])
     case cue(VoiceVisualCue)
     case assetStatus(assetId: String, status: String)
     case approval(state: String)
@@ -461,11 +480,13 @@ public enum VoiceVisualDecoder {
             try allow(payload, keys: ["assetId"])
             return .audioReference(assetId: try asset(payload["assetId"]))
         case .alignment:
-            try allow(payload, keys: ["phraseId", "startSample", "sampleCount"])
+            try allow(payload, keys: ["phraseId", "startSample", "sampleCount", "words"])
             let start = try integer(payload["startSample"], name: "startSample")
             let count = try integer(payload["sampleCount"], name: "sampleCount")
             guard start >= 0, count > 0 else { throw VoiceVisualFailure.outOfRange("sampleCount") }
-            return .alignment(phraseId: try identifier(payload["phraseId"], name: "phraseId"), startSample: start, sampleCount: count)
+            let words = try decodeWords(payload["words"])
+            try VoiceVisualAlignmentRules.check(phraseStart: start, phraseCount: count, words: words)
+            return .alignment(phraseId: try identifier(payload["phraseId"], name: "phraseId"), startSample: start, sampleCount: count, words: words)
         case .visualCue:
             return .cue(try decodeCue(payload))
         case .assetStatus:
@@ -493,6 +514,24 @@ public enum VoiceVisualDecoder {
     private static func asset(_ value: Any?) throws -> String {
         guard let raw = try optionalAsset(value) else { throw VoiceVisualFailure.unauthorizedAsset }
         return raw
+    }
+
+    /// Absent `words` is a phrase boundary with no word marks. A non-array is refused.
+    private static func decodeWords(_ value: Any?) throws -> [VoiceVisualAlignmentWord] {
+        guard let value else { return [] }
+        guard let rows = value as? [Any] else { throw VoiceVisualFailure.missingField("words") }
+        guard rows.count <= VoiceVisualLimits.maxWords else { throw VoiceVisualFailure.oversized("words") }
+        var words: [VoiceVisualAlignmentWord] = []
+        words.reserveCapacity(rows.count)
+        for row in rows {
+            guard let object = row as? [String: Any] else { throw VoiceVisualFailure.missingField("word") }
+            try allow(object, keys: ["wordIndex", "startSample", "sampleCount"])
+            words.append(VoiceVisualAlignmentWord(
+                wordIndex: try integer(object["wordIndex"], name: "wordIndex"),
+                startSample: try integer(object["startSample"], name: "startSample"),
+                sampleCount: try integer(object["sampleCount"], name: "sampleCount")))
+        }
+        return words
     }
 
     private static func decodeCue(_ payload: [String: Any]) throws -> VoiceVisualCue {
