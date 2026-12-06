@@ -9575,6 +9575,26 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "Settings, Close and More on the open Home header were pushed past the notch hit shape once the daily tabs and earbuds pill shared the row, so the gear and the X took no click.",
+      "features": ["F13"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+        "function": "settingsAndCloseFitTheOpenHomeHeader"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A single click on a monitor in the Record top bar no longer opened the screen preview, and the open Home header no longer kept Settings and Close inside the hit shape. Display clicks apply RecordlyRecordNavigation and open the live still; the header reserves the control cluster with the shared budget.",
+      "features": ["F13"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_open_home_keeps_settings_and_close_and_monitor_preview"
+      }
     }
   ]
 }

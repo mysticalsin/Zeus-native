@@ -9621,6 +9621,17 @@
           ]
         },
         {
+          "id": "F13.home-header-controls",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "On the open Home header, Settings, Close and More fit inside the body beside the tab capsule, including when the daily tabs and the earbuds pill are showing, so those controls stay in the notch hit shape.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlanceTopBarTests.swift",
+              "function": "settingsAndCloseFitTheOpenHomeHeader"
+            }
+          ]
+        },
+        {
           "id": "F13.end-to-end-feature-contracts",
           "check": "native-EndToEndFeatureProofTests",
           "acceptance": "All Wave 4 and Wave 5 utility switches launch off except lid sounds and cannot be enabled by import, TopBar exposes quick tabs, Face Presence keeps MIT credit without unlock/keystroke injection, Alerts WAL reads succeed in special-character paths, Recordly selects valid windows with even dimensions, NowPlaying parses Spotify trackID, Gemini 3.8 Audio and Pocket Jarvis MCP/CLI control work end-to-end, and FastRaceRun ignores whitespace-only deltas.",

@@ -51,6 +51,19 @@ struct GlanceTopBarTests {
         #expect(GlanceTabRow.visible([1, 2, 3], selected: 2) == [1, 2, 3])
     }
 
+    /// Settings, Close and More stay inside the open header, including on Home with the daily tabs and with earbuds.
+    @Test func settingsAndCloseFitTheOpenHomeHeader() {
+        #expect(GlanceTopBar.headerContentWidth == GlanceTopBar.bodyWidth - GlanceTopBar.tabRowInset - GlanceTopBar.rowTrailing)
+        // Home, daily quick tabs, no earbuds: 30 pt circles, 4 pt between them, 5 pt before the cluster.
+        #expect(GlanceTopBar.homeHeaderControlsFit(circle: 30, clusterSpacing: 4, outerSpacing: 5))
+        #expect(GlanceTopBar.capsuleBudget(circle: 30, clusterSpacing: 4, outerSpacing: 5) >= GlanceTopBar.selectedPill.width)
+        // The same row with the earbuds pill, which is the crowded header the close-button proof hit-tests.
+        #expect(GlanceTopBar.homeHeaderControlsFit(circle: 28, clusterSpacing: 4, outerSpacing: 4, earbudsWidth: 96))
+        #expect(GlanceTopBar.homeHeaderControlsFit(circle: 30, clusterSpacing: 6, outerSpacing: 6, earbudsWidth: 148))
+        let cluster = GlanceTopBar.headerControlClusterWidth(circle: 28, spacing: 4)
+        #expect(cluster + 4 + 96 < GlanceTopBar.headerContentWidth)
+    }
+
     /// Fourteen tabs fit beside the more circle even with the widest selected label and three big counts.
     @Test func fourteenTabsFitTheRow() {
         #expect(Double(GlanceTopBar.rowRoom) == 803)
