@@ -362,7 +362,7 @@ final class FastActions {
         case .set(let value): "Volume \(value)%"
         }
         return Plan(intent: intent, summary: summary, ack: acks.line(.volume(change))) { started in
-            // The top bar's Core Audio listener shows the volume cue on its own.
+            // The output volume changes here. The notch does not open a volume HUD for it.
             let ok = SystemVolume.apply(change)
             started()
             return ok ? nil : "This output doesn't let me change its volume."
@@ -404,16 +404,39 @@ final class FastActions {
 
 /// Hardware media keys (play/pause, next, previous) posted as system-defined events.
 enum MediaKeys {
-    enum Key: Int { case play = 16, next = 17, previous = 18 }
+    enum Key: Int {
+        case play = 16
+        case next = 17
+        case previous = 18
+
+        var code: Int {
+            switch self {
+            case .play: MusicKeyEvent.play
+            case .next: MusicKeyEvent.next
+            case .previous: MusicKeyEvent.previous
+            }
+        }
+    }
+
+    /// Marks CGEvents posted by Zeus so our own event tap passes both key-down and key-up through without racing delivery.
+    static let zeusEventTag: Int64 = 0x5A45_5553_4D4B
 
     static func post(_ key: Key) {
-        for down in [true, false] {
-            let flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)
-            let data1 = (key.rawValue << 16) | ((down ? 0xA : 0xB) << 8)
-            let event = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
-                                           windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)
-            event?.cgEvent?.post(tap: .cghidEventTap)
+        send(key, down: true)
+        // A key-up in the same turn is dropped, so Now Playing never sees the press.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            send(key, down: false)
         }
+    }
+
+    private static func send(_ key: Key, down: Bool) {
+        let flags = NSEvent.ModifierFlags(rawValue: MusicKeyEvent.modifierFlags(down: down))
+        let event = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags,
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                                       subtype: 8, data1: MusicKeyEvent.data1(key: key.code, down: down), data2: -1)
+        guard let cg = event?.cgEvent else { return }
+        cg.setIntegerValueField(.eventSourceUserData, value: zeusEventTag)
+        cg.post(tap: .cghidEventTap)
     }
 }
 

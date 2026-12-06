@@ -73,7 +73,8 @@ final class SystemHUDEventTap: @unchecked Sendable {
         let state = (data & 0xFF00) >> 8
         let down = state == 0xA
         let up = state == 0xB
-        if (down || up), shouldSwallowPlaybackKey(Int(key)) {
+        let fromZeus = event.getIntegerValueField(.eventSourceUserData) == MediaKeys.zeusEventTag
+        if (down || up), !fromZeus, shouldSwallowPlaybackKey(Int(key)) {
             return nil
         }
         guard down else { return Unmanaged.passUnretained(event) }
@@ -82,21 +83,9 @@ final class SystemHUDEventTap: @unchecked Sendable {
         let flags = ns.modifierFlags
         let fine = flags.contains(.shift) && flags.contains(.option)
         switch SystemHUDKeys.action(for: Int(key), fine: fine) {
-        case .volumeUp(let fine):
-            guard interceptHUD else { return Unmanaged.passUnretained(event) }
-            if let vol = currentVolume() { SystemVolumeControl.step(device: volumeDevice(), direction: 1, fine: fine, current: vol) }
-            onChange()
-            return nil
-        case .volumeDown(let fine):
-            guard interceptHUD else { return Unmanaged.passUnretained(event) }
-            if let vol = currentVolume() { SystemVolumeControl.step(device: volumeDevice(), direction: -1, fine: fine, current: vol) }
-            onChange()
-            return nil
-        case .toggleMute: // H4: actually toggle it, not just note the change
-            guard interceptHUD else { return Unmanaged.passUnretained(event) }
-            SystemVolumeControl.toggleMute(device: volumeDevice())
-            onChange()
-            return nil
+        case .volumeUp, .volumeDown, .toggleMute:
+            // The notch volume HUD is retired, so let macOS handle volume keys and show its own HUD.
+            return Unmanaged.passUnretained(event)
         case .brightnessUp(let fine): // H5: was backwards (key 2 is up)
             guard interceptBrightness else { return Unmanaged.passUnretained(event) }
             stepBrightness(1, fine)

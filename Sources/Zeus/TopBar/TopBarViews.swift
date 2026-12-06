@@ -2614,7 +2614,7 @@ struct ClosedWings: View {
         let avatar = AvatarStatus.shared
         if avatar.posePreview != nil || avatar.current != .idle { return .avatar(avatar.current) }
         if topBar.focus.phase != .idle, SettingsStore.shared.bool("lights.timer") { return .focus }
-        if topBar.liveMusicWings, topBar.nowPlaying?.isPlaying == true { return .music }
+        if MusicBarTransport.shows(liveWings: topBar.liveMusicWings, hasTrack: topBar.nowPlaying != nil) { return .music }
         if avatar.alwaysInNotch { return .avatar(.idle) }
         return .none
     }
@@ -2717,12 +2717,32 @@ struct ClosedWings: View {
                 }
             }
         case .music:
+            let playing = topBar.nowPlaying?.isPlaying == true
             wings {
                 AlbumTile(playing: topBar.nowPlaying, size: 18)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(topBar.nowPlaying.map(NowPlayingDisplay.accessibilityLabel(for:)) ?? "Nothing playing")
+                    .allowsHitTesting(false)
             } right: {
-                LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1), active: true, height: 12)
+                Button {
+                    topBar.musicCommand(.playPause)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: MusicBarTransport.symbol(isPlaying: playing))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .frame(width: 22, height: 22)
+                        LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1),
+                                  active: playing, height: 12)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .help(MusicBarTransport.label(isPlaying: playing))
+                .accessibilityLabel(MusicBarTransport.label(isPlaying: playing))
+                .accessibilityIdentifier("music.bar.playPause")
             }
         case .none:
             EmptyView()
@@ -2757,6 +2777,7 @@ struct ClosedWings: View {
         case .scribe: return RecordlyController.shared.topBarFeedback() != nil ? 300 : 230
         case .recordingFeedback:
             return RecordlyController.shared.topBarFeedback() != nil && ScribeController.shared.topBarFeedback() != nil ? 300 : 180
+        case .music: return MusicBarTransport.closedWingExtra
         case .none: return 0
         default: return 0
         }

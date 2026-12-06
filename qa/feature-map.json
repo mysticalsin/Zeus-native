@@ -9469,6 +9469,53 @@
           ]
         },
         {
+          "id": "F13.music-bar-and-volume-hud",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The closed music bar stays up while a shown track is paused, its control is play/pause, and a hardware notch or pill takes the pointer on that bar's body and nowhere outside it. A volume change does not open a notch HUD even when the stored switch reads on or a debug force is set, and retiring that switch turns a stored on value off once. Brightness and keyboard backlight still follow their switches.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarStaysWhileATrackIsPaused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarHidesWithoutATrackOrWhenWingsAreOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "musicBarCommandIsPlayPause"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "aClosedScriptStillSendsPlayPauseAsAMediaKey"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MusicBarTransportTests.swift",
+              "function": "mediaKeyPressUsesThePlayNextAndPreviousCodes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarTakesThePointerOnAHardwareNotchAndThePill"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotchFootprintTests.swift",
+              "function": "theMusicBarDoesNotTakeThePointerOutsideItsBody"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "notchVolumeHUDStaysOffEvenWhenTheSwitchReadsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "brightnessHUDStillFollowsItsSwitch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SystemHUDTests.swift",
+              "function": "retiringTheNotchVolumeHUDTurnsAStoredOnSwitchOff"
+            }
+          ]
+        },
+        {
           "id": "F13.closed-wings-notch",
           "check": "native-ClosedWingsNotchTests",
           "acceptance": "At a 220 x 38 notch the laid-out left and right wing frames and their content never intersect the centred notch rectangle for long hint, copied, track, permission, volume, mascot, music and Scribe ticker cues. Layout evidence in an owned window; not device proof.",
@@ -10267,6 +10314,10 @@
             {
               "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
               "function": "volumeHudUsesWingsSpringTiming"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NotchDebugAnimatorTests.swift",
+              "function": "volumeAndMuteLeaveTheNotchDark"
             }
           ]
         },
