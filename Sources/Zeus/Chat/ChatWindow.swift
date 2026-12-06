@@ -373,6 +373,19 @@ struct ChatComposer: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let notice = chat.sendNotice, !notice.isEmpty {
+                Text(notice)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("chat.unrouted-notice")
+            }
+            composer
+        }
+    }
+
+    private var composer: some View {
         HStack(spacing: 8) {
             TextField(chat.busyElsewhere ? "Zeus is answering in another chat" : "Message",
                       text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)

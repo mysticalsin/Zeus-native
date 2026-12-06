@@ -9575,6 +9575,126 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1103",
+      "failure": "A permission grant or a partial model reply could be shown as listening or completed before capture or a full response existed.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aPermissionGrantDoesNotStartCaptureUnlessTheUserAsked"
+      }
+    },
+    {
+      "id": "REG-1412",
+      "failure": "Pressing talk started microphone capture before the turn activated, so a typed turn already in flight orphaned startCapture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "pressTalkActivatesBeforeCaptureAndDoesNotOrphanATypedTurn"
+      }
+    },
+    {
+      "id": "REG-1413",
+      "failure": "After insert or type refused a changed focus, dictation still wrote the new editable field.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aSecureOrChangedDestinationKeepsDictation"
+      }
+    },
+    {
+      "id": "REG-1414",
+      "failure": "A stale or cancelled snapshot invalidate while screen capture was in progress was dropped, so the lease kept an empty reason.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aStaleOrUncertainTargetIsNotActionableAndNeverClicks"
+      }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A second connected submit while the turn was planning cleared the composer and replaced the line already accepted.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aSecondConnectedSubmitWhilePlanningKeepsTheDraft"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "A dictation turn that never captured a field was treated as an unchanged focus and could be written into whatever was focused.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aMissingCapturedFieldIsNotAChangedField"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "An unrouted chat send stored a failed assistant notice after removing the unsent user line.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "anUnroutedSendDoesNotStoreAFailedNotice"
+      }
+    },
+    {
+      "id": "REG-1484",
+      "failure": "An SVG handler split by spaces, a comment, or a character reference, or a private address written as a short form, a dword, or a hex-mapped IPv6 address, could pass the asset string scan.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "spacedSvgHandlersObfuscatedHostsAndUnresolvedNamesStayRefused"
+      }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "Silence or an empty transcript after talk rewound the turn to activating, so the next press was blocked.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "silenceAfterTalkLetsTheNextPressStart"
+      }
+    },
+    {
+      "id": "REG-1603",
+      "failure": "A final transcript that arrived while the microphone was still up rewound the turn to activating and dropped the words.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "aTranscriptWhileListeningPlansInsteadOfSticking"
+      }
+    },
+    {
+      "id": "REG-1604",
+      "failure": "Typing could request or start the microphone, and a device that returned before any grant became ready to capture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "typingDoesNotOpenTheMicrophoneAndAGrantlessDeviceDoesNotBecomeReady"
+      }
+    },
+    {
+      "id": "REG-1605",
+      "failure": "Interrupt left the microphone capturing, restart left a finishing capture running, cancel while planning dropped the typed line, and a dictation decision during talk capture retargeted that capture.",
+      "features": ["F11"],
+      "check": "portable-assistant-surface",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantSurfaceTests.swift",
+        "function": "interruptStopsTheMicrophoneAndCancelRestoresTheTypedDraft"
+      }
     }
   ]
 }
