@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-composer-outline",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "composer-outline",
+      "scope": "Click-through Message Zeus composer outline and the guidance coordinate contract. Display, crop, and overlay spaces, a bounds-only capture record, passive panels, phrase-onset trim, and Reduce Motion. No window, no capture, no Accessibility prompt. Phrase onset is seconds since the panel appeared, not a speech sample clock."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3509,6 +3516,41 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.composer-outline",
+          "check": "portable-composer-outline",
+          "acceptance": "The Message Zeus outline is click-through, does not send, and stays inside the proposed 3 pt median and 6 pt maximum edge budgets. A 7 pt offset fails. A phrase onset waits, then smoothsteps over 400 ms. Reduce Motion waits for that onset and then shows the finished stroke. Without a phrase clock the timing is staticFallback. Reacquiring a moved window keeps the phrase cue, the pointer color, and the retention policy. The scene mark uses the overlay frame and pill ids, and speechSynced is false. A cursor hint does not move the rectangle. Live Spaces, OCR, device edge error, and speech-sample sync are not measured here.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "outlineHugsTheComposerInsideTheBudgetAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "theStrokeWaitsForTheSpokenPhraseAndAMissingClockIsAStaticFallback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "reducedMotionSnapsAtThePhraseInsteadOfSmoothstepping"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "aMovedComposerKeepsThePhraseCueAndThePointerColor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+              "function": "theSceneMarkMatchesTheClickThroughOutlineAndDoesNotSend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+              "function": "passiveModeDoesNotHitTheComposer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+              "function": "cursorHintIsNotProofAndNonfiniteValuesFail"
+            }
+          ]
         },
         {
           "id": "F09.voice-visual-scene",

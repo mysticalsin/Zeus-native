@@ -49,6 +49,13 @@ GROUPS = {
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
     ),
+    "composer-outline": (
+        core("Present/CoordinateMapper.swift",
+             "Overlay/CursorPresenceBox.swift", "Overlay/CursorPresence.swift",
+             "Overlay/GuidanceCoordinateContract.swift", "Overlay/GuidanceOverlayPolicy.swift",
+             "Grounding/ComposerGrounding.swift", "Composer/ComposerOutlineFixture.swift"),
+        tests("GuidanceCoordinateContractTests", "GuidanceOverlayPolicyTests", "ComposerOutlineFixtureTests"),
+    ),
     "roadster-visuals": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
              "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",
@@ -449,7 +456,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'
