@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1151",
+      "failure": "The production visual matrix left the Message Zeus composer outline unpaid, so a row could cite prose instead of a test function, and an outline could be copied from a stored screenshot or could send a message.",
+      "features": ["F09"],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualPrimitiveRendererTests.swift",
+        "function": "theMessageZeusOutlineHugsCallerBoundsAndDoesNotSend"
+      }
     }
   ]
 }

@@ -311,9 +311,232 @@ import Testing
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F19" && $0.status == "tested" })
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F20" && $0.status == "tested" })
         #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-guidance" && $0.status == "tested" })
-        #expect(VisualCapabilityMatrix.rows.contains { $0.id == "spec-F23" && $0.status == "notStarted" })
+        #expect(VisualCapabilityMatrix.rows.allSatisfy { $0.status == "tested" })
+        #expect(VisualCapabilityMatrix.rows.allSatisfy { VisualCapabilityMatrix.rowNamesKeepers($0) })
+        #expect(VisualCapabilityMatrix.rows.contains {
+            $0.id == "spec-F23" && $0.status == "tested"
+                && $0.normalTest == "theMessageZeusOutlineHugsCallerBoundsAndDoesNotSend"
+        })
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("947"))
         #expect(VisualCapabilityMatrix.protocolMergeNotes.joined(separator: " ").contains("No geometry kind was added"))
         #expect(PlaybackClockStub.note.contains("not run") || PlaybackClockStub.note.contains("not an") || PlaybackClockStub.note.contains("Live provider"))
+    }
+
+    @Test func ringAccessibleDescriptionNamesTheRing() throws {
+        let frame = VisualPrimitiveRenderer.render(try VisualKindGallery.scene())
+        let ring = try #require(frame.mark("spot"))
+        #expect(ring.accessibleDescription == "Ring.")
+        #expect(ring.clickThrough)
+        #expect(ring.performsAction == false)
+    }
+
+    @Test func textRectStaysInsideTheControl() {
+        let control = VisualRect(x: 100, y: 80, width: 200, height: 40)
+        let hugged = VisualBoundHug.hug(bounds: control, offset: 8, cornerRadius: 18)
+        #expect(VisualBoundHug.outlineCoversText(bounds: control, text: hugged.textRect) == false)
+        #expect(control.contains(hugged.textRect))
+    }
+
+    @Test func aResizeLeavesTheNormalizedPathUnchanged() {
+        let ramp = [ExplanationVector3(x: 280, y: 520, z: 0), .init(x: 460, y: 360, z: 0)]
+        let before = VisualResize.normalized(ramp, canvas: .init(width: 1280, height: 720))
+        let grown = ramp.map { ExplanationVector3(x: $0.x * 2, y: $0.y * 2, z: 0) }
+        let after = VisualResize.normalized(grown, canvas: .init(width: 2560, height: 1440))
+        #expect(before == after)
+        #expect(before.isEmpty == false)
+    }
+
+    @Test func compactFallbackStaysLabeled() {
+        let crowded = VisualRect(x: 0, y: 0, width: 40, height: 30)
+        let tinyCanvas = VisualRect(x: 0, y: 0, width: 50, height: 40)
+        let fallback = VisualPillPlacement.place(anchor: crowded, pillSize: .init(width: 80, height: 40),
+                                                 obstacles: [tinyCanvas], canvas: tinyCanvas)
+        #expect(fallback.compact)
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: 50, height: 40))
+        scene.objects["note"] = ExplanationObject(
+            id: "note", geometry: .init(kind: .badge, radius: 8),
+            transform: .init(position: fallback.center), text: "note",
+            accessibleDescription: "Compact pill.")
+        let mark = VisualPrimitiveRenderer.render(scene).mark("note")
+        #expect(mark?.text == "note")
+        #expect(mark?.accessibleDescription == "Compact pill.")
+    }
+
+    @Test func headingRemainsWhenTheBodyIsStillHidden() {
+        let partial = VisualCardText.visible("Heading\nThe body explains the diagram in words", reveal: 0.4)
+        let full = VisualCardText.visible("Heading\nThe body explains the diagram in words", reveal: 1)
+        #expect(partial == "Heading")
+        #expect(full.hasPrefix("Heading\n"))
+        #expect(full.contains("explains"))
+    }
+
+    @Test func accessibleSentenceIncludesProvenanceAndUnits() throws {
+        let axis = ExplanationChartAxis(scale: .linear, units: "N", includeZero: true, source: .example)
+        let summary = try #require(VisualChartReadout.summarize(kind: .chart, values: [2, 5], labels: ["alpha", "beta"],
+                                                                axis: axis, accessible: "Example chart."))
+        #expect(summary.provenance == "Example data, not measured")
+        #expect(summary.accessible.contains("Units N."))
+        #expect(summary.accessible.contains(summary.provenance))
+    }
+
+    @Test func missingBytesDrawImageUnavailable() throws {
+        let mark = try #require(photo("licensed-car", .retrievedPhoto, bytesPresent: false, consent: false, spending: false))
+        #expect(mark.flatFallback)
+        #expect(mark.text?.contains("Image unavailable") == true)
+    }
+
+    @Test func captionIncludesTheAttribution() throws {
+        let missing = try #require(photo("licensed-car", .retrievedPhoto, bytesPresent: false, consent: false, spending: false))
+        #expect(missing.text?.contains("Fixture library, CC0") == true)
+        let shown = try #require(photo("licensed-car", .retrievedPhoto, bytesPresent: true, consent: false, spending: false))
+        #expect(shown.flatFallback == false)
+        #expect(shown.text == "Fixture library, CC0")
+    }
+
+    @Test func blockedWithoutConsentOrSpendingApproval() throws {
+        let mark = try #require(photo("made-up", .generatedImage, bytesPresent: true, consent: false, spending: false))
+        #expect(mark.flatFallback)
+        #expect(mark.text == "Generated image needs consent and spending approval")
+    }
+
+    @Test func captionSaysNotADocumentaryPhoto() throws {
+        let mark = try #require(photo("made-up", .generatedImage, bytesPresent: true, consent: true, spending: true))
+        #expect(mark.text?.hasPrefix("Generated image. Not a documentary photo.") == true)
+    }
+
+    @Test func galleryBackConeIsAFlatFallback() throws {
+        let frame = VisualPrimitiveRenderer.render(try VisualKindGallery.scene())
+        #expect(frame.mark("back-cone")?.flatFallback == true)
+        #expect(frame.mark("back-cone")?.points.isEmpty == true)
+        #expect(frame.mark("nozzle")?.flatFallback == false)
+    }
+
+    @Test func theMessageZeusOutlineHugsCallerBoundsAndDoesNotSend() throws {
+        let localX = -1200.0 - (-1920.0)
+        let grounding = try VisualComposerGrounding(targetId: "message-composer", x: localX, y: 40, width: 420, height: 52, cornerRadius: 16)
+        let canvas = VisualRect(x: 0, y: 0, width: 1440, height: 900)
+        let outline = try VisualComposerFixture.outline(grounding: grounding, canvas: canvas)
+        #expect(outline.sendsMessage == false)
+        #expect(outline.passiveClickThrough)
+        #expect(outline.targetId == "message-composer")
+        #expect(outline.offsetPt == 2)
+        #expect(outline.cornerRadius == 16)
+        #expect(outline.frame.geometry.kind == .highlight)
+        #expect(outline.pill.geometry.kind == .badge)
+        #expect(Set([outline.frame.geometry.kind.rawValue, outline.pill.geometry.kind.rawValue])
+            .isSubset(of: Set(VisualCapabilityMatrix.geometryKindsOnMain)))
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: canvas.width, height: canvas.height))
+        scene = try ExplanationSceneReducer.applyingOperations([.create(outline.frame), .create(outline.pill)],
+                                                              to: scene, resultingRevision: 1)
+        let drawn = VisualPrimitiveRenderer.render(scene)
+        let frame = try #require(drawn.mark(VisualComposerFixture.frameID))
+        let pill = try #require(drawn.mark(VisualComposerFixture.pillID))
+        #expect(frame.kind == .highlight && frame.clickThrough && frame.performsAction == false)
+        #expect(frame.lineWidth == VisualComposerFixture.offsetPt)
+        let minX = frame.points.map(\.x).min() ?? 0
+        let maxX = frame.points.map(\.x).max() ?? 0
+        let minY = frame.points.map(\.y).min() ?? 0
+        let maxY = frame.points.map(\.y).max() ?? 0
+        #expect(abs(minX - (grounding.x - 2)) < 0.001)
+        #expect(abs(maxX - (grounding.x + grounding.width + 2)) < 0.001)
+        #expect(abs(minY - (grounding.y - 2)) < 0.001)
+        #expect(abs(maxY - (grounding.y + grounding.height + 2)) < 0.001)
+        let deviation = VisualComposerFixture.edgeDeviationPt(
+            bounds: grounding.bounds,
+            frame: .init(x: minX, y: minY, width: maxX - minX, height: maxY - minY))
+        #expect(deviation.median <= 3)
+        #expect(deviation.max <= 6)
+        #expect(deviation.median == 2 && deviation.max == 2)
+        let pillRect = VisualRect(x: (pill.points[0].x) - 14, y: pill.points[0].y - 14, width: 28, height: 28)
+        #expect(pillRect.overlaps(grounding.bounds) == false)
+        #expect(pill.text == "Message Zeus")
+        #expect(pill.performsAction == false && pill.clickThrough)
+        #expect(pill.guidance == nil)
+    }
+
+    @Test func aStoredScreenshotIsNotComposerGrounding() throws {
+        #expect(VisualComposerFixture.storedScreenshot == nil)
+        #expect(throws: VisualComposerRefusal.refused("grounding")) {
+            _ = try VisualComposerGrounding(targetId: "message-composer", x: .nan, y: 40, width: 420, height: 52, cornerRadius: 16)
+        }
+        #expect(throws: VisualComposerRefusal.refused("grounding")) {
+            _ = try VisualComposerGrounding(targetId: "", x: 10, y: 10, width: 80, height: 40, cornerRadius: 8)
+        }
+        #expect(throws: VisualComposerRefusal.refused("grounding")) {
+            _ = try VisualComposerGrounding(targetId: "message-composer", x: 0, y: 0, width: 80, height: 40, cornerRadius: 0)
+        }
+        let grounding = try VisualComposerGrounding(targetId: "message-composer", x: 0, y: 0, width: 80, height: 40, cornerRadius: 8)
+        #expect(throws: VisualComposerRefusal.refused("bounds")) {
+            _ = try VisualComposerFixture.outline(grounding: grounding, canvas: VisualRect(x: 10, y: 10, width: 40, height: 20))
+        }
+        #expect(throws: VisualComposerRefusal.refused("pill")) {
+            _ = try VisualComposerFixture.outline(grounding: grounding, canvas: VisualRect(x: 0, y: 0, width: 80, height: 40))
+        }
+    }
+
+    @Test func theComposerPillNamesMessageZeus() throws {
+        let grounding = try VisualComposerGrounding(targetId: "message-composer", x: 720, y: 40, width: 420, height: 52, cornerRadius: 16)
+        let outline = try VisualComposerFixture.outline(grounding: grounding, canvas: .init(x: 0, y: 0, width: 1440, height: 900))
+        #expect(outline.pill.text == "Message Zeus")
+        #expect(outline.pill.accessibleDescription == "Message Zeus")
+        #expect(outline.frame.accessibleDescription.contains("message-composer"))
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: 1440, height: 900))
+        scene.objects[outline.pill.id] = outline.pill
+        scene.objects[outline.frame.id] = outline.frame
+        let pill = try #require(VisualPrimitiveRenderer.render(scene).mark(outline.pill.id))
+        #expect(pill.text == "Message Zeus")
+        #expect(pill.accessibleDescription == "Message Zeus")
+    }
+
+    @Test func aHiddenObjectStaysInTheSceneAndLeavesTheDrawList() throws {
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: 320, height: 200))
+        let note = ExplanationObject(id: "note", geometry: .init(kind: .card, size: .init(x: 80, y: 32, z: 0)),
+                                    text: "Note", accessibleDescription: "Editable note.")
+        scene = try ExplanationSceneReducer.applyingOperations([.create(note)], to: scene, resultingRevision: 1)
+        var hidden = try #require(scene.objects["note"]).style
+        hidden.opacity = 0
+        scene = try ExplanationSceneReducer.applyingOperations([.update(id: "note", patch: .init(style: hidden))],
+                                                              to: scene, resultingRevision: 2)
+        #expect(scene.objects["note"] != nil)
+        #expect(scene.objects["note"]?.style.opacity == 0)
+        #expect(VisualPrimitiveRenderer.render(scene).mark("note") == nil)
+    }
+
+    @Test func performsUserActionIsFalse() {
+        #expect(VisualMarkPolicy.clickThrough)
+        #expect(VisualGuidance.allCases.allSatisfy { VisualMarkPolicy.performsUserAction($0) == false })
+    }
+
+    @Test func theWordsNameTheGesture() {
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: 320, height: 200))
+        for (index, word) in VisualGuidance.allCases.enumerated() {
+            scene.objects[word.rawValue] = ExplanationObject(
+                id: word.rawValue, geometry: .init(kind: .badge, radius: 10),
+                transform: .init(position: .init(x: 40, y: Double(30 + index * 36), z: 0)),
+                text: word.rawValue, accessibleDescription: "\(word.rawValue) guidance.")
+        }
+        let frame = VisualPrimitiveRenderer.render(scene)
+        for word in VisualGuidance.allCases {
+            #expect(frame.mark(word.rawValue)?.text == word.rawValue)
+            #expect(frame.mark(word.rawValue)?.guidance == word.rawValue)
+            #expect(frame.mark(word.rawValue)?.performsAction == false)
+        }
+    }
+
+    private func photo(_ id: String, _ provenance: ExplanationProvenance, bytesPresent: Bool, consent: Bool, spending: Bool) -> VisualDrawMark? {
+        var scene = ExplanationScene(sessionID: VisualKindGallery.sessionID, sceneID: VisualKindGallery.sceneID,
+                                     canvasSize: .init(width: 320, height: 240))
+        scene.objects["photo"] = ExplanationObject(
+            id: "photo", geometry: .init(kind: .image, size: .init(x: 160, y: 120, z: 0)),
+            accessibleDescription: "Picture.", assetID: id, provenance: provenance)
+        let record = VisualAssetRecord(id: id, kind: provenance == .generatedImage ? .generated : .licensed,
+                                      pixelWidth: 1600, pixelHeight: 900, attribution: "Fixture library, CC0",
+                                      consent: consent, spendingApproved: spending, bytesPresent: bytesPresent)
+        return VisualPrimitiveRenderer.render(scene, assets: [id: record]).mark("photo")
     }
 }
