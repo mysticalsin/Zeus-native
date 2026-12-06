@@ -59,6 +59,8 @@ final class NotchModel {
         var sessionID: String?
         /// Trusts the session, then approves (set only when the request is safe enough to offer it).
         var trustChat: (@MainActor () -> Void)?
+        /// The Touch ID sentence while the card is still waiting. Empty when the check is off.
+        var biometricLine = ""
         var resolve: @MainActor (HookDecision.Verdict) -> Void
 
         /// True for a Send/Trash/Buy/Change preview, shown as a multi-line block above the buttons.
@@ -74,6 +76,7 @@ final class NotchModel {
         /// Everything the card grows by beyond the plain one-line layout.
         /// Privacy-hidden plan/question cards stay compact and name Accept.
         /// A command prompt adds room for the whole command and a separate Approve/Deny row.
+        /// A Touch ID sentence adds one line while the card is still waiting.
         @MainActor func extraHeight(barHeight: CGFloat) -> CGFloat {
             let hidden = MeetingState.hideDetails
             let own = detail?.hasOwnActions == true
@@ -84,6 +87,7 @@ final class NotchModel {
                 hasOwnActions: own,
                 detailHeight: detailHeight,
                 previewHeight: previewHeight)
+            let line: CGFloat = biometricLine.isEmpty ? 0 : 28
             let body = AgentPeekCardLayout.approvalBody(
                 command: CommandDisplay.plain(command),
                 detailsHidden: hidden,
@@ -91,10 +95,10 @@ final class NotchModel {
                 offersAccept: accept)
             if accept {
                 let extraLines = CGFloat(max(0, AgentPeekCardLayout.bodyLines(body) - 1)) * AgentPeekCardLayout.bodyLineHeight
-                return base + extraLines
+                return base + extraLines + line
             }
-            if own && !hidden { return base }
-            return base + AgentPeekCardLayout.commandExtra(text: body, barHeight: barHeight)
+            if own && !hidden { return base + line }
+            return base + AgentPeekCardLayout.commandExtra(text: body, barHeight: barHeight) + line
         }
 
         @MainActor var extraHeight: CGFloat { extraHeight(barHeight: AgentPeekCardLayout.standardBarHeight) }

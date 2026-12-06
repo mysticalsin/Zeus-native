@@ -375,6 +375,12 @@ GROUPS = {
              "Assistant/AssistantMeasurementHook.swift", "Assistant/AssistantDeliveryHarness.swift"),
         tests("AssistantDeliveryHarnessTests"),
     ),
+    # Foundation only. The approval gate for Touch ID or Apple Watch. No LocalAuthentication sheet,
+    # no camera, no password, and no stored biometric.
+    "biometric-approval": (
+        core("BiometricApproval/BiometricApproval.swift"),
+        tests("BiometricApprovalTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

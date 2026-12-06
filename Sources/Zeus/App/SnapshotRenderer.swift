@@ -50,6 +50,20 @@ private struct ScribeCardSnapshot: View {
     }
 }
 
+/// The Touch ID approval card alone, from fixed words. It does not present the system sheet.
+private struct BiometricApprovalCardSnapshot: View {
+    let fixture: BiometricApprovalCardFixtures.Fixture
+    var body: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: GS.panelRadius, style: .continuous).fill(GS.panel)
+            GSBiometricApprovalCard(card: fixture.card, isOn: .constant(fixture.isOn))
+                .padding(.horizontal, GS.pagePadding)
+                .padding(.vertical, 25)
+        }
+        .background(GS.window)
+    }
+}
+
 /// The Face presence card alone on the Settings panel colour, for one fixture state.
 private struct FacePresenceCardSnapshot: View {
     let fixture: FacePresenceCardFixtures.Fixture
@@ -586,6 +600,10 @@ enum SnapshotRenderer {
         // Face presence card: every status word, from fixed values (no controller, camera, vault or Keychain).
         for fixture in FacePresenceCardFixtures.all {
             saveSurface(FacePresenceCardSnapshot(fixture: fixture), size: CGSize(width: GS.panelFrame.width, height: 520), name: fixture.name)
+        }
+        // Touch ID approval card: fixed words. No LocalAuthentication sheet.
+        for fixture in BiometricApprovalCardFixtures.all {
+            saveSurface(BiometricApprovalCardSnapshot(fixture: fixture), size: CGSize(width: GS.panelFrame.width, height: 360), name: fixture.name)
         }
 
         // QA tooling gate: a capture that shows the wrong pane, or two panes with identical bytes, fails the run.

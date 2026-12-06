@@ -474,6 +474,13 @@
       "scope": "Screenshot walkthrough verification, synthetic AX and UI-state observations, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility, VoiceOver, Totos run, or live app control."
     },
     {
+      "id": "portable-biometric-approval",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-approval",
+      "scope": "Touch ID or Optic ID can clear one approval. A miss, a cancel, a timeout, a camera reading, or a reported Face ID cannot. Five failures lock the session. The audit line is a clock, a card id, a result, and a method. No system sheet and no stored secret."
+    },
+    {
       "id": "portable-mac-utilities",
       "kind": "portable",
       "tier": "contract",
@@ -818,6 +825,13 @@
       "tier": "device-proof",
       "scope": "New voice-driven visual explanation end-to-end acceptance on a consented Mac.",
       "reason": "Native compilation/execution of this isolated local feature, real ASR/TTS/model exchanges, full Chat control journeys, screenshot references, multi-display annotations and CPU/GPU/memory/frame-time traces remain unverified. No physical Mac executor is connected."
+    },
+    {
+      "id": "missing-biometric-approval-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On a Mac, turn on Touch ID for approvals, match, cancel, fail five times, and confirm the system sheet. The card and the terminal choice clear together only after a match.",
+      "reason": "This host cannot present LocalAuthentication or build the macOS app. A real Touch ID or Apple Watch prompt is still an open device check."
     },
     {
       "id": "native-ExplanationChatLifecycleTests",
@@ -3516,6 +3530,59 @@
               "function": "cancelDuringExecutionChecksTheDestination"
             }
           ]
+        },
+        {
+          "id": "F09.biometric-approval",
+          "check": "portable-biometric-approval",
+          "acceptance": "With the switch on, Touch ID or Optic ID clears the approval card and the terminal choice together. A miss, a cancel, a timeout allow, a camera reading, or a reported Face ID leaves the approval unconfirmed. Five failures lock the session, and turning the switch off and on does not clear that lock. The audit line is a clock, a card id, a result, and a method. macOS has no Face ID. The status word stays in place.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anOffSwitchApprovesWithoutAPrompt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMatchClearsTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMissLeavesTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "fiveFailuresLockTheSession"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theSwitchDoesNotClearTheLock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aTimeoutAllowIsNotAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aCameraOrReportedFaceIDCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theAuditLineKeepsNoSecret"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theStatusWordStaysInPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anImportedFileCannotTurnTheSwitchOn"
+            }
+          ]
+        },
+        {
+          "id": "F09.biometric-approval-device",
+          "check": "missing-biometric-approval-device",
+          "acceptance": "A person on a Mac turns the switch on, sees the system Touch ID or Apple Watch sheet, and the approval clears only after a match. This is not claimed from a Linux run.",
+          "cases": []
         },
         {
           "id": "F09.scene-snapshot",

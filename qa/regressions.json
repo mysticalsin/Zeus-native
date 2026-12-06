@@ -10516,6 +10516,54 @@
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
       }
+    },
+    {
+      "id": "REG-1942",
+      "failure": "A camera reading or a reported Face ID could approve a Zeus card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aCameraOrReportedFaceIDCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1943",
+      "failure": "Five failures, or turning the Touch ID switch off and on, still let a later match approve.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theSwitchDoesNotClearTheLock"
+      }
+    },
+    {
+      "id": "REG-1944",
+      "failure": "A timeout counted as a biometric match and approved the card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aTimeoutAllowIsNotAMatch"
+      }
+    },
+    {
+      "id": "REG-1945",
+      "failure": "The approval audit line could carry a password, an image, or a template.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theAuditLineKeepsNoSecret"
+      }
     }
   ]
 }

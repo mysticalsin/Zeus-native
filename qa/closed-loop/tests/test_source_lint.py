@@ -1982,6 +1982,70 @@ class HeaderAndMonitorPreviewLint(unittest.TestCase):
         self.assertIn("SurfaceAffordance.spoken", page)
         self.assertIn("SurfaceAffordance.fill", page)
 
+# Touch ID approvals. LocalAuthentication stays in one file. The password policy and secret storage stay out.
+BIOMETRIC_LA = APP / "Biometric/LocalAuthenticationApproval.swift"
+BIOMETRIC_GATE = ROOT / "Sources/ZeusCore/BiometricApproval/BiometricApproval.swift"
+LA_MARKERS = re.compile(r"\b(?:import LocalAuthentication|LAContext|LAPolicy|evaluatePolicy|LAError)\b")
+PASSWORD_POLICY = re.compile(r"\.deviceOwnerAuthentication(?!WithBiometrics)")
+BIOMETRIC_SECRET = re.compile(r"\b(?:SecItem\w*|kSec\w*|Keychain|template|embedding|pngData|jpegData|loginPassword)\b")
+
+
+def biometric_la_offenders(files):
+    found = []
+    for path in files:
+        if path.resolve() == BIOMETRIC_LA.resolve():
+            continue
+        for number, line in enumerate(_read_text(path).splitlines(), 1):
+            code = strip_trailing_comment(line)
+            if code.strip().startswith("//") or not LA_MARKERS.search(code):
+                continue
+            found.append(f"{path.relative_to(ROOT)}:{number}")
+    return found
+
+
+def biometric_secret_offenders(text, label="sample"):
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        code = strip_trailing_comment(line)
+        if code.strip().startswith("//"):
+            continue
+        if BIOMETRIC_SECRET.search(code) or PASSWORD_POLICY.search(code):
+            found.append(f"{label}:{number}")
+    return found
+
+
+class BiometricApprovalLint(unittest.TestCase):
+    def test_local_authentication_stays_in_one_file(self):
+        self.assertTrue(BIOMETRIC_LA.is_file())
+        text = BIOMETRIC_LA.read_text(encoding="utf-8")
+        self.assertIn("deviceOwnerAuthenticationWithBiometricsOrWatch", text)
+        self.assertEqual(biometric_secret_offenders(text, "LocalAuthenticationApproval.swift"), [])
+        self.assertEqual(biometric_la_offenders(swift_files()), [])
+
+    def test_the_gate_keeps_no_secret_and_the_import_cannot_enable_it(self):
+        gate = BIOMETRIC_GATE.read_text(encoding="utf-8")
+        self.assertEqual(biometric_secret_offenders(gate, "BiometricApproval.swift"), [])
+        self.assertNotIn('statusWord = "Face ID"', gate)
+        self.assertIn("macOS has no Face ID.", gate)
+        card = (APP / "Settings/GSBiometricApprovalCard.swift").read_text(encoding="utf-8")
+        self.assertNotIn("withAnimation", card)
+        self.assertNotIn("scaleEffect", card)
+        store = (APP / "App/SettingsStore.swift").read_text(encoding="utf-8")
+        self.assertIn('"privacy.biometricApproval"', store)
+        catalog = (APP / "App/SettingsCatalog.swift").read_text(encoding="utf-8")
+        self.assertIn('id: "privacy.biometricApproval"', catalog)
+        self.assertIn('defaultValue: "false"', catalog[catalog.index("privacy.biometricApproval"):catalog.index("privacy.biometricApproval") + 400])
+
+    def test_biometric_lint_detects_its_failure_shapes(self):
+        self.assertEqual(biometric_secret_offenders('let context = LAContext()'), [])
+        self.assertEqual(biometric_secret_offenders("SecItemAdd(query)"), ["sample:1"])
+        self.assertEqual(biometric_secret_offenders("policy = .deviceOwnerAuthentication"), ["sample:1"])
+        self.assertEqual(biometric_secret_offenders("policy = .deviceOwnerAuthenticationWithBiometricsOrWatch"), [])
+        self.assertEqual(biometric_secret_offenders("// SecItemAdd(query)"), [])
+        sample = [ROOT / "Sources/Zeus/Biometric/BiometricApprovalSession.swift"]
+        self.assertEqual(biometric_la_offenders(sample), [])
+        self.assertTrue(LA_MARKERS.search("let context = LAContext()"))
+
 
 if __name__ == "__main__":
     unittest.main()
