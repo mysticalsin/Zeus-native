@@ -190,6 +190,14 @@ struct NotchView: View {
         return SelectionEditLayout(rows: rows, hidden: hidden, height: height + (hidden > 0 ? moreLine : 0))
     }
 
+    /// The failure peek: full reason, and a wide enough bar that "Claude Code" and "Failed" are not ellipsized.
+    static func failureNoticeLayout(_ failure: NotchModel.Failure, footprint: NotchFootprint, barHeight: CGFloat) -> FailedNoticeChrome.Layout {
+        let notch = footprint.layoutSize
+        let gap: CGFloat = notch.width > 0 ? notch.width + 8 : 12
+        return FailedNoticeChrome.layout(reason: failure.reason, agent: failure.agent, status: "Failed",
+                                         notchGap: gap, barHeight: barHeight)
+    }
+
     /// The peek card as drawn (the peek always has the 8 pt shoulders). The window's click-through rule reads it too.
     static func peekSize(model: NotchModel, footprint: NotchFootprint) -> CGSize {
         let notch = footprint.layoutSize
@@ -203,7 +211,12 @@ struct NotchView: View {
         if model.completion != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 460), height: barHeight + 10 + CompletionCardView.height)
         }
-        if model.failure != nil || stalledPeek(model) != nil {
+        if let failure = model.failure {
+            let layout = failureNoticeLayout(failure, footprint: footprint, barHeight: barHeight)
+            let legacy = max(notch.width + 2 * shoulder + 240, 480)
+            return CGSize(width: max(legacy, layout.peekWidth), height: barHeight + 10 + layout.cardHeight)
+        }
+        if stalledPeek(model) != nil {
             return CGSize(width: max(notch.width + 2 * shoulder + 240, 480), height: barHeight + 10 + AgentTroubleCard.height)
         }
         if let edit = model.selectionEdit {
@@ -484,7 +497,9 @@ struct NotchView: View {
                     CompletionCardView(completion: completion) { model.completion = nil; NotchControllerBridge.closePeek() }
                         .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
                 } else if let failure = model.failure {
-                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project, reason: failure.reason) {
+                    AgentTroubleCard(kind: .failed, sessionID: failure.sessionID, agent: failure.agent, project: failure.project,
+                                     reason: failure.reason,
+                                     notice: Self.failureNoticeLayout(failure, footprint: footprint, barHeight: barHeight)) {
                         NotchControllerBridge.dismissFailure()
                     }
                     .transition(.opacity.combined(with: .offset(y: -4)).animation(Motion.reducible(Motion.peekContent)))
@@ -533,6 +548,7 @@ struct NotchView: View {
 
     private var peekBar: some View {
         let status = model.status
+        let protectNotice = model.failure != nil || status == .failed
         return HStack(spacing: 7) {
             HStack(spacing: 7) {
                 BoltShape()
@@ -543,6 +559,8 @@ struct NotchView: View {
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.cloudPrimary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: protectNotice, vertical: false)
+                    .layoutPriority(protectNotice ? 3 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: hasNotch ? notch.width + 8 : 12, height: 1)
@@ -558,6 +576,8 @@ struct NotchView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(status.color)
                         .lineLimit(1)
+                        .fixedSize(horizontal: protectNotice, vertical: false)
+                        .layoutPriority(protectNotice ? 3 : 0)
                 }
                 if let session = model.peekSession, model.approval == nil, session.status == .working {
                     ElapsedText(since: session.startedAt)
@@ -962,7 +982,7 @@ private struct AgentCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: session.status == .failed ? .top : .center, spacing: 10) {
             BotAvatarView(type: BotAvatarSpec.type(forAgent: session.agent), state: avatarState, size: 28,
                           seed: BotAvatarSpec.seed(forAgent: session.agent), interactive: true, agentName: session.agent)
             Circle()
@@ -974,6 +994,9 @@ private struct AgentCard: View {
                     Text(session.agent)
                         .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: session.status == .failed, vertical: false)
+                        .layoutPriority(session.status == .failed ? 2 : 0)
                     if !MeetingState.hideDetails {
                         Text(session.project)
                             .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -985,7 +1008,8 @@ private struct AgentCard: View {
                     Text(session.task)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.cloudSecondary)
-                        .lineLimit(1)
+                        .lineLimit(session.status == .failed ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: session.status == .failed)
                 }
             }
             Spacer()
@@ -1004,7 +1028,8 @@ private struct AgentCard: View {
             JumpToTerminalButton(session: session.id, agent: session.agent)
         }
         .padding(.horizontal, 14)
-        .frame(height: 58)
+        .frame(minHeight: 58, alignment: .leading)
+        .frame(height: session.status == .failed ? nil : 58)
         .notchCard(CardFinish.current)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(picked ? 0.9 : 0), lineWidth: 2))
         .accessibilityAddTraits(picked ? .isSelected : [])

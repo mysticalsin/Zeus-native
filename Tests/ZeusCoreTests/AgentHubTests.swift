@@ -21,9 +21,11 @@ struct AgentHealthTests {
         #expect(AgentFailureParser.reason(from: json(#"{"error":"authentication_failed"}"#)) == "Sign-in failed")
     }
 
-    @Test func longDetailIsCut() {
+    @Test func longDetailStaysWhole() {
         let long = String(repeating: "x", count: 400)
-        #expect(AgentFailureParser.reason(code: "server_error", detail: long).count < 170)
+        let reason = AgentFailureParser.reason(code: "server_error", detail: long)
+        #expect(reason == "The service had an error: " + long)
+        #expect(!reason.contains("…"))
     }
 
     @Test func codexRolloutErrorFailsTheTurn() {

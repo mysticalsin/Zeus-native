@@ -11,7 +11,7 @@ public enum AgentRunState: Equatable, Sendable {
 
 /// Reads the reason out of an agent's failure event (Claude Code `StopFailure`, Codex `error`).
 public enum AgentFailureParser {
-    /// A short sentence for the card: the error kind in plain words, then the agent's own detail.
+    /// The error kind in plain words, then the agent's own detail. The card shows this whole string.
     public static func reason(from payload: JSONValue) -> String {
         let code = payload["error"]?.stringValue ?? payload["error_type"]?.stringValue
         let detail = payload["error_details"]?.stringValue ?? payload["message"]?.stringValue
@@ -24,9 +24,9 @@ public enum AgentFailureParser {
         let lead = code.flatMap(friendly)
         switch (lead, cleaned) {
         case (let lead?, let detail?) where !detail.isEmpty && !detail.localizedCaseInsensitiveContains(lead):
-            return "\(lead): \(detail.count > 140 ? String(detail.prefix(139)) + "…" : detail)"
+            return "\(lead): \(detail)"
         case (let lead?, _): return lead
-        case (nil, let detail?) where !detail.isEmpty: return detail.count > 160 ? String(detail.prefix(159)) + "…" : detail
+        case (nil, let detail?) where !detail.isEmpty: return detail
         default: return "The agent stopped with an error"
         }
     }

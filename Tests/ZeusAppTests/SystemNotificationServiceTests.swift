@@ -189,4 +189,13 @@ struct SystemNotificationServiceTests {
         #expect(TopBarModel.systemNotificationAllowed(for: .rain(minutes: 8), lightEnabled: true))
         #expect(!TopBarModel.systemNotificationAllowed(for: .copied("private text"), lightEnabled: true))
     }
+
+    @Test func aClaudeCodeFailureBannerKeepsTheFullNameAndReason() {
+        let reason = "Rate limit reached: " + String(repeating: "retry later. ", count: 8) + "done"
+        let payload = AgentAlert.failed(agent: "Claude Code", project: "zeus", reason: reason, session: "s").payload(showDetails: true)
+        #expect(payload.title.contains("Claude Code failed"))
+        #expect(payload.body == reason)
+        #expect(!payload.body.contains("…"))
+        #expect(!payload.title.hasPrefix("Claude failed"))
+    }
 }

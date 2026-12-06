@@ -41,6 +41,7 @@ struct AgentTroubleCard: View {
     let agent: String
     let project: String
     let reason: String
+    var notice: FailedNoticeChrome.Layout? = nil
     let dismiss: () -> Void
 
     static var height: CGFloat { AgentCardLayout<EmptyView>.height }
@@ -48,14 +49,89 @@ struct AgentTroubleCard: View {
     private var cardKind: AgentCardKind { kind == .failed ? .failed : .quiet }
 
     var body: some View {
-        AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, dismiss: dismiss) {
-            if AgentTerminals.shared.canJump(to: sessionID) {
-                CardButton(title: "Open", tint: cardKind.tint, filled: true) {
-                    AgentTerminals.shared.jump(to: sessionID)
-                    dismiss()
+        if kind == .failed, let notice {
+            FailedNoticeBody(agent: agent, project: project, sessionID: sessionID, notice: notice, dismiss: dismiss)
+        } else {
+            AgentCardLayout(agent: agent, project: project, kind: cardKind, summary: reason, dismiss: dismiss) {
+                if AgentTerminals.shared.canJump(to: sessionID) {
+                    CardButton(title: "Open", tint: cardKind.tint, filled: true) {
+                        AgentTerminals.shared.jump(to: sessionID)
+                        dismiss()
+                    }
+                    .accessibilityHint("Brings \(agent)'s terminal forward.")
                 }
-                .accessibilityHint("Brings \(agent)'s terminal forward.")
             }
+        }
+    }
+}
+
+/// The red failure peek: every line of the reason, then Accept, which stays on screen.
+private struct FailedNoticeBody: View {
+    let agent: String
+    let project: String
+    let sessionID: String
+    let notice: FailedNoticeChrome.Layout
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FailedNoticeChrome.sectionGap) {
+            HStack(spacing: 10) {
+                BotAvatarView.forAgent(agent, state: AgentCardKind.failed.avatarState, size: 30)
+                Text(agent)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(3)
+                if !MeetingState.hideDetails, !project.isEmpty {
+                    Text(project)
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 4)
+                AgentStatusChip(kind: .failed)
+            }
+            .frame(height: FailedNoticeChrome.headerHeight)
+            reasonLines
+                .frame(height: notice.reasonHeight)
+            HStack(spacing: 8) {
+                if AgentTerminals.shared.canJump(to: sessionID) {
+                    CardButton(title: "Open", tint: AgentCardKind.failed.tint, filled: false) {
+                        AgentTerminals.shared.jump(to: sessionID)
+                        dismiss()
+                    }
+                    .accessibilityHint("Brings \(agent)'s terminal forward.")
+                }
+                Spacer(minLength: 0)
+                CardButton(title: FailedNoticeChrome.acceptTitle, tint: Theme.leaf, filled: true, action: dismiss)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(3)
+                    .accessibilityHint("Clears this failure notice.")
+            }
+            .frame(height: FailedNoticeChrome.acceptRowHeight)
+        }
+        .padding(.horizontal, 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(agent). Failed. \(notice.notice)")
+    }
+
+    @ViewBuilder private var reasonLines: some View {
+        let lines = VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(notice.lines.enumerated()), id: \.offset) { _, line in
+                Text(line.isEmpty ? " " : line)
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: FailedNoticeChrome.reasonLineHeight,
+                           maxHeight: FailedNoticeChrome.reasonLineHeight, alignment: .leading)
+            }
+        }
+        if notice.scrolls {
+            PageScroll(.vertical) { lines.frame(maxWidth: .infinity, alignment: .leading) }
+        } else {
+            lines
         }
     }
 }
