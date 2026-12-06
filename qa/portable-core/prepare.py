@@ -45,6 +45,12 @@ GROUPS = {
               "ExplanationRecipeTests", "ExplanationModelEditTests", "ExplanationModelMotionTests",
               "ExplanationChartMathTests", "ExplanationCardPlacementTests"),
     ),
+    "guidance-overlay": (
+        core("Present/CoordinateMapper.swift", "Overlay/GuidanceCoordinateContract.swift",
+             "Overlay/GuidanceOverlayPolicy.swift", "Grounding/ComposerGrounding.swift",
+             "Composer/ComposerOutlineFixture.swift"),
+        tests("GuidanceCoordinateContractTests", "GuidanceOverlayPolicyTests", "ComposerOutlineFixtureTests"),
+    ),
     "voice-visual": (
         core("JSONValue.swift", "Present/TalkDraw.swift", "VoiceVisual/VoiceVisualScene.swift", "VoiceVisual/VoiceVisualFakeClock.swift", "VoiceVisual/VoiceVisualFixtures.swift", "VoiceVisual/VoiceVisualExplain.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests"),
@@ -163,8 +169,10 @@ GROUPS = {
         core("BuddyVisibility.swift", "Present/CompanionMotionBox.swift", "Recordly/RecordlyCursorFollowPath.swift", "Recordly/RecordlyCursorSmoother.swift",
              "Recordly/RecordlyCursorLog.swift", "Recordly/RecordlyZoomRegions.swift", "Recordly/RecordlyExportPlan.swift",
              "Recordly/RecordlyExportSettings.swift", "Recordly/RecordlyExportFormatBox.swift",
-             "Recordly/RecordlyEditOps.swift"),
-        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests"),
+             "Recordly/RecordlyEditOps.swift", "Recordly/RecordlyMonitorPreview.swift",
+             "Present/CoordinateMapper.swift", "Overlay/GuidanceCoordinateContract.swift"),
+        tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests",
+              "RecordlyMonitorPreviewTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
@@ -449,7 +457,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "guidance-overlay") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'

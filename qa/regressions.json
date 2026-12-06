@@ -9575,6 +9575,86 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1830",
+      "failure": "A phrase onset with Reduce Motion still smoothstepped the 400 ms composer stroke because the overlay clock dropped the flag.",
+      "features": ["F09"],
+      "check": "portable-guidance-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ComposerOutlineFixtureTests.swift",
+        "function": "theOverlayClockKeepsReducedMotionThroughAPhraseOnset"
+      }
+    },
+    {
+      "id": "REG-1831",
+      "failure": "The full-screen guidance panel took the click that should have reached the Message Zeus field.",
+      "features": ["F09"],
+      "check": "portable-guidance-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceOverlayPolicyTests.swift",
+        "function": "passiveModeDoesNotHitTheComposer"
+      }
+    },
+    {
+      "id": "REG-1832",
+      "failure": "A letterbox bar was treated as part of the crop the model sees.",
+      "features": ["F09"],
+      "check": "portable-guidance-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+        "function": "letterboxBarsAreOutsideTheModelCrop"
+      }
+    },
+    {
+      "id": "REG-1833",
+      "failure": "A non-finite coordinate or a cursor hint was accepted as proof of the composer's bounds.",
+      "features": ["F09"],
+      "check": "portable-guidance-overlay",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GuidanceCoordinateContractTests.swift",
+        "function": "cursorHintIsNotProofAndNonfiniteValuesFail"
+      }
+    },
+    {
+      "id": "REG-1834",
+      "failure": "One click on a monitor no longer selected that display for a local screen preview.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "monitorClickShowsThatDisplaysLocalStill"
+      }
+    },
+    {
+      "id": "REG-1835",
+      "failure": "The monitor preview frame waited on a Screen Recording preflight instead of drawing from the display rect.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "thePreviewFrameIsReadyBeforeScreenRecording"
+      }
+    },
+    {
+      "id": "REG-1836",
+      "failure": "A display to the left of the main display produced no preview frame until a capture existed.",
+      "features": ["F08"],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
+        "function": "aDisplayLeftOfMainStillFramesWithoutACapture"
+      }
+    },
+    {
+      "id": "REG-1837",
+      "failure": "The overlay clock or the monitor stage frame was present as a rule but not wired to the panel and the Record page.",
+      "features": ["F08", "F09"],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_source_lint.py",
+        "function": "test_overlay_clock_and_monitor_frame_are_wired"
+      }
     }
   ]
 }
