@@ -5616,7 +5616,7 @@
         {
           "id": "F10.assistant-records",
           "check": "portable-assistant-guidance",
-          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
+          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask. Settings name On or Off and Run now, and a running routine is not labeled Done. History says Finished or Failed in words. A result card does not copy or save a password or one-time code. A vault that is not connected does not enable access. A job that is waiting offers Resume and does not offer Done. Reduced motion keeps those same labels.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -5685,6 +5685,26 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "aWaitingJobStaysWaitingAfterReload"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+              "function": "runNowIsPrimaryAndARunningRoutineIsNotDone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+              "function": "aFailedRunSaysFailedAndAPasswordIsNotCopied"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+              "function": "aDisconnectedVaultDoesNotEnableAccess"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+              "function": "aWaitingJobOffersResumeAndNotDone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+              "function": "reducedMotionDoesNotChangeTheLabels"
             }
           ]
         },

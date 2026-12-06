@@ -249,32 +249,52 @@ final class RoutineCardWindow {
 struct RoutineCardView: View {
     let run: RoutineRun
     let dismiss: () -> Void
+    @State private var copied = false
 
     var body: some View {
+        let chrome = MemoryJobRoutinePolish.card(failed: run.failed, output: run.output, reducedMotion: Motion.reduced)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: run.failed ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
                     .foregroundStyle(run.failed ? Theme.ember : Theme.bolt).accessibilityHidden(true)
+                Text(chrome.status)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .fixedSize()
+                    .accessibilityLabel(chrome.voiceOver)
                 Text(run.routineName).font(.system(size: 13.5, weight: .bold, design: .rounded)).foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .accessibilityAddTraits(.isHeader)
                 if let engine = run.engine.flatMap(RouterEngine.init(rawValue:)) { RouterEngineBadge(engine: engine, reason: nil) }
-                Spacer()
+                Spacer(minLength: 8)
                 Button(action: dismiss) {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.cloudQuiet)
                         .frame(width: 22, height: 22).contentShape(Circle())
                 }
                 .buttonStyle(PressableStyle())
+                .layoutPriority(1)
                 .accessibilityLabel("Dismiss")
                 .keyboardShortcut(.cancelAction)
             }
             MarkdownBlocksView(text: String(run.output.prefix(600)), size: 12, color: run.failed ? Theme.danger : Theme.cloudPrimary)
                 .lineLimit(8)
             HStack {
-                Button("Copy") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(run.output, forType: .string)
+                if chrome.canCopy {
+                    Button(copied ? "Copied" : chrome.copyTitle) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(run.output, forType: .string)
+                        copied = true
+                    }
+                    .accessibilityHint("Copies the result. The schedule is unchanged.")
                 }
-                Button("Save to Brain…") { BrainCaptureWindow.shared.show(title: run.routineName, body: run.output, source: "routine") }
+                if chrome.canSave {
+                    Button(chrome.saveTitle) { BrainCaptureWindow.shared.show(title: run.routineName, body: run.output, source: "routine") }
+                }
+                if let withheld = chrome.withheld {
+                    Text(withheld)
+                        .accessibilityHidden(true)
+                }
                 Spacer()
             }
             .buttonStyle(PlainTextButtonStyle())

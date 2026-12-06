@@ -133,6 +133,9 @@ struct MemorySettingsPage: View {
     @StateObject private var model = MemorySettingsModel()
 
     var body: some View {
+        let vault = MemoryJobRoutinePolish.vault(connected: model.connection != nil,
+                                                  inboxFolder: model.connection?.inboxFolder,
+                                                  reducedMotion: Motion.reduced)
         VStack(spacing: Glass.gap) {
             GlassCard(title: "Second brain") {
                 GlassRow(title: "Vault folder",
@@ -141,32 +144,42 @@ struct MemorySettingsPage: View {
                     HStack(spacing: 8) {
                         Button("Choose…") { model.pickVault() }
                             .buttonStyle(GlassButtonStyle(kind: .primary, compact: true))
-                        if model.connection != nil {
+                            .frame(minHeight: CGFloat(MemoryJobRoutinePolish.actionHeight))
+                        if vault.disconnectShown {
                             Button("Disconnect") { model.disconnect() }
                                 .buttonStyle(GlassButtonStyle(kind: .quiet, compact: true))
+                                .frame(minHeight: CGFloat(MemoryJobRoutinePolish.actionHeight))
+                                .accessibilityHint("To-dos stay in ZEUS.")
                         }
                     }
                 }
                 GlassDivider()
-                GlassRow(title: "Access", note: "Writes only go to the ZEUS inbox or the chosen to-do note. Existing notes are never rewritten.") {
-                    Picker("Access", selection: Binding(
+                GlassRow(title: "Access", note: vault.accessNote) {
+                    GlassMenu(options: [
+                        (BrainConnection.Access.readOnly, "Read only"),
+                        (BrainConnection.Access.readWrite, "Read and write inbox"),
+                    ], selection: Binding(
                         get: { model.connection?.access ?? .readOnly },
                         set: { model.setAccess($0) }
-                    )) {
-                        Text("Read only").tag(BrainConnection.Access.readOnly)
-                        Text("Read and write inbox").tag(BrainConnection.Access.readWrite)
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .tint(Theme.accent)
+                    ))
+                    .disabled(!vault.accessEnabled)
+                    .accessibilityLabel("Access")
                 }
                 GlassDivider()
-                GlassRow(title: "Inbox folder", note: model.connection?.inboxFolder ?? "ZEUS/Inbox") {
-                    EmptyView()
+                GlassRow(title: "Inbox folder", note: vault.inboxNote) {
+                    Text(vault.inboxValue)
+                        .font(Glass.font(12, .semibold))
+                        .foregroundStyle(vault.accessEnabled ? Glass.text : Glass.secondary)
+                        .lineLimit(1)
+                        .accessibilityLabel("Inbox folder, \(vault.inboxValue)")
                 }
             }
             if !model.note.isEmpty {
-                Text(model.note).font(Glass.caption).foregroundStyle(Glass.secondary)
+                Text(model.note)
+                    .font(Glass.caption)
+                    .foregroundStyle(Glass.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(model.note)
             }
             AboutYouSettingsRow()
         }

@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1417",
+      "failure": "A routine row let Run now stay ready while the routine was already running, or offered Done for that run.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+        "function": "runNowIsPrimaryAndARunningRoutineIsNotDone"
+      }
+    },
+    {
+      "id": "REG-1418",
+      "failure": "A failed routine result was only a color, or the result card copied a password or one-time code.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+        "function": "aFailedRunSaysFailedAndAPasswordIsNotCopied"
+      }
+    },
+    {
+      "id": "REG-1419",
+      "failure": "Memory settings offered vault access before a vault was connected.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+        "function": "aDisconnectedVaultDoesNotEnableAccess"
+      }
+    },
+    {
+      "id": "REG-1420",
+      "failure": "A job waiting on the person was offered Done instead of Resume.",
+      "features": ["F10"],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MemoryJobRoutinePolishTests.swift",
+        "function": "aWaitingJobOffersResumeAndNotDone"
+      }
     }
   ]
 }
