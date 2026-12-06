@@ -722,6 +722,13 @@
       "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. No overlay, no TTS, no capture, no reference-recording parity."
     },
     {
+      "id": "portable-glass-board",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "glass-board",
+      "scope": "Clear-backdrop ink, shapes, arrows, and stickies: hit testing, click-through, the visible-frame chip, cue reveal, and a user stroke locked on the existing visual scene. No AppKit panel, no Accessibility prompt, no screen capture, and no reference-recording parity."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -3509,6 +3516,65 @@
           "acceptance": "Automated native multi-display/scale/Spaces/removal traces, velocity continuity, speech-to-drawing motion and exact targets; optional physical actions remain disabled by default.",
           "cases": [],
           "id": "F09.4"
+        },
+        {
+          "id": "F09.glass-board",
+          "check": "portable-glass-board",
+          "acceptance": "Shapes, arrows, freehand ink, and stickies draw on a clear buffer. A paper fill is dropped. A heavy dotted stroke keeps a gap, and a heavier stroke covers more pixels. A diamond and a small ellipse miss the box corner. An arrow head leaves the shaft, and a sticky wash stays translucent. The eraser removes marks and does not paint. Empty text is dropped on tool change, a later click, and undo. A selection drag that returns inside two points restores the mark. Empty glass stays click-through until the pointer travels four points, and a click that does not move stays armed. Text is placed on mouse-up, and editing leaves empty glass click-through while the editor can be key. The chip sits inside the visible frame and stays in the accessibility map while the glass is hidden. Adopting g1 makes the next stroke g2. A passive pill does not capture. A future cue stays off the glass, and reduced motion draws the straight segment. A user stroke stays user-owned, an assistant patch is refused, and a URL sticky, a collinear triangle, a zero-length line, and an oversized point list are refused. This does not open a panel, grant Accessibility, or claim a tip-exact pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "inkToolsLeaveTheBackdropClearAndAPaperFillIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "aHeavyDottedStrokeKeepsAGapAndAHeavierStrokeCoversMore"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "aDiamondAndASmallEllipseMissTheBoxCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "anArrowHeadSitsOffTheShaftAndAStickyWashIsNotOpaque"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "anEraserClearsInkAndDoesNotPaintWhite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "emptyTextDropsOnPointerUpToolChangeAndUndo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "aSelectionDragReturnsInsideTheSlop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "emptyGlassStaysClickThroughUntilThePointerTravels"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "textLandsOnMouseUpAndEditingLeavesEmptyGlassClickThrough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "theChipSitsInTheVisibleFrameAndStaysReachableWhileGlassIsHidden"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "adoptClaimsIssuedIDsAndAPassivePillDoesNotCapture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "aFutureCueStaysOffTheGlassAndReducedMotionDrawsStraight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+              "function": "aUserStrokeStaysLockedAndAURLStickyIsRefused"
+            }
+          ]
         },
         {
           "id": "F09.voice-visual-scene",

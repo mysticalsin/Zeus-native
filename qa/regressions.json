@@ -9575,6 +9575,46 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1910",
+      "failure": "Arming a glass tool captured the whole desktop on mouse-down, so a click that never moved stopped passing through.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "emptyGlassStaysClickThroughUntilThePointerTravels"
+      }
+    },
+    {
+      "id": "REG-1911",
+      "failure": "A diamond or a very small ellipse treated its box corner as a hit, so selection and erase grabbed the shape from the empty corner.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "aDiamondAndASmallEllipseMissTheBoxCorner"
+      }
+    },
+    {
+      "id": "REG-1912",
+      "failure": "The tool chip sat in the Dock's band, and hiding the glass from the pointer also hid Done from accessibility.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "theChipSitsInTheVisibleFrameAndStaysReachableWhileGlassIsHidden"
+      }
+    },
+    {
+      "id": "REG-1913",
+      "failure": "Adopting an existing g1 mark let the next stroke reuse that id, and a passive pill took the click.",
+      "features": ["F09"],
+      "check": "portable-glass-board",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardTests.swift",
+        "function": "adoptClaimsIssuedIDsAndAPassivePillDoesNotCapture"
+      }
     }
   ]
 }
