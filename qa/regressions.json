@@ -9575,6 +9575,16 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1067",
+      "failure": "An explain turn that already had granted OCR words still drew its ring at the default sketch point, so the overlay never sat on the word. A secret line and a word outside the display stay on that sketch.",
+      "features": ["F09"],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGrantedOCRWordMovesTheExplainRingOntoThatWord"
+      }
     }
   ]
 }
