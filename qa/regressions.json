@@ -9567,6 +9567,16 @@
       }
     },
     {
+      "id": "REG-1417",
+      "failure": "The Record button's idle disabled state used a washed white glyph and ring, and the control still grew on hover and pressed at its own scale, unlike Music's grayed selection.",
+      "features": ["F08"],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordButtonAffordanceTests.swift",
+        "function": "aGrayedIdleButtonMatchesMusicSelectionAndDoesNotMove"
+      }
+    },
+    {
       "id": "REG-1150",
       "failure": "A Roadster explanation could not show a ramp jump as a ballistic arc distinct from a hypothetical hover, or a follow-up could rebuild the scene instead of scaling the upward arrow. The fixture clock now admits those marks in speech order and the patch keeps every other object.",
       "features": ["F09"],
