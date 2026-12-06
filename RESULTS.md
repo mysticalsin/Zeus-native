@@ -131,15 +131,22 @@ These branch tips moved after the earlier runs. They are not counted as measured
 | #956 | `36d407daed0b9b3c7ace151e269d0eb504537a28` | not yet run |
 | #957 | `55d77ae2859a23de0260cf9ca56d80b956ec707b` | not yet run |
 
-## #954 — running on the current tip
+## #954 — measured at `f42722c8`, not merged
 
 https://github.com/mysticalsin/Zeus-native/pull/954
 
-- Tip under test: `f42722c856386daed79e7ed96d28796fcb7f14a9` (`fix(whiteboard): drop empty text and return a cancelled drag`)
-- This is newer than `45a632db`. The suite was already on this SHA when the tip list was refreshed, so it is the current-tip run.
-- Started: 2026-12-06T01:27:11Z
+- Tip: `f42722c856386daed79e7ed96d28796fcb7f14a9` (`fix(whiteboard): drop empty text and return a cancelled drag`)
+- This is the current tip and is newer than `45a632db`.
+- Gate: **exit 1**, ended 2026-12-06T01:34:42Z
+- Evidence: `/tmp/zeus-development-954-f42722c85638`
 
-The same serial queue then fetches #955, #956, #957, and #959. #956 and #957 are expected to land on `36d407da` and `55d77ae2` if the branches do not move again. After that queue, #947 `37ed29bb` and #948 `f1f9c5fd` are remeasured. One suite at a time. Nothing is merged.
+**portable-whiteboard-tools passed, 18 tests.** regressions passed 179.
+
+`portable-wiki-export` is **not** a Darwin-only limit and is **not** a pass. The process exited with signal 11 while `MCPPipeIO.writeNow` was on a stack. Several export tests had already passed; the suite did not finish. Pointing failed to compile. Darwin-only suites remain Linux-host limitations. Not merged.
+
+## Still running, one at a time
+
+#955 started at `8caec916bdf91a46b09e23fca6c1edb3fc971654` on 2026-12-06T01:34:43Z. The same queue then fetches #956, #957, and #959. #947 `37ed29bb` and #948 `f1f9c5fd` are remeasured after that queue. If #956 or #957 is not exactly `36d407da` / `55d77ae2`, those SHAs are run again. Nothing is merged.
 
 ## #754
 
