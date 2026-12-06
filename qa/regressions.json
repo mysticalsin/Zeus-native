@@ -9575,6 +9575,36 @@
         "file": "Tests/ZeusCoreTests/RoadsterFixtureTests.swift",
         "function": "theUpwardArrowWaitsForItsWordAndALargerPatchKeepsTheRamp"
       }
+    },
+    {
+      "id": "REG-1944",
+      "failure": "The glass board tool chip row sat in the Dock band, so Done could be covered on a bottom Dock.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chip-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipPolishTests.swift",
+        "function": "theChipRowSitsAboveABottomDock"
+      }
+    },
+    {
+      "id": "REG-1945",
+      "failure": "Reduce Motion still travelled the selection pill or scaled a press on the glass board tool chips.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chip-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipPolishTests.swift",
+        "function": "reduceMotionKeepsThePillStillAndThePressAtFullSize"
+      }
+    },
+    {
+      "id": "REG-1946",
+      "failure": "The selected glass board tool was only a color change, with no check, or Done took the selection pill.",
+      "features": ["F09"],
+      "check": "portable-glass-board-chip-polish",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/GlassBoardChipPolishTests.swift",
+        "function": "theSelectedToolIsAPillWithACheckAndTheOthersAreNot"
+      }
     }
   ]
 }

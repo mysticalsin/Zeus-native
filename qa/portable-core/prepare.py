@@ -313,6 +313,11 @@ GROUPS = {
         tests("WalkthroughMachineTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
               "AssistantRecordsTests"),
     ),
+    # Foundation only. Polish pass 2 of the glass board tool chips above the Dock. No window and no strokes.
+    "glass-board-chip-polish": (
+        core("Present/GlassBoardChipPolish.swift", "TopBar/MotionTokens.swift"),
+        tests("GlassBoardChipPolishTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

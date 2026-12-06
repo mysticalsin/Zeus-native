@@ -163,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MusicLaunchBlockerController.shared.stop()
         SleepBluetoothController.shared.stop()
         DockUtilityController.shared.stop()
+        GlassBoardChipPolishOverlay.shared.hide()
         MouseUtilityController.shared.stop()
         KeyboardUtilityController.shared.stop()
         WindowUtilitiesController.shared.stop()
@@ -1750,6 +1751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Draw on the Glass", action: #selector(drawOnGlassFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
         if let menuBarAppSwitcher {
             menu.addItem(.separator())
@@ -1817,6 +1819,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openPrompterFromMenu() {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
+    }
+    @objc private func drawOnGlassFromMenu() {
+        guard on(.panelUI) else { return }
+        GlassBoardChipPolishOverlay.shared.toggle()
     }
     @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
     @objc private func openSettingsFromMenu() { showSettings() }
