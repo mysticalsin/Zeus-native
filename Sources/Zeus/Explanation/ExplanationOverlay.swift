@@ -6,20 +6,48 @@ import ZeusCore
 private final class ExplanationOverlayModel {
     var layout: ExplanationCanvasLayout
     var size: CGSize
-    init(layout: ExplanationCanvasLayout, size: CGSize) {
+    var canvasSize: ExplanationSize2
+    var clockDecision: OverlayClock3DDecision
+    init(layout: ExplanationCanvasLayout, size: CGSize, canvasSize: ExplanationSize2, clockDecision: OverlayClock3DDecision) {
         self.layout = layout
         self.size = size
+        self.canvasSize = canvasSize
+        self.clockDecision = clockDecision
     }
 }
 
 private struct ExplanationOverlaySurface: View {
     let model: ExplanationOverlayModel
     var body: some View {
-        ExplanationCanvasArtwork(layout: model.layout)
-            .frame(width: model.size.width, height: model.size.height)
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        ZStack {
+            ExplanationCanvasArtwork(layout: model.layout)
+                .accessibilityHidden(true)
+            OverlayClockPicture(decision: model.clockDecision, canvasBounds: model.layout.canvasBounds, canvasSize: model.canvasSize)
+        }
+        .frame(width: model.size.width, height: model.size.height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+}
+
+/// The clock sample's 3D picture, or the flat marks when the host cannot draw it.
+/// A rejection draws nothing here: a script, shader, or mesh never becomes geometry.
+@MainActor
+private struct OverlayClockPicture: View {
+    var decision: OverlayClock3DDecision
+    var canvasBounds: CGRect
+    var canvasSize: ExplanationSize2
+
+    var body: some View {
+        switch decision {
+        case .admit(let snapshot):
+            OverlayClock3DRepresentable(snapshot: snapshot)
+                .allowsHitTesting(false)
+        case .fallback(_, _, let marks):
+            OverlayClockFlatMarks(marks: marks, canvasBounds: canvasBounds, canvasSize: canvasSize)
+        case .absent, .reject:
+            Color.clear.accessibilityHidden(true)
+        }
     }
 }
 
@@ -51,10 +79,10 @@ final class ExplanationOverlay {
 
     @discardableResult
     func present(scene: ExplanationScene, context: ExplanationScreenContext,
-                 registry: ExplanationRegistry = .empty, reduceMotion: Bool = true) -> Bool {
+                 registry: ExplanationRegistry = .empty, reduceMotion: Bool = true, clockTime: Double = 0) -> Bool {
         context.recheckLease()
         guard let capture = context.annotationContext else { hide(); return false }
-        return show(scene: scene, capture: capture, registry: registry, reduceMotion: reduceMotion) { [weak self] in
+        return show(scene: scene, capture: capture, registry: registry, reduceMotion: reduceMotion, clockTime: clockTime) { [weak self] in
             context.observeInvalidation { _ in self?.hide() }
         }
     }
@@ -62,8 +90,9 @@ final class ExplanationOverlay {
     /// Draws a scene on the display of a capture the app itself holds (the talk turn's screenshot), with no lease:
     /// the caller hides it when the screen or the frontmost app changes.
     @discardableResult
-    func present(scene: ExplanationScene, capture: ExplanationCaptureContext, reduceMotion: Bool = true) -> Bool {
-        show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion) { nil }
+    func present(scene: ExplanationScene, capture: ExplanationCaptureContext, reduceMotion: Bool = true,
+                 clockTime: Double = 0) -> Bool {
+        show(scene: scene, capture: capture, registry: .empty, reduceMotion: reduceMotion, clockTime: clockTime) { nil }
     }
 
     /// Hides the drawing and ignores a present until the matching `endHitTestPassThrough`.
@@ -78,16 +107,18 @@ final class ExplanationOverlay {
     }
 
     private func show(scene: ExplanationScene, capture: ExplanationCaptureContext, registry: ExplanationRegistry,
-                      reduceMotion: Bool, observe: () -> ExplanationScreenObservation?) -> Bool {
+                      reduceMotion: Bool, clockTime: Double, observe: () -> ExplanationScreenObservation?) -> Bool {
         guard !hitTesting else { return false }
         guard capture.isCurrent(captureID: scene.captureID),
               let mapping = Self.panelTransform(capture) else { hide(); return false }
         let display = capture.currentDisplay
         let size = CGSize(width: display.frame.width, height: display.frame.height)
-        var passiveScene = scene
-        passiveScene.objects = scene.objects.filter { $0.value.space == .capture && $0.value.captureID == capture.geometry.captureID }
-        guard !passiveScene.objects.isEmpty else { hide(); return false }
-        let layout = ExplanationCanvasLayout(scene: passiveScene, size: size, registry: registry,
+        var layoutScene = scene
+        layoutScene.objects = scene.objects.filter { $0.value.space == .capture && $0.value.captureID == capture.geometry.captureID }
+        layoutScene.model = nil
+        let decision = Self.clockDecision(scene: scene, clockTime: clockTime)
+        guard !layoutScene.objects.isEmpty || decision.draws else { hide(); return false }
+        let layout = ExplanationCanvasLayout(scene: layoutScene, size: size, registry: registry,
             captureContext: capture, viewportID: UUID(), reduceMotion: reduceMotion, captureTransform: mapping)
         guard layout.isValid else { hide(); return false }
 
@@ -97,6 +128,8 @@ final class ExplanationOverlay {
            let surfaceModel = surfaceModels[display.displayID] {
             surfaceModel.size = size
             surfaceModel.layout = layout
+            surfaceModel.canvasSize = scene.canvasSize
+            surfaceModel.clockDecision = decision
             return true
         }
         hide()
@@ -114,7 +147,7 @@ final class ExplanationOverlay {
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(true)
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
-        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size)
+        let surfaceModel = ExplanationOverlayModel(layout: layout, size: size, canvasSize: scene.canvasSize, clockDecision: decision)
         let host = NSHostingView(rootView: ExplanationOverlaySurface(model: surfaceModel))
         host.sizingOptions = []
         panel.contentView = host
@@ -143,6 +176,19 @@ final class ExplanationOverlay {
         for panel in panels.values {
             ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         }
+    }
+
+    /// The overlay clock is the playback sample the caller already applied to `scene`.
+    /// This does not advance that clock. A renderer that cannot draw the admitted
+    /// snapshot is asked again so the result is the flat projection.
+    private static func clockDecision(scene: ExplanationScene, clockTime: Double) -> OverlayClock3DDecision {
+        let clock = FixturePlaybackClock(presentationTime: clockTime.isFinite && clockTime >= 0 ? clockTime : -1)
+        let host = OverlayClock3DNative.probe()
+        let decision = OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host)
+        if case .admit(let snapshot) = decision, !OverlayClock3DNative.canRender(snapshot) {
+            return OverlayClock3DPolicy.decide(scene: scene, clock: clock, host: host.failing("renderer"))
+        }
+        return decision
     }
 
     /// Delivered-image pixels -> this panel's top-left logical points. Each axis keeps the

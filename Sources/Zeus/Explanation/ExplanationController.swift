@@ -437,7 +437,8 @@ final class ExplanationController {
             }
         }
         if let scene, screenContext.annotationContext != nil {
-            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: reduceMotion)
+            _ = overlay.present(scene: scene, context: screenContext, reduceMotion: reduceMotion,
+                                clockTime: playback?.presentationTime ?? 0)
         }
         updateDesktopCard()
     }
@@ -456,8 +457,9 @@ final class ExplanationController {
         return ids
     }
 
-    /// Pointing turns only: charts, cards, diagrams and 3D have no overlay surface, so they go to the
-    /// desktop card, beside (never over) what the owner pointed at. Capture-space marks stay on the overlay.
+    /// Pointing turns: charts, cards, and diagrams go to the desktop card, beside what the owner
+    /// pointed at. Capture-space marks stay on the overlay. A bounded F21 snapshot from the same
+    /// playback sample can also sit on that overlay; a host failure draws the flat marks there.
     private func updateDesktopCard() {
         guard let pointing = activePointing, !isReplaying, let scene else { return }
         if let capture = screenContext.annotationContext {
@@ -476,9 +478,10 @@ final class ExplanationController {
 
     /// Barge-in during speech: stops audio/stream immediately and keeps the current overlay frame frozen in place.
     func freezeSpeechAndKeepDrawing() {
+        let frozenTime = playback?.presentationTime ?? 0
         let frozen: ExplanationScene?
         if let presentation {
-            frozen = (try? presentation.sample(at: playback?.presentationTime ?? 0, reduceMotion: true)) ?? scene
+            frozen = (try? presentation.sample(at: frozenTime, reduceMotion: true)) ?? scene
         } else {
             frozen = scene
         }
@@ -496,7 +499,7 @@ final class ExplanationController {
         if let frozen {
             scene = frozen
             if screenContext.annotationContext != nil {
-                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true)
+                _ = overlay.present(scene: frozen, context: screenContext, reduceMotion: true, clockTime: frozenTime)
             }
         }
     }

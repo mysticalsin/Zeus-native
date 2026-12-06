@@ -10100,11 +10100,25 @@
     {
       "id": "REG-1446",
       "failure": "A walkthrough advanced on a hover, a wrong click, a scroll, or a window change, or the press after a stale move to another display advanced more than once.",
-      "features": ["F09"],
+      "features": [
+        "F09"
+      ],
       "check": "portable-assistant-guidance",
       "guard": {
         "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
         "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
+      }
+    },
+    {
+      "id": "REG-1447",
+      "failure": "A model script, shader, mesh, or camera outside the overlay limits could reach a 3D renderer, or a renderer failure could leave that clock sample without a flat drawing.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/OverlayClock3DTests.swift",
+        "function": "aRendererFailureFallsBackToFlatMarksWithoutAdvancingTheClock"
       }
     }
   ]

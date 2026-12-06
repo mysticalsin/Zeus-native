@@ -71,9 +71,9 @@ GROUPS = {
              "Explanation/ExplanationChartMath.swift",
              "Explanation/FixturePlaybackClock.swift", "Explanation/ExplainCueScheduler.swift",
              "Explanation/VisualPrimitiveRenderer.swift", "Explanation/VisualCapabilityKit.swift",
-             "Explanation/VisualCapabilityMatrix.swift",
+             "Explanation/VisualCapabilityMatrix.swift", "Explanation/OverlayClock3D.swift",
              "Explanation/RoadsterFixture.swift", "Explanation/ExplainSceneBuilder.swift"),
-        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests"),
+        tests("RoadsterFixtureTests", "VisualPrimitiveRendererTests", "ExplainSceneBuilderTests", "OverlayClock3DTests"),
     ),
     "composer-outline": (
         core("Present/CoordinateMapper.swift",
