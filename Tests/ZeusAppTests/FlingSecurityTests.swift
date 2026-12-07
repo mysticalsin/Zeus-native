@@ -23,7 +23,8 @@ struct FlingSecurityTests {
     /// REG-779: eight connections that never speak lock out neither transfers nor, once they time out, pairing.
     @Test func eightSilentPairingConnectionsBlockNeitherTransfersNorLaterPairing() async throws {
         let dir = parent(); defer { try? FileManager.default.removeItem(at: dir) }
-        let a = Node("Alpha", parent: dir), b = Node("Beta", parent: dir)
+        let bHooks = FlingTestHooks(); bHooks.handshakeTimeoutSeconds = 1.5
+        let a = Node("Alpha", parent: dir), b = Node("Beta", parent: dir, hooks: bHooks)
         defer { a.endpoint.stop(); b.endpoint.stop() }
         let port = try #require(await pair(a, b))
         let pairPort = try #require(await b.pairPort())
@@ -33,12 +34,12 @@ struct FlingSecurityTests {
             c.start(queue: queue); return c
         }
         defer { silent.forEach { $0.cancel() } }
-        try await Task.sleep(nanoseconds: 400_000_000)
+        try await Task.sleep(nanoseconds: 300_000_000)
         let file = write(1000, "during.bin", in: dir)
         a.endpoint.send([.file(file)], to: .direct(id: b.id, port: port, pairPort: nil))
         _ = try #require(await b.wait("a transfer while pairing is flooded") { if case .itemArrived(_, _, let n, _, _, _, _) = $0, n == "during.bin" { return true } else { return nil } })
         // After the handshake timeout the silent connections are gone and a new Mac can pair.
-        try await Task.sleep(nanoseconds: 14_000_000_000)
+        try await Task.sleep(nanoseconds: 3_000_000_000)
         let c = Node("Gamma", parent: dir); defer { c.endpoint.stop() }
         #expect(await pair(c, b) != nil)
     }

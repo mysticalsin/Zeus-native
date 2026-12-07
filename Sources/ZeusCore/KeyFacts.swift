@@ -30,25 +30,35 @@ public struct KeyFacts: Equatable, Sendable {
         var foreign = mods.subtracting(own)
         var other = false
         if let code = key.keyCode {
-            down = down && state.keysDown.contains(code)
+            down = down && state.keysDownBits.contains(code)
             if !own.contains(.function) { foreign.remove(.function) }
-            foreignKey = !state.keysDown.subtracting([code]).isEmpty
+            foreignKey = state.keysDownBits.hasOther(besides: code)
             chordDown = false
         } else {
             // The chord key the caller allows is not foreign; any other key, down now or earlier, is.
-            let allowed: Set<UInt16> = chord.map { [$0] } ?? []
-            foreignKey = !state.keysDown.subtracting(allowed).isEmpty || !state.spoilers.subtracting(allowed).isEmpty
-            chordDown = chord.map { state.keysDown.contains($0) } ?? false
-            if key.side != .any, let entry = ShortcutModifiers.keyCodes.first(where: { $0.0 == own }) {
-                let mine = key.side == .right ? entry.right : entry.left
-                let theirs = key.side == .right ? entry.left : entry.right
-                down = down && state.deviceKeys.contains(mine)
-                other = mine != theirs && state.deviceKeys.contains(theirs)
+            foreignKey = state.keysDownBits.hasOther(besides: chord) || state.spoilerBits.hasOther(besides: chord)
+            chordDown = chord.map { state.keysDownBits.contains($0) } ?? false
+            if key.side != .any {
+                let entry: (left: UInt16, right: UInt16)?
+                switch own {
+                case .control: entry = (59, 62)
+                case .option: entry = (58, 61)
+                case .shift: entry = (56, 60)
+                case .command: entry = (55, 54)
+                case .function: entry = (63, 63)
+                default: entry = nil
+                }
+                if let entry {
+                    let mine = key.side == .right ? entry.right : entry.left
+                    let theirs = key.side == .right ? entry.left : entry.right
+                    down = down && state.deviceKeyBits.contains(mine)
+                    other = mine != theirs && state.deviceKeyBits.contains(theirs)
+                }
             }
         }
         ownDown = down
         foreignModifiers = foreign
         otherSideDown = other
-        allUp = mods.isEmpty && state.keysDown.isEmpty
+        allUp = mods.isEmpty && state.keysDownBits.isEmpty
     }
 }

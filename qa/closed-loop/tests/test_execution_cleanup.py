@@ -300,6 +300,60 @@ class ExecutionCleanupTests(unittest.TestCase):
             self.assertEqual(code, 127)
             self.assertIn("CHECK COULD NOT START", log.read_text())
 
+    def test_parallel_development_interrupt_cancels_queued_checks_and_cleans_up_workers(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory(prefix="zeus-parallel-interrupt-") as directory:
+            output = Path(directory)
+            definitions = [
+                {"id": f"portable-g{i}", "kind": "portable", "scope": "Synthetic.", "group": f"g{i}"}
+                for i in range(6)
+            ]
+            started = []
+            cleaned = []
+
+            def fake_prepare(folder, group):
+                pkg = folder / group
+                pkg.mkdir(parents=True, exist_ok=True)
+                return pkg
+
+            def fake_execute(command, log, timeout, environment=None, *, _cancel_event=None):
+                started.append(log.parent.name)
+                log.write_text("running\n")
+                # Wait until cancel_event fires (proving main-thread KeyboardInterrupt reaches worker).
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if _cancel_event is not None and _cancel_event.is_set():
+                        cleaned.append(log.parent.name)
+                        raise KeyboardInterrupt("cancelled")
+                    time.sleep(0.01)
+                return 0, 0.1
+
+            real_future_result = runner.ThreadPoolExecutor
+
+            class InterruptingExecutor(real_future_result):
+                def submit(self, fn, *args, **kwargs):
+                    fut = super().submit(fn, *args, **kwargs)
+                    orig_result = fut.result
+                    def raising_result(*rargs, **rkwargs):
+                        # Let workers launch, then simulate SIGINT on the main thread.
+                        deadline = time.monotonic() + 2.0
+                        while not started and time.monotonic() < deadline:
+                            time.sleep(0.01)
+                        raise KeyboardInterrupt()
+                    fut.result = raising_result
+                    fut._orig_result = orig_result
+                    return fut
+
+            result = {"checks": [], "source_snapshot_sha256": "a" * 64}
+            with patch.object(runner, "ThreadPoolExecutor", InterruptingExecutor), \
+                 patch.object(runner, "execute", side_effect=fake_execute):
+                with self.assertRaises(KeyboardInterrupt):
+                    runner.run_checks(definitions, SimpleNamespace(mode="development", jobs=2, timeout=10),
+                                      output, SimpleNamespace(prepare=fake_prepare), result)
+            self.assertTrue(started)
+            self.assertEqual(set(cleaned), set(started))
+            self.assertLess(len(started), len(definitions))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

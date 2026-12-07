@@ -67,6 +67,16 @@ struct WalkKey: Hashable, Sendable {
     let flag: ShortcutModifiers?
     /// The key is offered to the search only while these modifiers are down (or while it is itself down, so it can come up).
     var onlyWith: ShortcutModifiers?
+    /// Precomputed `TileKeymap.fnMarkedKeyCodes.contains(code)` so `toggle` skips a Set lookup per move.
+    let fnMarked: Bool
+
+    init(name: String, code: UInt16, flag: ShortcutModifiers?, onlyWith: ShortcutModifiers? = nil) {
+        self.name = name
+        self.code = code
+        self.flag = flag
+        self.onlyWith = onlyWith
+        self.fnMarked = TileKeymap.fnMarkedKeyCodes.contains(code)
+    }
 
     static let control = WalkKey(name: "Control", code: 59, flag: .control)
     static let option = WalkKey(name: "Option", code: 58, flag: .option)
@@ -128,10 +138,20 @@ struct WalkRun: Sendable, CustomTestStringConvertible {
     /// A key of the own set may be one of several (Option is either side for Control-Option): the own set is down when every
     /// group has a key down. One singleton group for each own key where the run does not say.
     let groupMasks: [UInt16]
+    let groupMask0: UInt16
+    let groupMask1: UInt16
+    let groupMask2: UInt16
+    let groupMaskCount: Int
+    let controlMask: UInt16
+    let optionMask: UInt16
     let shiftMask: UInt16
+    let commandMask: UInt16
+    let functionMask: UInt16
     let ordinaryMask: UInt16
     /// The Space key's bit, 0 in a run without the chord.
     let chordMask: UInt16
+    let chordIndex: Int?
+    let rightOptionIndex: Int?
     /// The modifier flags of the own set, what a key-down beside it reports.
     let ownFlags: ShortcutModifiers
 
@@ -161,22 +181,41 @@ struct WalkRun: Sendable, CustomTestStringConvertible {
         self.keys = keys
         self.ownCodes = own
         self.configs = configs
-        var ownBits: UInt16 = 0, shiftBits: UInt16 = 0, ordinaryBits: UInt16 = 0, chordBits: UInt16 = 0
+        var ownBits: UInt16 = 0, controlBits: UInt16 = 0, optionBits: UInt16 = 0, shiftBits: UInt16 = 0
+        var commandBits: UInt16 = 0, functionBits: UInt16 = 0, ordinaryBits: UInt16 = 0, chordBits: UInt16 = 0
+        var foundChordIndex: Int?
+        var foundRightOptionIndex: Int?
         var flags: ShortcutModifiers = []
         for (index, key) in keys.enumerated() {
             let bit = UInt16(1) << UInt16(index)
             if own.contains(key.code) { ownBits |= bit; if let flag = key.flag { flags.insert(flag) } }
-            if chord, key.code == WalkKey.space.code { chordBits |= bit }
-            if key.flag == .shift { shiftBits |= bit }
-            if key.flag == nil { ordinaryBits |= bit }
+            if chord, key.code == WalkKey.space.code { chordBits |= bit; foundChordIndex = index }
+            if key.code == 61, foundRightOptionIndex == nil { foundRightOptionIndex = index }
+            if key.flag == .control { controlBits |= bit }
+            else if key.flag == .option { optionBits |= bit }
+            else if key.flag == .shift { shiftBits |= bit }
+            else if key.flag == .command { commandBits |= bit }
+            else if key.flag == .function { functionBits |= bit }
+            else { ordinaryBits |= bit }
         }
         ownMask = ownBits
-        groupMasks = (groups ?? own.map { [$0] }).map { group in
+        let builtGroups = (groups ?? own.map { [$0] }).map { group in
             keys.enumerated().reduce(UInt16(0)) { $0 | (group.contains($1.element.code) ? UInt16(1) << UInt16($1.offset) : 0) }
         }
+        groupMasks = builtGroups
+        groupMaskCount = builtGroups.count
+        groupMask0 = builtGroups.count > 0 ? builtGroups[0] : 0
+        groupMask1 = builtGroups.count > 1 ? builtGroups[1] : 0
+        groupMask2 = builtGroups.count > 2 ? builtGroups[2] : 0
+        controlMask = controlBits
+        optionMask = optionBits
         shiftMask = shiftBits
+        commandMask = commandBits
+        functionMask = functionBits
         ordinaryMask = ordinaryBits
         chordMask = chordBits
+        chordIndex = foundChordIndex
+        rightOptionIndex = foundRightOptionIndex
         ownFlags = flags
     }
 
@@ -365,7 +404,18 @@ private struct Phys {
     /// `hidden`: keys that are down but do not count, a clean chord's Space.
     init(_ keysDown: UInt16, _ run: WalkRun, hidden: UInt16 = 0) {
         let down = keysDown & ~hidden
-        ownAll = run.groupMasks.allSatisfy { down & $0 != 0 }
+        let count = run.groupMaskCount
+        var allOwn: Bool
+        switch count {
+        case 0: allOwn = true
+        case 1: allOwn = (down & run.groupMask0) != 0
+        case 2: allOwn = (down & run.groupMask0) != 0 && (down & run.groupMask1) != 0
+        case 3: allOwn = (down & run.groupMask0) != 0 && (down & run.groupMask1) != 0 && (down & run.groupMask2) != 0
+        default:
+            allOwn = true
+            for mask in run.groupMasks where (down & mask) == 0 { allOwn = false; break }
+        }
+        ownAll = allOwn
         let foreign = down & ~run.ownMask
         foreignAny = foreign != 0
         onlyShift = foreign != 0 && foreign & ~run.shiftMask == 0
@@ -415,89 +465,124 @@ private struct Edge {
     var releasedDirty = false
 }
 
-/// Lossless stack-only bitset for macOS keycodes 0..<128 (with overflow fallback for >= 128).
-private struct KeyBitSet: Hashable {
-    var lo: UInt64 = 0
-    var hi: UInt64 = 0
-    var extra: Set<UInt16>? = nil
-
-    init(_ set: Set<UInt16>) {
-        guard !set.isEmpty else { return }
-        for code in set {
-            if code < 64 {
-                lo |= UInt64(1) &<< code
-            } else if code < 128 {
-                hi |= UInt64(1) &<< (code - 64)
-            } else {
-                var overflow = extra ?? []
-                overflow.insert(code)
-                extra = overflow
-            }
-        }
-    }
+/// Exact step count for a `TimeInterval` confirm duration without repeated floating-point division in the hot loop.
+@inline(__always)
+private func confirmSteps(of confirm: TimeInterval) -> Int {
+    if confirm == 0 { return 0 }
+    if confirm == 0.15 { return 3 }
+    if confirm == 0.25 { return 5 }
+    return Int((confirm / 0.05).rounded())
 }
 
-/// Lossless stack-only representation of `wakes.map { max($0 - step, -2) }.sorted()`.
-/// Since `wakes` is a `Set<Int>`, every delta > -2 is unique and fits in `bits` (-1...62);
-/// `pastCount` tracks exact multiplicity of wakes clamped to -2.
-private struct WakeBitSet: Hashable {
-    var bits: UInt64 = 0
-    var pastCount: UInt8 = 0
-    var extra: [Int]? = nil
+/// Stack-only lossless set of wake steps (inline capacity 4, canonical nil-when-empty overflow).
+private struct WakeSet {
+    var w0: Int = 0
+    var w1: Int = 0
+    var w2: Int = 0
+    var w3: Int = 0
+    var count: UInt8 = 0
+    var extra: Set<Int>? = nil
 
-    init(wakes: Set<Int>, step: Int) {
-        guard !wakes.isEmpty else { return }
-        var overflow: [Int]? = nil
-        for wake in wakes {
-            let delta = max(wake - step, -2)
-            if delta == -2 {
-                if pastCount < UInt8.max {
-                    pastCount &+= 1
-                } else {
-                    if overflow == nil { overflow = [-2] } else { overflow!.append(-2) }
+    var isEmpty: Bool { count == 0 }
+
+    mutating func insert(_ value: Int) {
+        if count >= 1 && w0 == value { return }
+        if count >= 2 && w1 == value { return }
+        if count >= 3 && w2 == value { return }
+        if count >= 4 && w3 == value { return }
+        switch count {
+        case 0: w0 = value; count = 1
+        case 1: w1 = value; count = 2
+        case 2: w2 = value; count = 3
+        case 3: w3 = value; count = 4
+        default:
+            if extra == nil { extra = [value] } else { extra!.insert(value) }
+        }
+    }
+
+    mutating func remove(_ value: Int) {
+        if count == 0 { return }
+        var foundSlot = -1
+        if w0 == value { foundSlot = 0 }
+        else if count >= 2 && w1 == value { foundSlot = 1 }
+        else if count >= 3 && w2 == value { foundSlot = 2 }
+        else if count >= 4 && w3 == value { foundSlot = 3 }
+        if foundSlot >= 0 {
+            if let popped = extra?.popFirst() {
+                if extra!.isEmpty { extra = nil }
+                switch foundSlot {
+                case 0: w0 = popped
+                case 1: w1 = popped
+                case 2: w2 = popped
+                default: w3 = popped
                 }
-            } else if delta <= 62 {
-                bits |= UInt64(1) &<< UInt64(delta + 1)
             } else {
-                if overflow == nil { overflow = [delta] } else { overflow!.append(delta) }
+                let last: Int
+                switch count {
+                case 4: last = w3; w3 = 0
+                case 3: last = w2; w2 = 0
+                case 2: last = w1; w1 = 0
+                default: last = w0; w0 = 0
+                }
+                count &-= 1
+                if foundSlot < Int(count) {
+                    switch foundSlot {
+                    case 0: w0 = last
+                    case 1: w1 = last
+                    default: w2 = last
+                    }
+                }
+            }
+            return
+        }
+        guard extra != nil, extra!.remove(value) != nil else { return }
+        if extra!.isEmpty { extra = nil }
+    }
+
+    mutating func removeAll() {
+        w0 = 0; w1 = 0; w2 = 0; w3 = 0
+        count = 0
+        extra = nil
+    }
+
+    func minDue(atOrBefore step: Int) -> Int? {
+        if count == 0 { return nil }
+        var best: Int? = nil
+        if w0 <= step { best = w0 }
+        if count >= 2, w1 <= step, best == nil || w1 < best! { best = w1 }
+        if count >= 3, w2 <= step, best == nil || w2 < best! { best = w2 }
+        if count >= 4, w3 <= step, best == nil || w3 < best! { best = w3 }
+        if let extra {
+            for w in extra where w <= step {
+                if best == nil || w < best! { best = w }
             }
         }
-        if var overflow {
-            overflow.sort()
-            extra = overflow
-        }
+        return best
     }
-}
 
-/// The state of one search node. The machine is held as the four things it reads: the config, the flags-only modifier
-/// set, the physical keys and the spoilers of its keyboard picture, `barred`, `chordSpoiled` and the phase with ages in place of
-/// times. `ShortcutState.modifiers` is left out because nothing in the machine reads it.
-private struct StateKey: Hashable {
-    var down: UInt16
-    var seen: UInt16
-    var consumed: UInt16
-    var held: Held?
-    var wakes: WakeBitSet
-    var cfg: Int
-    var config: VoiceKeyMachine.Config?
-    var flags: ShortcutModifiers
-    var deviceKeys: KeyBitSet
-    var keysDown: KeyBitSet
-    var spoilers: KeyBitSet
-    var barred: Bool
-    var chordSpoiled: Bool
-    var phase: VoiceKeyMachine.Phase
-    var pointing: PointingNorm?
-    var refusing: Bool
-    var checker: Checker
-    /// How long the keyboard has been exactly the own set, read by an armed press, and without it, read by a tap's gap.
-    var aloneAge: Int?
-    var upAge: Int?
-    /// Runs K and K0: everything above for the second key, and what the pair itself and its rules remember.
-    var second: SlotKey?
-    var pairOwner: Int?
-    var pairBar: Int?
-    var pairCheck = PairCheck()
+    func minWake() -> Int? {
+        if count == 0 { return nil }
+        var best = w0
+        if count >= 2, w1 < best { best = w1 }
+        if count >= 3, w2 < best { best = w2 }
+        if count >= 4, w3 < best { best = w3 }
+        if let extra {
+            for w in extra where w < best { best = w }
+        }
+        return best
+    }
+
+    func allWithinLateWindow(step: Int) -> Bool {
+        if count == 0 { return true }
+        if step - w0 >= 1 { return false }
+        if count >= 2 && step - w1 >= 1 { return false }
+        if count >= 3 && step - w2 >= 1 { return false }
+        if count >= 4 && step - w3 >= 1 { return false }
+        if let extra {
+            for w in extra where step - w >= 1 { return false }
+        }
+        return true
+    }
 }
 
 /// What the pair's rules remember between steps: which key's turn is open, and which key's turn ended while a key was still down.
@@ -506,58 +591,249 @@ private struct PairCheck: Hashable {
     var ended: Int?
 }
 
-/// The second slot of a pair as the state key holds it.
-private struct SlotKey: Hashable {
-    var seen: UInt16
-    var wakes: WakeBitSet
-    var config: VoiceKeyMachine.Config?
-    var flags: ShortcutModifiers
-    var deviceKeys: KeyBitSet
-    var keysDown: KeyBitSet
-    var spoilers: KeyBitSet
-    var barred: Bool
-    var chordSpoiled: Bool
-    var phase: VoiceKeyMachine.Phase
-    var checker: Checker
-    var aloneAge: Int?
-    var upAge: Int?
-}
+/// Lossless direct 64-bit SplitMix64 state hasher covering the exact fields of the search state key without
+/// constructing intermediate structs or running dozens of uninlined generic `Hasher.combine` calls at `-Onone`.
+private struct FastStateHasher {
+    var h: UInt64 = 0x9E37_79B9_7F4A_7C15
 
-/// A pointing gesture with ages in place of times, capped at 0.45 s like the machine's phase: the confirm and the 0.25 s
-/// watchdog are inside it. The double Control tap (three timers in the gesture) is left out of the key: it only ever
-/// returns `doubleTapControl`, which no rule reads, and it never changes what `feed` decides about a hold.
-private struct PointingNorm: Hashable {
-    var state: ShortcutState
-    var active: Bool
-    var blocked: Bool
-    var waitForRelease: Bool
-    var activeAge: Int?
-    var armedAge: Int?
+    @inline(__always)
+    mutating func mix(_ value: UInt64) {
+        var x = value &+ 0x9E37_79B9_7F4A_7C15
+        x = (x ^ (x &>> 30)) &* 0xBF58_476D_1CE4_E5B9
+        x = (x ^ (x &>> 27)) &* 0x94D0_49BB_1331_11EB
+        x ^= x &>> 31
+        h = (h ^ x) &* 0x9E37_79B9_7F4A_7C15
+        h ^= h &>> 29
+    }
 
-    init(_ gesture: PointingKeyGesture, now: TimeInterval) {
+    @inline(__always)
+    mutating func mixBits(_ bits: KeyCodeBitSet) {
+        mix(bits.lo)
+        mix(bits.hi)
+        if let extra = bits.extra {
+            var acc: UInt64 = UInt64(extra.count) &* 0x517C_C1B7_2722_0A95
+            for code in extra {
+                var x = UInt64(code) &+ 0x9E37_79B9_7F4A_7C15
+                x = (x ^ (x &>> 30)) &* 0xBF58_476D_1CE4_E5B9
+                x = (x ^ (x &>> 27)) &* 0x94D0_49BB_1331_11EB
+                acc ^= x ^ (x &>> 31)
+            }
+            mix(acc | 1)
+        } else {
+            mix(0)
+        }
+    }
+
+    @inline(__always)
+    mutating func mixWakes(_ wakes: WakeSet, step: Int) {
+        if wakes.count == 0 {
+            mix(0)
+            return
+        }
+        var bits: UInt64 = 0
+        var pastCount: UInt64 = 0
+        var overflow: [Int]? = nil
+        @inline(__always) func add(_ wake: Int) {
+            let delta = max(wake - step, -2)
+            if delta == -2 {
+                pastCount &+= 1
+            } else if delta <= 62 {
+                bits |= UInt64(1) &<< UInt64(delta + 1)
+            } else {
+                if overflow == nil { overflow = [delta] } else { overflow!.append(delta) }
+            }
+        }
+        add(wakes.w0)
+        if wakes.count >= 2 { add(wakes.w1) }
+        if wakes.count >= 3 { add(wakes.w2) }
+        if wakes.count >= 4 { add(wakes.w3) }
+        if let extra = wakes.extra {
+            for w in extra { add(w) }
+        }
+        mix(bits)
+        mix(pastCount)
+        if var overflow {
+            overflow.sort()
+            mix(UInt64(overflow.count))
+            for d in overflow { mix(UInt64(bitPattern: Int64(d))) }
+        }
+    }
+
+    @inline(__always)
+    mutating func mixConfig(_ config: VoiceKeyMachine.Config?) {
+        guard let c = config else { mix(0); return }
+        var w: UInt64 = 1
+        if c.role == .dictation { w |= 1 << 1 }
+        switch c.mode {
+        case .hold: break
+        case .shared: w |= 1 << 2
+        case .toggle: w |= 2 << 2
+        }
+        if c.voiceOverHoldsKey { w |= 1 << 4 }
+        if let key = c.key {
+            w |= 1 << 5
+            w |= UInt64(key.modifiers.rawValue) << 6
+            switch key.side {
+            case .any: break
+            case .left: w |= 1 << 14
+            case .right: w |= 2 << 14
+            }
+            if let code = key.keyCode {
+                w |= 1 << 16
+                w |= UInt64(code) << 17
+            }
+        }
+        if let chord = c.chord {
+            w |= 1 << 33
+            w |= UInt64(chord) << 34
+        }
+        mix(w)
+        mix(c.confirm == 0 ? 0 : c.confirm.bitPattern)
+    }
+
+    @inline(__always)
+    mutating func mixPhase(_ phase: VoiceKeyMachine.Phase, now: TimeInterval) -> (armed: Bool, gapOpen: Bool) {
+        func age(_ time: TimeInterval) -> UInt64 { UInt64(min(9, max(0, Int(((now - time) / 0.05).rounded())))) }
+        func ahead(_ time: TimeInterval) -> UInt64 { UInt64(min(9, max(0, Int(((time - now) / 0.05).rounded())))) }
+        switch phase {
+        case .idle:
+            mix(1)
+            return (false, false)
+        case .latched:
+            mix(2)
+            return (false, false)
+        case .spent:
+            mix(3)
+            return (false, false)
+        case .armed(let since, let press):
+            let p: UInt64 = press == .first ? 0 : (press == .second ? 1 : 2)
+            mix(4 | (age(since) << 4) | (p << 8))
+            return (true, false)
+        case .holding(let since, let second, let check, let shifted):
+            mix(5 | (age(since) << 4) | (ahead(check) << 8) | (second ? (1 << 12) : 0) | (shifted ? (1 << 13) : 0))
+            return (false, false)
+        case .tapped(let at, let open):
+            mix(6 | (age(at) << 4) | (open ? (1 << 8) : 0))
+            return (false, open)
+        }
+    }
+
+    @inline(__always)
+    mutating func mixChecker(_ c: Checker) {
+        var w: UInt64 = 0
+        if c.turnOpen { w |= 1 << 0 }
+        if c.foreign { w |= 1 << 1 }
+        if c.shiftSeen { w |= 1 << 2 }
+        if c.cancelled { w |= 1 << 3 }
+        if c.bigger { w |= 1 << 4 }
+        if c.pressForeign { w |= 1 << 5 }
+        if c.ownWasDown { w |= 1 << 6 }
+        if c.chordClean { w |= 1 << 7 }
+        if c.chordForgiven { w |= 1 << 8 }
+        if c.spaceClean { w |= 1 << 9 }
+        if c.dirtySpaceAtPress { w |= 1 << 10 }
+        w |= UInt64(truncatingIfNeeded: c.presses & 0xFFFF) << 16
+        w |= UInt64(truncatingIfNeeded: c.pressAge & 0xFFFF) << 32
+        mix(w)
+    }
+
+    @inline(__always)
+    mutating func mixOptionalInt(_ value: Int?) {
+        if let value {
+            mix(1)
+            mix(UInt64(bitPattern: Int64(value)))
+        } else {
+            mix(0)
+        }
+    }
+
+    @inline(__always)
+    mutating func mixPointing(_ gesture: PointingKeyGesture, now: TimeInterval) {
         func age(_ time: TimeInterval?) -> Int? { time.map { min(9, max(0, Int(((now - $0) / 0.05).rounded()))) } }
-        state = gesture.state
-        active = gesture.isActive
-        blocked = gesture.blockedByVoiceOver
-        waitForRelease = gesture.waitForRelease
-        activeAge = age(gesture.activeSince)
-        armedAge = age(gesture.armedSince)
+        var flags: UInt64 = 1
+        flags |= UInt64(gesture.state.modifiers.rawValue) << 1
+        flags |= UInt64(gesture.state.flagModifiers.rawValue) << 9
+        if gesture.isActive { flags |= 1 << 17 }
+        if gesture.blockedByVoiceOver { flags |= 1 << 18 }
+        if gesture.waitForRelease { flags |= 1 << 19 }
+        mix(flags)
+        mixBits(gesture.state.deviceKeyBits)
+        mixBits(gesture.state.keysDownBits)
+        mixBits(gesture.state.spoilerBits)
+        mixOptionalInt(age(gesture.activeSince))
+        mixOptionalInt(age(gesture.armedSince))
+    }
+
+    @inline(__always)
+    func finish() -> Int {
+        var x = h
+        x = (x ^ (x &>> 30)) &* 0xBF58_476D_1CE4_E5B9
+        x = (x ^ (x &>> 27)) &* 0x94D0_49BB_1331_11EB
+        x ^= x &>> 31
+        return Int(bitPattern: UInt(truncatingIfNeeded: x))
     }
 }
 
-private extension VoiceKeyMachine {
-    /// The phase with ages in place of times, capped at 0.45 s, past every window (the longest is 0.4 s): the same
-    /// phase whenever it was reached. A key heard late is read at its own time inside one move, before any state is
-    /// recorded, and every key after it is stamped no earlier than the state, so the cap holds.
-    func normalizedPhase(at now: TimeInterval) -> Phase {
-        func age(_ time: TimeInterval) -> TimeInterval { Double(min(9, max(0, Int(((now - time) / 0.05).rounded())))) * 0.05 }
-        func ahead(_ time: TimeInterval) -> TimeInterval { Double(min(9, max(0, Int(((time - now) / 0.05).rounded())))) * 0.05 }
-        switch phase {
-        case .idle, .latched, .spent: return phase
-        case .armed(let since, let press): return .armed(since: age(since), press: press)
-        case .holding(let since, let second, let check, let shifted):
-            return .holding(since: age(since), second: second, check: ahead(check), shifted: shifted)
-        case .tapped(let at, let open): return .tapped(at: age(at), open: open)
+/// Concrete open-addressed hash set of pre-mixed 64-bit state hashes (avoids generic `Set<Int>` SipHash overhead at `-Onone`).
+private struct IntHashSet: Sendable {
+    private var table: [UInt64]
+    private var mask: Int
+    private(set) var count = 0
+    private var hasZero = false
+
+    init(expectedCapacity: Int = 64) {
+        var cap = 16
+        let target = max(16, expectedCapacity * 2)
+        while cap < target { cap <<= 1 }
+        table = [UInt64](repeating: 0, count: cap)
+        mask = cap - 1
+    }
+
+    @inline(__always)
+    func contains(_ key: Int) -> Bool {
+        let k = UInt64(bitPattern: Int64(key))
+        if k == 0 { return hasZero }
+        var slot = Int(truncatingIfNeeded: k) & mask
+        while true {
+            let cur = table[slot]
+            if cur == k { return true }
+            if cur == 0 { return false }
+            slot = (slot &+ 1) & mask
+        }
+    }
+
+    @inline(__always)
+    mutating func insert(_ key: Int) -> Bool {
+        let k = UInt64(bitPattern: Int64(key))
+        if k == 0 {
+            if hasZero { return false }
+            hasZero = true
+            count += 1
+            return true
+        }
+        if (count &+ 1) &* 2 >= table.count { grow() }
+        var slot = Int(truncatingIfNeeded: k) & mask
+        while true {
+            let cur = table[slot]
+            if cur == k { return false }
+            if cur == 0 {
+                table[slot] = k
+                count += 1
+                return true
+            }
+            slot = (slot &+ 1) & mask
+        }
+    }
+
+    private mutating func grow() {
+        let old = table
+        let newCap = old.count << 1
+        table = [UInt64](repeating: 0, count: newCap)
+        mask = newCap - 1
+        for k in old where k != 0 {
+            var slot = Int(truncatingIfNeeded: k) & mask
+            while table[slot] != 0 { slot = (slot &+ 1) & mask }
+            table[slot] = k
         }
     }
 }
@@ -597,7 +873,7 @@ private struct Sim {
     /// What the machine had been told when the key now arriving went down or up, and how late it arrives.
     var arriving: Arrival?
     var arrivalLag = 0
-    var wakes: Set<Int> = []
+    var wakes = WakeSet()
     var step = 0
     var cfg = 0
     var matcher = TileKeyMatcher()
@@ -606,6 +882,8 @@ private struct Sim {
     var refusing = false
     /// How many `start` effects the rules have seen. Not part of the key: the open turn is always the latest.
     var startCount = 0
+    /// Whether `feed` / `feedPair` record effects into `log`. Off during fast searches; on for replays, rest-press checks, and `retainEffectLog`.
+    var recordLog = true
 
     // Not part of the key: what the last move did.
     var edge = Edge()
@@ -623,13 +901,13 @@ private struct Sim {
     }
 
     /// What the rules keep for one slot, swapped in while that slot is judged.
-    struct Judge: Hashable {
+    struct Judge {
         var seen: UInt16 = 0
         var previouslySeen: UInt16 = 0
         var checker = Checker()
         var aloneSince: Int?
         var ownUpSince: Int? = 0
-        var wakes: Set<Int> = []
+        var wakes = WakeSet()
     }
 
     /// Judges the given slot from here on: its judge is swapped in and its machine read.
@@ -647,8 +925,6 @@ private struct Sim {
     var isLatchedNow: Bool { pair?.isLatched ?? machine.isLatched }
     var turnOpenNow: Bool { pair == nil ? checker.turnOpen : pairCheck.open != nil }
     var generationNow: Int { pair?.generation ?? machine.generation }
-    /// Every wake the rules are waiting for, of both slots (the primary is selected between steps).
-    var allWakes: Set<Int> { wakes.union(other.wakes) }
 
     init(_ run: WalkRun) {
         if !run.secondViews.isEmpty {
@@ -663,80 +939,112 @@ private struct Sim {
         pointing = gesture
     }
 
-    func key(_ run: WalkRun) -> StateKey {
+    func stateHash(_ run: WalkRun) -> Int {
         // The keyboard's own history is read only by a timer that is settled ahead of a key: a start of an armed press, a send
         // of a tap that waits out its gap.
         let m = machine
-        var armed = false, gapOpen = false
-        switch m.phase {
-        case .armed: armed = true
-        case .tapped(_, true): gapOpen = true
-        default: break
+        let time = now
+        var hasher = FastStateHasher()
+        let header = UInt64(down) | (UInt64(seen) << 16) | (UInt64(consumed) << 32)
+            | (UInt64(m.keys.flagModifiers.rawValue) << 48)
+            | (m.barred ? (UInt64(1) << 56) : 0)
+            | (m.chordSpoiled ? (UInt64(1) << 57) : 0)
+            | (refusing ? (UInt64(1) << 58) : 0)
+            | (UInt64(truncatingIfNeeded: cfg & 0x1F) << 59)
+        hasher.mix(header)
+        if cfg < 0 || cfg > 0x1F { hasher.mix(UInt64(bitPattern: Int64(cfg))) }
+        if let h = held {
+            let heldWord: UInt64 = 1 | (UInt64(h.kind.rawValue) << 1) | (UInt64(h.code) << 3)
+                | (UInt64(h.mods) << 19) | (UInt64(h.index) << 27) | (h.pressed ? (UInt64(1) << 35) : 0)
+            hasher.mix(heldWord)
+        } else {
+            hasher.mix(0)
         }
-        var out = StateKey(down: down, seen: seen, consumed: consumed, held: held,
-                 wakes: WakeBitSet(wakes: wakes, step: step), cfg: cfg,
-                 config: m.config, flags: m.keys.flagModifiers, deviceKeys: KeyBitSet(m.keys.deviceKeys),
-                 keysDown: KeyBitSet(m.keys.keysDown), spoilers: KeyBitSet(m.keys.spoilers), barred: m.barred, chordSpoiled: m.chordSpoiled,
-                 phase: m.normalizedPhase(at: now), pointing: pointing.map { PointingNorm($0, now: now) },
-                 refusing: refusing, checker: checker,
-                 aloneAge: armed ? aloneSince.map { min(9, step - $0) } : nil, upAge: gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
+        hasher.mixWakes(wakes, step: step)
+        hasher.mixConfig(m.config)
+        hasher.mixBits(m.keys.deviceKeyBits)
+        hasher.mixBits(m.keys.keysDownBits)
+        hasher.mixBits(m.keys.spoilerBits)
+        let (armed, gapOpen) = hasher.mixPhase(m.phase, now: time)
+        hasher.mixChecker(checker)
+        hasher.mixOptionalInt(armed ? aloneSince.map { min(9, step - $0) } : nil)
+        hasher.mixOptionalInt(gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
+        if let pointing {
+            hasher.mixPointing(pointing, now: time)
+        } else {
+            hasher.mix(0)
+        }
         if let pair {
             if activeSlot == 0 {
-                out.second = Self.slotKey(machine: pair.second, seen: other.seen, wakes: other.wakes,
-                                          checker: other.checker, aloneSince: other.aloneSince, ownUpSince: other.ownUpSince,
-                                          step: step, now: now)
+                Self.mixSlot(into: &hasher, machine: pair.second, seen: other.seen, wakes: other.wakes,
+                             checker: other.checker, aloneSince: other.aloneSince, ownUpSince: other.ownUpSince,
+                             step: step, now: time)
             } else {
-                out.second = Self.slotKey(machine: pair.second, seen: seen, wakes: wakes,
-                                          checker: checker, aloneSince: aloneSince, ownUpSince: ownUpSince,
-                                          step: step, now: now)
+                Self.mixSlot(into: &hasher, machine: pair.second, seen: seen, wakes: wakes,
+                             checker: checker, aloneSince: aloneSince, ownUpSince: ownUpSince,
+                             step: step, now: time)
             }
-            out.pairOwner = pair.owner.map { $0 == .primary ? 0 : 1 }
-            out.pairBar = pair.bar.map { $0 == .primary ? 0 : 1 }
-            out.pairCheck = pairCheck
+            let ownerBits: UInt64 = pair.owner.map { $0 == .primary ? 1 : 2 } ?? 0
+            let barBits: UInt64 = pair.bar.map { $0 == .primary ? 1 : 2 } ?? 0
+            let openBits: UInt64 = pairCheck.open.map { UInt64($0 + 1) } ?? 0
+            let endedBits: UInt64 = pairCheck.ended.map { UInt64($0 + 1) } ?? 0
+            hasher.mix(1 | (ownerBits << 1) | (barBits << 3) | (openBits << 5) | (endedBits << 9))
+        } else {
+            hasher.mix(0)
         }
-        return out
+        return hasher.finish()
     }
 
-    /// Encodes one slot as the state key holds it, without copying `Sim`.
-    private static func slotKey(machine: VoiceKeyMachine, seen: UInt16, wakes: Set<Int>, checker: Checker,
-                                aloneSince: Int?, ownUpSince: Int?, step: Int, now: TimeInterval) -> SlotKey {
-        var armed = false, gapOpen = false
-        switch machine.phase {
-        case .armed: armed = true
-        case .tapped(_, true): gapOpen = true
-        default: break
-        }
-        return SlotKey(seen: seen, wakes: WakeBitSet(wakes: wakes, step: step), config: machine.config,
-                       flags: machine.keys.flagModifiers, deviceKeys: KeyBitSet(machine.keys.deviceKeys),
-                       keysDown: KeyBitSet(machine.keys.keysDown), spoilers: KeyBitSet(machine.keys.spoilers),
-                       barred: machine.barred, chordSpoiled: machine.chordSpoiled,
-                       phase: machine.normalizedPhase(at: now), checker: checker,
-                       aloneAge: armed ? aloneSince.map { min(9, step - $0) } : nil,
-                       upAge: gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
+    private static func mixSlot(into hasher: inout FastStateHasher, machine: VoiceKeyMachine, seen: UInt16, wakes: WakeSet,
+                                checker: Checker, aloneSince: Int?, ownUpSince: Int?, step: Int, now: TimeInterval) {
+        let header = UInt64(seen) | (UInt64(machine.keys.flagModifiers.rawValue) << 16)
+            | (machine.barred ? (UInt64(1) << 24) : 0)
+            | (machine.chordSpoiled ? (UInt64(1) << 25) : 0)
+        hasher.mix(header)
+        hasher.mixWakes(wakes, step: step)
+        hasher.mixConfig(machine.config)
+        hasher.mixBits(machine.keys.deviceKeyBits)
+        hasher.mixBits(machine.keys.keysDownBits)
+        hasher.mixBits(machine.keys.spoilerBits)
+        let (armed, gapOpen) = hasher.mixPhase(machine.phase, now: now)
+        hasher.mixChecker(checker)
+        hasher.mixOptionalInt(armed ? aloneSince.map { min(9, step - $0) } : nil)
+        hasher.mixOptionalInt(gapOpen ? ownUpSince.map { min(9, step - $0) } : nil)
     }
 
+    @inline(__always)
     func liveModifiers(_ run: WalkRun) -> ShortcutModifiers {
-        var live: ShortcutModifiers = []
-        for (index, key) in run.keys.enumerated() where down & (UInt16(1) << UInt16(index)) != 0 {
-            if let flag = key.flag { live.insert(flag) }
-        }
-        return live
+        var raw: UInt8 = 0
+        if down & run.controlMask != 0 { raw |= ShortcutModifiers.control.rawValue }
+        if down & run.optionMask != 0 { raw |= ShortcutModifiers.option.rawValue }
+        if down & run.shiftMask != 0 { raw |= ShortcutModifiers.shift.rawValue }
+        if down & run.commandMask != 0 { raw |= ShortcutModifiers.command.rawValue }
+        if down & run.functionMask != 0 { raw |= ShortcutModifiers.function.rawValue }
+        return ShortcutModifiers(rawValue: raw)
     }
 
     func moves(_ run: WalkRun) -> [Move] {
         var out: [Move] = []
+        fillMoves(run, into: &out)
+        return out
+    }
+
+    func fillMoves(_ run: WalkRun, into out: inout [Move]) {
+        out.removeAll(keepingCapacity: true)
+        let live = liveModifiers(run)
         for index in run.keys.indices {
+            let bit = UInt16(1) << UInt16(index)
             // A restricted key is offered while its modifiers are down, or while it is down itself and can come up.
-            if let only = run.keys[index].onlyWith, down & (UInt16(1) << UInt16(index)) == 0, !liveModifiers(run).isSuperset(of: only) {
+            if let only = run.keys[index].onlyWith, down & bit == 0, !live.isSuperset(of: only) {
                 continue
             }
-            if run.carbon, run.chordMask == UInt16(1) << UInt16(index) {
+            if run.carbon, run.chordMask == bit {
                 out.append(.swallowed(index))
                 continue
             }
             out.append(.toggle(index))
             if held == nil { out.append(.toggleHeld(index)) }
-            if run.chord, run.chordMask == UInt16(1) << UInt16(index) { out.append(.swallowed(index)) }
+            if run.chord, run.chordMask == bit { out.append(.swallowed(index)) }
         }
         // Time passes while an event is held back: the main thread may be busy, and a wake runs on the same queue. Time
         // passes only inside one of the moves that end by handing the event over, for up to `lagLimit` steps, so no state
@@ -747,7 +1055,7 @@ private struct Sim {
             if !run.pointing, run.late {
                 for steps in lags {
                     out.append(.catchUp(steps))
-                    if run.late { out.append(.busy(steps)) }
+                    out.append(.busy(steps))
                 }
             }
         }
@@ -756,11 +1064,14 @@ private struct Sim {
         if run.configs.count > 1, held == nil { out.append(.flip) }
         if held == nil, down & run.ordinaryMask == 0 { out.append(.interrupt) }
         // A due timer may wait for the next event, for up to one step past its time.
-        if run.late, held == nil, !allWakes.isEmpty, allWakes.allSatisfy({ step - $0 < 1 }) { out.append(.waitLate) }
+        if run.late, held == nil, (!wakes.isEmpty || !other.wakes.isEmpty),
+           wakes.allWithinLateWindow(step: step), other.wakes.allWithinLateWindow(step: step) {
+            out.append(.waitLate)
+        }
         if run.quietFlip, run.configs.count > 1 { out.append(.flipQuiet) }
         if run.refusal { out.append(.refusing) }
         // The mouse is offered while Right Option is held: the second key's turn is armed or open.
-        if run.mouse, pair != nil, let index = run.keys.firstIndex(where: { $0.code == 61 }), down & (UInt16(1) << UInt16(index)) != 0 {
+        if run.mouse, pair != nil, let index = run.rightOptionIndex, down & (UInt16(1) << UInt16(index)) != 0 {
             out.append(.mouse)
         }
         if run.missed, held == nil {
@@ -770,7 +1081,6 @@ private struct Sim {
                 if down & bit != 0, seen & bit != 0, consumed & bit == 0 { out.append(.missUp(index)) }
             }
         }
-        return out
     }
 
     /// The moves of the plain walk: the keys, a short and a long wait, and an abandon.
@@ -871,8 +1181,7 @@ private struct Sim {
         }
         // An ordinary key goes through the real tiling matcher first. A key it consumes never reaches the monitors:
         // it comes back as the forwarded event, at once, and so ahead of a monitor event that was held back.
-        let marked = TileKeymap.fnMarkedKeyCodes.contains(key.code)
-        let mods = marked ? live.union(.function) : live
+        let mods = key.fnMarked ? live.union(.function) : live
         let tile = TileKeyEvent(phase: pressing ? .down : .up, keyCode: key.code, modifiers: mods)
         let decision = matcher.decide(tile, keymap: Self.keymap, gate: Self.gate)
         if let forwarded = decision.monitorEvent(for: tile) {
@@ -887,11 +1196,13 @@ private struct Sim {
     private mutating func advance(_ run: WalkRun, deliver: Bool = true) {
         step += 1
         // The press ages under the confirm the machine knows; a config change that has not reached it yet changes nothing.
-        let confirmSteps = Int(((machine.config ?? run.configs[cfg]).confirm / 0.05).rounded())
-        if checker.ownWasDown, confirmSteps > 0 { checker.pressAge = min(checker.pressAge + 1, confirmSteps) }
-        if let pair, let view = run.secondViews.first {
-            let secondSteps = Int(((pair.second.config ?? view.configs[min(cfg, view.configs.count - 1)]).confirm / 0.05).rounded())
-            if other.checker.ownWasDown, secondSteps > 0 { other.checker.pressAge = min(other.checker.pressAge + 1, secondSteps) }
+        if checker.ownWasDown {
+            let steps = confirmSteps(of: (machine.config ?? run.configs[cfg]).confirm)
+            if steps > 0 { checker.pressAge = min(checker.pressAge + 1, steps) }
+        }
+        if let pair, other.checker.ownWasDown, let view = run.secondViews.first {
+            let secondSteps = confirmSteps(of: (pair.second.config ?? view.configs[min(cfg, view.configs.count - 1)]).confirm)
+            if secondSteps > 0 { other.checker.pressAge = min(other.checker.pressAge + 1, secondSteps) }
         }
         if deliver { drainWakes(run) }
     }
@@ -918,11 +1229,21 @@ private struct Sim {
 
     /// Delivers every tick that is due, as the adapter would: each with the modifiers that are really down.
     private mutating func drainWakes(_ run: WalkRun) {
+        if wakes.isEmpty && other.wakes.isEmpty { return }
         var guardCount = 0
         while guardCount < 100 {
-            let mine = wakes.filter { $0 <= step }.min()
-            let theirs = other.wakes.filter { $0 <= step }.min()
-            guard let due = [mine, theirs].compactMap({ $0 }).min() else { break }
+            let mine = wakes.minDue(atOrBefore: step)
+            let theirs = other.wakes.minDue(atOrBefore: step)
+            let due: Int
+            if let m = mine, let t = theirs {
+                due = min(m, t)
+            } else if let m = mine {
+                due = m
+            } else if let t = theirs {
+                due = t
+            } else {
+                break
+            }
             guardCount += 1
             if mine == due { wakes.remove(due) } else { other.wakes.remove(due) }
             feed(.tick(at: now, live: liveModifiers(run)), .tick, run)
@@ -958,18 +1279,20 @@ private struct Sim {
         let owed = due?.effects ?? []
         let effects = handle(event, config: config)
         forgetDroppedSpace(after: event, run)
-        log += effects
+        if recordLog && !effects.isEmpty { log += effects }
         // A wake belongs to the phase that asked for it. Once the phase has changed the old ones are dropped, so a
         // phase that forgets to ask for its own wake is caught, not covered by a stale one.
-        if stage != before { wakes.removeAll() }
+        if stage != before, !wakes.isEmpty { wakes.removeAll() }
         for effect in effects {
-            if case .wake(let after) = effect { wakes.insert(step + Int((after / 0.05).rounded())) }
+            if case .wake(let after) = effect { wakes.insert(step + confirmSteps(of: after)) }
         }
         if owed.isEmpty {
             noteKey(key, run)
             noteLive(event, acting: ticking && !configChange, run)
-            checkEffects(effects, wasLatched: wasLatched, kind: kind, config: config, configChange: configChange,
-                         seenBefore: seenBefore, run)
+            if !effects.isEmpty {
+                checkEffects(effects, wasLatched: wasLatched, kind: kind, config: config, configChange: configChange,
+                             seenBefore: seenBefore, run)
+            }
         } else {
             // A timer that was due before the key acts first, and its effects are read on the keyboard as it was.
             let timer = Array(effects.prefix(owed.count))
@@ -1012,13 +1335,15 @@ private struct Sim {
                                    mouse: Bool = false) {
         guard let view = run.secondViews.first else { return }
         if key != nil { sweepStale(run); injectSwallowedSpace(event, run) }
-        let views = [run, view]
-        let configs = [run.configs[cfg], view.configs[min(cfg, view.configs.count - 1)]]
+        let config0 = run.configs[cfg]
+        let config1 = view.configs[min(cfg, view.configs.count - 1)]
         let stampStep = step - arrivalLag
-        var pre = [Pre(), Pre()]
+        var pre0 = Pre()
+        var pre1 = Pre()
         for slot in 0..<2 {
             select(slot)
-            let config = configs[slot], slotRun = views[slot]
+            let config = slot == 0 ? config0 : config1
+            let slotRun = slot == 0 ? run : view
             var p = Pre()
             p.seenBefore = seen
             p.wasLatched = machine.isLatched
@@ -1036,36 +1361,44 @@ private struct Sim {
             }
             if key != nil, !p.configChange, case .key(let shortcut, let time) = event { p.owed = overdue(config, at: time, event: shortcut) }
             if p.owed != nil { p.dueAt = dueTime(config) }
-            pre[slot] = p
+            if slot == 0 { pre0 = p } else { pre1 = p }
         }
         select(0)
         let strays = pair?.strays ?? 0
         let barBefore = pair?.bar
         let ownerBefore = pair?.owner
         let time = now
-        let tagged = (mouse ? pair?.mouseDownTagged(at: time, primary: configs[0], second: configs[1])
-                            : pair?.handleTagged(event, primary: configs[0], second: configs[1])) ?? []
+        let tagged = (mouse ? pair?.mouseDownTagged(at: time, primary: config0, second: config1)
+                            : pair?.handleTagged(event, primary: config0, second: config1)) ?? []
         let trace = pair?.trace ?? []
-        log += tagged.map(\.effect)
+        if pair?.trace.isEmpty == false { pair?.trace = [] }
+        if recordLog && !tagged.isEmpty {
+            for item in tagged { log.append(item.effect) }
+        }
         for slot in 0..<2 {
             select(slot)
-            let config = configs[slot], slotRun = views[slot], p = pre[slot]
-            let raw = trace.filter { $0.slot == (slot == 0 ? .primary : .second) }
+            let config = slot == 0 ? config0 : config1
+            let slotRun = slot == 0 ? run : view
+            let p = slot == 0 ? pre0 : pre1
+            let targetSlot: TalkKeyPair.Slot = slot == 0 ? .primary : .second
+            let raw = trace.isEmpty ? [] : trace.filter { $0.slot == targetSlot }
             let owed = p.owed?.effects ?? []
             edge = Edge()
             arriving = p.arriving
             arrivingChord = p.arrivingChord
             forgetDroppedSpace(after: event, slotRun)
             // A wake belongs to the phase of the slot that asked for it.
-            if stage != p.stage { wakes.removeAll() }
+            if stage != p.stage, !wakes.isEmpty { wakes.removeAll() }
             for entry in raw where entry.emitted {
-                if case .wake(let after) = entry.effect { wakes.insert(step + Int((after / 0.05).rounded())) }
+                if case .wake(let after) = entry.effect { wakes.insert(step + confirmSteps(of: after)) }
             }
             if owed.isEmpty {
                 noteKey(key, slotRun)
                 noteLive(event, acting: p.ticking && !p.configChange, slotRun)
-                checkEffects(raw.filter(\.emitted).map(\.effect), wasLatched: p.wasLatched, kind: kind, config: config,
-                             configChange: p.configChange, seenBefore: p.seenBefore, slotRun)
+                if !raw.isEmpty {
+                    checkEffects(raw.filter(\.emitted).map(\.effect), wasLatched: p.wasLatched, kind: kind, config: config,
+                                 configChange: p.configChange, seenBefore: p.seenBefore, slotRun)
+                }
             } else {
                 let timerRaw = Array(raw.prefix(owed.count))
                 if timerRaw.map(\.effect) != owed { found.append("an overdue timer did not act before the key that came after it: \(raw.map(\.effect))") }
@@ -1085,11 +1418,18 @@ private struct Sim {
             checkEnd(wasLatched: p.wasLatched, seenBefore: p.seenBefore, key: key, config: config, slotRun)
         }
         select(0)
-        judgeTimeOrder(trace: trace, owed: pre.map { $0.owed?.effects.count ?? 0 }, seenBefore: pre[0].seenBefore, barBefore: barBefore,
-                       ownerBefore: ownerBefore)
-        judgeDueOrder(trace: trace, owed: pre.map { $0.owed?.effects.count ?? 0 }, due: pre.map(\.dueAt))
-        judgePair(trace.filter(\.emitted), event, strays: strays, seenBefore: pre[0].seenBefore)
-        runOwner(tagged.map(\.effect), config: configs[0], run)
+        if !trace.isEmpty {
+            let owedCounts = [pre0.owed?.effects.count ?? 0, pre1.owed?.effects.count ?? 0]
+            judgeTimeOrder(trace: trace, owed: owedCounts, seenBefore: pre0.seenBefore, barBefore: barBefore,
+                           ownerBefore: ownerBefore)
+            judgeDueOrder(trace: trace, owed: owedCounts, due: [pre0.dueAt, pre1.dueAt])
+            judgePair(trace.filter(\.emitted), event, strays: strays, seenBefore: pre0.seenBefore)
+        } else {
+            judgePair([], event, strays: strays, seenBefore: pre0.seenBefore)
+        }
+        if !tagged.isEmpty {
+            runOwner(tagged.map(\.effect), config: config0, run)
+        }
         if drain, held == nil, kind != .tick, kind != .sweep, kind != .echo { drainWakes(run) }
     }
 
@@ -1191,8 +1531,8 @@ private struct Sim {
     /// the flags it had before this event, at the time of that event (not the time it is heard).
     private mutating func injectSwallowedSpace(_ event: VoiceKeyMachine.Event, _ run: WalkRun) {
         guard run.chord, run.injection, pointing == nil, case .key(.flags, let time) = event, run.configs[cfg].chord != nil,
-              down & run.chordMask != 0, !machine.keys.keysDown.contains(WalkKey.space.code),
-              let index = run.keys.indices.first(where: { run.chordMask == UInt16(1) << UInt16($0) }) else { return }
+              down & run.chordMask != 0, !machine.keys.keysDownBits.contains(WalkKey.space.code),
+              let index = run.chordIndex else { return }
         feed(.key(.keyDown(keyCode: WalkKey.space.code, modifiers: machine.keys.flagModifiers), at: time), .key, run, key: (index, true))
     }
 
@@ -1205,7 +1545,7 @@ private struct Sim {
         case .tick, .interrupt: break
         default: return
         }
-        guard run.chord, pointing == nil, seen & run.chordMask != 0, !machine.keys.keysDown.contains(WalkKey.space.code) else { return }
+        guard run.chord, pointing == nil, seen & run.chordMask != 0, !machine.keys.keysDownBits.contains(WalkKey.space.code) else { return }
         seen &= ~run.chordMask
         seenChanged(run)
     }
@@ -1217,8 +1557,10 @@ private struct Sim {
         if pressed { seen |= bit } else { seen &= ~bit }
         seenChanged(run)
         // A key heard late was pressed that long ago: the press has been down for that time already.
-        let confirmSteps = Int(((machine.config ?? run.configs[cfg]).confirm / 0.05).rounded())
-        if edge.cameDown, confirmSteps > 0 { checker.pressAge = min(arrivalLag, confirmSteps) }
+        if edge.cameDown {
+            let steps = confirmSteps(of: (machine.config ?? run.configs[cfg]).confirm)
+            if steps > 0 { checker.pressAge = min(arrivalLag, steps) }
+        }
     }
 
     /// A due tick of an armed press or a running hold carries the modifiers the system reports, and the machine has to read
@@ -1292,7 +1634,7 @@ private struct Sim {
                !modifiers.subtracting(.function).subtracting(machine.keys.flagModifiers).subtracting(key.modifiers).isEmpty {
                 return nil
             }
-            return Overdue(effects: press == .ending ? [.send] : [.start, .wake(after: 0.25)], steps: Int((delay / 0.05).rounded()), gap: false)
+            return Overdue(effects: press == .ending ? [.send] : [.start, .wake(after: 0.25)], steps: confirmSteps(of: delay), gap: false)
         default:
             return nil
         }
@@ -1323,8 +1665,7 @@ private struct Sim {
     /// The adapter asks the system which ordinary keys are down before a key event, while the picture holds any, and the
     /// machine drops the others. The rules follow: a key the system says is up is up.
     private mutating func sweepStale(_ run: WalkRun) {
-        let held = pointing?.state.keysDown ?? machine.keys.keysDown
-        guard !held.isEmpty else { return }
+        guard !(pointing?.state.keysDownBits.isEmpty ?? machine.keys.keysDownBits.isEmpty) else { return }
         var live: Set<UInt16> = []
         for (index, key) in run.keys.enumerated() where key.flag == nil {
             if down & (UInt16(1) << UInt16(index)) != 0 { live.insert(key.code) }
@@ -1347,8 +1688,10 @@ private struct Sim {
     /// What the owner does with the effects of one call, in order: it stops listening when a turn is sent or cancelled
     /// and says so, naming its turn, and it may refuse a turn it is asked to start.
     private mutating func runOwner(_ effects: [VoiceKeyMachine.Effect], config: VoiceKeyMachine.Config, _ run: WalkRun) {
-        guard pointing == nil else { return }
-        var owner = startCount - effects.filter { $0 == .start }.count
+        guard pointing == nil, !effects.isEmpty else { return }
+        var starts = 0
+        for effect in effects where effect == .start { starts += 1 }
+        var owner = startCount - starts
         for effect in effects {
             switch effect {
             case .start:
@@ -1550,7 +1893,7 @@ private struct Report: Sendable {
     var ruleChecks = 0
     var seconds = 0.0
     var violations: [String] = []
-    var visited: Set<Int> = []
+    var visited = IntHashSet(expectedCapacity: 16)
     /// FNV-1a of the visited state ids, sorted. Swift's hash values are stable for one process.
     var coverageHash: UInt64 = 0
 }
@@ -1573,30 +1916,55 @@ private func path(_ run: WalkRun, to index: Int, parents: [Int], via: [Move]) ->
 
 /// The rest states already pressed, so a state that comes to rest where an earlier one did is not pressed again.
 private final class RestMemo {
-    var seen: Set<Int> = []
+    var seen = IntHashSet(expectedCapacity: 64)
 }
 
 /// The rest check of one state, on a copy: let go of everything, wait 0.5 s, press the own set (I8, last clause of I4).
 /// What the press does depends only on the state at rest, which a great many states share, so it is tried once for each.
 private func restCheck(_ sim: Sim, _ run: WalkRun, memo: RestMemo? = nil) -> [String] {
     var base = sim
-    base.found = []
-    base.apply(.deliver, run)
-    for index in run.keys.indices where base.down & (UInt16(1) << UInt16(index)) != 0 { base.apply(.toggle(index), run) }
-    base.apply(.deliver, run)
-    for _ in 0..<10 { base.apply(.wait, run) }
+    if !base.found.isEmpty { base.found = [] }
+    if base.held != nil { base.apply(.deliver, run) }
+    if base.down != 0 {
+        for index in run.keys.indices where base.down & (UInt16(1) << UInt16(index)) != 0 {
+            base.apply(.toggle(index), run)
+        }
+        if base.held != nil { base.apply(.deliver, run) }
+    }
+    var remaining = 10
+    while remaining > 0 {
+        if !base.checker.ownWasDown && !base.other.checker.ownWasDown {
+            let m1 = base.wakes.minWake()
+            let m2 = base.other.wakes.minWake()
+            let nextWake: Int?
+            if let a = m1, let b = m2 { nextWake = min(a, b) } else { nextWake = m1 ?? m2 }
+            guard let due = nextWake else {
+                base.step += remaining
+                break
+            }
+            let skip = due - base.step - 1
+            if skip > 0 {
+                let jump = min(skip, remaining)
+                base.step += jump
+                remaining -= jump
+                if remaining == 0 { break }
+            }
+        }
+        base.apply(.wait, run)
+        remaining -= 1
+    }
     var out = base.found
-    base.found = []
+    if !base.found.isEmpty { base.found = [] }
     if base.turnOpenNow != base.isLatchedNow {
         out.append("I4: with every key up and every timer run out, a turn is open and the machine is not hands-free (or the reverse)")
     }
-    if let memo, !memo.seen.insert(base.key(run).hashValue).inserted { return out }
+    if let memo, !memo.seen.insert(base.stateHash(run)) { return out }
     let config = run.configs[base.cfg]
     guard config.key != nil, !config.voiceOverHoldsKey else { return out }
     let ownIndices = run.keys.indices.filter { run.ownMask & (UInt16(1) << UInt16($0)) != 0 }
     // I8c: from rest, pressing the own set and then Space acts as I8.
     var orders: [(slot: Int, order: [Int])] = [(0, ownIndices), (0, ownIndices.reversed())]
-    if run.chord, let space = run.keys.indices.first(where: { run.chordMask == UInt16(1) << UInt16($0) }) {
+    if run.chord, let space = run.chordIndex {
         orders.append((0, ownIndices + [space]))
     }
     // I8p: from rest, pressing exactly either talk key's set acts, and when a hands-free turn is open only the key that opened
@@ -1606,13 +1974,14 @@ private func restCheck(_ sim: Sim, _ run: WalkRun, memo: RestMemo? = nil) -> [St
         for set in run.pressSets {
             let indices = set.codes.compactMap { code in run.keys.firstIndex { $0.code == code } }
             orders += [(set.slot, indices), (set.slot, indices.reversed())]
-            if set.slot == 0, run.chord, let space = run.keys.indices.first(where: { run.chordMask == UInt16(1) << UInt16($0) }) {
+            if set.slot == 0, run.chord, let space = run.chordIndex {
                 orders.append((0, indices + [space]))
             }
         }
     }
     for (slot, order) in orders {
         var sim = base
+        sim.recordLog = true
         sim.log = []
         let wasLatched = sim.isLatchedNow
         let owner = base.pair?.owner.map { $0 == .primary ? 0 : 1 }
@@ -1630,7 +1999,7 @@ private func restCheck(_ sim: Sim, _ run: WalkRun, memo: RestMemo? = nil) -> [St
             tap(&sim); tap(&sim)
         } else {
             for index in order { sim.apply(.toggle(index), run) }
-            let steps = slotConfig.mode == .shared ? 7 : Int((slotConfig.confirm / 0.05).rounded()) + 2
+            let steps = slotConfig.mode == .shared ? 7 : confirmSteps(of: slotConfig.confirm) + 2
             for _ in 0..<steps { sim.apply(.wait, run) }
         }
         // A config change that is waiting for this press ends a hands-free turn by cancelling it, then the press acts.
@@ -1771,15 +2140,15 @@ private func runSearch(_ run: WalkRun, stopAtFirst: Bool, until: String?,
     var report = Report()
     let expectedCapacity = stopAfterStates.map { min($0 + 64, walkSearchStateBudget) }
         ?? (VoiceKeyWalkOrder.sizes[run.name]?.states ?? 4_096)
-    var seen: Set<Int> = []
-    seen.reserveCapacity(expectedCapacity)
+    var seen = IntHashSet(expectedCapacity: expectedCapacity)
     var visitedIDs: [Int] = []
     visitedIDs.reserveCapacity(expectedCapacity)
     let parents = [0]
     let via: [Move] = [.wait]
-    let root = Sim(run)
-    let rootID = root.key(run).hashValue
-    seen.insert(rootID)
+    var root = Sim(run)
+    root.recordLog = retainEffectLog
+    let rootID = root.stateHash(run)
+    _ = seen.insert(rootID)
     visitedIDs.append(rootID)
     var seenRules: Set<String> = []
     let memo = RestMemo()
@@ -1803,6 +2172,8 @@ private func runSearch(_ run: WalkRun, stopAtFirst: Bool, until: String?,
     var head = 0
     var expanded = 0
     let breadthFirstOrder = breadthFirst || stopAtFirst || until != nil
+    var offered: [Move] = []
+    offered.reserveCapacity(32)
     while head < stack.count {
         let current: Sim
         if breadthFirstOrder {
@@ -1831,24 +2202,25 @@ private func runSearch(_ run: WalkRun, stopAtFirst: Bool, until: String?,
         if stopAtFirst, !report.violations.isEmpty { break }
         if let until, report.violations.contains(where: { $0.hasPrefix(until) }) { break }
         var sim = current
-        if !retainEffectLog { sim.log.removeAll() }
+        if !retainEffectLog && !sim.log.isEmpty { sim.log.removeAll() }
         expanded += 1
         report.ruleChecks += 1
-        let offered = sim.moves(run)
+        sim.fillMoves(run, into: &offered)
         report.orders += offered.count
-        record(restCheck(sim, run, memo: memo), at: 0, move: nil)
+        let restViolations = restCheck(sim, run, memo: memo)
+        if !restViolations.isEmpty { record(restViolations, at: 0, move: nil) }
         for move in offered {
             if countCopies { walkLogEffectsCopied.add(sim.log.count) }
             var next = sim
-            next.found = []
+            if !next.found.isEmpty { next.found = [] }
             next.apply(move, run)
             report.moves += 1
             report.ruleChecks += 1
-            record(next.found, at: 0, move: nil)
-            let key = next.key(run).hashValue
-            if seen.insert(key).inserted {
+            if !next.found.isEmpty { record(next.found, at: 0, move: nil) }
+            let key = next.stateHash(run)
+            if seen.insert(key) {
                 visitedIDs.append(key)
-                if !retainEffectLog { next.log.removeAll() }
+                if !retainEffectLog && !next.log.isEmpty { next.log.removeAll() }
                 stack.append(next)
             }
         }
@@ -1903,9 +2275,8 @@ private func replayWithLog(_ run: WalkRun, _ names: [String]) -> (found: [String
     return (out + restCheck(sim, run), effects)
 }
 
-/// Bounds concurrent CPU-bound walks to the host's core count and runs them at utility QoS so
-/// twenty walks never thrash cache or starve async/network tests on 3-core CI runners.
-/// Schedules waiting walks largest-first (LPT) so all cores finish together with minimal tail idle time.
+/// Bounds concurrent CPU-bound walks to the host's core count so twenty walks never thrash cache or starve
+/// async/network tests on 3-core CI runners. Schedules waiting walks largest-first (LPT) so all cores finish together.
 private actor WalkGate {
     static let shared = WalkGate(limit: max(1, ProcessInfo.processInfo.activeProcessorCount))
     private let limit: Int
@@ -1917,7 +2288,7 @@ private actor WalkGate {
     init(limit: Int) { self.limit = limit }
 
     /// Lets the fast async/network tests in `ZeusCoreTests` finish on idle cores before
-    /// starting the 28-minute state-space walks. Skipped when `WALK_ONLY` selects a walk directly.
+    /// starting the state-space walks. Skipped when `WALK_ONLY` selects a walk directly.
     private func waitForFastTests() async {
         if warmedUp { return }
         if !(ProcessInfo.processInfo.environment["WALK_ONLY"] ?? "").isEmpty {
@@ -1928,7 +2299,7 @@ private actor WalkGate {
         if let existing = warmupTask {
             task = existing
         } else {
-            task = Task.detached { try? await Task.sleep(for: .seconds(35)) }
+            task = Task.detached { try? await Task.sleep(for: .seconds(8)) }
             warmupTask = task
         }
         await task.value
@@ -1960,7 +2331,7 @@ private actor WalkGate {
     }
 }
 
-/// Runs a long synchronous job on a dedicated utility-QoS thread and hands its result back to the awaiting test.
+/// Runs a long synchronous job on a dedicated thread and hands its result back to the awaiting test.
 private enum WalkThread {
     private final class Box<T: Sendable>: @unchecked Sendable {
         let work: @Sendable () -> T
@@ -1977,7 +2348,7 @@ private enum WalkThread {
                 done.resume()
             }
             #if canImport(Darwin)
-            thread.qualityOfService = .utility
+            thread.qualityOfService = .default
             #endif
             thread.stackSize = 8 << 20
             thread.start()
@@ -2003,7 +2374,7 @@ private actor FullWalkStore {
         }
         if let cached = completed[walk.name] { return cached }
         if let task = inFlight[walk.name] { return await task.value }
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .medium) {
             await WalkThread.run(priority: priority) { search(walk, useCache: false) }
         }
         inFlight[walk.name] = task
@@ -2024,7 +2395,7 @@ private actor FullWalkStore {
     fileprivate func everyOrderOfPressesKeepsTheRules(run: WalkRun) async {
         // The search is CPU bound for seconds to minutes. On Swift's cooperative pool it would hold a thread the whole
         // time, and on a 3-core runner the walks hold every thread, so async tests elsewhere cannot resume while their
-        // deadlines run. Each walk runs on a bounded utility-QoS thread and shares one cached run per name.
+        // deadlines run. Each walk runs on a bounded dedicated thread and shares one cached run per name.
         let report = await FullWalkStore.shared.run(run)
         print("voice key walk \(run.name): \(report.states) states, \(report.moves) moves, \(String(format: "%.2f", report.seconds)) s")
         #expect(report.violations.isEmpty, "\(run.name): \(report.violations.joined(separator: "\n"))")
@@ -2305,7 +2676,7 @@ private actor FullWalkStore {
                 next.apply(move, run)
                 sequences += 1
                 let trail = trail + [move]
-                if !visited.contains(next.key(run).hashValue), strangers < 3 {
+                if !visited.contains(next.stateHash(run)), strangers < 3 {
                     strangers += 1
                     problems.append("a state the search did not reach after: \(trail.map { $0.text(run) }.joined(separator: ", "))")
                 }

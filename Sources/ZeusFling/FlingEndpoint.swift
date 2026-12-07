@@ -79,6 +79,8 @@ public final class FlingTestHooks: @unchecked Sendable {
     public var spoofHelloID: String?
     /// Pretend the destination volume has this much room.
     public var freeBytes: Int64?
+    /// Shorten the un-handshaken connection timeout for loopback tests; production keeps `FlingLimits.handshakeTimeout`.
+    public var handshakeTimeoutSeconds: TimeInterval?
     public var diagnostics: (@Sendable (String) -> Void)?
     public init() {}
 }

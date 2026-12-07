@@ -124,6 +124,7 @@ final class ExplanationController {
     /// Turns ended because a 3D edit named a missing part or a stale scene revision.
     private(set) var rejectedModelEdits = 0
     private let processSample: () -> (cpuSeconds: Double?, physicalFootprintBytes: UInt64?)
+    private let saveDebounce: Duration
 
     init(provider: any ExplanationModelProviding, speechProvider: any SpeechOutputProvider,
          player: ExplanationAudioPlayer = .init(), microphone: ExplanationMicrophone = .init(),
@@ -132,6 +133,7 @@ final class ExplanationController {
          storeFactory: (() throws -> ExplanationHistoryStore)? = nil,
          acquireAudio: @escaping () throws -> Void = {}, releaseAudio: @escaping () -> Void = {},
          diagnosticsClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
+         saveDebounce: Duration = .milliseconds(250),
          processSample: @escaping () -> (cpuSeconds: Double?, physicalFootprintBytes: UInt64?) = {
              #if canImport(AppKit)
              let sample = ProcessEnergy.sample()
@@ -149,7 +151,7 @@ final class ExplanationController {
         self.desktopCard = desktopCard
         self.store = store; self.storeFactory = storeFactory
         self.acquireAudio = acquireAudio; self.releaseAudio = releaseAudio
-        self.diagnostics = .init(clock: diagnosticsClock); self.processSample = processSample
+        self.diagnostics = .init(clock: diagnosticsClock); self.saveDebounce = saveDebounce; self.processSample = processSample
         player.onObservation = { [weak self] observation in self?.observed(observation) }
         screenContext.onInvalidation = { [weak self] _ in self?.overlay.hide() }
     }
@@ -866,7 +868,7 @@ final class ExplanationController {
         saveWork = Task { [weak self] in
             guard let self else { return }
             // Coalesce rapid cues; the serial worker retains per-record compare-and-swap receipts.
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: self.saveDebounce)
             while let snapshot = self.pendingSaves.values.first {
                 self.pendingSaves[snapshot.id] = nil
                 self.savingSnapshot = snapshot

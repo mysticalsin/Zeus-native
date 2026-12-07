@@ -50,6 +50,9 @@ SWIFT_ARGS=()
 if [ "${ZEUS_POINTING_SYMBOLS:-0}" = 1 ]; then
   SWIFT_ARGS+=(-Xswiftc -g)
 fi
+if [ "${ZEUS_BUNDLE_BUILD_TESTS:-0}" = 1 ] && [ "$CONFIG" = debug ] && [ "${RELEASE:-0}" != 1 ]; then
+  SWIFT_ARGS+=(--build-tests --jobs "${ZEUS_BUILD_JOBS:-4}")
+fi
 swift build -c "$CONFIG" ${SWIFT_ARGS[@]+"${SWIFT_ARGS[@]}"}
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 

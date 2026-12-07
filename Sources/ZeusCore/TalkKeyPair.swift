@@ -74,7 +74,7 @@ public struct TalkKeyPair: Sendable, Equatable {
 
     private func machine(_ slot: Slot) -> VoiceKeyMachine { slot == .primary ? primary : second }
 
-    private var allUp: Bool { keys.flagModifiers.isEmpty && keys.keysDown.isEmpty }
+    private var allUp: Bool { keys.flagModifiers.isEmpty && keys.keysDownBits.isEmpty }
 
     /// One event in, the effects out. `primary` and `second` are the configs of the two keys now; the second key's is `key: nil`
     /// when it is off.
@@ -92,7 +92,7 @@ public struct TalkKeyPair: Sendable, Equatable {
 
     public mutating func mouseDownTagged(at time: TimeInterval, primary primaryConfig: Config,
                                          second secondConfig: Config) -> [(slot: Slot, effect: Effect)] {
-        trace = []
+        if !trace.isEmpty { trace = [] }
         var out: [(slot: Slot, effect: Effect)] = []
         guard secondConfig.key != nil else { return out }
         deliverDue(upTo: time, live: nil, primaryConfig, secondConfig, &out)
@@ -106,7 +106,7 @@ public struct TalkKeyPair: Sendable, Equatable {
     /// `handle`, with the key each effect came from.
     public mutating func handleTagged(_ event: Event, primary primaryConfig: Config,
                                       second secondConfig: Config) -> [(slot: Slot, effect: Effect)] {
-        trace = []
+        if !trace.isEmpty { trace = [] }
         if case .abandon(let turn) = event {
             // P8: the owner's turn ends, in its own machine under its own number. An old turn's echo is ignored.
             if let owner, turn == generation {
@@ -116,7 +116,7 @@ public struct TalkKeyPair: Sendable, Equatable {
             return []
         }
         var out: [(slot: Slot, effect: Effect)] = []
-        if case .interrupt = event { wakes.removeAll() }
+        if case .interrupt = event, !wakes.isEmpty { wakes.removeAll() }
         // Timers that fell due before a key run ahead of it, in due order across both machines. Each machine settles its own overdue
         // timer inside its own call, after the machine before it has been ruled on, so a late timer of the second key would act after
         // the pair had ruled on a key that came later in real time (review of the pair, major 1). The live modifiers are what
@@ -136,9 +136,20 @@ public struct TalkKeyPair: Sendable, Equatable {
     /// on: with it off the pair is the machine, byte for byte.
     private mutating func deliverDue(upTo time: TimeInterval, live: ShortcutModifiers?, _ primaryConfig: Config, _ secondConfig: Config,
                                      _ out: inout [(slot: Slot, effect: Effect)]) {
-        guard deliverInOrder, secondConfig.key != nil else { return }
-        while let index = wakes.indices.filter({ wakes[$0].at <= time + Self.slack }).min(by: { wakes[$0].at < wakes[$1].at }) {
-            let wake = wakes.remove(at: index)
+        guard deliverInOrder, secondConfig.key != nil, !wakes.isEmpty else { return }
+        let cutoff = time + Self.slack
+        while !wakes.isEmpty {
+            var bestIndex = -1
+            var bestAt: TimeInterval = 0
+            for index in wakes.indices {
+                let at = wakes[index].at
+                if at <= cutoff, bestIndex < 0 || at < bestAt {
+                    bestIndex = index
+                    bestAt = at
+                }
+            }
+            guard bestIndex >= 0 else { break }
+            let wake = wakes.remove(at: bestIndex)
             ahead = true
             process(.tick(at: wake.at, live: live), only: nil, primaryConfig, secondConfig, &out)
             ahead = false
@@ -152,56 +163,64 @@ public struct TalkKeyPair: Sendable, Equatable {
         case .key(_, let at), .tick(let at, _): clock = at
         default: break
         }
-        if case .tick(let at, _) = event { wakes.removeAll { $0.at <= at + Self.slack } }
+        if case .tick(let at, _) = event, !wakes.isEmpty { wakes.removeAll { $0.at <= at + Self.slack } }
         let track = deliverInOrder && secondConfig.key != nil
-        if !track { wakes.removeAll() }
-        for slot in [Slot.primary, .second] where only == nil || only == slot {
-            let before = machine(slot).generation
-            var started = 0
-            // A start the pair swallowed in this call: the send or cancel the same call gives it belongs to that turn.
-            var swallowed = false
-            var swallowedWake = false
-            for effect in run(slot, event, primaryConfig, secondConfig) {
-                var emit = true
-                var cause: Raw.Cause?
-                switch effect {
-                case .start:
-                    started += 1
-                    swallowedWake = false
-                    if arbitrate, (owner.map { $0 != slot } ?? false) || bar == slot {
-                        // P2 and P3: the other key's turn is open, or the pair bars this key. The machine is told its turn is over
-                        // (it goes idle, barred until every key is up).
-                        emit = false
-                        cause = (owner.map { $0 != slot } ?? false) ? .owner : .bar
-                        swallowed = true
-                        swallowedWake = true
-                        _ = run(slot, .abandon(turn: before + started), primaryConfig, secondConfig)
-                    } else {
-                        // P1.
-                        owner = slot
-                        ownerTurn = before + started
-                        generation += 1
-                        swallowed = false
-                    }
-                case .send, .cancel:
-                    swallowedWake = false
-                    if !arbitrate {
-                        if owner != nil { end(of: owner!) }
-                    } else if owner == slot {
-                        end(of: slot)                       // P4
-                    } else {
-                        emit = false                        // P5
-                        if !swallowed { strays += 1 }
-                    }
-                case .refused:
-                    emit = !(arbitrate && owner != nil)     // P6 and P6b
-                case .wake(let after):
-                    emit = !swallowedWake                   // P7, but not the check a swallowed turn asked for
-                    if emit, track { wakes.append(Wake(slot: slot, at: clock + after)) }
+        if !track, !wakes.isEmpty { wakes.removeAll() }
+        if only == nil || only == .primary {
+            processSlot(.primary, event, track: track, primaryConfig, secondConfig, &out)
+        }
+        if only == nil || only == .second {
+            processSlot(.second, event, track: track, primaryConfig, secondConfig, &out)
+        }
+    }
+
+    private mutating func processSlot(_ slot: Slot, _ event: Event, track: Bool, _ primaryConfig: Config, _ secondConfig: Config,
+                                      _ out: inout [(slot: Slot, effect: Effect)]) {
+        let before = machine(slot).generation
+        var started = 0
+        // A start the pair swallowed in this call: the send or cancel the same call gives it belongs to that turn.
+        var swallowed = false
+        var swallowedWake = false
+        for effect in run(slot, event, primaryConfig, secondConfig) {
+            var emit = true
+            var cause: Raw.Cause?
+            switch effect {
+            case .start:
+                started += 1
+                swallowedWake = false
+                if arbitrate, (owner.map { $0 != slot } ?? false) || bar == slot {
+                    // P2 and P3: the other key's turn is open, or the pair bars this key. The machine is told its turn is over
+                    // (it goes idle, barred until every key is up).
+                    emit = false
+                    cause = (owner.map { $0 != slot } ?? false) ? .owner : .bar
+                    swallowed = true
+                    swallowedWake = true
+                    _ = run(slot, .abandon(turn: before + started), primaryConfig, secondConfig)
+                } else {
+                    // P1.
+                    owner = slot
+                    ownerTurn = before + started
+                    generation += 1
+                    swallowed = false
                 }
-                trace.append(Raw(slot: slot, effect: effect, emitted: emit, cause: cause, timed: ahead))
-                if emit { out.append((slot, effect)) }
+            case .send, .cancel:
+                swallowedWake = false
+                if !arbitrate {
+                    if owner != nil { end(of: owner!) }
+                } else if owner == slot {
+                    end(of: slot)                       // P4
+                } else {
+                    emit = false                        // P5
+                    if !swallowed { strays += 1 }
+                }
+            case .refused:
+                emit = !(arbitrate && owner != nil)     // P6 and P6b
+            case .wake(let after):
+                emit = !swallowedWake                   // P7, but not the check a swallowed turn asked for
+                if emit, track { wakes.append(Wake(slot: slot, at: clock + after)) }
             }
+            trace.append(Raw(slot: slot, effect: effect, emitted: emit, cause: cause, timed: ahead))
+            if emit { out.append((slot, effect)) }
         }
     }
 

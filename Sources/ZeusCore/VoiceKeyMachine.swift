@@ -150,7 +150,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         config.role == .talk && config.mode == .hold && !chordSpoiled ? config.chord : nil
     }
 
-    private var allUp: Bool { keys.flagModifiers.isEmpty && keys.keysDown.isEmpty }
+    private var allUp: Bool { keys.flagModifiers.isEmpty && keys.keysDownBits.isEmpty }
 
     /// A turn is open: its microphone is on or its text is waiting for the gap, hands-free included. Read by the search.
     var turnIsOpen: Bool {
@@ -174,7 +174,9 @@ public struct VoiceKeyMachine: Sendable, Equatable {
     /// the reading runs.
     public mutating func handle(_ event: Event, config: Config) -> [Effect] {
         var out: [Effect] = []
-        defer { generation += out.filter { $0 == .start }.count }
+        defer {
+            for effect in out where effect == .start { generation += 1 }
+        }
         let changed = self.config.map { Self.differs($0, config) } ?? false
         // A timer that is overdue acts first, on the keyboard as it was, so a late tick cannot change what a key did.
         if case .key(let shortcutEvent, let at) = event, !changed, config.key != nil {
@@ -297,7 +299,8 @@ public struct VoiceKeyMachine: Sendable, Equatable {
             appendSend(&out, config, shiftAtRelease: false)
         } else {
             phase = .holding(since: since, second: press == .second, check: t + Self.checkEvery, shifted: false)
-            out += [.start, .wake(after: Self.checkEvery)]
+            out.append(.start)
+            out.append(.wake(after: Self.checkEvery))
         }
     }
 
@@ -449,7 +452,8 @@ public struct VoiceKeyMachine: Sendable, Equatable {
             out.append(.start)
         case .hold where config.confirm <= 0:
             phase = .holding(since: t, second: false, check: t + Self.checkEvery, shifted: false)
-            out += [.start, .wake(after: Self.checkEvery)]
+            out.append(.start)
+            out.append(.wake(after: Self.checkEvery))
         case .hold:
             phase = .armed(since: t, press: .first)
             out.append(.wake(after: config.confirm))
