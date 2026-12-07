@@ -289,11 +289,14 @@ private func day(_ s: String) -> Date { ISO8601DateFormatter().date(from: s + "T
                     for jevMode in Mode.allCases {
                         for ollamaMode in Mode.allCases {
                             for constrained in [false, true] {
-                                let kevProv = kevMode == .absent ? nil : CountingProvider(source: .kev, fails: kevMode == .fails)
-                                let jevProv = jevMode == .absent ? nil : CountingProvider(source: .jev, fails: jevMode == .fails)
-                                let ollamaProv = ollamaMode == .absent ? nil : CountingProvider(source: .ollama, fails: ollamaMode == .fails)
+                                let kevProv: CountingProvider? = kevMode == .absent ? nil : CountingProvider(source: .kev, fails: kevMode == .fails)
+                                let jevProv: CountingProvider? = jevMode == .absent ? nil : CountingProvider(source: .jev, fails: jevMode == .fails)
+                                let ollamaProv: CountingProvider? = ollamaMode == .absent ? nil : CountingProvider(source: .ollama, fails: ollamaMode == .fails)
+                                let rulesFn: (@Sendable (SystemOneRequest) -> Decision?)? = rulesHit
+                                    ? { _ in Decision(source: .rules, answers: [:]) }
+                                    : nil
                                 var router = DecisionRouter(
-                                    rules: rulesHit ? { _ in Decision(source: .rules, answers: [:]) } : nil,
+                                    rules: rulesFn,
                                     kev: kevProv,
                                     kevIsLocal: kevIsLocal,
                                     jev: jevProv,
