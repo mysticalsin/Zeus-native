@@ -27,14 +27,16 @@ struct PolyglotSettingsPage: View {
                   text: "Mac audio asks for Screen & System Audio Recording the first time you start it, not before. The microphone asks for Microphone.") {
                 GSPopup(selection: Binding(get: { settings.source.title },
                                            set: { value in settings.source = PolyglotSource.allCases.first { $0.title == value } ?? .microphone }),
-                        options: PolyglotSource.allCases.map(\.title))
+                        options: PolyglotSource.allCases.map(\.title),
+                        label: "Listen to")
             }
             GSDivider()
             GSRow(symbol: "character.bubble", title: "Translate to",
                   text: "Apple's on-device Translation. A language you have not used yet downloads once, and macOS asks you first.") {
                 GSPopup(selection: Binding(get: { PolyglotLanguage.name(for: settings.target) },
                                            set: { value in settings.target = PolyglotLanguage.targets.first { $0.name == value }?.code ?? "en" }),
-                        options: PolyglotLanguage.targets.map(\.name))
+                        options: PolyglotLanguage.targets.map(\.name),
+                        label: "Translate to")
             }
         }
         GSCard("Captions") {
@@ -45,7 +47,8 @@ struct PolyglotSettingsPage: View {
             GSRow(symbol: "textformat.size", title: "Caption size") {
                 GSPopup(selection: Binding(get: { settings.captionSize.title },
                                            set: { value in settings.captionSize = PolyglotCaptionSize.allCases.first { $0.title == value } ?? .medium }),
-                        options: PolyglotCaptionSize.allCases.map(\.title))
+                        options: PolyglotCaptionSize.allCases.map(\.title),
+                        label: "Caption size")
             }
             GSDivider()
             GSRow(symbol: "pip.enter", title: "Floating captions",

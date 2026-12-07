@@ -77,6 +77,7 @@ private struct ScribeEndWindowView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Hide meeting window")
                 .accessibilityHint("The current recording or save operation continues.")
                 .ownedJourneyControl("scribe.endWindow.hide")

@@ -260,20 +260,26 @@ private struct AgentsStep: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
-                OBRow(symbol: "bell", title: "Zeus alerts", text: "") {
-                    OBAllowButton(granted: services.access(.notifications) == .allowed, name: "Zeus alerts") { services.request(.notifications) }
+                let alertState = services.access(.notifications)
+                OBRow(symbol: "bell", title: "Zeus alerts", text: alertState.recovery ?? "") {
+                    OBAllowButton(granted: alertState == .allowed, name: "Zeus alerts",
+                                  action: { services.request(.notifications) }, recovery: alertState == .denied)
                 }
-                .frame(height: 62)
+                .frame(minHeight: 62)
                 OBDivider()
-                OBRow(symbol: "externaldrive", title: "Full Disk Access", text: "") {
-                    OBAllowButton(granted: services.access(.fullDiskAccess) == .allowed, name: "Full Disk Access") { services.request(.fullDiskAccess) }
+                let diskState = services.access(.fullDiskAccess)
+                OBRow(symbol: "externaldrive", title: "Full Disk Access", text: diskState.recovery ?? "") {
+                    OBAllowButton(granted: diskState == .allowed, name: "Full Disk Access",
+                                  action: { services.request(.fullDiskAccess) }, recovery: diskState == .denied)
                 }
-                .frame(height: 62)
+                .frame(minHeight: 62)
                 OBDivider()
-                OBRow(symbol: "music.note", title: "Music and Spotify", text: "") {
-                    OBAllowButton(granted: services.access(.automation) == .allowed, name: "Music and Spotify") { services.request(.automation) }
+                let musicState = services.access(.automation)
+                OBRow(symbol: "music.note", title: "Music and Spotify", text: musicState.recovery ?? "") {
+                    OBAllowButton(granted: musicState == .allowed, name: "Music and Spotify",
+                                  action: { services.request(.automation) }, recovery: musicState == .denied)
                 }
-                .frame(height: 62)
+                .frame(minHeight: 62)
                 if let message = services.automationMessage {
                     Text(message).font(OB.font(12.5)).foregroundStyle(ob.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -331,9 +337,17 @@ private struct ControlStep: View {
             StepHeading(title: "Stay in control.", subtitle: "")
                 .frame(width: 420, alignment: .leading)
             OBRowList(pitch: Self.pitch) {
-                toggleRow("hand.raised", "Permission requests", options.boolBinding("notify.approvals"))
-                toggleRow("checkmark.circle", "Finished tasks", options.boolBinding("notify.agentDone"))
+                OBRow(symbol: "hand.raised", title: "Permission requests", text: "Always shown on the notch when an agent waits.") {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 13))
+                        Text("Always on").font(OB.font(13.5, .semibold))
+                    }
+                    .fixedSize()
+                    .foregroundStyle(OB.allowed)
+                    .accessibilityElement(children: .combine)
+                }
                 toggleRow("exclamationmark.triangle", "Errors and stuck agents", options.boolBinding("notify.errors"))
+                toggleRow("eye.slash", "Stay quiet while sharing", options.boolBinding("notify.quietSharing"))
             }
             .frame(width: 420)
             .padding(.top, OnboardingChromeLayout.headingToRows)
@@ -627,6 +641,7 @@ struct OBTickSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
+    var unit: String = "percent"
     @Environment(\.ob) private var ob
 
     var body: some View {
@@ -656,7 +671,7 @@ struct OBTickSlider: View {
         }
         .frame(height: 22)
         .accessibilityElement()
-        .accessibilityValue("\(Int(value)) percent")
+        .accessibilityValue("\(Int(value)) \(unit)")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: value = min(range.upperBound, value + step * 2)

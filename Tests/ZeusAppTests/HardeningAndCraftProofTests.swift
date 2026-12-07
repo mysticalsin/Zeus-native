@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Zeus
 @testable import ZeusCore
@@ -193,5 +194,59 @@ struct HardeningAndCraftProofTests {
         #expect(SettingsStore.neverEnabledByImport.contains(WindowUtilitiesPolicy.appSwitcherSettingID))
         #expect(SettingsStore.neverEnabledByImport.contains("about.autoUpdate"))
         #expect(SettingsStore.neverImportedOptionIDs.contains("about.updateFeedURL"))
+    }
+
+    @Test func onboardingDefaultsAndDynamicSettingsPaletteStayConsistent() {
+        let options = OnboardingOptions()
+        #expect(SoundStyles.answer.contains(options.string("sound.answerStyle")))
+        #expect(options.bool("notify.quietSharing") == true)
+        #expect(OnboardingAccess.denied.recovery != nil)
+        #expect(OnboardingAccess.denied.actionTitle == "Open Settings")
+
+        let prior = WindowGlassAppearance.resolved
+        defer { WindowGlassAppearance.install(prior) }
+        WindowGlassAppearance.install(.dark)
+        let darkPopup = OB.Palette.settings.popup
+        WindowGlassAppearance.install(.light)
+        let lightPopup = OB.Palette.settings.popup
+        #expect(darkPopup != lightPopup)
+    }
+
+    @Test func physicalPointerToggleMirrorsToEngineAndImportRefusesToEnable() throws {
+        let suiteName = NSTemporaryDirectory() + "zeus.test.physicalPointer.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SettingsStore(defaults: defaults)
+        #expect(store.bool(PhysicalPointerSettings.defaultsKey) == false)
+        #expect(PhysicalPointerSettings.enabled(storedValue: defaults.object(forKey: PhysicalPointerSettings.defaultsKey) as? Bool) == false)
+
+        // Importing a file requesting physicalPointer=true must never enable it.
+        let payloadObject: [String: Any] = [
+            "format": "zeus.settings",
+            "version": 1,
+            "options": [PhysicalPointerSettings.defaultsKey: "true"],
+            "app": [String: String](),
+        ]
+        let payload = try JSONSerialization.data(withJSONObject: payloadObject)
+        _ = try store.importJSON(payload)
+        #expect(store.bool(PhysicalPointerSettings.defaultsKey) == false)
+        #expect(PhysicalPointerSettings.enabled(storedValue: defaults.object(forKey: PhysicalPointerSettings.defaultsKey) as? Bool) == false)
+
+        // Explicit person toggle mirrors to both opt.present.physicalPointer and PhysicalPointerSettings.defaultsKey.
+        store.set(PhysicalPointerSettings.defaultsKey, "true")
+        #expect(store.bool(PhysicalPointerSettings.defaultsKey) == true)
+        #expect(PhysicalPointerSettings.enabled(storedValue: defaults.object(forKey: PhysicalPointerSettings.defaultsKey) as? Bool) == true)
+
+        // Turning off clears the engine key as well.
+        store.set(PhysicalPointerSettings.defaultsKey, "false")
+        #expect(store.bool(PhysicalPointerSettings.defaultsKey) == false)
+        #expect(PhysicalPointerSettings.enabled(storedValue: defaults.object(forKey: PhysicalPointerSettings.defaultsKey) as? Bool) == false)
+
+        // Existing unprefixed engine opt-in initializes SettingsStore ON when prefixed key is absent.
+        defaults.removeObject(forKey: SettingsStore.key(PhysicalPointerSettings.defaultsKey))
+        defaults.set(true, forKey: PhysicalPointerSettings.defaultsKey)
+        let reloaded = SettingsStore(defaults: defaults)
+        #expect(reloaded.bool(PhysicalPointerSettings.defaultsKey) == true)
     }
 }

@@ -105,7 +105,9 @@ struct GSOtherAppsCards: View {
                             }
                             .buttonStyle(GSButtonStyle())
                             .accessibilityLabel("Open macOS notification settings for \(notifications.appName(id))")
-                            Button(isMuted ? "Unmute" : "Mute") { toggle(id, muted: muted) }.buttonStyle(GSButtonStyle())
+                            Button(isMuted ? "Unmute" : "Mute") { toggle(id, muted: muted) }
+                                .buttonStyle(GSButtonStyle())
+                                .accessibilityLabel("\(isMuted ? "Unmute" : "Mute") \(notifications.appName(id))")
                         }
                     }
                 }
@@ -153,7 +155,9 @@ struct GSTrustedChatsCard: View {
             ForEach(trusted.entries) { entry in
                 GSDivider()
                 GSRow(symbol: "bubble.left", title: entry.agent, text: MeetingState.hideDetails ? nil : entry.project) {
-                    Button("Stop trusting") { trusted.revoke(session: entry.id) }.buttonStyle(GSButtonStyle())
+                    Button("Stop trusting") { trusted.revoke(session: entry.id) }
+                        .buttonStyle(GSButtonStyle())
+                        .accessibilityLabel("Stop trusting \(entry.agent)")
                 }
             }
         }

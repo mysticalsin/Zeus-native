@@ -97,7 +97,7 @@ struct DiagnosticsLogsCard: View {
     var body: some View {
         GSCard("Logs") {
             GSRow(symbol: "line.3.horizontal.decrease", title: "Show") {
-                GSPopup(selection: Binding(get: { model.filter }, set: { model.filter = $0 }), options: DiagnosticsLogModel.filters)
+                GSPopup(selection: Binding(get: { model.filter }, set: { model.filter = $0 }), options: DiagnosticsLogModel.filters, label: "Show logs")
             }
             TickingView(interval: 2, paused: TopBarStyle.isSnapshot) { _ in
                 ScrollView {

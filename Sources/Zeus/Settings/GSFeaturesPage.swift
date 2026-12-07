@@ -79,7 +79,7 @@ struct FeaturesSettingsPage: View {
                         isOn: store.boolBinding("browserAgent.enabled"))
             GSDivider()
             GSRow(symbol: "list.number", title: "Most steps per task", text: "It stops and tells you when it runs out.") {
-                GSPopup(selection: store.stringBinding("browserAgent.maxSteps"), options: FeatureSettings.browserStepChoices.map(String.init))
+                GSPopup(selection: store.stringBinding("browserAgent.maxSteps"), options: FeatureSettings.browserStepChoices.map(String.init), label: "Most steps per task")
             }
             GSDivider()
             GSRow(symbol: "hand.raised", title: "Always ask before", text: "Words on a button or link, separated by commas. Buying, sending, deleting and posting always ask already.") {
@@ -88,7 +88,7 @@ struct FeaturesSettingsPage: View {
             GSDivider()
             GSRow(symbol: "macwindow", title: "Browser for the agent", text: "Your Chrome uses the Zeus extension and your own logins. A separate browser has its own profile and never touches your Chrome.") {
                 HStack(spacing: 8) {
-                    GSPopup(selection: store.stringBinding("browserAgent.backend"), options: FeatureSettings.browserBackendChoices)
+                    GSPopup(selection: store.stringBinding("browserAgent.backend"), options: FeatureSettings.browserBackendChoices, label: "Browser for the agent")
                 }
             }
             GSDivider()
@@ -102,20 +102,20 @@ struct FeaturesSettingsPage: View {
             GSRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Default coding agent", text: "Used when you say \u{201C}fix the login bug in zeus\u{201D} without naming one.") {
                 GSPopup(selection: Binding(get: { CodingTool(rawValue: codingTool)?.title ?? CodingTool.claude.title },
                                            set: { title in codingTool = (CodingTool.allCases.first { $0.title == title } ?? .claude).rawValue }),
-                        options: CodingTool.allCases.map(\.title))
+                        options: CodingTool.allCases.map(\.title), label: "Default coding agent")
             }
             GSDivider()
             GSRow(symbol: "terminal", title: "Terminal app", text: "Automatic uses the one you have open, then Ghostty, iTerm, Warp, then Terminal.") {
                 GSPopup(selection: Binding(get: { TerminalApp(rawValue: terminal)?.title ?? "Automatic" },
                                            set: { title in terminal = TerminalApp.allCases.first { $0.title == title }?.rawValue ?? "" }),
-                        options: ["Automatic"] + TerminalApp.allCases.map(\.title))
+                        options: ["Automatic"] + TerminalApp.allCases.map(\.title), label: "Terminal app")
             }
         }
         scribeCard
         SpeakerRecognitionCard()
         GSCard("Research") {
             GSRow(symbol: "magnifyingglass", title: "Depth", text: "Quick takes a few searches. Deep reads many sources and takes minutes. You can always say \u{201C}deep research\u{201D}.") {
-                GSPopup(selection: store.stringBinding("research.depth"), options: FeatureSettings.researchDepthChoices)
+                GSPopup(selection: store.stringBinding("research.depth"), options: FeatureSettings.researchDepthChoices, label: "Research depth")
             }
             GSDivider()
             GSRow(symbol: "folder", title: "Save reports in", text: folderText) {
@@ -125,19 +125,90 @@ struct FeaturesSettingsPage: View {
                 }
             }
         }
-        GSCard("Models Zeus uses") {
-            ForEach(Array(RouterEngine.allCases.enumerated()), id: \.element) { index, engine in
-                if index > 0 { GSDivider() }
-                HStack(spacing: 0) {
-                    EngineBrandLogo(agentLabel: engine.title, size: 20, tint: GS.text)
-                        .frame(width: 42, alignment: .leading).accessibilityHidden(true)
-                    GSRow(title: engine.title, text: "Uses a quick model for simple asks and a deeper one for harder ones.")
+        Group {
+            desktopPointingCard
+            visualExplanationCard
+            GSCard("Models Zeus uses") {
+                ForEach(Array(RouterEngine.allCases.enumerated()), id: \.element) { index, engine in
+                    if index > 0 { GSDivider() }
+                    HStack(spacing: 0) {
+                        EngineBrandLogo(agentLabel: engine.title, size: 20, tint: GS.text)
+                            .frame(width: 42, alignment: .leading).accessibilityHidden(true)
+                        GSRow(title: engine.title, text: "Uses a quick model for simple asks and a deeper one for harder ones.")
+                    }
                 }
+                GSInfo(text: "Zeus acts with Haiku, or Sonnet at most, and the same size on every other engine. Your own coding sessions keep their own models.")
+                GSDetails(text: modelDetails)
             }
-            GSInfo(text: "Zeus acts with Haiku, or Sonnet at most, and the same size on every other engine. Your own coding sessions keep their own models.")
-            GSDetails(text: modelDetails)
+            GSUtilitiesCards()
         }
-        GSUtilitiesCards()
+    }
+
+    private var desktopPointingCard: some View {
+        let pointingOn = store.bool("pointing.enabled")
+        return GSCard("Desktop pointing") {
+            GSToggleRow(symbol: "hand.point.up.left", title: "Enable desktop pointing",
+                        text: "Hold the pointing keys, ask about what is under your pointer, and Zeus rings it and answers aloud. Nothing is captured until you hold the keys.",
+                        isOn: store.boolBinding("pointing.enabled"))
+            GSDivider()
+            GSRow(symbol: "keyboard", title: "Pointing keys",
+                  text: "Control-Option is also Talk to Zeus. Pick Right Option or Fn for a separate pointing turn.") {
+                GSPopup(selection: store.stringBinding("pointing.shortcut"),
+                        options: SettingsCatalog.option("pointing.shortcut")?.choices ?? ["Control-Option", "Right Option", "Fn (Globe)"],
+                        label: "Pointing keys")
+            }
+            .disabled(!pointingOn)
+            .opacity(pointingOn ? 1 : 0.5)
+            GSDivider()
+            GSToggleRow(symbol: "scribble.variable", title: "Draw while held",
+                        text: "Leaves a trail on the screen while you hold the pointing keys. Clicks still reach your apps.",
+                        isOn: store.boolBinding("pointing.drawWhileHeld"))
+                .disabled(!pointingOn)
+                .opacity(pointingOn ? 1 : 0.5)
+            GSDivider()
+            GSToggleRow(symbol: "camera.viewfinder", title: "Send a screenshot with each question",
+                        text: "Off asks using only what is under your pointer. On sends the display under your pointer once per question, never saved.",
+                        isOn: store.boolBinding("pointing.sendScreenshot"))
+                .disabled(!pointingOn)
+                .opacity(pointingOn ? 1 : 0.5)
+            GSDivider()
+            GSRow(symbol: "sparkles", title: "Provider",
+                  text: "Auto uses the first provider with a saved key that responds.") {
+                GSPopup(selection: store.stringBinding("pointing.provider"),
+                        options: SettingsCatalog.option("pointing.provider")?.choices ?? ["Auto", "Anthropic + ElevenLabs", "OpenAI", "Zeus setup"],
+                        label: "Desktop pointing provider")
+            }
+            .disabled(!pointingOn)
+            .opacity(pointingOn ? 1 : 0.5)
+            GSDivider()
+            GSToggleRow(symbol: "text.cursor", title: "Double-tap Control to type a question",
+                        text: "Two quick taps on Control open a small box to type a question about what is under your pointer.",
+                        isOn: store.boolBinding("pointing.textEntry"))
+                .disabled(!pointingOn)
+                .opacity(pointingOn ? 1 : 0.5)
+            GSDivider()
+            GSToggleRow(symbol: "globe", title: "Use Fn+Control for dictation",
+                        text: "Sets the dictation key to Fn+Control. Turning it off puts your previous dictation key back.",
+                        isOn: store.boolBinding("pointing.dictationFnControl"))
+        }
+    }
+
+    private var visualExplanationCard: some View {
+        let visualOn = store.bool("explanation.enabled")
+        return GSCard("Visual explanations") {
+            GSToggleRow(symbol: "rectangle.on.rectangle.angled", title: "Enable visual explanations",
+                        text: "Explain and edit diagrams in Chat with optional on-device narration. No capture starts automatically.",
+                        isOn: store.boolBinding("explanation.enabled"))
+            GSDivider()
+            GSRow(symbol: "mic.badge.plus", title: "Spoken request shortcut",
+                  text: "Active only inside the visual explanation window.") {
+                GSPopup(selection: store.stringBinding("explanation.shortcut"),
+                        options: SettingsCatalog.option("explanation.shortcut")?.choices ?? ["Command-Shift-Space", "Command-Shift-V"],
+                        label: "Spoken request shortcut")
+            }
+            .disabled(!visualOn)
+            .opacity(visualOn ? 1 : 0.5)
+        }
     }
 
     private var scribeCard: some View {
@@ -217,11 +288,14 @@ struct ScribeAutoStartCard: View {
         let mode = ScribeAutoStartMode.parse(selection.wrappedValue)
         GSCard("Scribe") {
             GSRow(symbol: "calendar.badge.clock", title: "When a meeting starts") {
-                GlassSegmented(options: ScribeAutoStartMode.allCases.map { ($0.title, $0.title) }, selection: selection)
-                    .padding(.trailing, 13.5)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("When a meeting starts")
-                    .accessibilityValue(mode.title)
+                GSSegmentedChoice(
+                    label: "When a meeting starts",
+                    options: ScribeAutoStartMode.allCases.map { ($0.title, $0.title) },
+                    selection: mode.title,
+                    onSelect: { selection.wrappedValue = $0 }
+                )
+                .padding(.trailing, 13.5)
+                .accessibilityValue(mode.title)
             }
             if mode == .automatic, let block, let words = ScribeMeetingCardText.reason(block) {
                 GSDivider()

@@ -149,8 +149,11 @@ struct InsomniaSettingsPage: View {
             GSRow(symbol: "hourglass", title: "Stalled after", text: "How long a pane must sit still before the nudge.") {
                 GSPopup(selection: Binding(get: { "\(insomnia.nudgeMinutes) min" },
                                            set: { insomnia.nudgeMinutes = Int($0.split(separator: " ").first ?? "") ?? 10 }),
-                        options: InsomniaController.nudgeChoices.map { "\($0) min" })
+                        options: InsomniaController.nudgeChoices.map { "\($0) min" },
+                        label: "Stalled after")
             }
+            .disabled(!insomnia.nudgeAgents)
+            .opacity(insomnia.nudgeAgents ? 1 : 0.5)
         }
     }
 

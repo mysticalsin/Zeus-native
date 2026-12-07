@@ -274,6 +274,7 @@ private struct GeneralPage: View {
             GSDivider()
             GSLinkRow(symbol: "moon.zzz", title: "Lid-closed mode", text: "Keep agents working with the lid shut.", destination: .insomnia, navigation: navigation)
         }
+        GSSettingsTransferCard()
     }
 
     private var keepAwake: KeepAwakeSession { .shared }
@@ -432,7 +433,7 @@ private struct AppearancePage: View {
                 HStack(spacing: 10) {
                     Text("Higher").font(GS.rowText).foregroundStyle(GS.secondary)
                     OBTickSlider(value: Binding(get: { TopBarPositionModel.shared.offset }, set: { TopBarPositionModel.shared.choose($0) }),
-                                 range: TopBarPosition.minimum...TopBarPosition.maximum, step: TopBarPosition.step)
+                                 range: TopBarPosition.minimum...TopBarPosition.maximum, step: TopBarPosition.step, unit: "points")
                         .frame(width: 200).environment(\.ob, OB.Palette.settings).accessibilityLabel("Top bar position")
                         .accessibilityIdentifier("settings.appearance.topBarPosition")
                     Text("Lower").font(GS.rowText).foregroundStyle(GS.secondary)
@@ -479,9 +480,12 @@ private struct AppearancePage: View {
         GSCard("Card details and behavior") {
             GSToggleRow(symbol: "rectangle.topthird.inset.filled", title: "Hide the notch automatically", text: "Closes when you move the pointer away.", isOn: bool("notch.autoHide"))
             GSDivider()
+            let autoHide = store.bool("notch.autoHide")
             GSRow(symbol: "timer", title: "Delay before closing") {
                 GSPopup(selection: SettingsStore.binding("notch.closeDelay"), options: SettingsCatalog.option("notch.closeDelay")?.choices ?? []).popupLabel("Delay before closing")
             }
+            .disabled(!autoHide)
+            .opacity(autoHide ? 1 : 0.5)
         }
         GSCard("Zeus beside the pointer") {
             GSRow(symbol: "cursorarrow.rays", title: "Show Zeus beside the pointer",
@@ -553,6 +557,8 @@ private struct AppearancePage: View {
             }
             GSDivider()
             GSToggleRow(symbol: "dot.radiowaves.left.and.right", title: "Light wave to the screen edges", text: "A wave of light leaves the notch when an agent starts or finishes.", detail: "The wave ripples across the screen and fades.", isOn: bool("halo.edgeWave"))
+            GSDivider()
+            GSToggleRow(symbol: "paintpalette", title: "Match the halo colour to the wallpaper", text: "Blends with white on light wallpapers.", isOn: bool("halo.wallpaper"))
         }
         GSCard("Small moments, softly signaled") {
             Text("Keep the visual feedback you find useful.").font(GS.rowText).foregroundStyle(GS.secondary).padding(.bottom, 4)
@@ -608,9 +614,12 @@ private struct AppearancePage: View {
                         text: "Rounds the bottom corners of a notched display to match the top.", detail: "The rounded corners are click-through.",
                         isOn: bool("screen.roundBottomCorners"))
             GSDivider()
+            let roundCorners = store.bool("screen.roundBottomCorners")
             GSRow(symbol: "circle.bottomhalf.filled", title: "Corner size") {
                 GSPopup(selection: SettingsStore.binding("screen.cornerRadius"), options: SettingsCatalog.option("screen.cornerRadius")?.choices ?? []).popupLabel("Corner size")
             }
+            .disabled(!roundCorners)
+            .opacity(roundCorners ? 1 : 0.5)
         }
     }
 
@@ -691,7 +700,7 @@ private struct HomeAppearanceCard: View {
             .padding(.bottom, 8)
             ForEach(1...4, id: \.self) { slot in
                 GSRow(symbol: symbols[slot - 1], title: "Card \(slot)") {
-                    GSPopup(selection: SettingsStore.binding(HomeSlots.settingID(slot: slot)), options: SettingsCatalog.option(HomeSlots.settingIDs[slot - 1])?.choices ?? [])
+                    GSPopup(selection: SettingsStore.binding(HomeSlots.settingID(slot: slot)), options: SettingsCatalog.option(HomeSlots.settingIDs[slot - 1])?.choices ?? [], label: "Home card \(slot)")
                 }
                 GSDivider()
             }
@@ -731,7 +740,7 @@ private struct HomeAppearanceCard: View {
 
     private func style(_ symbol: String, _ title: String, _ id: String) -> some View {
         GSRow(symbol: symbol, title: title) {
-            GSPopup(selection: SettingsStore.binding(id), options: SettingsCatalog.option(id)?.choices ?? [])
+            GSPopup(selection: SettingsStore.binding(id), options: SettingsCatalog.option(id)?.choices ?? [], label: title)
         }
     }
 }
@@ -1212,7 +1221,8 @@ private struct ShortcutsPage: View {
             GSRow(symbol: "rectangle.and.hand.point.up.left", title: "Open the agent picker") {
                 GSPopup(selection: Binding(get: { ExtraPreferences.shared.openNotch.title },
                                            set: { value in ExtraPreferences.shared.openNotch = ShortcutPreset.allCases.first { $0.title == value } ?? .optionCommandZ }),
-                        options: ShortcutPreset.allCases.map(\.title))
+                        options: ShortcutPreset.allCases.map(\.title),
+                        label: "Open the agent picker")
             }
         }
         GSCard("Answer from the keyboard") {
@@ -2111,6 +2121,10 @@ private struct PrivacyPage: View {
                     GSPopup(selection: autonomyTitle, options: DriveAutonomy.allCases.map(\.title)).popupLabel("When Zeus may drive your Mac")
                 }
             }
+            GSDivider()
+            GSToggleRow(symbol: "cursorarrow.click.2", title: "Move the system pointer",
+                        text: "Drive mode may glide and click with CGEvent when Accessibility cannot.",
+                        isOn: bool("present.physicalPointer"))
         }
         GSCard("Command line") {
             if cliAccess.noticePending {
