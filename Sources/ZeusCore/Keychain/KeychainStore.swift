@@ -117,7 +117,6 @@ public final class KeychainStore: @unchecked Sendable {
 
     public func has(_ account: String) -> Bool { get(account) != nil }
 
-    @discardableResult
     /// Clears a legacy entry from the unreadable list once a script has imported it.
     public func resolveLegacy(_ name: String) {
         lock.lock(); defer { lock.unlock() }

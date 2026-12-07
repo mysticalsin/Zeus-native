@@ -61,6 +61,8 @@ final class PolyglotController {
     /// Bumped by every start and stop; a start whose token no longer matches is abandoned and torn down.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var startTask: Task<Void, Never>?
+    @ObservationIgnored private var retranslateTask: Task<Void, Never>?
+    @ObservationIgnored private var flashTask: Task<Void, Never>?
     /// Bumped when a run's pipeline is created; events from an older run's draining stream are dropped.
     @ObservationIgnored private var epoch = 0
     /// Clear drops what is still draining: events from runs older than this never land again.
@@ -85,10 +87,11 @@ final class PolyglotController {
             self.notice = nil
             self.transcript.retarget(to: target)
             let pipeline = self.pipeline
-            Task {
-                guard revision == self.translationRevision else { return }
+            self.retranslateTask?.cancel()
+            self.retranslateTask = Task { [weak self] in
+                guard let self, !Task.isCancelled, revision == self.translationRevision else { return }
                 await pipeline?.setTarget(target, request: revision)
-                guard revision == self.translationRevision else { return }
+                guard !Task.isCancelled, revision == self.translationRevision else { return }
                 await self.retranslateWaiting()
             }
         }
@@ -184,6 +187,9 @@ final class PolyglotController {
     private func isCurrent(_ token: Int) -> Bool { run.isStarting(token: token) && !Task.isCancelled }
 
     private func begin(_ source: PolyglotSource, generation token: Int) async {
+        defer {
+            if generation == token { startTask = nil }
+        }
         // Engine: Parakeet v3 when it is already on this Mac, Apple's on-device recognizer otherwise.
         let parakeetReady = await parakeet.availability().isReady
         guard isCurrent(token) else { return }
@@ -271,7 +277,7 @@ final class PolyglotController {
                 if effects.contains(.release(.system)) { capture.onStopped = nil; capture.stop() } else { system = capture }
                 guard isCurrent(token) else { audioContinuation.finish(); return }
             } catch {
-                guard isCurrent(token) else { audioContinuation.finish(); return }
+                guard isCurrent(token) else { capture.stop(); audioContinuation.finish(); return }
                 send(.inputFailed(token: token, input: .system, message: error.localizedDescription))
                 if case PolyglotAudioError.screenRecordingDenied = error { permissionPane = "Privacy_ScreenCapture" }
             }
@@ -381,6 +387,8 @@ final class PolyglotController {
         // A stopped (draining) run must never bring cleared speech back.
         clearedBelow = pipeline != nil ? epoch : epoch + 1
         translationRevision += 1
+        retranslateTask?.cancel()
+        retranslateTask = nil
         if let audioIn {
             clearSequence += 1
             pendingClear = (epoch, clearSequence)
@@ -407,8 +415,10 @@ final class PolyglotController {
     private func flash(_ message: String) {
         notice = message
         permissionPane = nil
-        Task { [weak self] in
+        flashTask?.cancel()
+        flashTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
             if self?.notice == message { self?.notice = nil }
         }
     }
@@ -442,7 +452,11 @@ final class PolyglotController {
         }
         packNeeded = nil
         notice = nil
-        Task { await retranslateWaiting() }
+        retranslateTask?.cancel()
+        retranslateTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.retranslateWaiting()
+        }
     }
 
     private func retranslateWaiting(ids: Range<Int>? = nil) async {

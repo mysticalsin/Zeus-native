@@ -16,12 +16,13 @@ final class KevSidecarController {
     private(set) var lastLogLine: String?
 
     private var process: Process?
-    private var retiringProcess: Process?
+    private var retiringProcesses: [Process] = []
     private var stderrCollector: KevPipeTail?
     private var setupTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     private var probeTask: Task<Void, Never>?
     private var runGeneration: UInt64 = 0
+    private var probeGeneration: UInt64 = 0
 
     var isRunningManagedProcess: Bool { process?.isRunning == true }
 
@@ -30,6 +31,7 @@ final class KevSidecarController {
     /// Refreshes local install status and optionally probes `/v1/models` when Kev is enabled.
     func refreshStatus(config: KevConfig, apiKey: String?, probeNetwork: Bool, preserveMessage: String? = nil) {
         guard config.enabled else {
+            probeGeneration &+= 1
             probeTask?.cancel()
             probeTask = nil
             if !isRunningManagedProcess && !readiness.isBusy {
@@ -44,15 +46,22 @@ final class KevSidecarController {
         guard !readiness.isBusy else { return }
 
         let generation = runGeneration
+        probeGeneration &+= 1
+        let probeGen = probeGeneration
         probeTask?.cancel()
         probeTask = Task { [weak self] in
+            defer {
+                if let self, self.probeGeneration == probeGen, self.runGeneration == generation {
+                    self.probeTask = nil
+                }
+            }
             let installed = await Task.detached { Self.localInstallReady() }.value
-            guard let self, !Task.isCancelled, self.runGeneration == generation else { return }
+            guard let self, !Task.isCancelled, self.probeGeneration == probeGen, self.runGeneration == generation else { return }
             self.isLocallyInstalled = installed
 
             if probeNetwork {
                 let result = await KevDecision.probe(baseURL: baseURL, key: apiKey, timeout: 1.5)
-                guard !Task.isCancelled, self.runGeneration == generation else { return }
+                guard !Task.isCancelled, self.probeGeneration == probeGen, self.runGeneration == generation else { return }
                 switch result {
                 case .success(let info):
                     self.readiness = .ready(info)
@@ -93,12 +102,19 @@ final class KevSidecarController {
         }
         guard !readiness.isBusy else { return }
         let generation = runGeneration
+        probeGeneration &+= 1
+        let probeGen = probeGeneration
         probeTask?.cancel()
         lastLogLine = "Checking \(baseURL.absoluteString)..."
         probeTask = Task { [weak self] in
+            defer {
+                if let self, self.probeGeneration == probeGen, self.runGeneration == generation {
+                    self.probeTask = nil
+                }
+            }
             let installed = await Task.detached { Self.localInstallReady() }.value
             let result = await KevDecision.probe(baseURL: baseURL, key: apiKey, timeout: 2.5)
-            guard let self, !Task.isCancelled, self.runGeneration == generation else { return }
+            guard let self, !Task.isCancelled, self.probeGeneration == probeGen, self.runGeneration == generation else { return }
             self.isLocallyInstalled = installed
             switch result {
             case .success(let info):
@@ -117,6 +133,7 @@ final class KevSidecarController {
     /// and never overlaps a prior install subprocess.
     func install(config: KevConfig) {
         guard !readiness.isBusy, setupTask == nil else { return }
+        probeGeneration &+= 1
         probeTask?.cancel()
         probeTask = nil
         runGeneration &+= 1
@@ -125,10 +142,14 @@ final class KevSidecarController {
         lastLogLine = "Installing Kev from source with uv. The first setup downloads MLX and PyTorch packages."
 
         setupTask = Task { [weak self] in
+            defer {
+                if let self, self.runGeneration == generation {
+                    self.setupTask = nil
+                }
+            }
             let outcome = await Self.runCancellableInstallSteps()
             let installed = await Task.detached { Self.localInstallReady() }.value
             guard let self else { return }
-            self.setupTask = nil
             self.isLocallyInstalled = installed
             guard !Task.isCancelled, self.runGeneration == generation else { return }
             if let failure = outcome {
@@ -165,20 +186,27 @@ final class KevSidecarController {
 
         startTask?.cancel()
         startTask = nil
+        probeGeneration &+= 1
         probeTask?.cancel()
         probeTask = nil
         stopManagedProcess()
-        let priorProcess = takeRetiringProcess()
+        let priorProcesses = activeRetiringProcesses()
         runGeneration &+= 1
         let generation = runGeneration
         readiness = .starting
         lastLogLine = "Starting \(config.model.shortName) on 127.0.0.1:\(port). First load downloads weights from Hugging Face."
 
         startTask = Task { [weak self] in
-            if let priorProcess {
+            defer {
+                if let self, self.runGeneration == generation {
+                    self.startTask = nil
+                }
+            }
+            for priorProcess in priorProcesses {
                 await Self.awaitExit(of: priorProcess, graceSeconds: 3.0)
                 guard let self, !Task.isCancelled, self.runGeneration == generation else { return }
             }
+            self?.pruneRetiringProcesses()
 
             // If the user already started kev.serve externally on this port, attach cleanly.
             if case .success(let existing) = await KevDecision.probe(baseURL: baseURL, key: apiKey, timeout: 1.0) {
@@ -269,7 +297,9 @@ final class KevSidecarController {
         let wasInstalling = readiness == .installing || setupTask != nil
         let wasManaged = isRunningManagedProcess || readiness == .starting
         runGeneration &+= 1
+        probeGeneration &+= 1
         setupTask?.cancel()
+        setupTask = nil
         startTask?.cancel()
         startTask = nil
         probeTask?.cancel()
@@ -299,7 +329,9 @@ final class KevSidecarController {
     /// Non-blocking termination hook called from `AppDelegate.applicationWillTerminate`.
     func shutdown() {
         runGeneration &+= 1
+        probeGeneration &+= 1
         setupTask?.cancel()
+        setupTask = nil
         startTask?.cancel()
         startTask = nil
         probeTask?.cancel()
@@ -321,19 +353,23 @@ final class KevSidecarController {
     private func stopManagedProcess() {
         stderrCollector?.cancel()
         stderrCollector = nil
+        pruneRetiringProcesses()
         guard let proc = process else { return }
         proc.terminationHandler = nil
         if proc.isRunning {
-            proc.terminate()
-            retiringProcess = proc
+            Self.terminateWithFallback(proc)
+            retiringProcesses.append(proc)
         }
         process = nil
     }
 
-    private func takeRetiringProcess() -> Process? {
-        defer { retiringProcess = nil }
-        guard let retiring = retiringProcess, retiring.isRunning else { return nil }
-        return retiring
+    private func pruneRetiringProcesses() {
+        retiringProcesses.removeAll { !$0.isRunning }
+    }
+
+    private func activeRetiringProcesses() -> [Process] {
+        pruneRetiringProcesses()
+        return retiringProcesses
     }
 
     private nonisolated static func awaitExit(of process: Process, graceSeconds: Double) async {
@@ -456,11 +492,15 @@ final class KevSidecarController {
         private var finished = false
         private var timeoutTask: Task<Void, Never>?
 
-        func markLaunchedIfNotCancelled() -> Bool {
+        func canLaunch() -> Bool {
+            lock.withLock { !cancelled && !finished }
+        }
+
+        /// Marks the process as launched; returns true if cancellation already occurred while launching.
+        func markLaunched() -> Bool {
             lock.withLock {
-                guard !cancelled else { return false }
                 launched = true
-                return true
+                return cancelled && !finished
             }
         }
 
@@ -517,7 +557,7 @@ final class KevSidecarController {
 
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<StepResult, Never>) in
-                if Task.isCancelled || !launchState.markLaunchedIfNotCancelled() {
+                if Task.isCancelled || !launchState.canLaunch() {
                     try? pipe.fileHandleForWriting.close()
                     continuation.resume(returning: StepResult(status: 130, detail: ""))
                     return
@@ -539,7 +579,7 @@ final class KevSidecarController {
                     continuation.resume(returning: StepResult(status: 126, detail: KevSidecarPlan.sanitizeDiagnosticLine(error.localizedDescription)))
                     return
                 }
-                if Task.isCancelled {
+                if launchState.markLaunched() || Task.isCancelled {
                     Self.terminateWithFallback(proc)
                     return
                 }
@@ -559,7 +599,7 @@ final class KevSidecarController {
 }
 
 /// Lock-protected pipe tail collector: avoids cross-thread FileHandle.close() hazards against a live
-/// readabilityHandler and safely drains remaining bytes on child exit.
+/// readabilityHandler and safely drains remaining buffered bytes without blocking if a grandchild keeps the pipe open.
 private final class KevPipeTail: @unchecked Sendable {
     private let lock = NSLock()
     private let handle: FileHandle
@@ -593,8 +633,7 @@ private final class KevPipeTail: @unchecked Sendable {
         let text = lock.withLock { () -> String in
             finished = true
             handle.readabilityHandler = nil
-            let tail = handle.readDataToEndOfFile()
-            if !tail.isEmpty { appendLocked(tail) }
+            drainReadyBytesLocked()
             return String(decoding: buffer, as: UTF8.self)
         }
         return KevSidecarPlan.sanitizeDiagnosticLine(text)
@@ -609,6 +648,22 @@ private final class KevPipeTail: @unchecked Sendable {
         lock.withLock {
             finished = true
             handle.readabilityHandler = nil
+        }
+    }
+
+    private func drainReadyBytesLocked() {
+        let fd = handle.fileDescriptor
+        guard fd >= 0 else { return }
+        var scratch = [UInt8](repeating: 0, count: 4096)
+        var timeoutMs: Int32 = 50
+        for _ in 0..<16 {
+            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let ready = Darwin.poll(&pfd, 1, timeoutMs)
+            timeoutMs = 0
+            guard ready > 0, (pfd.revents & Int16(POLLIN)) != 0 else { break }
+            let count = Darwin.read(fd, &scratch, scratch.count)
+            if count <= 0 { break }
+            appendLocked(Data(scratch.prefix(count)))
         }
     }
 

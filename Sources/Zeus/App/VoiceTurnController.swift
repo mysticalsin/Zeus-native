@@ -173,6 +173,8 @@ final class VoiceTurnController {
 
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
+    private var providerTestDepth = 0
+    private var savedProviderSettings: (auto: Bool, provider: VoiceTTSProvider)?
 
     /// Starts a brain during a 0.7 s pause. A changed phrase drops it.
     private let ahead = AheadRunner()
@@ -428,6 +430,10 @@ final class VoiceTurnController {
             Task { RouterSettings.shared.noteOllamaHTTPReachable(await OllamaHTTPProbe.isReachable()) }
         }
         turnTask?.cancel()
+        screenshotsTask?.cancel()
+        screenshotsTask = nil
+        tabTask?.cancel()
+        tabTask = nil
         if let turn = currentTurn {
             currentTurn = nil
             Task { await brain.cancel(turn: turn) }
@@ -517,8 +523,8 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await finishTurn(session: heardSession, run: run)
-            self.onTurnFinished()
             let live = turnRun.finish(run)
+            if live { self.onTurnFinished() }
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 handsFree()
             }
@@ -1006,13 +1012,19 @@ final class VoiceTurnController {
 
     func speakWithProvider(_ text: String, provider: VoiceTTSProvider) async -> Bool {
         let settings = VoiceSettings.shared
-        let prevAuto = settings.engineAuto
-        let prevProvider = settings.ttsProvider
+        if providerTestDepth == 0 {
+            savedProviderSettings = (settings.engineAuto, settings.ttsProvider)
+        }
+        providerTestDepth += 1
         settings.engineAuto = false
         settings.ttsProvider = provider
         defer {
-            settings.ttsProvider = prevProvider
-            settings.engineAuto = prevAuto
+            providerTestDepth -= 1
+            if providerTestDepth == 0, let original = savedProviderSettings {
+                savedProviderSettings = nil
+                settings.ttsProvider = original.provider
+                settings.engineAuto = original.auto
+            }
         }
         guard let concrete = speaker as? Speaker else {
             sayAloud(text)
@@ -2378,7 +2390,9 @@ final class VoiceTurnController {
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         if !restricted, !pageText, awareness.needsCapture, shots.isEmpty {
+            guard !Task.isCancelled else { return TurnResult(cancelled: true) }
             shots = await ScreenCapture.captureAll()
+            guard !Task.isCancelled else { return TurnResult(cancelled: true) }
         }
         // Seeing the screen sends one image per display to the image-capable provider and keeps pixels even when window
         // text exists. Drawing marks is a separate consent: it cuts the request to the cursor display.

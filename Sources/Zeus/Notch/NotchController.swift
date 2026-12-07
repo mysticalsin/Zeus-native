@@ -69,6 +69,8 @@ final class NotchController {
     private var snoozeTasks: [String: Task<Void, Never>] = [:]
     /// Accept or dismiss already recorded for a notification id. A later action cannot reopen it.
     private var notificationSettled: [String: NotificationDecision.Kind] = [:]
+    private var notificationSettledOrder: [String] = []
+    private static let maxSettledNotifications = 500
     /// What happens when the notification line is clicked.
     var openNotificationLine: (NotchModel.NotificationLine) -> Void = { _ in }
 
@@ -81,6 +83,7 @@ final class NotchController {
     private var started = false
     private var dragChangeCount = 0
     private var hoverTask: Task<Void, Never>?
+    private var stallPeekTask: Task<Void, Never>?
     /// An agent card asked to peek while a dwell was running or the panel was open.
     private var deferredAgentPeek = false
     /// A peek fold asked to close the island while a dwell was running.
@@ -276,6 +279,8 @@ final class NotchController {
             }
         }
         if presentation != .peek {
+            stallPeekTask?.cancel()
+            stallPeekTask = nil
             model.recap = nil
             if model.selectionEdit != nil { HandsHUD.shared.dismiss() }
         }
@@ -439,9 +444,12 @@ final class NotchController {
         if model.presentation == .closed, model.approval == nil, let first = newly.first {
             model.peekSessionID = first.id
             show(.peek)
-            Task { @MainActor [weak self] in
+            stallPeekTask?.cancel()
+            stallPeekTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
                 guard let self, self.model.presentation == .peek, self.model.approval == nil, self.model.completion == nil, self.model.failure == nil else { return }
+                self.stallPeekTask = nil
                 self.foldPeek()
             }
         }
@@ -504,103 +512,131 @@ final class NotchController {
             try? await Task.sleep(for: .milliseconds(200))
         }
         if Task.isCancelled { return .deny }
-        return await withCheckedContinuation { continuation in
-            let id = UUID().uuidString
-            var finished = false
-            var pendingTrust: (@MainActor () -> Void)?
-            let biometricOn = SettingsStore.shared.bool(BiometricApproval.settingID)
-            let commit: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
-                guard !finished else { return }
-                finished = true
-                LocalAuthenticationApproval.cancel()
-                let trustAction = verdict == .allow ? pendingTrust : nil
-                pendingTrust = nil
-                trustAction?()
-                if self?.model.approval?.id == id { self?.model.approval = nil }
-                if self?.openChoice?.id == id { self?.openChoice = nil }
-                continuation.resume(returning: verdict)
-            }
-            let showLine: @MainActor (String) -> Void = { [weak self] line in
-                guard var card = self?.model.approval, card.id == id, card.biometricLine != line else { return }
-                card.biometricLine = line
-                self?.model.approval = card
-            }
-            let apply: @MainActor (BiometricApprovalGate.Step) -> Void = { [weak self] step in
-                switch step {
-                case .clearBoth(let verdict):
-                    commit(BiometricApprovalBridge.hook(verdict))
-                case .hold(let line):
-                    showLine(line)
-                case .prompt(let line):
-                    showLine(line)
-                    Task { @MainActor in
-                        let reading = await LocalAuthenticationApproval.evaluate(reason: "Confirm this Zeus approval")
-                        guard !finished, self?.model.approval?.id == id else { return }
-                        guard SettingsStore.shared.bool(BiometricApproval.settingID) else { return }
-                        let next = BiometricApprovalSession.shared.receive(reading, approvalID: id)
-                        switch next {
-                        case .clearBoth(let verdict):
-                            commit(BiometricApprovalBridge.hook(verdict))
-                        case .hold(let line):
-                            showLine(line)
-                        case .prompt(let line):
-                            showLine(line)
+        @MainActor final class ApprovalCancelHook {
+            var cancelled = false
+            var onCancel: (@MainActor () -> Void)?
+        }
+        let cancelHook = ApprovalCancelHook()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let id = UUID().uuidString
+                var finished = false
+                var pendingTrust: (@MainActor () -> Void)?
+                var timeoutTask: Task<Void, Never>?
+                var biometricTask: Task<Void, Never>?
+                let biometricOn = SettingsStore.shared.bool(BiometricApproval.settingID)
+                let commit: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
+                    guard !finished else { return }
+                    finished = true
+                    cancelHook.onCancel = nil
+                    timeoutTask?.cancel()
+                    timeoutTask = nil
+                    biometricTask?.cancel()
+                    biometricTask = nil
+                    LocalAuthenticationApproval.cancel()
+                    let trustAction = verdict == .allow ? pendingTrust : nil
+                    pendingTrust = nil
+                    trustAction?()
+                    if self?.model.approval?.id == id { self?.model.approval = nil }
+                    if self?.openChoice?.id == id { self?.openChoice = nil }
+                    continuation.resume(returning: verdict)
+                }
+                let showLine: @MainActor (String) -> Void = { [weak self] line in
+                    guard var card = self?.model.approval, card.id == id, card.biometricLine != line else { return }
+                    card.biometricLine = line
+                    self?.model.approval = card
+                }
+                let apply: @MainActor (BiometricApprovalGate.Step) -> Void = { [weak self] step in
+                    switch step {
+                    case .clearBoth(let verdict):
+                        commit(BiometricApprovalBridge.hook(verdict))
+                    case .hold(let line):
+                        showLine(line)
+                    case .prompt(let line):
+                        showLine(line)
+                        biometricTask?.cancel()
+                        biometricTask = Task { @MainActor in
+                            let reading = await LocalAuthenticationApproval.evaluate(reason: "Confirm this Zeus approval")
+                            guard !Task.isCancelled, !finished, self?.model.approval?.id == id else { return }
+                            guard SettingsStore.shared.bool(BiometricApproval.settingID) else { return }
+                            let next = BiometricApprovalSession.shared.receive(reading, approvalID: id)
+                            switch next {
+                            case .clearBoth(let verdict):
+                                commit(BiometricApprovalBridge.hook(verdict))
+                            case .hold(let line):
+                                showLine(line)
+                            case .prompt(let line):
+                                showLine(line)
+                            }
                         }
                     }
                 }
+                let finish: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                    guard !finished else { return }
+                    if verdict != .allow { pendingTrust = nil }
+                    let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                    let step = BiometricApprovalSession.shared.userChose(
+                        BiometricApprovalBridge.core(verdict), approvalID: id, enabled: enabled)
+                    apply(step)
+                }
+                let resolveCard: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                    pendingTrust = nil
+                    finish(verdict)
+                }
+                cancelHook.onCancel = {
+                    pendingTrust = nil
+                    finish(.deny)
+                }
+                if cancelHook.cancelled || Task.isCancelled {
+                    commit(.deny)
+                    return
+                }
+                let seconds = Double(timeout.components.seconds)
+                let note = switch onTimeout {
+                case .ask: "then your terminal asks"
+                case .allow: biometricOn ? "then it stays denied without Touch ID" : "then it's approved"
+                case .deny: "then it's denied"
+                }
+                var trustChat: (@MainActor () -> Void)?
+                if let onTrust = trust?.onTrust {
+                    trustChat = { pendingTrust = onTrust; finish(.allow) }
+                }
+                model.approval = NotchModel.Approval(
+                    id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
+                    deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
+                    sessionID: trust?.session,
+                    trustChat: trustChat,
+                    resolve: resolveCard
+                )
+                openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
+                // The peer app closed its side of this decision (it took the choice there). Clear this card.
+                // Hop off the watch thread before resolving, so the reply is not written from that thread.
+                peer?.whenPeerCloses { [weak self] in
+                    Task { @MainActor in self?.dismissBecausePeerClosed(id) }
+                }
+                model.completion = nil
+                model.recap = nil
+                // VoiceOver users hear the request even though the notch never takes focus.
+                NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+                    .announcement: detail.map { "\(agent) \($0.announcement)" } ?? "\(agent) needs approval: \(command)",
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+                if model.presentation == .closed { show(.peek) }
+                setIgnoresMouse(ignoresMouse(for: model.presentation))
+                timeoutTask = Task { @MainActor in
+                    try? await Task.sleep(for: timeout)
+                    guard !Task.isCancelled, !finished else { return }
+                    pendingTrust = nil
+                    let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                    let step = BiometricApprovalSession.shared.deadline(
+                        BiometricApprovalBridge.core(onTimeout), approvalID: id, enabled: enabled)
+                    apply(step)
+                }
             }
-            let finish: @MainActor (HookDecision.Verdict) -> Void = { verdict in
-                guard !finished else { return }
-                if verdict != .allow { pendingTrust = nil }
-                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
-                let step = BiometricApprovalSession.shared.userChose(
-                    BiometricApprovalBridge.core(verdict), approvalID: id, enabled: enabled)
-                apply(step)
-            }
-            let resolveCard: @MainActor (HookDecision.Verdict) -> Void = { verdict in
-                pendingTrust = nil
-                finish(verdict)
-            }
-            let seconds = Double(timeout.components.seconds)
-            let note = switch onTimeout {
-            case .ask: "then your terminal asks"
-            case .allow: biometricOn ? "then it stays denied without Touch ID" : "then it's approved"
-            case .deny: "then it's denied"
-            }
-            var trustChat: (@MainActor () -> Void)?
-            if let onTrust = trust?.onTrust {
-                trustChat = { pendingTrust = onTrust; finish(.allow) }
-            }
-            model.approval = NotchModel.Approval(
-                id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
-                deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
-                sessionID: trust?.session,
-                trustChat: trustChat,
-                resolve: resolveCard
-            )
-            openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
-            // The peer app closed its side of this decision (it took the choice there). Clear this card.
-            // Hop off the watch thread before resolving, so the reply is not written from that thread.
-            peer?.whenPeerCloses { [weak self] in
-                Task { @MainActor in self?.dismissBecausePeerClosed(id) }
-            }
-            model.completion = nil
-            model.recap = nil
-            // VoiceOver users hear the request even though the notch never takes focus.
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-                .announcement: detail.map { "\(agent) \($0.announcement)" } ?? "\(agent) needs approval: \(command)",
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
-            if model.presentation == .closed { show(.peek) }
-            setIgnoresMouse(ignoresMouse(for: model.presentation))
+        } onCancel: {
             Task { @MainActor in
-                try? await Task.sleep(for: timeout)
-                guard !finished else { return }
-                pendingTrust = nil
-                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
-                let step = BiometricApprovalSession.shared.deadline(
-                    BiometricApprovalBridge.core(onTimeout), approvalID: id, enabled: enabled)
-                apply(step)
+                cancelHook.cancelled = true
+                cancelHook.onCancel?()
             }
         }
     }
@@ -1090,6 +1126,11 @@ final class NotchController {
         let result = NotificationDecision.apply(kind, id: id, settled: notificationSettled, surfaces: .init(notch: notchIDs, page: pageIDs))
         notificationSettled = result.settled
         guard let effect = result.effect else { return }
+        notificationSettledOrder.append(effect.id)
+        while notificationSettledOrder.count > Self.maxSettledNotifications {
+            let oldest = notificationSettledOrder.removeFirst()
+            notificationSettled.removeValue(forKey: oldest)
+        }
         snoozeTasks[effect.id]?.cancel()
         snoozeTasks[effect.id] = nil
         heldAlerts.removeAll { $0.id == effect.id }

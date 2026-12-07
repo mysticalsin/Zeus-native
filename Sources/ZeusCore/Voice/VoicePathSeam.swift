@@ -97,7 +97,7 @@ public enum VoicePathSeam {
         if trimmed.count <= limit {
             return String(String.UnicodeScalarView(trimmed))
         }
-        return String(String.UnicodeScalarView(trimmed.prefix(limit)))
+        return String(String.UnicodeScalarView(trimmedScalars(Array(trimmed.prefix(limit)))))
     }
 
     private static func admit(_ raw: String, cancelled: Bool, matches: Bool, limit: Int) -> Decision {

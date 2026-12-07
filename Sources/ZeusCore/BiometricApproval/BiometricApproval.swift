@@ -146,11 +146,11 @@ public struct BiometricApprovalGate: Equatable, Sendable {
     public mutating func userChose(_ verdict: BiometricVerdict, approvalID: String, enabled: Bool, sensor: BiometricSensor, now: Date) -> Step {
         switch verdict {
         case .deny:
-            askingID = nil
+            if askingID == approvalID { askingID = nil }
             record(now, approvalID, "refused", .none)
             return .clearBoth(.deny)
         case .ask:
-            askingID = nil
+            if askingID == approvalID { askingID = nil }
             record(now, approvalID, "fallback", .none)
             return .clearBoth(.ask)
         case .allow:
@@ -160,7 +160,7 @@ public struct BiometricApprovalGate: Equatable, Sendable {
 
     /// The card's own deadline. An allow here is not a biometric match.
     public mutating func deadline(_ verdict: BiometricVerdict, approvalID: String, enabled: Bool, now: Date) -> Step {
-        askingID = nil
+        if askingID == approvalID { askingID = nil }
         if verdict == .allow, enabled {
             record(now, approvalID, "refused", .none)
             return .clearBoth(.deny)

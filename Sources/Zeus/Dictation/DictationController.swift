@@ -1350,11 +1350,14 @@ final class DictationController {
         if let engine, let samples = store.audio(for: id) {
             raw = try? await router.transcribe(samples: samples, preferred: engine, hints: hints, language: settings.language.localeIdentifier).text
         }
+        let isStillCurrent = { [ownership, topBar] in ownership.owns(generation: turn) && !topBar.isDictating }
+        guard isStillCurrent() else { return nil }
         let text = await process(raw ?? record.rawResult, mode: newMode, selection: nil, appName: record.appName,
                                  turn: turn, source: .history,
-                                 isCurrent: { [topBar] in !topBar.isDictating },
+                                 isCurrent: isStillCurrent,
                                  didEnterRewriting: { enteredRewriting = true })
         if enteredRewriting { apply(.dismissed(turn: turn)) }
+        guard isStillCurrent() else { return nil }
         let updated = record.reprocessed(mode: newMode, rawResult: raw, result: text,
                                          engine: raw == nil ? nil : engine?.rawValue,
                                          processingTime: Int(Date().timeIntervalSince(started) * 1000))

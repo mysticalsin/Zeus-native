@@ -33,7 +33,8 @@ actor KokoroWorkerSession {
     private var pending: Pending?
     private var startup: Task<Void, Never>?
     private var launching: Task<Void, Never>?
-    private var closing: Task<Bool, Never>?
+    private var closing: Task<Void, Never>?
+    private var closingGeneration: UInt64 = 0
     private var idle: Task<Void, Never>?
     private var closed = false
 
@@ -92,20 +93,47 @@ actor KokoroWorkerSession {
     var isRunning: Bool { child?.isRunning == true }
     var pendingRequestCount: Int { pending == nil ? 0 : 1 }
 
+    private var pendingIsPrewarm = false
+
     func prewarm(voice: String, speed: Double) async {
-        if let url = await render(".", voice: voice, speed: speed) {
+        guard !closed, !isRunning, pending == nil, closing == nil, launching == nil else { return }
+        if let url = await renderInternal(".", voice: voice, speed: speed, isPrewarm: true) {
             try? FileManager.default.removeItem(at: url)
             VoiceLog.log("kokoro", "prewarm=ok voice=\(voice)")
         }
     }
 
     func render(_ text: String, voice: String, speed: Double) async -> URL? {
-        guard !closed, !Task.isCancelled, pending == nil, closing == nil, launching == nil,
+        await renderInternal(text, voice: voice, speed: speed, isPrewarm: false)
+    }
+
+    private func renderInternal(_ text: String, voice: String, speed: Double, isPrewarm: Bool) async -> URL? {
+        guard !closed, !Task.isCancelled,
               !text.isEmpty, text.utf8.count <= Self.maximumTextBytes,
               !voice.isEmpty, voice.utf8.count <= 128,
               speed.isFinite, speed >= 0.25, speed <= 4,
               requestTimeout.isFinite, requestTimeout > 0, requestTimeout <= 300,
               idleTimeout.isFinite, idleTimeout > 0 else { return nil }
+        if !isPrewarm {
+            // A real speech request must never be rejected just because a background prewarm is in flight.
+            var cancelledPrewarm = false
+            if pendingIsPrewarm, let prewarmID = pending?.id {
+                cancelledPrewarm = true
+                cancel(prewarmID)
+            }
+            if cancelledPrewarm, let launchTask = launching {
+                await launchTask.value
+            }
+            // If an earlier worker exited unexpectedly without closing yet, reap it before checking state.
+            if child != nil && !isRunning && closing == nil {
+                stopWorker()
+            }
+            // Wait for any bounded cleanup (`finishChild` is bounded to ~1.25s) rather than failing speech immediately.
+            if let closingTask = closing {
+                await closingTask.value
+            }
+        }
+        guard !closed, !Task.isCancelled, pending == nil, closing == nil, launching == nil else { return nil }
         let id = UUID()
         let cancellation = Cancellation()
         let rendered: URL? = await withTaskCancellationHandler {
@@ -125,6 +153,7 @@ actor KokoroWorkerSession {
                     }
                     pending = Pending(id: id, cancellation: cancellation, directory: directory, output: out, message: message,
                                       deadline: deadline, continuation: continuation, timer: timer)
+                    pendingIsPrewarm = isPrewarm
                     idle?.cancel(); idle = nil
                     if isRunning, input != nil { Task { await self.send(id) } }
                     else if startup == nil {
@@ -313,6 +342,7 @@ actor KokoroWorkerSession {
                 }
                 request.timer.cancel()
                 pending = nil
+                pendingIsPrewarm = false
                 request.continuation.resume(returning: published)
                 armIdleShutdown()
             } else {
@@ -342,6 +372,7 @@ actor KokoroWorkerSession {
     private func failPending() {
         guard let request = pending else { return }
         pending = nil
+        pendingIsPrewarm = false
         request.timer.cancel()
         try? FileManager.default.removeItem(at: request.directory)
         request.continuation.resume(returning: nil)
@@ -359,17 +390,19 @@ actor KokoroWorkerSession {
         input = nil; output = nil; buffer.removeAll(keepingCapacity: false)
         guard let process = child else { return }
         child = nil
-        let cleanup = Task { await Self.finishChild(process) }
-        closing = cleanup
-        Task { [weak self] in
-            let exited = await cleanup.value
-            await self?.finishedClosing(exited)
+        closingGeneration &+= 1
+        let closeGen = closingGeneration
+        closing = Task<Void, Never> { [weak self] in
+            let exited = await Self.finishChild(process)
+            await self?.finishedClosing(exited, generation: closeGen)
         }
     }
 
-    private func finishedClosing(_ exited: Bool) {
+    private func finishedClosing(_ exited: Bool, generation closeGen: UInt64) {
         if !exited { closed = true } // Never spawn a replacement while the previous child may still exist.
-        closing = nil
+        if closingGeneration == closeGen {
+            closing = nil
+        }
     }
 
     private func armIdleShutdown() {

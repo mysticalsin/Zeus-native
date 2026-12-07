@@ -284,11 +284,12 @@ final class SpeechInput: @unchecked Sendable {
 
         // Bluetooth headsets re-negotiate their profile when capture opens, which stops the engine and can
         // change the input format. Without `cancelOnConfigurationChange` the turn recovers in place.
+        nonisolated(unsafe) let observedCapture = capture
         let observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: capture.notificationObject, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            self.handleConfigurationChange(engine: capture, session: current, origin: controllerGeneration,
+            self.handleConfigurationChange(engine: observedCapture, session: current, origin: controllerGeneration,
                                            policy: capturePolicy, startedAt: startedAt)
         }
         beforeObserverStoreForTesting?()
@@ -331,7 +332,12 @@ final class SpeechInput: @unchecked Sendable {
         input.removeInputTap()
         input.installInputTap(format: format) { [weak self] buffer, _ in
             guard let self else { return }
-            self.lock.withLock { if self.generation == current { self.captureDiagnostics.frames += Int(buffer.frameLength) } }
+            let active = self.lock.withLock { () -> Bool in
+                guard self.generation == current else { return false }
+                self.captureDiagnostics.frames += Int(buffer.frameLength)
+                return !self.stopRequested
+            }
+            guard active else { return }
             if policy.maximumSeconds != nil {
                 let failure = self.lock.withLock { () -> CaptureFailure? in
                     guard self.generation == current, !self.stopRequested else { return nil }
@@ -347,7 +353,9 @@ final class SpeechInput: @unchecked Sendable {
                 guard self.lock.withLock({ self.generation == current && !self.stopRequested }) else { return }
             }
             if self.recognizes, !self.lock.withLock({ self.suppressLiveTap }) {
-                let currentRequest = self.lock.withLock { self.request }
+                let currentRequest = self.lock.withLock {
+                    (self.generation == current && !self.stopRequested) ? self.request : nil
+                }
                 // After a headset profile switch the request keeps the format it opened with.
                 if let requestConverter {
                     if let converted = Self.convert(buffer, with: requestConverter) { currentRequest?.append(converted) }
@@ -358,8 +366,7 @@ final class SpeechInput: @unchecked Sendable {
             if let resampler = resampler {
                 let converted = resampler.convert(buffer)
                 let (admitted, failure) = self.lock.withLock { () -> (Bool, CaptureFailure?) in
-                    if policy.maximumSamples != nil,
-                       (self.generation != current || self.stopRequested) { return (false, nil) }
+                    guard self.generation == current, !self.stopRequested else { return (false, nil) }
                     let failure = policy.failure(elapsed: ProcessInfo.processInfo.systemUptime - startedAt,
                                                  storedSamples: self.samples.count, incomingSamples: converted.count)
                     if failure != nil { self.stopRequested = true } else { self.samples += converted }
@@ -396,7 +403,10 @@ final class SpeechInput: @unchecked Sendable {
                                    makeConverter: @escaping (AVAudioFormat, AVAudioFormat) -> AVAudioConverter? =
                                        { AVAudioConverter(from: $0, to: $1) },
                                    scheduleRetry: @escaping (TimeInterval, @escaping () -> Void) -> Void =
-                                       { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }) {
+                                       { delay, work in
+                                           nonisolated(unsafe) let retry = work
+                                           DispatchQueue.main.asyncAfter(deadline: .now() + delay) { retry() }
+                                       }) {
         let (owns, changes) = lock.withLock { () -> (Bool, Int) in
             let owns = generation == session && !stopRequested
             if owns { captureDiagnostics.configChanges += 1 }
@@ -630,6 +640,7 @@ final class SpeechInput: @unchecked Sendable {
             if result.isFinal {
                 let nextRequest = makeRequest(recognizer: recognizer)
                 let effects = lock.withLock { () -> [SpeechRecorder.Effect] in
+                    guard generation == turn.sessionID, recognitionAttempt == attempt else { return [] }
                     let (next, effects) = SpeechRecorder.reduce(recorder, .utteranceEnded(session: turn.sessionID))
                     recorder = next
                     if effects.contains(.restart) {
@@ -653,6 +664,7 @@ final class SpeechInput: @unchecked Sendable {
         if error != nil, result?.isFinal != true {
             let nextRequest = makeRequest(recognizer: recognizer)
             let effects = lock.withLock { () -> [SpeechRecorder.Effect] in
+                guard generation == turn.sessionID, recognitionAttempt == attempt else { return [] }
                 let (next, effects) = SpeechRecorder.reduce(
                     recorder, .recognitionFailed(session: turn.sessionID, maxRestarts: Self.maxErrorRestarts))
                 recorder = next
@@ -1005,13 +1017,15 @@ final class SpeechInput: @unchecked Sendable {
         let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 32
         guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return nil }
-        var fed = false
+        final class OneShotFlag: @unchecked Sendable { var fed = false }
+        let flag = OneShotFlag()
+        nonisolated(unsafe) let inputBuffer = buffer
         var error: NSError?
         let status = converter.convert(to: output, error: &error) { _, inputStatus in
-            if fed { inputStatus.pointee = .noDataNow; return nil }
-            fed = true
+            if flag.fed { inputStatus.pointee = .noDataNow; return nil }
+            flag.fed = true
             inputStatus.pointee = .haveData
-            return buffer
+            return inputBuffer
         }
         return status == .error || output.frameLength == 0 ? nil : output
     }

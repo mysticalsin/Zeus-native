@@ -53,7 +53,7 @@ public final class WhisperKitDownloadMachine: @unchecked Sendable {
 
     private let lock = NSLock()
     private var current = State.idle
-    private var task: Task<Void, Never>?
+    private var task: Task<State, Never>?
     private let store: WhisperKitModelStore
     private let downloader: any WhisperKitModelDownloader
 
@@ -67,10 +67,11 @@ public final class WhisperKitDownloadMachine: @unchecked Sendable {
     /// Starts the download; a second call while one runs joins it. Returns when it ends.
     @discardableResult
     public func start(progress report: (@Sendable (Double) -> Void)? = nil) async -> State {
-        let running: Task<Void, Never> = lock.withLock {
+        let running: Task<State, Never> = lock.withLock {
             if let task { return task }
             current = .downloading(0)
-            let task = Task { [self] in
+            let task = Task<State, Never> { [self] in
+                let finalState: State
                 do {
                     try await downloader.download(into: store) { fraction in
                         let clamped = min(max(fraction, 0), 1)
@@ -81,19 +82,20 @@ public final class WhisperKitDownloadMachine: @unchecked Sendable {
                     }
                     try Task.checkCancellation()
                     try store.markComplete()
-                    lock.withLock { current = .idle }
+                    finalState = .idle
                 } catch {
-                    lock.withLock {
-                        current = Task.isCancelled || error is CancellationError ? .idle : .failed(error.localizedDescription)
-                    }
+                    finalState = Task.isCancelled || error is CancellationError ? .idle : .failed(error.localizedDescription)
                 }
+                lock.withLock {
+                    current = finalState
+                    self.task = nil
+                }
+                return finalState
             }
             self.task = task
             return task
         }
-        await running.value
-        lock.withLock { task = nil }
-        return state
+        return await running.value
     }
 
     public func cancel() {

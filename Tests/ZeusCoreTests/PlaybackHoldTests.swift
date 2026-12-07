@@ -54,4 +54,50 @@ import Testing
         #expect(held.sample.source == .player(.spotify))
         #expect(held.latch == latch)
     }
+
+    @Test func reconcilePropertiesPreserveMonotonicityAndNumericalBounds() {
+        let playing = item(playing: true, position: 40, at: start)
+        let latch = PlaybackHold.begin(playing, now: start)
+
+        // Pressing Play on a paused track: contradicting paused sample carries rate=0; bar must still advance at 1x.
+        var pausedSample = item(playing: false, position: 39, at: start.addingTimeInterval(0.5))
+        pausedSample.rate = 0
+        let atHalf = PlaybackHold.reconcile(sample: pausedSample, latch: latch, now: start.addingTimeInterval(0.5))
+        #expect(atHalf.sample.isPlaying == true)
+        #expect(abs(atHalf.sample.position - 40.5) < 1e-9)
+        #expect(atHalf.latch == latch)
+
+        // Monotonicity across increasing timestamps inside the hold window, even with rate=0 or 1.5x.
+        for sampleRate in [0.0, 1.0, 1.5, -2.0, .nan, .infinity] {
+            var previous = 0.0
+            for step in 0..<15 {
+                let dt = Double(step) * 0.1
+                let now = start.addingTimeInterval(dt)
+                var sample = item(playing: false, position: 10, at: now)
+                sample.rate = sampleRate
+                let result = PlaybackHold.reconcile(sample: sample, latch: latch, now: now)
+                #expect(result.sample.position.isFinite)
+                #expect(result.sample.position >= 0 && result.sample.position <= sample.duration)
+                #expect(result.sample.position >= previous)
+                previous = result.sample.position
+            }
+        }
+
+        // Negative clock skew (now < latch.positionAt) must never rewind behind latch.position.
+        let skewed = PlaybackHold.reconcile(sample: pausedSample, latch: latch, now: start.addingTimeInterval(-0.5))
+        #expect(skewed.sample.position == 40)
+
+        // Non-finite duration and extreme positions never produce NaN or negative positions.
+        var bad = item(playing: false, position: 10, at: start.addingTimeInterval(1.0))
+        bad.duration = .nan
+        bad.rate = .infinity
+        let badResult = PlaybackHold.reconcile(sample: bad, latch: latch, now: start.addingTimeInterval(1.0))
+        #expect(badResult.sample.position.isFinite && badResult.sample.position >= 0)
+
+        // Duration clamp holds near the end of a track.
+        let nearEnd = item(playing: true, position: 199.5, at: start)
+        let endLatch = PlaybackHold.begin(nearEnd, now: start)
+        let clamped = PlaybackHold.reconcile(sample: pausedSample, latch: endLatch, now: start.addingTimeInterval(1.2))
+        #expect(clamped.sample.position == 200)
+    }
 }

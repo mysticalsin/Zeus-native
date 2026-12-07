@@ -37,6 +37,7 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    private let sendQueue = DispatchQueue(label: "app.zeus.openai-live.send", qos: .userInitiated)
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
     private var callbacks = Callbacks()
@@ -95,15 +96,20 @@ final class OpenAILiveSession: @unchecked Sendable {
         return true
     }
 
-    /// Resamples 16 kHz mic samples cleanly to 24 kHz PCM16 and appends them to the Realtime input buffer.
+    /// Resamples 16 kHz mic samples cleanly to 24 kHz PCM16 and appends them off the real-time audio tap thread.
     func sendAudio(samples16k: [Float]) {
         guard !samples16k.isEmpty else { return }
-        let pcm24k: Data = lock.withLock {
-            guard !closed, socket != nil else { return Data() }
-            return resampler.encodePCM16From16k(samples16k)
+        let activeGen: UInt64? = lock.withLock { (!closed && socket != nil) ? generation : nil }
+        guard let gen = activeGen else { return }
+        sendQueue.async { [weak self] in
+            guard let self else { return }
+            let pcm24k: Data = self.lock.withLock {
+                guard !self.closed, self.generation == gen, self.socket != nil else { return Data() }
+                return self.resampler.encodePCM16From16k(samples16k)
+            }
+            guard !pcm24k.isEmpty else { return }
+            self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), expectedGeneration: gen)
         }
-        guard !pcm24k.isEmpty else { return }
-        sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k))
     }
 
     func sendTextTurn(_ text: String) {
@@ -145,9 +151,10 @@ final class OpenAILiveSession: @unchecked Sendable {
         lock.withLock { !closed && self.generation == gen && self.socket === task }
     }
 
-    private func sendText(_ text: String) {
+    private func sendText(_ text: String, expectedGeneration: UInt64? = nil) {
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
+            if let expectedGeneration, generation != expectedGeneration { return nil }
             return (socket, generation)
         }
         guard let (activeSocket, gen) = state else { return }
@@ -238,6 +245,8 @@ final class OpenAILiveController {
     @ObservationIgnored private var controllerGeneration: UInt64 = 0
     @ObservationIgnored private var leaseToken: UInt64 = 0
     @ObservationIgnored private var responseInFlight = false
+    @ObservationIgnored private var suppressOutputUntilNextResponse = false
+    @ObservationIgnored private var audioConfigObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var syntheticSilentSession = false
@@ -286,6 +295,7 @@ final class OpenAILiveController {
         kokoroDispatchedSentences = []
         cancelRequestsSent = 0
         responseInFlight = false
+        suppressOutputUntilNextResponse = false
         inputTranscript = LiveTranscriptAssembly()
         outputTranscript = LiveTranscriptAssembly()
         syntheticSilentSession = false
@@ -299,6 +309,16 @@ final class OpenAILiveController {
             let sessionRef = liveSession
             input.onSamples = { samples in
                 sessionRef.sendAudio(samples16k: samples)
+            }
+            input.onCaptureFailure = { [weak self] _, _, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.controllerGeneration == gen else { return }
+                        self.speechInput?.cancel()
+                        self.speechInput = nil
+                        self.statusMessage = "Live connected (mic interrupted; use text turns or restart)."
+                    }
+                }
             }
             speechInput = input
         }
@@ -316,6 +336,10 @@ final class OpenAILiveController {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self, self.controllerGeneration == gen else { return }
+                        LiveVoiceBackendGate.shared.release(.openAI, token: self.leaseToken)
+                        self.leaseToken = 0
+                        self.responseInFlight = false
+                        self.suppressOutputUntilNextResponse = false
                         self.teardownIO()
                         if self.state != .error {
                             self.state = .idle
@@ -355,6 +379,7 @@ final class OpenAILiveController {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
         guard isRunning else { return .failure(ZeusMessageError("OpenAI Live is not running. Start it first.")) }
+        suppressOutputUntilNextResponse = false
         outputTranscript.beginUtterance()
         lastOutputTranscript = ""
         sentenceChunker = SentenceChunker()
@@ -370,6 +395,7 @@ final class OpenAILiveController {
         controllerGeneration &+= 1
         syntheticSilentSession = false
         responseInFlight = false
+        suppressOutputUntilNextResponse = false
         inputTranscript = LiveTranscriptAssembly()
         outputTranscript = LiveTranscriptAssembly()
         liveSession.disconnect()
@@ -400,11 +426,13 @@ final class OpenAILiveController {
                 }
             }
         case .responseStarted:
+            suppressOutputUntilNextResponse = false
             responseInFlight = true
             outputTranscript.beginUtterance()
             lastOutputTranscript = ""
             sentenceChunker = SentenceChunker()
         case .audioPCM24k(let data):
+            guard !suppressOutputUntilNextResponse else { return }
             responseInFlight = true
             guard activeOutputMode == .nativeAudio else { return }
             schedulePCM24k(data)
@@ -412,10 +440,12 @@ final class OpenAILiveController {
             inputTranscript.applyOpenAI(text: text, isFinal: isFinal)
             lastInputTranscript = inputTranscript.text
         case .outputTranscript(let delta):
+            guard !suppressOutputUntilNextResponse else { return }
             responseInFlight = true
             outputTranscript.applyOpenAI(text: delta, isFinal: false)
             lastOutputTranscript = outputTranscript.text
         case .outputText(let delta):
+            guard !suppressOutputUntilNextResponse else { return }
             responseInFlight = true
             outputTranscript.applyOpenAI(text: delta, isFinal: false)
             lastOutputTranscript = outputTranscript.text
@@ -431,12 +461,20 @@ final class OpenAILiveController {
             outputTranscript.closeUtterance()
             if responseInFlight {
                 responseInFlight = false
+                suppressOutputUntilNextResponse = true
+                outputTranscript.beginUtterance()
+                lastOutputTranscript = ""
                 cancelRequestsSent += 1
                 liveSession.cancelResponse()
             }
         case .turnComplete:
             pendingPCMByte = nil
             responseInFlight = false
+            if suppressOutputUntilNextResponse {
+                suppressOutputUntilNextResponse = false
+                sentenceChunker = SentenceChunker()
+                return
+            }
             outputTranscript.closeUtterance()
             if activeOutputMode == .kokoro, let tail = sentenceChunker.flush() {
                 enqueueKokoroSentence(tail, generation: gen)
@@ -450,6 +488,7 @@ final class OpenAILiveController {
             leaseToken = 0
             controllerGeneration &+= 1
             responseInFlight = false
+            suppressOutputUntilNextResponse = false
             liveSession.disconnect()
             teardownIO()
             state = .error
@@ -471,6 +510,7 @@ final class OpenAILiveController {
         kokoroDispatchedSentences = []
         cancelRequestsSent = 0
         responseInFlight = false
+        suppressOutputUntilNextResponse = false
         inputTranscript = LiveTranscriptAssembly()
         outputTranscript = LiveTranscriptAssembly()
         sentenceChunker = SentenceChunker()
@@ -533,15 +573,25 @@ final class OpenAILiveController {
         }
     }
 
+    private func resetAudioOutputEngine() {
+        if let observer = audioConfigObserver {
+            NotificationCenter.default.removeObserver(observer)
+            audioConfigObserver = nil
+        }
+        playerNode?.stop()
+        audioEngine?.stop()
+        playerNode = nil
+        audioEngine = nil
+        outputFormat = nil
+        pendingPCMByte = nil
+    }
+
     private func teardownIO() {
         speechInput?.cancel()
         speechInput = nil
         flushPlayback(resumePlayer: false)
         fallbackSpeaker = nil
-        audioEngine?.stop()
-        playerNode = nil
-        audioEngine = nil
-        outputFormat = nil
+        resetAudioOutputEngine()
     }
 
     private func flushPlayback(resumePlayer: Bool) {
@@ -595,6 +645,17 @@ final class OpenAILiveController {
                 audioEngine = engine
                 playerNode = player
                 outputFormat = format
+                let gen = controllerGeneration
+                audioConfigObserver = NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange,
+                    object: engine,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.controllerGeneration == gen else { return }
+                        self.resetAudioOutputEngine()
+                    }
+                }
             } catch {
                 return
             }

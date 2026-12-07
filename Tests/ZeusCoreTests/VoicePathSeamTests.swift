@@ -95,4 +95,56 @@ struct VoicePathSeamTests {
             appleRecognition: true, ownedSession: 4, activeSession: 4, stopping: false,
             ownedAttempt: 0, activeAttempt: 0))
     }
+
+    @Test func cleanedIsIdempotentBoundedControlFreeAndPreservesNonBlankUnicode() {
+        let alphabet: [Unicode.Scalar] = [
+            "a", "Z", "0", " ", "\t", "\n", "\r", "\u{00A0}",
+            "\u{200B}", "\u{3000}", "\u{0000}", "\u{0007}", "\u{000B}", "\u{001F}", "\u{007F}",
+            "\u{00E9}", "\u{0301}", "\u{1F680}",
+        ]
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func nextInt(_ upper: Int) -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) % UInt64(upper))
+        }
+
+        var samples: [String] = [
+            "",
+            " ",
+            "a   b",
+            " \t\n\r\u{00A0}a   b\u{00A0}",
+            "abc   def",
+            "\u{200B}   \u{200B}",
+            "\u{3000}   \u{3000}",
+            "\u{0000}\u{0007}hi\u{007F}   there",
+        ]
+        for _ in 0..<240 {
+            let count = nextInt(28)
+            var scalars = String.UnicodeScalarView()
+            for _ in 0..<count { scalars.append(alphabet[nextInt(alphabet.count)]) }
+            samples.append(String(scalars))
+        }
+
+        let limits = [-1, 0, 1, 2, 3, 4, 8, 16, 64]
+        for raw in samples {
+            for limit in limits {
+                let once = VoicePathSeam.cleaned(raw, limit: limit)
+                let twice = VoicePathSeam.cleaned(once, limit: limit)
+                #expect(once == twice, "cleaned must be idempotent for limit=\(limit), raw=\(raw.debugDescription)")
+                let scalars = Array(once.unicodeScalars)
+                #expect(scalars.count <= max(0, limit))
+                if let first = scalars.first, let last = scalars.last {
+                    #expect(!VoicePathSeam.blankScalars.contains(first), "leading blank remained in \(once.debugDescription)")
+                    #expect(!VoicePathSeam.blankScalars.contains(last), "trailing blank remained in \(once.debugDescription)")
+                }
+                for scalar in scalars {
+                    let isControl = scalar.value < 0x20 || scalar.value == 0x7F
+                    #expect(!isControl || VoicePathSeam.blankScalars.contains(scalar), "control scalar U+\(String(scalar.value, radix: 16)) leaked")
+                }
+            }
+        }
+        // Regression check for truncation landing inside whitespace: "a   b" cut to 2 must trim trailing space.
+        #expect(VoicePathSeam.cleaned("a   b", limit: 2) == "a")
+        #expect(VoicePathSeam.cleaned("a\u{00A0}\u{00A0}b", limit: 3) == "a")
+    }
 }

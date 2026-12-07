@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import ZeusCore
 
@@ -255,5 +258,79 @@ private func day(_ s: String) -> Date { ISO8601DateFormatter().date(from: s + "T
         try? await Task.sleep(for: .milliseconds(100))
         #expect(store.load().calls == 0)
         #expect(store.reservationStatus == .clear)
+    }
+
+    @Test func exhaustiveDecisionRouterTruthTableCoversAll216Combinations() async {
+        final class CountingProvider: DecisionProvider, @unchecked Sendable {
+            let source: Decision.Source
+            let fails: Bool
+            private let lock = NSLock()
+            private var _calls = 0
+            var calls: Int { lock.withLock { _calls } }
+
+            init(source: Decision.Source, fails: Bool) {
+                self.source = source
+                self.fails = fails
+            }
+
+            func decide(_ request: SystemOneRequest) async throws -> Decision {
+                lock.withLock { _calls += 1 }
+                if fails { throw DecisionError.unavailable(source.rawValue) }
+                return Decision(source: source, answers: ["intent": SystemOneAnswer(type: "choice", choice: "app.open", confidence: 0.9)])
+            }
+        }
+
+        enum Mode: CaseIterable { case absent, succeeds, fails }
+
+        var checked = 0
+        for rulesHit in [false, true] {
+            for kevMode in Mode.allCases {
+                for kevIsLocal in [true, false] {
+                    for jevMode in Mode.allCases {
+                        for ollamaMode in Mode.allCases {
+                            for constrained in [false, true] {
+                                let kevProv = kevMode == .absent ? nil : CountingProvider(source: .kev, fails: kevMode == .fails)
+                                let jevProv = jevMode == .absent ? nil : CountingProvider(source: .jev, fails: jevMode == .fails)
+                                let ollamaProv = ollamaMode == .absent ? nil : CountingProvider(source: .ollama, fails: ollamaMode == .fails)
+                                var router = DecisionRouter(
+                                    rules: rulesHit ? { _ in Decision(source: .rules, answers: [:]) } : nil,
+                                    kev: kevProv,
+                                    kevIsLocal: kevIsLocal,
+                                    jev: jevProv,
+                                    ollama: ollamaProv
+                                )
+                                router.constrained = constrained
+                                let result = await router.decide(sample())
+                                checked += 1
+
+                                let kevEligible = kevMode != .absent && !(constrained && kevIsLocal)
+                                let ollamaEligible = ollamaMode != .absent && !constrained
+                                let expected: Decision.Source? = {
+                                    if rulesHit { return .rules }
+                                    if kevEligible && kevMode == .succeeds { return .kev }
+                                    if jevMode == .succeeds { return .jev }
+                                    if ollamaEligible && ollamaMode == .succeeds { return .ollama }
+                                    return nil
+                                }()
+                                #expect(result?.source == expected)
+
+                                // Paid Jev must never be invoked when rules or eligible Kev already answered.
+                                if rulesHit || (kevEligible && kevMode == .succeeds) {
+                                    #expect((jevProv?.calls ?? 0) == 0)
+                                }
+                                // Local models must never be invoked when thermally/power constrained.
+                                if constrained && kevIsLocal {
+                                    #expect((kevProv?.calls ?? 0) == 0)
+                                }
+                                if constrained {
+                                    #expect((ollamaProv?.calls ?? 0) == 0)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #expect(checked == 216)
     }
 }

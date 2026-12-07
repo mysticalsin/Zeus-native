@@ -34,6 +34,56 @@ public protocol DecisionProvider: Sendable {
     func decide(_ request: SystemOneRequest) async throws -> Decision
 }
 
+/// Portable async URLSession data fetch: uses native async `data(for:)` on Apple SDKs and
+/// bridges `dataTask(with:completionHandler:)` on Linux `FoundationNetworking`.
+func decisionURLSessionData(for request: URLRequest) async throws -> (Data, URLResponse) {
+    #if !canImport(FoundationNetworking)
+    return try await URLSession.shared.data(for: request)
+    #else
+    final class TaskBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: URLSessionDataTask?
+        private var cancelled = false
+
+        func install(_ task: URLSessionDataTask) {
+            let shouldCancel = lock.withLock { () -> Bool in
+                self.task = task
+                return cancelled
+            }
+            if shouldCancel { task.cancel() }
+        }
+
+        func cancel() {
+            let active = lock.withLock { () -> URLSessionDataTask? in
+                cancelled = true
+                return task
+            }
+            active?.cancel()
+        }
+    }
+    let box = TaskBox()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+            let task = URLSession.shared.dataTask(with: request) { data, response, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                guard let response else {
+                    continuation.resume(throwing: URLError(.badServerResponse))
+                    return
+                }
+                continuation.resume(returning: (data ?? Data(), response))
+            }
+            task.resume()
+            box.install(task)
+        }
+    } onCancel: {
+        box.cancel()
+    }
+    #endif
+}
+
 /// A server with the System One shape: local or self-hosted Kev, or paid Jev (api.typesafe.ai).
 public struct SystemOneClient: DecisionProvider {
     public let source: Decision.Source
@@ -43,8 +93,9 @@ public struct SystemOneClient: DecisionProvider {
     let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public init(source: Decision.Source, endpoint: URL, key: String?, timeout: TimeInterval,
-                transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }) {
-        self.source = source; self.endpoint = endpoint; self.key = key; self.timeout = timeout; self.transport = transport
+                transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) {
+        self.source = source; self.endpoint = endpoint; self.key = key; self.timeout = timeout
+        self.transport = transport ?? { try await decisionURLSessionData(for: $0) }
     }
 
     public static let jevEndpoint = URL(string: "https://api.typesafe.ai/v1/systemone")!

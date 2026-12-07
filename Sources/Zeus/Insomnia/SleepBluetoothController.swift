@@ -9,13 +9,13 @@ enum BluetoothPowerBridge {
     private typealias Getter = @convention(c) () -> Int32
     private typealias Setter = @convention(c) (Int32) -> Void
 
-    private nonisolated(unsafe) static let getter: Getter? = {
+    private static let getter: Getter? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth", RTLD_LAZY),
               let symbol = dlsym(handle, "IOBluetoothPreferenceGetControllerPowerState") else { return nil }
         return unsafeBitCast(symbol, to: Getter.self)
     }()
 
-    private nonisolated(unsafe) static let setter: Setter? = {
+    private static let setter: Setter? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth", RTLD_LAZY),
               let symbol = dlsym(handle, "IOBluetoothPreferenceSetControllerPowerState") else { return nil }
         return unsafeBitCast(symbol, to: Setter.self)

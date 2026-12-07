@@ -84,4 +84,68 @@ struct NotificationDecisionTests {
         #expect(second.settled["7"] == .accept)
         #expect(second.settled["8"] == .dismiss)
     }
+
+    @Test func applySatisfiesSetAlgebraAndSingleSettlementProperties() {
+        let universe = ["1", "2", "3"]
+        func subsets(of items: [String]) -> [Set<String>] {
+            var out: [Set<String>] = [[]]
+            for item in items {
+                out.append(contentsOf: out.map { $0.union([item]) })
+            }
+            return out
+        }
+
+        let allSubsets = subsets(of: universe)
+        let candidateIDs = ["", "  \t\n", "1", " 2 ", "3", "missing"]
+        let kinds: [NotificationDecision.Kind] = [.accept, .dismiss]
+        let existingLedgers: [[String: NotificationDecision.Kind]] = [
+            [:],
+            ["1": .accept],
+            ["2": .dismiss],
+            ["1": .accept, "3": .dismiss],
+        ]
+
+        for notch in allSubsets {
+            for page in allSubsets {
+                let surfaces = NotificationDecision.Surfaces(notch: notch, page: page)
+                for settled in existingLedgers {
+                    for rawID in candidateIDs {
+                        let trimmed = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        for kind in kinds {
+                            let res = NotificationDecision.apply(kind, id: rawID, settled: settled, surfaces: surfaces)
+                            // Monotonicity: prior settled entries are never removed or mutated.
+                            for (k, v) in settled {
+                                #expect(res.settled[k] == v)
+                            }
+                            let shouldSettle = !trimmed.isEmpty && settled[trimmed] == nil
+                                && (notch.contains(trimmed) || page.contains(trimmed))
+                            if shouldSettle {
+                                guard let effect = res.effect else {
+                                    Issue.record("expected settlement effect for \(trimmed)")
+                                    continue
+                                }
+                                #expect(effect.kind == kind)
+                                #expect(effect.id == trimmed)
+                                #expect(effect.openSource == (kind == .accept))
+                                #expect(effect.notch == notch.subtracting([trimmed]))
+                                #expect(effect.page == page.subtracting([trimmed]))
+                                #expect(res.settled[trimmed] == kind)
+                                #expect(res.settled.count == settled.count + 1)
+
+                                // Single-settlement idempotence: neither kind can re-trigger once settled.
+                                for againKind in kinds {
+                                    let replay = NotificationDecision.apply(againKind, id: rawID, settled: res.settled, surfaces: surfaces)
+                                    #expect(replay.effect == nil)
+                                    #expect(replay.settled == res.settled)
+                                }
+                            } else {
+                                #expect(res.effect == nil)
+                                #expect(res.settled == settled)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

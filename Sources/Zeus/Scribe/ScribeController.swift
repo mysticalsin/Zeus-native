@@ -1624,20 +1624,22 @@ final class ScribeController {
             hasPrunedVoices: !book.folds.isEmpty,
             undoTitle: speakerUndoTitle(for: id),
             isIdentifying: false,
-            canRemember: { [unowned self] speaker in self.canRememberVoice(speaker, in: id) },
-            rename: { [unowned self] speaker, name, remember in self.renameSpeaker(speaker, to: name, in: id, rememberVoice: remember) },
-            accept: { [unowned self] speaker, name in
+            canRemember: { [weak self] speaker in self?.canRememberVoice(speaker, in: id) ?? false },
+            rename: { [weak self] speaker, name, remember in self?.renameSpeaker(speaker, to: name, in: id, rememberVoice: remember) },
+            accept: { [weak self] speaker, name in
+                guard let self else { return }
                 // The invite when an attendee matches, else what the speaker said.
                 let fromInvite = attendees.contains { ScribeSpeakerNames.key($0) == ScribeSpeakerNames.key(name) }
                 self.renameSpeaker(speaker, to: name, in: id, source: fromInvite ? .calendar : .introduction)
             },
-            confirm: { [unowned self] speaker in self.confirmSpeaker(speaker, in: id) },
-            notThem: { [unowned self] speaker in self.declineSpeakerName(speaker, in: id) },
-            reassignBlock: { [unowned self] segmentID, name in self.reassignBlock(segmentID, to: name, in: id) },
-            assignWords: { [unowned self] segmentID, range, name in self.assignWords(range, of: segmentID, to: name, in: id) },
-            undo: { [unowned self] in self.undoSpeakerEdit(for: id) },
-            restorePruned: { [unowned self] in self.restorePrunedSpeakers(in: id) },
-            copyTranscript: { [unowned self] in
+            confirm: { [weak self] speaker in self?.confirmSpeaker(speaker, in: id) },
+            notThem: { [weak self] speaker in self?.declineSpeakerName(speaker, in: id) },
+            reassignBlock: { [weak self] segmentID, name in self?.reassignBlock(segmentID, to: name, in: id) },
+            assignWords: { [weak self] segmentID, range, name in self?.assignWords(range, of: segmentID, to: name, in: id) },
+            undo: { [weak self] in self?.undoSpeakerEdit(for: id) },
+            restorePruned: { [weak self] in self?.restorePrunedSpeakers(in: id) },
+            copyTranscript: { [weak self] in
+                guard let self else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(self.transcriptText(for: id, markdown: false), forType: .string)
             }

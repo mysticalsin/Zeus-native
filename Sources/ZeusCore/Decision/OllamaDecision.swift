@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Last-resort local fallback when Jev gave no answer: Ollama (qwen2.5:7b) asked for JSON, one call per
 /// request, mapped back into System One answers. Choices get the model's pick at a flat 0.6
@@ -10,8 +13,9 @@ public struct OllamaDecision: DecisionProvider {
     let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public init(model: String = "qwen2.5:7b", endpoint: URL = URL(string: "http://127.0.0.1:11434/api/generate")!,
-                transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }) {
-        self.model = model; self.endpoint = endpoint; self.transport = transport
+                transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) {
+        self.model = model; self.endpoint = endpoint
+        self.transport = transport ?? { try await decisionURLSessionData(for: $0) }
     }
 
     public func prompt(for request: SystemOneRequest) -> String {

@@ -118,7 +118,7 @@ public struct VoiceKeyMachine: Sendable, Equatable {
         case .hold: config.confirm
         case .shared where config.role == .dictation: 0.25
         case .shared: press == .ending && config.confirm > 0 ? config.confirm : nil
-        case .shared, .toggle: nil
+        case .toggle: nil
         }
     }
 

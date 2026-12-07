@@ -198,7 +198,7 @@ final class AgentEventServer {
         guard settings.completionCards, notch.model.approval == nil else {
             // No card to show: a macOS banner (when Settings > Notifications allows it) says it finished.
             let alert = AgentAlert.finished(agent: completion.agent, project: completion.project,
-                                            summary: completion.summary ?? "", session: completion.sessionID)
+                                            summary: completion.summary, session: completion.sessionID)
             Task { await SystemNotificationService.shared.deliverAgentAlert(alert) }
             return peekBriefly(seconds: 3)
         }
