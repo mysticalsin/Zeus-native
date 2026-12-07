@@ -198,6 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GeminiLiveController.shared.stop()
         KevSidecarController.shared.shutdown()
         MachineGlanceModel.shared.stopAll()
+        SystemFocusNotchController.shared.stop()
+        LockScreenCoordinator.shared.willQuit()
+        ListeningModeController.shared.switchChanged(on: false)
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -288,6 +291,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trueTone.start()
             menuBarTrueTone = trueTone
         }
+        MenuBarToolkitBridge.setMeter = { [weak self] meter, on in self?.menuBarMeters?.set(meter, on: on) }
+        MenuBarToolkitBridge.setSound = { [weak self] lane, on in self?.menuBarSound?.set(lane, on: on) }
+        MenuBarToolkitBridge.setFocus = { [weak self] on in self?.menuBarFocus?.setEnabled(on) }
+        MenuBarToolkitBridge.setBrightness = { [weak self] on in self?.menuBarBrightness?.setEnabled(on) }
+        MenuBarToolkitBridge.setNightShift = { [weak self] on in self?.menuBarNightShift?.setEnabled(on) }
+        MenuBarToolkitBridge.setTrueTone = { [weak self] on in self?.menuBarTrueTone?.setEnabled(on) }
+        MenuBarToolkitBridge.setClipboard = { [weak self] on in self?.menuBarClipboard?.setEnabled(on) }
+        MenuBarToolkitBridge.setAppSwitcher = { [weak self] on in self?.menuBarAppSwitcher?.setEnabled(on) }
+        MenuBarToolkitBridge.setSnap = { [weak self] on in self?.menuBarSnap?.setEnabled(on) }
+        MenuBarToolkitBridge.setSnapPreset = { [weak self] name in self?.menuBarSnap?.setPresetName(name) }
         if on(.notchUI) { ScreenCornerOverlay.shared.start() }
         // A permission cue is eligible for a system notification, which reads SettingsStore.shared (migration
         // writes), so a QA startup never wires it.
@@ -307,6 +320,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             topBarServices = TopBarServices(model: topBar)
             topBarServices.notchIsOpen = { [weak self] in self?.notch.model.presentation != .closed }
             topBarServices.start()
+            OutputListController.shared.topBar = topBar
+            ListeningModeController.shared.switchChanged(on: SettingsStore.shared.bool(EarbudsSwitchForwarder.modeID))
+            SystemFocusNotchController.shared.launch(topBar: topBar)
+            LockScreenCoordinator.shared.launch(topBar: topBar)
         }
         // Continuity: a cue from Zeus when Beamer moves your keyboard to another machine.
         if on(.beamer) {
@@ -2199,6 +2216,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case MaintenanceModels.cleanerReminderEnabledSettingID,
                  MaintenanceModels.cleanerReminderIntervalSettingID:
                 MaintenanceController.shared.syncCleanerReminder(topBar: self?.topBar)
+            case "lights.airDrop", "lights.screenshot":
+                self?.topBarServices?.updateIntakeWatcher()
+            case EarbudsSwitchForwarder.presenceID:
+                if store.bool(id) {
+                    self?.earbudsWatch.poll()
+                } else {
+                    self?.earbudsNotch.updateStatus(nil)
+                }
+            case EarbudsSwitchForwarder.modeID:
+                EarbudsSwitchForwarder.forward(
+                    id: id,
+                    value: store.bool(id),
+                    presence: nil,
+                    mode: ListeningModeController.shared
+                )
+            case SystemFocusNotchController.settingID:
+                SystemFocusNotchController.shared.settingChanged(store.bool(id))
+            case "lights.musicWingsHold":
+                self?.topBar.musicWingsHoldPolicyChanged()
+            case LockScreenCoordinator.enabledID,
+                 LockScreenCoordinator.showTrackDetailsID,
+                 LockScreenCoordinator.lyricsID:
+                LockScreenCoordinator.shared.settingsChanged()
             default:
                 if id.hasPrefix("shortcut.util.") {
                     KeyboardUtilityController.shared.sync()
@@ -2318,7 +2358,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
                     && PolyglotController.shared.activeSource != .system)
             MeetingState.refresh(ownMicInUse: ownMic)
-            earbudsWatch.poll()
+            SystemFocusNotchController.shared.refreshDetailsHidden()
+            if options.bool(EarbudsSwitchForwarder.presenceID) {
+                earbudsWatch.poll()
+            } else if topBar.earbudsStatus != nil {
+                earbudsNotch.updateStatus(nil)
+            }
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
             let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
             let currentAgents = options.statusOverrides["diag.agents"]

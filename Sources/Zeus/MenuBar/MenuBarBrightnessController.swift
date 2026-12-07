@@ -11,7 +11,6 @@ import ZeusCore
 final class MenuBarBrightnessController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
     private var choice: MenuBarBrightnessChoice
     private var readout = MenuBarBrightnessReadout.make(percent: nil, enabled: false)
     private var timer: Timer?
@@ -22,7 +21,6 @@ final class MenuBarBrightnessController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
         self.choice = Self.storedChoice()
         super.init()
     }
@@ -31,7 +29,6 @@ final class MenuBarBrightnessController: NSObject {
         guard !running else { return }
         running = true
         choice = Self.storedChoice()
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         if choice.enabled {
             beginWatching()
         } else {
@@ -88,21 +85,17 @@ final class MenuBarBrightnessController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         if readout.iconOnly {
             guard claimed else { return }
             claimed = false
-            button.title = ""
-            item.length = NSStatusItem.squareLength
-            button.imagePosition = quietImagePosition
-            button.setAccessibilityLabel(MenuBarBrightness.iconLabel)
-            button.toolTip = MenuBarBrightness.iconLabel
+            coordinator.set(nil, for: .brightness)
         } else {
             claimed = true
-            button.title = readout.title
-            item.length = NSStatusItem.variableLength
-            button.imagePosition = .imageLeading
-            button.setAccessibilityLabel(readout.accessibilityLabel)
-            button.toolTip = readout.accessibilityLabel
+            coordinator.set(
+                MenuBarStatusContribution(title: readout.title, accessibilityLabel: readout.accessibilityLabel),
+                for: .brightness
+            )
         }
     }
 

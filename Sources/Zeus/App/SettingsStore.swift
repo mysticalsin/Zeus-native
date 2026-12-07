@@ -285,6 +285,10 @@ final class SettingsStore {
         "agents.completionCards", "agents.completionSound", "agents.quietFullScreen", "agents.voiceStop",
         "todo.reminders", "todo.learning",
         "proactive.brief", "proactive.nudges",
+        "meters.menuBar.cpu", "meters.menuBar.memory", "meters.menuBar.battery",
+        "sound.menuBar.microphone", "sound.menuBar.apps",
+        "focus.menuBar", "brightness.menuBar", "nightShift.menuBar", "trueTone.menuBar",
+        "clipboard.menuBar", "appSwitcher.menuBar", "snap.menuBar",
     ]
 
     // Left out of an export on purpose: `dictation.typedApps` (a list, and the apps differ per Mac),
@@ -298,6 +302,7 @@ final class SettingsStore {
         "shortcut.openNotch": .text(40), "shortcut.quickTodo": .text(40),
         "pushToTalk": .scalar, "talk.shortcut": .scalar, ShortcutStore.secondTalkKey: .scalar, "dictation.shortcut": .scalar, "dictation.key": .scalar,
         "topBar.tabs": .text(2000), "topBar.tabs.known": .text(2000), "topBar.weatherCity": .text(120),
+        "snap.menuBar.preset": .text(64),
         // 0 is "Forever", so it must survive an export and import.
         "dictation.mode": .text(64), "dictation.keepDays": .whole(0...3650),
         // The keys the dictation and voice models really write (DictationSettings, VoiceSettings).
@@ -328,7 +333,7 @@ final class SettingsStore {
     static let neverEnabledByImport: Set<String> = [
         "voice.answers", "voice.heyZeus", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
         "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
-        "lights.airDrop", "lights.screenshot", "lights.earbuds", "earbuds.listeningMode", "about.autoUpdate",
+        "lights.airDrop", "lights.screenshot", "lights.earbuds", "lights.focus", "earbuds.listeningMode", "about.autoUpdate",
         "face.presence", "privacy.biometricApproval", "audio.equaliser", "camera.preview",
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
@@ -388,6 +393,7 @@ final class SettingsStore {
             "prompter.voice", "prompter.followPresentation", "prompter.followAdvances",
             "notifications.mirror", "insomnia.lidClosed", "agents.voiceStop",
             "todo.reminders", "proactive.brief", "proactive.nudges",
+            "clipboard.menuBar", "focus.menuBar", "snap.menuBar", "appSwitcher.menuBar",
         ]
     }
     /// A cloud transcription engine or a non-local voice provider is only ever chosen on this Mac, by hand.

@@ -315,8 +315,13 @@ struct TopBarHeader: View {
         } else {
             let tabs = stripTabs
             let hasEarbuds = topBar.earbudsStatus != nil
-            let metrics = TopBarHeaderChromeMetrics.resolve(hasDailyTabs: !dailyQuickTabs.isEmpty, hasEarbuds: hasEarbuds)
-            let earbudsWidth: CGFloat = hasEarbuds
+            let activeFocus: (label: String, symbol: String)? = {
+                if case .on(let label, let symbol) = topBar.systemFocusShown { return (label, symbol) }
+                return nil
+            }()
+            let hasAccessory = hasEarbuds || activeFocus != nil
+            let metrics = TopBarHeaderChromeMetrics.resolve(hasDailyTabs: !dailyQuickTabs.isEmpty, hasEarbuds: hasAccessory)
+            let accessoryWidth: CGFloat = hasAccessory
                 ? (dailyQuickTabs.isEmpty ? TopBarHeaderChromeMetrics.earbudsCapWide : TopBarHeaderChromeMetrics.earbudsCap)
                 : 0
             let placement = TopBarHeaderChrome.placement(
@@ -324,12 +329,14 @@ struct TopBarHeader: View {
                 button: metrics.circle,
                 buttonSpacing: metrics.circleGap,
                 clusterGap: metrics.outerGap,
-                accessoryWidth: earbudsWidth)
+                accessoryWidth: accessoryWidth)
             HStack(spacing: metrics.outerGap) {
                 iconStrip(tabs, maxWidth: placement.capsuleMaxWidth)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let earbuds = topBar.earbudsStatus {
-                    earbudsChip(earbuds, maxWidth: earbudsWidth)
+                    earbudsChip(earbuds, maxWidth: accessoryWidth)
+                } else if let activeFocus {
+                    focusChip(label: activeFocus.label, symbol: activeFocus.symbol, maxWidth: accessoryWidth)
                 }
                 controlCluster(metrics)
             }
@@ -398,6 +405,27 @@ struct TopBarHeader: View {
         .padding(.trailing, 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(earbuds.accessibilityLabel)
+    }
+
+    private func focusChip(label: String, symbol: String, maxWidth: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.ember)
+            Text(verbatim: label)
+                .font(TopBarStyle.label(10, .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 24)
+        .frame(maxWidth: maxWidth)
+        .layoutPriority(1)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(.trailing, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Focus \(label)")
     }
 
     private func controlCluster(_ metrics: TopBarHeaderChromeMetrics) -> some View {
@@ -1011,12 +1039,28 @@ struct MusicControls: View {
 
 @MainActor
 final class LyricsToggle: ObservableObject {
+    enum Panel: Equatable {
+        case track
+        case lyrics
+        case earbuds
+        case outputs
+    }
+
     /// Snapshots draw the page with the lyrics already showing.
     static var snapshotShow = false
     /// Whether the Music page is showing lyrics right now. The page writes this; voice only reads it.
     static var liveShow = false
     static func remember(_ showing: Bool) { liveShow = showing }
-    @Published var show = TopBarStyle.isSnapshot && LyricsToggle.snapshotShow
+    @Published var panel: Panel = (TopBarStyle.isSnapshot && LyricsToggle.snapshotShow) ? .lyrics : .track
+
+    var show: Bool {
+        get { panel == .lyrics }
+        set { panel = newValue ? .lyrics : .track }
+    }
+
+    func toggle(_ target: Panel) {
+        panel = (panel == target) ? .track : target
+    }
 }
 
 /// The music progress line speaks whether it is up and whether you can drag it.
@@ -1030,15 +1074,23 @@ struct MusicPage: View {
     /// The SwiftUI @State macro is unavailable to this toolchain, so the toggle lives in an ObservableObject.
     @StateObject private var lyricsToggle = LyricsToggle()
     @ObservedObject private var soundDesk = SoundDeskModel.shared
+    private var outputList: OutputListController { OutputListController.shared }
+    private var listeningMode: ListeningModeController { ListeningModeController.shared }
     private static let buttonGap: CGFloat = 8
     /// Output, Sound, Lyrics and Open: four 30 pt buttons and the gaps between them.
     private static let trailingWidth: CGFloat = 4 * 30 + 3 * buttonGap
+
+    private var canShowEarbudsPanel: Bool {
+        topBar.earbudsStatus != nil || SettingsStore.shared.bool(EarbudsSwitchForwarder.modeID)
+    }
 
     var body: some View {
         let scrub = ScrubState.shared
         let shown = NowPlayingDisplay.visibleControls(for: topBar.nowPlaying)
         // Lyrics a source cannot give are not shown, even if the toggle was on for the last one.
-        let showLyrics = lyricsToggle.show && shown.contains(.lyrics)
+        let showLyrics = lyricsToggle.panel == .lyrics && shown.contains(.lyrics)
+        let showEarbuds = lyricsToggle.panel == .earbuds && canShowEarbudsPanel
+        let showOutputs = lyricsToggle.panel == .outputs
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
             AlbumTile(playing: topBar.nowPlaying, size: 132, muted: topBar.outputMuted)
@@ -1053,28 +1105,37 @@ struct MusicPage: View {
                         }
                         Spacer(minLength: 4)
                         if let earbuds = topBar.earbudsStatus {
-                            HStack(spacing: 5) {
-                                Image(systemName: "headphones")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Theme.leaf)
-                                if let levels = earbuds.compactLevels {
-                                    Text("\(earbuds.displayName) · \(levels)")
-                                        .font(TopBarStyle.label(10, .semibold).monospacedDigit())
-                                        .foregroundStyle(Theme.cloudSecondary)
-                                        .lineLimit(1)
-                                } else {
-                                    Text(earbuds.displayName)
-                                        .font(TopBarStyle.label(10, .semibold))
-                                        .foregroundStyle(Theme.cloudSecondary)
-                                        .lineLimit(1)
+                            Button {
+                                togglePanel(.earbuds)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "headphones")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Theme.leaf)
+                                    if let levels = earbuds.compactLevels {
+                                        Text(verbatim: "\(earbuds.displayName) · \(levels)")
+                                            .font(TopBarStyle.label(10, .semibold).monospacedDigit())
+                                            .foregroundStyle(Theme.cloudSecondary)
+                                            .lineLimit(1)
+                                    } else {
+                                        Text(verbatim: earbuds.displayName)
+                                            .font(TopBarStyle.label(10, .semibold))
+                                            .foregroundStyle(Theme.cloudSecondary)
+                                            .lineLimit(1)
+                                    }
                                 }
                             }
-                            .accessibilityElement(children: .ignore)
+                            .buttonStyle(.plain)
                             .accessibilityLabel(earbuds.accessibilityLabel)
+                            .accessibilityIdentifier("music.earbudsChip")
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        if showLyrics {
+                        if showOutputs {
+                            musicOutputsBlock
+                        } else if showEarbuds {
+                            musicEarbudsBlock
+                        } else if showLyrics {
                             Text([topBar.nowPlaying?.title, topBar.nowPlaying?.artist].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " \u{00B7} "))
                                 .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
                             LyricsView(playing: topBar.nowPlaying, rows: 3, rowHeight: 24, fontSize: 14)
@@ -1109,12 +1170,23 @@ struct MusicPage: View {
                 HStack(spacing: 0) {
                     MusicControls(topBar: topBar, size: 16)
                     HStack(spacing: Self.buttonGap) {
-                        OutputDeviceMenu(topBar: topBar)
+                        OutputDeviceMenu(topBar: topBar, active: showOutputs) {
+                            togglePanel(.outputs)
+                        }
                         SoundDeskToggle(model: soundDesk)
+                        if canShowEarbudsPanel {
+                            GlyphButton(symbol: "headphones", size: 12, tint: Theme.cloudSecondary, label: "Earbuds",
+                                        active: showEarbuds, value: ToggleOnLook.spoken(showEarbuds),
+                                        identifier: "music.earbuds") {
+                                togglePanel(.earbuds)
+                            }
+                        }
                         if shown.contains(.lyrics) {
                             GlyphButton(symbol: "quote.bubble", size: 12, tint: Theme.cloudSecondary, label: "Lyrics",
                                         active: showLyrics, value: ToggleOnLook.spoken(showLyrics),
-                                        identifier: "music.lyrics") { withAnimation(TopBarStyle.pageSpring) { lyricsToggle.show.toggle() } }
+                                        identifier: "music.lyrics") {
+                                togglePanel(.lyrics)
+                            }
                         }
                         GlyphButton(symbol: "arrow.up.forward.app", size: 12, tint: Theme.cloudSecondary,
                                     label: NowPlayingDisplay.openLabel(for: topBar.commandTarget),
@@ -1141,7 +1213,154 @@ struct MusicPage: View {
         .onDisappear {
             topBar.musicPageVisible = false
             LyricsToggle.liveShow = false
+            if lyricsToggle.panel == .earbuds { listeningMode.panelClosed() }
+            if outputList.isOpen { outputList.close() }
+            if lyricsToggle.panel == .earbuds || lyricsToggle.panel == .outputs {
+                lyricsToggle.panel = .track
+            }
             soundDesk.rest()
+        }
+    }
+
+    private func togglePanel(_ target: LyricsToggle.Panel) {
+        let wasEarbuds = lyricsToggle.panel == .earbuds
+        let wasOutputs = lyricsToggle.panel == .outputs
+        withAnimation(TopBarStyle.pageSpring) {
+            lyricsToggle.toggle(target)
+        }
+        let isEarbuds = lyricsToggle.panel == .earbuds
+        let isOutputs = lyricsToggle.panel == .outputs
+        if wasEarbuds && !isEarbuds { listeningMode.panelClosed() }
+        if !wasEarbuds && isEarbuds { listeningMode.panelOpened() }
+        if wasOutputs && !isOutputs { outputList.close() }
+        if !wasOutputs && isOutputs {
+            if !outputList.isOpen { outputList.toggle() }
+        }
+    }
+
+    @ViewBuilder
+    private var musicOutputsBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Audio output")
+                .font(TopBarStyle.label(11, .semibold))
+                .foregroundStyle(Theme.cloudSecondary)
+            if let failure = outputList.failureSentence {
+                Text(verbatim: failure)
+                    .font(TopBarStyle.label(10, .medium))
+                    .foregroundStyle(Theme.ember)
+                    .lineLimit(1)
+            }
+            if outputList.rows.isEmpty {
+                Text("Reading audio outputs…")
+                    .font(TopBarStyle.label(11))
+                    .foregroundStyle(Theme.cloudQuiet)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(outputList.rows, id: \.route.id) { row in
+                            Button {
+                                outputList.pick(uid: row.route.uid)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: row.symbol)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(row.status == .current ? Theme.leaf : Theme.cloudSecondary)
+                                        .frame(width: 14)
+                                    Text(verbatim: row.route.name)
+                                        .font(TopBarStyle.label(11.5, row.status == .current ? .semibold : .medium))
+                                        .foregroundStyle(Theme.cloudPrimary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if !row.status.symbol.isEmpty {
+                                        Image(systemName: row.status.symbol)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(row.status == .current ? Theme.leaf : Theme.cloudQuiet)
+                                    }
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(row.status == .current ? 0.12 : 0.05)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(row.route.name)\(row.status.word.isEmpty ? "" : ", \(row.status.word)")")
+                        }
+                    }
+                }
+                .frame(maxHeight: 68)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var musicEarbudsBlock: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let earbuds = topBar.earbudsStatus {
+                HStack(spacing: 6) {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.leaf)
+                    Text(verbatim: earbuds.displayName)
+                        .font(TopBarStyle.label(12.5, .semibold))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                    if let levels = earbuds.compactLevels {
+                        Text(verbatim: levels)
+                            .font(TopBarStyle.label(11, .medium).monospacedDigit())
+                            .foregroundStyle(Theme.cloudSecondary)
+                    }
+                }
+            } else {
+                Text("Earbuds")
+                    .font(TopBarStyle.label(12, .semibold))
+                    .foregroundStyle(Theme.cloudSecondary)
+            }
+            if case .shown(_, _, let current, let choices, let pending) = listeningMode.status {
+                HStack(spacing: 6) {
+                    ForEach(choices, id: \.mode) { choice in
+                        let selected = current == choice.mode
+                        let busy = pending == choice.mode
+                        Button {
+                            listeningMode.choose(choice.mode)
+                        } label: {
+                            Text(Self.listeningModeLabel(choice.mode))
+                                .font(TopBarStyle.label(10.5, .semibold))
+                                .foregroundStyle(selected ? .black : Theme.cloudPrimary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule().fill(selected ? Color.white : Color.white.opacity(busy ? 0.22 : 0.10))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(choice.offer == .refused || pending != nil)
+                        .opacity(choice.offer == .refused ? 0.45 : 1)
+                        .accessibilityLabel("\(Self.listeningModeLabel(choice.mode))\(selected ? ", selected" : "")")
+                    }
+                    if current == .adaptive {
+                        Text("Adaptive")
+                            .font(TopBarStyle.label(10.5, .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.white))
+                            .accessibilityLabel("Adaptive, selected")
+                    }
+                }
+            } else if SettingsStore.shared.bool(EarbudsSwitchForwarder.modeID) {
+                Text("Listening mode unavailable on current output.")
+                    .font(TopBarStyle.label(10.5))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private static func listeningModeLabel(_ mode: ListeningMode) -> String {
+        switch mode {
+        case .off: "Off"
+        case .noiseCancelling: "Noise cancelling"
+        case .transparency: "Transparency"
+        case .adaptive: "Adaptive"
         }
     }
 
@@ -1154,17 +1373,24 @@ struct MusicPage: View {
     }
 }
 
-/// Where the sound goes: a small menu of the Mac's outputs. Choosing one makes it the system output.
+/// Where the sound goes: opens the inline non-blocking output list when provided,
+/// or falls back to the classic system output menu.
 struct OutputDeviceMenu: View {
     let topBar: TopBarModel
+    var active: Bool = false
+    var onToggleInline: (() -> Void)? = nil
 
     var body: some View {
         Button {
-            topBar.chooseOutputDevice()
+            if let onToggleInline {
+                onToggleInline()
+            } else {
+                topBar.chooseOutputDevice()
+            }
         } label: {
             Image(systemName: "hifispeaker.and.homepod.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.cloudSecondary)
+                .foregroundStyle(active ? Theme.cloudPrimary : Theme.cloudSecondary)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
@@ -2809,7 +3035,7 @@ struct ClosedWings: View {
         let avatar = AvatarStatus.shared
         if avatar.posePreview != nil || avatar.current != .idle { return .avatar(avatar.current) }
         if topBar.focus.phase != .idle, SettingsStore.shared.bool("lights.timer") { return .focus }
-        if MusicBarTransport.shows(liveWings: topBar.liveMusicWings, hasTrack: topBar.nowPlaying != nil) { return .music }
+        if topBar.showsMusicWings { return .music }
         if avatar.alwaysInNotch { return .avatar(.idle) }
         return .none
     }

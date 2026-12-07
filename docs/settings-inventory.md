@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 328 of 328 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 328 in scope). 317 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 335 of 335 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 335 in scope). 324 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 277.
+**Before this round:** has 19, partial 27, missing 284.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -95,7 +95,14 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Everyday lights | Glow when AirDrop arrives | toggle | off | Blue intake glow and drops the file on the shelf. | missing | live | `lights.airDrop` | Gated by Downloads folder access. |
 | Everyday lights | Glow when a Fling arrives | toggle | - | Glow and a short cue when files arrive from another Mac with Fling. | missing | live | `lights.fling` | Zeus addition. Gates the Fling arrival cue and glow. Also on the Shelf page. |
 | Everyday lights | Screenshot cue | toggle | off | Camera cue and shelf drop for new screenshots. | missing | live | `lights.screenshot` | Gated by Desktop folder access. |
+| Everyday lights | Earbuds in the notch | toggle | off | Shows connected Bluetooth earbuds and battery levels in the notch. Off until you turn it on. | missing | live | `lights.earbuds` | Zeus addition (docs/NOTCH-EARBUDS-PLAN.md). Off by default and never turned on by an import. Never prompts at launch. |
+| Everyday lights | System Focus in the notch | toggle | off | Shows the active macOS Focus mode in the notch when Full Disk Access is granted. Off until you turn it on. | missing | live | `lights.focus` | Zeus addition. Off by default and never turned on by an import. Read-only and fails closed without Full Disk Access. |
 | Music | Show music from | menu | - | Any player shows what started playing last. | missing | live | `music.follow` | A1. Any player shows the source that started playing last. Music or Spotify shows only that player, or nothing; commands go to it too. An unknown stored value counts as Any player. |
+| Music | Keep music wings after pause | menu | - | How long the closed music wings stay up after playback pauses. | missing | live | `lights.musicWingsHold` | Zeus addition. Driven by MusicWingsHold state machine. |
+| Music | Listening mode on the Music page | toggle | off | Shows noise cancelling and transparency controls for supported Bluetooth earbuds on the Music page. Off until you turn it on. | missing | live | `earbuds.listeningMode` | Zeus addition (docs/NOTCH-EARBUDS-PLAN.md). Off by default and never turned on by an import. Core Audio route gated by verified release floor. |
+| Lock screen | Show Zeus on the lock screen | toggle | off | Displays the quiet clock and optional now-playing surface while this Mac is locked on supported macOS versions. Off until you turn it on. | missing | live | `lockScreen.enabled` | Zeus addition. Off by default and never turned on by an import. Fails closed on untested macOS releases. |
+| Lock screen | Show track details on the lock screen | toggle | off | Includes song title and artist on the lock screen when details are not hidden. Off until you turn it on. | missing | live | `lockScreen.showTrackDetails` | Zeus addition. Off by default and never turned on by an import. |
+| Lock screen | Show lyrics on the lock screen | toggle | off | Shows synced lyric lines on the lock screen when Synced lyrics is also on. Off until you turn it on. | missing | live | `lockScreen.lyrics` | Zeus addition. Off by default and never turned on by an import. |
 | Screen | Round the bottom screen corners | toggle | off | Rounds the two bottom corners of a notched display to match the top. Click-through. | missing | live | `screen.roundBottomCorners` | Zeus addition. Two small black click-through windows per notched display, on every Space, left out of captures; rebuilt when the screen changes. |
 | Screen | Corner size | segmented | Medium | How large the rounded corners are. | missing | live | `screen.cornerRadius` | Zeus addition. Small is 8 pt, Medium 12 pt, Large 18 pt. |
 

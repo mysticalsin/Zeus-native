@@ -89,7 +89,14 @@ o(S,'Everyday lights','Glow when an event is added','toggle','on','Cyan ribbon a
 o(S,'Everyday lights','Glow when AirDrop arrives','toggle','off','Blue intake glow and drops the file on the shelf.','missing','lights.airDrop','toggle',[],'false','live','Gated by Downloads folder access.')
 o(S,'Everyday lights','Glow when a Fling arrives','toggle','-','Glow and a short cue when files arrive from another Mac with Fling.','missing','lights.fling','toggle',[],'true','live','Zeus addition. Gates the Fling arrival cue and glow. Also on the Shelf page.')
 o(S,'Everyday lights','Screenshot cue','toggle','off','Camera cue and shelf drop for new screenshots.','missing','lights.screenshot','toggle',[],'false','live','Gated by Desktop folder access.')
+o(S,'Everyday lights','Earbuds in the notch','toggle','off','Shows connected Bluetooth earbuds and battery levels in the notch. Off until you turn it on.','missing','lights.earbuds','toggle',[],'false','live','Zeus addition (docs/NOTCH-EARBUDS-PLAN.md). Off by default and never turned on by an import. Never prompts at launch.')
+o(S,'Everyday lights','System Focus in the notch','toggle','off','Shows the active macOS Focus mode in the notch when Full Disk Access is granted. Off until you turn it on.','missing','lights.focus','toggle',[],'false','live','Zeus addition. Off by default and never turned on by an import. Read-only and fails closed without Full Disk Access.')
 o(S,'Music','Show music from','menu','-','Any player shows what started playing last.','missing','music.follow','choice',['Any player','Music','Spotify'],'Any player','live','A1. Any player shows the source that started playing last. Music or Spotify shows only that player, or nothing; commands go to it too. An unknown stored value counts as Any player.')
+o(S,'Music','Keep music wings after pause','menu','-','How long the closed music wings stay up after playback pauses.','missing','lights.musicWingsHold','choice',['At once','After 10 s','After 1 min','Never'],'Never','live','Zeus addition. Driven by MusicWingsHold state machine.')
+o(S,'Music','Listening mode on the Music page','toggle','off','Shows noise cancelling and transparency controls for supported Bluetooth earbuds on the Music page. Off until you turn it on.','missing','earbuds.listeningMode','toggle',[],'false','live','Zeus addition (docs/NOTCH-EARBUDS-PLAN.md). Off by default and never turned on by an import. Core Audio route gated by verified release floor.')
+o(S,'Lock screen','Show Zeus on the lock screen','toggle','off','Displays the quiet clock and optional now-playing surface while this Mac is locked on supported macOS versions. Off until you turn it on.','missing','lockScreen.enabled','toggle',[],'false','live','Zeus addition. Off by default and never turned on by an import. Fails closed on untested macOS releases.')
+o(S,'Lock screen','Show track details on the lock screen','toggle','off','Includes song title and artist on the lock screen when details are not hidden. Off until you turn it on.','missing','lockScreen.showTrackDetails','toggle',[],'false','live','Zeus addition. Off by default and never turned on by an import.')
+o(S,'Lock screen','Show lyrics on the lock screen','toggle','off','Shows synced lyric lines on the lock screen when Synced lyrics is also on. Off until you turn it on.','missing','lockScreen.lyrics','toggle',[],'false','live','Zeus addition. Off by default and never turned on by an import.')
 o(S,'Screen','Round the bottom screen corners','toggle','off','Rounds the two bottom corners of a notched display to match the top. Click-through.','missing','screen.roundBottomCorners','toggle',[],'false','live','Zeus addition. Two small black click-through windows per notched display, on every Space, left out of captures; rebuilt when the screen changes.')
 o(S,'Screen','Corner size','segmented','Medium','How large the rounded corners are.','missing','screen.cornerRadius','choice',['Small','Medium','Large'],'Medium','live','Zeus addition. Small is 8 pt, Medium 12 pt, Large 18 pt.')
 
@@ -422,6 +429,8 @@ def validate_table():
               'keyboard.debounce', 'keyboard.superKey', 'snippets.autoExpand', 'shortcuts.takeoverMacOS',
               'finder.cutPaste', 'finder.f2Rename', 'finder.pasteImageAsPNG',
               'finder.dmgInstall', 'finder.dmgAutoWatch',
+              'lights.earbuds', 'earbuds.listeningMode', 'lights.focus',
+              'lockScreen.enabled', 'lockScreen.showTrackDetails', 'lockScreen.lyrics',
               'capture.expiringLink.enabled', 'utils.cleaner.reminder', 'machine.alerts')
     for key in opt_in:
         row = by_id.get(key)

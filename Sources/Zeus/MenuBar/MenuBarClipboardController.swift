@@ -10,7 +10,6 @@ import ZeusCore
 final class MenuBarClipboardController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
     private var choice: MenuBarClipboardChoice
     private var watch = MenuBarClipboardWatch()
     private var readout = MenuBarClipboardReadout.make(items: [], enabled: false)
@@ -21,7 +20,6 @@ final class MenuBarClipboardController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
         self.choice = Self.storedChoice()
         super.init()
     }
@@ -97,22 +95,17 @@ final class MenuBarClipboardController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         if readout.iconOnly {
             guard claimed else { return }
             claimed = false
-            item.length = NSStatusItem.squareLength
-            button.title = ""
-            button.imagePosition = quietImagePosition
-            button.setAccessibilityLabel(MenuBarClipboard.iconLabel)
-            button.toolTip = MenuBarClipboard.iconLabel
+            coordinator.set(nil, for: .clipboard)
         } else {
             claimed = true
-            button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-            item.length = NSStatusItem.variableLength
-            button.title = readout.title
-            button.imagePosition = .imageLeading
-            button.setAccessibilityLabel(readout.accessibilityLabel)
-            button.toolTip = readout.accessibilityLabel
+            coordinator.set(
+                MenuBarStatusContribution(title: readout.title, accessibilityLabel: readout.accessibilityLabel),
+                for: .clipboard
+            )
         }
     }
 

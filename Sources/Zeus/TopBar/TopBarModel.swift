@@ -130,7 +130,14 @@ final class TopBarModel {
     }
     /// Music artwork and the play and pause control beside the closed notch while a track is shown.
     var liveMusicWings: Bool {
-        didSet { defaults.set(liveMusicWings, forKey: "topBar.musicWings") }
+        didSet {
+            defaults.set(liveMusicWings, forKey: "topBar.musicWings")
+            if !liveMusicWings {
+                applyMusicWingsHold(.wingsSwitchedOff)
+            } else {
+                syncMusicWingsHold()
+            }
+        }
     }
     var weatherCity: String {
         didSet { defaults.set(weatherCity, forKey: "topBar.weatherCity") }
@@ -144,11 +151,62 @@ final class TopBarModel {
     /// Default output mute. The Music note and a muted selection use the grayed music icon while this is true.
     var outputMuted = false
 
+    /// State machine controlling how long closed music wings stay up after a track pauses.
+    private(set) var musicWingsHoldState: MusicWingsHold.State = .hidden
+    @ObservationIgnored private var musicWingsHoldTask: Task<Void, Never>?
+
     var nowPlaying: NowPlaying? {
         didSet {
+            syncMusicWingsHold()
             guard oldValue?.isPlaying != nowPlaying?.isPlaying else { return }
             AudioSpectrumService.shared.setMusicPlaying(nowPlaying?.isPlaying == true)
             onMusicPlaying(nowPlaying?.isPlaying == true)
+        }
+    }
+
+    var showsMusicWings: Bool {
+        guard liveMusicWings, let track = nowPlaying else { return false }
+        let policy = PauseCollapse(label: SettingsStore.shared.string("lights.musicWingsHold"))
+        if policy == .never || track.isPlaying {
+            return MusicBarTransport.shows(liveWings: liveMusicWings, hasTrack: true)
+        }
+        return MusicWingsHold.showsWings(musicWingsHoldState)
+    }
+
+    func syncMusicWingsHold(now: Date = Date()) {
+        let playback: MusicWingsHold.Playback
+        if let track = nowPlaying {
+            playback = track.isPlaying ? .playing : .paused
+        } else {
+            playback = .none
+        }
+        let wingsOnScreen = liveMusicWings && nowPlaying != nil
+        applyMusicWingsHold(.playback(playback, wingsOnScreen: wingsOnScreen, now: now))
+    }
+
+    func musicWingsHoldPolicyChanged(now: Date = Date()) {
+        let policy = PauseCollapse(label: SettingsStore.shared.string("lights.musicWingsHold"))
+        applyMusicWingsHold(.policy(policy, now: now))
+    }
+
+    private func applyMusicWingsHold(_ event: MusicWingsHold.Event) {
+        let policy = PauseCollapse(label: SettingsStore.shared.string("lights.musicWingsHold"))
+        let (next, effects) = MusicWingsHold.reduce(musicWingsHoldState, event, policy: policy)
+        musicWingsHoldState = next
+        for effect in effects {
+            switch effect {
+            case .cancelWake:
+                musicWingsHoldTask?.cancel()
+                musicWingsHoldTask = nil
+            case .wake(let target):
+                musicWingsHoldTask?.cancel()
+                let delay = max(0.05, target.timeIntervalSinceNow)
+                musicWingsHoldTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard !Task.isCancelled else { return }
+                    self?.applyMusicWingsHold(.deadline(now: Date()))
+                }
+            }
         }
     }
     /// What the shown source says about shuffle and repeat. Kept apart from `nowPlaying` so a playback
@@ -172,6 +230,8 @@ final class TopBarModel {
     var battery: Battery?
     /// Connected Bluetooth earbuds and their battery levels for the top bar and Music page.
     var earbudsStatus: TopBarEarbudsStatus?
+    /// Active macOS Focus mode shown in the notch when `lights.focus` is enabled.
+    var systemFocusShown: SystemFocusShown = .none
     var clipboard = ClipboardHistory()
 
     func updateEarbuds(_ facts: EarbudsCueFacts?, hideDetails: Bool = false) {
@@ -549,7 +609,7 @@ final class TopBarModel {
 
     /// Something worth showing beside the closed notch.
     var hasLiveActivity: Bool {
-        isDictating || RecordlyController.shared.isRecording || cue != nil || (focus.phase != .idle && SettingsStore.shared.bool("lights.timer")) || MusicBarTransport.shows(liveWings: liveMusicWings, hasTrack: nowPlaying != nil)
+        isDictating || RecordlyController.shared.isRecording || cue != nil || (focus.phase != .idle && SettingsStore.shared.bool("lights.timer")) || showsMusicWings
     }
 
     var nextEvent: CalendarItem? {
@@ -627,6 +687,7 @@ final class TopBarModel {
         case .shortcut: "lights.shortcutPeeks"
         case .rain: "lights.rain"
         case .screenshot: "lights.screenshot"
+        case .earbuds: "lights.earbuds"
         default: nil
         }
     }

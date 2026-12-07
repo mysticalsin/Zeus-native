@@ -385,9 +385,22 @@ private struct AppearancePage: View {
     /// The notch reads the model's own `topBar.musicWings` key, not the `opt.` copy a plain store write would make.
     private var musicWingsBinding: Binding<Bool> {
         Binding(
-            get: { context.topBar?.liveMusicWings ?? store.bool("topBar.musicWings") },
+            get: {
+                if let topBar = context.topBar { return topBar.liveMusicWings }
+                if UserDefaults.standard.object(forKey: "topBar.musicWings") != nil {
+                    return UserDefaults.standard.bool(forKey: "topBar.musicWings")
+                }
+                return store.bool("topBar.musicWings")
+            },
             set: { value in
-                if let topBar = context.topBar { topBar.liveMusicWings = value } else { store.set("topBar.musicWings", value ? "true" : "false") }
+                if let topBar = context.topBar {
+                    topBar.liveMusicWings = value
+                } else {
+                    if !TopBarStyle.isSnapshot {
+                        UserDefaults.standard.set(value, forKey: "topBar.musicWings")
+                    }
+                    store.set("topBar.musicWings", value ? "true" : "false")
+                }
             }
         )
     }
@@ -626,6 +639,8 @@ private struct AppearancePage: View {
         // One child, so the page body stays within ViewBuilder's ten-view limit.
         Group {
             hudCard
+            GSCanopyOptionsCard()
+            GSMenuBarToolkitCard()
             screenCard
             musicSourceCard
             TopBarTabsCard(context: context)

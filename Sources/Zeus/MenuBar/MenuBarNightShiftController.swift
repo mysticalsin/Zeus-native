@@ -12,7 +12,6 @@ import ZeusCore
 final class MenuBarNightShiftController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
     private var choice: MenuBarNightShiftChoice
     private var readout = MenuBarNightShiftReadout.make(state: .unreadable, enabled: false)
     private var client: NSObject?
@@ -25,7 +24,6 @@ final class MenuBarNightShiftController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
         self.choice = Self.storedChoice()
         super.init()
     }
@@ -102,26 +100,18 @@ final class MenuBarNightShiftController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         if readout.iconOnly {
-            guard painted, button.title == MenuBarNightShift.readoutTitle else {
-                painted = false
-                return
-            }
+            guard painted else { return }
             painted = false
-            button.title = ""
-            item.length = NSStatusItem.squareLength
-            button.imagePosition = quietImagePosition
-            button.setAccessibilityLabel(MenuBarNightShift.iconLabel)
-            button.toolTip = MenuBarNightShift.iconLabel
+            coordinator.set(nil, for: .nightShift)
             return
         }
         painted = true
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        button.title = readout.title
-        item.length = NSStatusItem.variableLength
-        button.imagePosition = .imageLeading
-        button.setAccessibilityLabel(readout.accessibilityLabel)
-        button.toolTip = readout.accessibilityLabel
+        coordinator.set(
+            MenuBarStatusContribution(title: readout.title, accessibilityLabel: readout.accessibilityLabel),
+            for: .nightShift
+        )
     }
 
     private func switchItem() -> NSMenuItem {

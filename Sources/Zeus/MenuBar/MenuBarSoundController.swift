@@ -10,7 +10,6 @@ import ZeusCore
 final class MenuBarSoundController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
     private let hiding: Set<String>
     private var switches: MenuBarSoundSwitches
     private var sample = MenuBarSoundSample(microphone: .unreadable)
@@ -25,7 +24,6 @@ final class MenuBarSoundController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
         var hiding: Set<String> = ["pid:\(ProcessInfo.processInfo.processIdentifier)"]
         if let bundle = Bundle.main.bundleIdentifier, !bundle.isEmpty { hiding.insert(bundle) }
         self.hiding = hiding
@@ -94,7 +92,6 @@ final class MenuBarSoundController: NSObject {
 
     private func beginWatching() {
         timer?.invalidate()
-        button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         sampleNow()
         timer = PointingTimers.repeating(every: MenuBarSound.refreshInterval) { [weak self] in
             self?.sampleNow()
@@ -113,28 +110,24 @@ final class MenuBarSoundController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         let unconfirmed = running && SoundDeskModel.shared.state.micWord == .unconfirmed
         if readout.iconOnly && !unconfirmed {
             guard claimed else { return }
             claimed = false
-            item.length = NSStatusItem.squareLength
-            button.title = ""
-            button.imagePosition = quietImagePosition
-            button.setAccessibilityLabel(MenuBarSound.iconLabel)
-            button.toolTip = MenuBarSound.iconLabel
+            coordinator.set(nil, for: .sound)
         } else {
             claimed = true
-            item.length = NSStatusItem.variableLength
             let title = unconfirmed
                 ? (readout.iconOnly ? "Mic !" : "\(readout.title) · Mic !")
                 : readout.title
             let label = unconfirmed
                 ? "\(readout.accessibilityLabel), \(SoundDeskReadout.unconfirmedWarning)"
                 : readout.accessibilityLabel
-            button.title = title
-            button.imagePosition = .imageLeading
-            button.setAccessibilityLabel(label)
-            button.toolTip = label
+            coordinator.set(
+                MenuBarStatusContribution(title: title, accessibilityLabel: label, prefersMonospacedDigits: true),
+                for: .sound
+            )
         }
     }
 
