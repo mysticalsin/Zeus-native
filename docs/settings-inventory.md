@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 338 of 338 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 338 in scope). 327 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 341 of 341 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 341 in scope). 330 are wired to real behaviour (96%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 287.
+**Before this round:** has 19, partial 27, missing 290.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -314,6 +314,9 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Browser agent | Always ask before | text | - | Extra words that always show an approval card. | missing | live | `browserAgent.alwaysAsk` | Zeus addition. Added to the built-in list (buy, send, delete, post...). |
 | Browser agent | Browser for the agent | menu | - | Your own Chrome through the ZEUS extension, or a separate browser (browser-use) with its own profile. | missing | live | `browserAgent.backend` | Zeus addition. The separate one needs the Set up button once; `zeus browse --separate` forces it for one task. |
 | Browser agent | Allowed sites (separate browser) | text | - | Sites the separate browser may open, separated by commas. Empty means any site. | missing | live | `browserAgent.allowedDomains` | Zeus addition. Passed to browser-use as BROWSER_USE_ALLOWED_DOMAINS and checked before every open. |
+| Browser agent | Mode | menu | - | Auto reads questions in Ask mode and acts when you ask for a change. Leading /ask, /act, /dev or /plan overrides one task. | missing | live | `browserAgent.mode` | Zeus addition. Enforced in Swift code inside BrowserAgentLoop before any step executes. |
+| Browser agent | Plan before acting | toggle | - | Drafts a short step plan and waits for your approval card before clicking or typing. | missing | live | `browserAgent.planBeforeAct` | Zeus addition. Off by default; /plan or --plan enables it for one task. |
+| Browser agent | Scheduled page watches | toggle | - | Opt-in HTTPS checks on saved pages, alerting in the notch when a condition matches. Off until you turn it on. | missing | live | `browserAgent.watchesEnabled` | Zeus addition. Off by default and never enabled by an import. Uses ephemeral HTTPS-only no-redirect fetches capped at 256 KB. |
 | Scribe | When a meeting starts | menu | - | Off, ask first, or start notes on its own when a call or calendar meeting begins. | missing | live | `scribe.autoStart` | Zeus addition. Settings > Features > Scribe, one segmented row. Choosing Start automatically is the opt-in: it stamps scribe.autoStart.optInAt and asks macOS for Microphone once if it never asked. Any other choice, a section reset or an import withdraws it, and an import never selects it. Automatic start also needs Microphone allowed and one earlier recording on this Mac; otherwise Zeus asks. The detector never prompts for permission. |
 | Coding | Default coding agent | menu | - | Claude Code, Codex, Gemini or Cursor Agent. | missing | custom | `code.tool` | Zeus addition. Stored under the code.tool key. |
 | Coding | Terminal app | menu | - | Automatic, Ghostty, iTerm, Warp or Terminal. | missing | custom | `code.terminal` | Zeus addition. Stored under the code.terminal key. |

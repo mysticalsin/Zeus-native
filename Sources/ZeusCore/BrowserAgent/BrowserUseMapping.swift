@@ -195,6 +195,8 @@ public enum BrowserUseMapping {
             return .tool(BrowserUseTool.navigate, ["url": .string(url)])
         case .wait(let ms):
             return .pause(milliseconds: min(max(ms, 0), BrowserAgentOp.maxWait))
+        case .inspect:
+            return .extract(limit: PageText.defaultExtractLimit)
         case .command(let command):
             switch command {
             case .clickIndex(let index, _):

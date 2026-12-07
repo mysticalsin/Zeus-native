@@ -1523,6 +1523,14 @@
       "suite": "Wave7HeyClickyGuardsTests",
       "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
       "scope": "Own-process Wave 7 HeyClicky guards covering explicit openURL confirmation/decline, live focused secure-field refusal for insertText, system speech marker word-alignment computation, monotonic ExplanationPlayback output-device recovery rebuild, opt-in AnnotationController SettingsStore default, PointingProviders localOnly cloud-path blocking, and Walkthrough pause/resume/skip commands. Uses synthetic adapters; zero TCC prompts, network, or hardware."
+    },
+    {
+      "id": "native-BrowserAgentV2GuardsTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "BrowserAgentV2GuardsTests",
+      "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
+      "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
     }
   ],
   "features": [
@@ -11191,6 +11199,29 @@
             {
               "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
               "function": "walkthroughSessionRecognizesPauseResumeAndSkipVoiceCommands"
+            }
+          ]
+        },
+        {
+          "id": "F13.browser-agent-v2-guards",
+          "check": "native-BrowserAgentV2GuardsTests",
+          "acceptance": "Browser Agent v2 FeatureSettings defaults match SettingsCatalog, browserAgent.watchesEnabled is protected by SettingsStore.neverEnabledByImport, BrowserPageWatchController stays idle with zero fetches when opt-in is off, enabled due watches evaluate deterministically and persist with 0600 permissions, and BrowserAgentRunner continue voice handling does not intercept without a paused continuation.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
+              "function": "featureSettingsDefaultsMatchCatalogAndImportProtectsWatches"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
+              "function": "pageWatchControllerStaysIdleWhenOptInIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
+              "function": "pageWatchControllerEvaluatesDueWatchWhenOptInEnabledAndPersists0600"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
+              "function": "runnerContinueDoesNotInterceptWithoutPausedContinuation"
             }
           ]
         },

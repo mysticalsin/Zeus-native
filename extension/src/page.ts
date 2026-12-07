@@ -521,6 +521,181 @@ export function extractText(limit: number): { url: string; title: string; text: 
 }
 
 /**
+ * Dev-mode read-only page inspection (`structure`, `forms`, `tables`, `links`, `diagnostics`).
+ * Runs in the extension's isolated world, caps output size, and NEVER reads input `.value`.
+ */
+export function inspectPage(
+  rawTopic: string,
+  expectedURL?: string,
+): { url: string; title: string; topic: string; summary: string; data: Record<string, unknown> } | Failure {
+  if (expectedURL && location.href !== expectedURL) {
+    return { error: { code: "stale_target", message: "The approved page navigated. Nothing was changed." } };
+  }
+  const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+  const clip = (value: string, max: number) => (value.length > max ? value.slice(0, max - 1) + "…" : value);
+  const raw = clean(rawTopic).toLowerCase();
+  const topic =
+    raw === "forms" || raw === "form" || raw === "inputs" || raw === "fields" ? "forms"
+    : raw === "tables" || raw === "table" || raw === "grid" ? "tables"
+    : raw === "links" || raw === "link" || raw === "anchors" ? "links"
+    : raw === "diagnostics" || raw === "diagnostic" || raw === "diag" || raw === "meta" || raw === "perf" || raw === "errors" ? "diagnostics"
+    : "structure";
+
+  const lines: string[] = [];
+  let data: Record<string, unknown> = {};
+
+  if (topic === "forms") {
+    const forms = Array.from(document.querySelectorAll("form")).slice(0, 10);
+    const labelFor = (el: Element) => {
+      const id = el.getAttribute("id");
+      const explicit = id ? document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent : "";
+      const wrapped = el.closest("label")?.textContent ?? "";
+      return clip(clean(el.getAttribute("aria-label") || explicit || wrapped || el.getAttribute("placeholder") || el.getAttribute("name")), 60);
+    };
+    const inspectControls = (root: ParentNode, limit: number) =>
+      Array.from(root.querySelectorAll("input, select, textarea, button")).slice(0, limit).map((el) => {
+        const tag = el.tagName.toLowerCase();
+        const type = tag === "input" ? (el.getAttribute("type") || "text").toLowerCase() : tag;
+        const autocomplete = clean(el.getAttribute("autocomplete"));
+        const sensitive = type === "password" || /cc-|password|one-time-code/i.test(autocomplete);
+        return {
+          tag,
+          type,
+          name: clip(clean(el.getAttribute("name")), 40),
+          label: labelFor(el),
+          required: el.hasAttribute("required") || el.getAttribute("aria-required") === "true",
+          disabled: el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true",
+          sensitive,
+        };
+      });
+
+    if (forms.length > 0) {
+      const parsed = forms.map((form, idx) => {
+        const controls = inspectControls(form, 20);
+        const method = clean(form.getAttribute("method") || "get").toUpperCase();
+        const action = clip(clean(form.getAttribute("action")), 80);
+        return { index: idx + 1, method, action, controlCount: controls.length, controls };
+      });
+      data = { formCount: parsed.length, forms: parsed };
+      for (const f of parsed) {
+        const fields = f.controls.map((c) => `${c.type}:${c.label || c.name || "(unlabeled)"}${c.sensitive ? " [sensitive]" : ""}${c.required ? "*" : ""}`);
+        lines.push(`Form #${f.index} (${f.method}${f.action ? " " + f.action : ""}): ${fields.join(", ")}`);
+      }
+    } else {
+      const loose = inspectControls(document, 30);
+      data = { formCount: 0, controls: loose };
+      lines.push(loose.length === 0
+        ? "No forms or form controls found."
+        : `Standalone controls (${loose.length}): ${loose.map((c) => `${c.type}:${c.label || c.name || "(unlabeled)"}${c.sensitive ? " [sensitive]" : ""}`).join(", ")}`);
+    }
+  } else if (topic === "tables") {
+    const tables = Array.from(document.querySelectorAll("table")).slice(0, 6).map((table, idx) => {
+      const caption = clip(clean(table.querySelector("caption")?.textContent), 80);
+      const headers = Array.from(table.querySelectorAll("thead th, tr:first-child th")).slice(0, 12).map((th) => clip(clean(th.textContent), 40));
+      const rows = Array.from(table.querySelectorAll("tbody tr, tr"));
+      const preview = rows.slice(0, 8).map((row) =>
+        Array.from(row.querySelectorAll("td, th")).slice(0, 8).map((cell) => clip(clean(cell.textContent), 50))
+      ).filter((cells) => cells.length > 0);
+      return { index: idx + 1, caption, headers, rowCount: rows.length, preview };
+    });
+    data = { tableCount: tables.length, tables };
+    if (tables.length === 0) {
+      lines.push("No tables found.");
+    } else {
+      for (const t of tables) {
+        lines.push(`Table #${t.index}${t.caption ? ` "${t.caption}"` : ""} (${t.rowCount} rows) headers: ${t.headers.join(" | ") || "(none)"}`);
+        for (const row of t.preview.slice(0, 4)) lines.push(`  - ${row.join(" | ")}`);
+      }
+    }
+  } else if (topic === "links") {
+    const origin = (() => { try { return new URL(location.href).origin; } catch { return ""; } })();
+    const links: { text: string; href: string; external: boolean }[] = [];
+    for (const anchor of Array.from(document.querySelectorAll("a[href]"))) {
+      if (links.length >= 50) break;
+      const rawHref = anchor.getAttribute("href") ?? "";
+      let safeHref = "";
+      let external = false;
+      try {
+        const parsed = new URL(rawHref, location.href);
+        if (!/^https?:$/.test(parsed.protocol)) continue;
+        parsed.username = "";
+        parsed.password = "";
+        external = !!origin && parsed.origin !== origin;
+        safeHref = clip(external ? parsed.host + parsed.pathname : parsed.pathname + parsed.search, 100);
+      } catch {
+        continue;
+      }
+      const text = clip(clean(anchor.getAttribute("aria-label") || (anchor as HTMLElement).innerText || anchor.textContent), 60);
+      links.push({ text: text || "(untitled)", href: safeHref, external });
+    }
+    data = { linkCount: links.length, links };
+    if (links.length === 0) {
+      lines.push("No http(s) links found.");
+    } else {
+      for (const l of links.slice(0, 30)) lines.push(`${l.external ? "[ext] " : ""}${l.text} -> ${l.href}`);
+    }
+  } else if (topic === "diagnostics") {
+    const imgs = Array.from(document.querySelectorAll("img"));
+    const brokenImages = imgs.filter((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth === 0).length;
+    const missingAlt = imgs.filter((img) => !clean(img.getAttribute("alt"))).length;
+    const canonical = clip(clean(document.querySelector("link[rel=canonical]")?.getAttribute("href")), 160);
+    const description = clip(clean(document.querySelector("meta[name=description]")?.getAttribute("content")), 200);
+    const viewport = { width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+    const scrollHeight = document.documentElement?.scrollHeight ?? 0;
+    const domCount = document.querySelectorAll("*").length;
+    const iframeCount = document.querySelectorAll("iframe").length;
+    data = {
+      readyState: document.readyState ?? "unknown",
+      lang: clean(document.documentElement?.getAttribute("lang")),
+      viewport,
+      scrollHeight,
+      domCount,
+      iframeCount,
+      imageCount: imgs.length,
+      brokenImages,
+      missingAlt,
+      canonical,
+      description,
+    };
+    lines.push(
+      `readyState=${data.readyState} lang=${data.lang || "(none)"} viewport=${viewport.width}x${viewport.height} scrollHeight=${scrollHeight}`,
+      `dom=${domCount} iframes=${iframeCount} images=${imgs.length} brokenImages=${brokenImages} missingAlt=${missingAlt}`,
+    );
+    if (canonical) lines.push(`canonical=${canonical}`);
+    if (description) lines.push(`description=${description}`);
+  } else {
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 30).map((h) => ({
+      level: h.tagName.toLowerCase(),
+      text: clip(clean(h.textContent), 80),
+    })).filter((h) => h.text.length > 0);
+    const landmarks = Array.from(document.querySelectorAll("header, nav, main, aside, footer, [role=banner], [role=navigation], [role=main], [role=complementary], [role=contentinfo]"))
+      .slice(0, 20)
+      .map((el) => ({
+        role: clean(el.getAttribute("role")) || el.tagName.toLowerCase(),
+        label: clip(clean(el.getAttribute("aria-label")), 50),
+      }));
+    const counts = {
+      forms: document.querySelectorAll("form").length,
+      tables: document.querySelectorAll("table").length,
+      links: document.querySelectorAll("a[href]").length,
+      buttons: document.querySelectorAll("button, [role=button]").length,
+    };
+    data = { headings, landmarks, counts };
+    lines.push(`Counts: forms=${counts.forms}, tables=${counts.tables}, links=${counts.links}, buttons=${counts.buttons}`);
+    if (landmarks.length > 0) {
+      lines.push(`Landmarks: ${landmarks.map((l) => l.label ? `${l.role}(${l.label})` : l.role).join(", ")}`);
+    }
+    if (headings.length > 0) {
+      lines.push("Headings:");
+      for (const h of headings.slice(0, 20)) lines.push(`  ${h.level}: ${h.text}`);
+    }
+  }
+
+  const summary = clip(lines.join("\n"), 3_500);
+  return { url: location.href, title: document.title, topic, summary, data };
+}
+
+/**
  * What the page's best media element says, read only. The element is chosen by the helper below: `video` and
  * `audio` in this frame that carry no MediaStream (a call), have a source, are not muted and are not silent,
  * ranked by playing, then largest visible area, then longest finite length. A page with only a MediaStream gives

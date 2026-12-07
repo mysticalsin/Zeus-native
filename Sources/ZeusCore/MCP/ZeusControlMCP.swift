@@ -333,10 +333,19 @@ public struct ZeusControlMCPServer {
             return (ZeusCommand(op: .research, text: question, deep: deep, speak: speak), deep ? 600 : 240)
 
         case "zeus_browse":
-            guard let goal = str("goal") else { return nil }
+            let mode = str("mode")?.lowercased()
+            if let mode, !["ask", "act", "dev"].contains(mode) { return nil }
+            let plan = flag("plan") ?? false
+            let continueRun = flag("continue_run") ?? false
+            let workflow = str("workflow")
+            let saveWorkflow = str("save_workflow")
+            let goal = str("goal")
+            guard goal != nil || continueRun || workflow != nil else { return nil }
             let separate = flag("separate") ?? false
             let speak = flag("speak") ?? false
-            return (ZeusCommand(op: .browse, text: goal, speak: speak, separate: separate), 1_200)
+            return (ZeusCommand(op: .browse, text: goal, speak: speak, separate: separate,
+                                browseMode: mode, browsePlan: plan, browseContinue: continueRun,
+                                browseWorkflow: workflow, browseSaveWorkflow: saveWorkflow), 1_200)
 
         default:
             return nil
@@ -520,13 +529,18 @@ public struct ZeusControlMCPServer {
         ),
         tool(
             "zeus_browse",
-            "Run Zeus's browser agent step-by-step on a web goal.",
+            "Run Zeus's browser agent step-by-step on a web goal (supports Ask/Act/Dev modes, plan approval, step-limit continuation, and value-free saved workflows).",
             properties: [
-                "goal": strProp("Web task goal."),
+                "goal": strProp("Web task goal (optional if continue_run or workflow is provided; supports leading /ask, /act, /dev, /plan directives)."),
                 "separate": boolProp("Use isolated browser-use browser instead of Chrome."),
                 "speak": boolProp("Speak summary aloud when complete."),
+                "mode": strProp("Optional mode override: ask (read-only), act, or dev (enables read-only page inspection)."),
+                "plan": boolProp("Draft and approve a step plan before mutating the page."),
+                "continue_run": boolProp("Resume the previous browser run that stopped at its step limit."),
+                "workflow": strProp("Run a saved value-free workflow by name."),
+                "save_workflow": strProp("Save the completed run as a scrubbed value-free workflow with this name."),
             ],
-            required: ["goal"], readOnly: false
+            required: [], readOnly: false
         ),
     ]
 

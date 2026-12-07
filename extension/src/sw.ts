@@ -1,7 +1,7 @@
 // ZEUS extension service worker. Holds one native-messaging port to com.zeus.bridge (an open
 // native port keeps the MV3 service worker alive) and answers the app's browser requests.
 
-import { pageContext, clickElement, typeInto, fillComposer, indexElements, actOnElement, scrollPage, extractText, mediaState, mediaCommand } from "./page";
+import { pageContext, clickElement, typeInto, fillComposer, indexElements, actOnElement, scrollPage, extractText, inspectPage, mediaState, mediaCommand } from "./page";
 
 const HOST = "com.zeus.bridge";
 const RECONNECT_MS = 5_000;
@@ -199,6 +199,33 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
       const tab = await activeTab();
       ensureScriptable(tab);
       return { tabId: tab.id, ...(await run(tab.id!, extractText, [Math.round(clamp(params.limit, 200, 20_000, 4_000))])) };
+    }
+
+    case "page.inspect": {
+      let target: ActionTarget;
+      if (params.pageTarget) {
+        const rawTarget = params.pageTarget as Partial<ActionTarget>;
+        if (!Number.isInteger(rawTarget.tabId)) {
+          throw new BridgeFailure("stale_target", "Read page.target before inspecting this page.");
+        }
+        let preTab: chrome.tabs.Tab;
+        try { preTab = await chrome.tabs.get(rawTarget.tabId!); }
+        catch { throw new BridgeFailure("stale_target", "The approved tab was closed. Nothing was changed."); }
+        if (preTab.incognito) {
+          throw new BridgeFailure("stale_target", "Zeus doesn't inspect private windows.");
+        }
+        ensureScriptable(preTab);
+        target = await validatedTarget(params, true);
+      } else {
+        const active = await activeTab();
+        if (active.incognito) {
+          throw new BridgeFailure("stale_target", "Zeus doesn't inspect private windows.");
+        }
+        ensureScriptable(active);
+        target = await captureTarget(active);
+      }
+      const topic = typeof params.topic === "string" ? params.topic : "structure";
+      return { tabId: target.tabId, target, ...(await runTarget(target, inspectPage, [topic, target.url])) };
     }
 
     case "tab.back":

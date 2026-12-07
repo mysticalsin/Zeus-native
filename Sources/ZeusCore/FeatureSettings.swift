@@ -115,6 +115,23 @@ public enum FeatureSettings {
         BrowserUseAllowlist.parse(string("browserAgent.allowedDomains", default: "", defaults: defaults))
     }
 
+    /// Default execution mode when no `/ask`, `/act`, `/dev`, or `--mode` override is supplied.
+    public static let browserModeChoices = BrowserAgentModeSetting.choices
+
+    public static func browserAgentMode(defaults: UserDefaults = .standard) -> BrowserAgentModeSetting {
+        BrowserAgentModeSetting.from(setting: string("browserAgent.mode", default: BrowserAgentModeSetting.auto.rawValue, defaults: defaults))
+    }
+
+    /// When on, mutating runs draft a short step plan and wait for Notch approval before acting.
+    public static func browserAgentPlanBeforeAct(defaults: UserDefaults = .standard) -> Bool {
+        bool("browserAgent.planBeforeAct", default: false, defaults: defaults)
+    }
+
+    /// Scheduled HTTPS page watches. Off by default and never enabled by an imported settings file.
+    public static func browserAgentWatchesEnabled(defaults: UserDefaults = .standard) -> Bool {
+        bool("browserAgent.watchesEnabled", default: false, defaults: defaults)
+    }
+
     public static func words(_ text: String) -> [String] {
         text.split(whereSeparator: { $0 == "," || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
     }
