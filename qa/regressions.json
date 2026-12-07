@@ -10852,6 +10852,150 @@
         "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
         "function": "anAppleWatchMatchClearsWithoutBuiltInTouchID"
       }
+    },
+    {
+      "id": "REG-1509",
+      "failure": "After the window changed, reground stored the new capture revision and wrote the previous window id back, so the step stayed on the old window.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1510",
+      "failure": "Replaying a scene log treated a stored user edit as a model write, so the rebuilt object was no longer user-owned.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "replayKeepsAStoredUserEditAsUser"
+      }
+    },
+    {
+      "id": "REG-1511",
+      "failure": "A result card opened a javascript, data, file, or http destination, a scheme-relative URL, or a percent-encoded scheme as if it were a local path.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aResultLinkOpensTheGivenDestination"
+      }
+    },
+    {
+      "id": "REG-1512",
+      "failure": "A verified walkthrough click on another display advanced the step, or the next guidance forgot that step's display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aClickOnAnotherDisplayDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1513",
+      "failure": "A walkthrough step advanced from a dwell, a speech-length estimate, a pointer, or an accessibility read of the same control on another display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+        "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+      }
+    },
+    {
+      "id": "REG-1514",
+      "failure": "A walkthrough step that named a display advanced on a click from the other display, or took that display's control as its own.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aClickOnTheOtherDisplayDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1515",
+      "failure": "A walkthrough step was shown on another display, and an accessibility activation advanced the live tour twice or on the wrong display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
+      }
+    },
+    {
+      "id": "REG-1516",
+      "failure": "A symlinked build directory let packaging follow the link and publish the disk image outside the checkout.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_package_refuses_a_symlinked_build_directory"
+      }
+    },
+    {
+      "id": "REG-1517",
+      "failure": "The installer replaced the installed app with a staged copy that did not match the source.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+      }
+    },
+    {
+      "id": "REG-1518",
+      "failure": "A Windows drive, UNC, or backslash receipt path was accepted because Linux does not treat it as absolute.",
+      "features": [
+        "S06"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_packaging_paths.py",
+        "function": "test_windows_drive_unc_and_backslash_receipts_are_rejected"
+      }
+    },
+    {
+      "id": "REG-1519",
+      "failure": "A Windows drive, UNC, or backslash path was accepted as a macOS install source, destination, or rollback folder.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
+      }
+    },
+    {
+      "id": "REG-1520",
+      "failure": "Feature-map runs the decorative-film suite on a separate hosted Mac image that leaves Reduce Motion on. All four real-player guards then waited for playback while the ready, muted player stayed correctly ineligible. That suite now uses the same disposable hosted-profile transaction as the app job: normal motion is written only around it, the fresh host must observe the marker, and the original boolean is restored before later suites. An already-active app-job profile is left untouched. Product accessibility policy is unchanged.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_ci_motion_profile.py",
+        "function": "test_feature_map_film_suite_uses_hosted_normal_motion_and_restores_it"
+      }
     }
   ]
 }

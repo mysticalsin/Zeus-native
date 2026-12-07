@@ -287,7 +287,8 @@ public enum WalkthroughAXVerifier {
             break
         }
         guard case .found = afterResolved else { return .targetDisappeared(revision: observation.stepRevision) }
-        return .regrounded(targetID: target.id, captureRevision: observation.after.captureRevision, revision: observation.stepRevision)
+        return .regrounded(targetID: target.id, captureRevision: observation.after.captureRevision,
+                           windowID: observation.after.windowID, revision: observation.stepRevision)
     }
 
     private static func stale(_ session: Session, _ observation: Observation, target: WalkthroughMachine.Target,
@@ -305,7 +306,8 @@ public enum WalkthroughAXVerifier {
                                         target: WalkthroughMachine.Target, afterResolved: Resolved) -> WalkthroughMachine.Event {
         let revision = observation.stepRevision
         if isRecovering(session.machine.phase), case .found = afterResolved {
-            return .regrounded(targetID: target.id, captureRevision: observation.after.captureRevision, revision: revision)
+            return .regrounded(targetID: target.id, captureRevision: observation.after.captureRevision,
+                               windowID: observation.after.windowID, revision: revision)
         }
         let observed = observation.after.captureRevision
         let mismatch = observed == target.captureRevision ? target.captureRevision &+ 1 : observed
@@ -361,7 +363,7 @@ public enum WalkthroughAXVerifier {
 
     private static func verified(_ action: WalkthroughMachine.UserAction, target: WalkthroughMachine.Target,
                                  method: WalkthroughMachine.Observation, revision: Int) -> WalkthroughMachine.Event {
-        .verified(action: action, targetID: target.id, captureRevision: target.captureRevision, method: method, revision: revision)
+        .verified(action: action, targetID: target.id, captureRevision: target.captureRevision, method: method, revision: revision, displayID: target.displayID)
     }
 
     private static func resolve(_ controls: [Control], target: WalkthroughMachine.Target, ground: Ground?) -> Resolved {
@@ -427,10 +429,9 @@ public enum WalkthroughAXVerifier {
 
     private static func nextGround(previous: Session, next: WalkthroughMachine.State, observation: Observation,
                                    event: WalkthroughMachine.Event) -> Ground? {
-        if case .regrounded(let targetID, let captureRevision, _) = event {
+        if case .regrounded(let targetID, let captureRevision, let windowID, _) = event {
             let probe = WalkthroughMachine.Target(
-                id: targetID, captureRevision: captureRevision,
-                windowID: previous.ground?.windowID ?? observation.after.windowID)
+                id: targetID, captureRevision: captureRevision, windowID: windowID)
             if case .found(let control) = resolve(observation.after.controls, target: probe, ground: previous.ground) {
                 return Ground(id: targetID, role: control.role, label: control.label, windowID: control.windowID,
                               displayID: control.displayID, captureRevision: captureRevision, frame: control.frame)
@@ -457,7 +458,7 @@ public enum WalkthroughAXVerifier {
         if voiceOver {
             announcement = effects.lazy.compactMap { effect in
                 switch effect {
-                case .showGuidance(_, _, let label, _): return label
+                case .showGuidance(_, _, let label, _, _): return label
                 case .askConfirmation(_, _, let label): return label
                 case .speak(let line): return line
                 default: return nil
@@ -467,7 +468,7 @@ public enum WalkthroughAXVerifier {
             announcement = nil
         }
         let immediate = effects.contains { effect in
-            if case .showGuidance(_, _, _, let now) = effect { return now }
+            if case .showGuidance(_, _, _, let now, _) = effect { return now }
             return false
         }
         return Outcome(session: session, effects: effects, voiceOverAnnouncement: announcement, reduceMotionImmediate: immediate)

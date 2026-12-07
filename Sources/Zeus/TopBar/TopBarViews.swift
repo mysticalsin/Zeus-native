@@ -989,8 +989,8 @@ struct MusicControls: View {
             if shown.contains(.playPause) {
                 GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
                             label: isPlaying ? "Pause" : "Play",
-                            steadySymbol: true,
-                            identifier: "music.playPause") {
+                            identifier: "music.playPause",
+                            steadySymbol: true) {
                     topBar.musicCommand(.playPause)
                 }
             }

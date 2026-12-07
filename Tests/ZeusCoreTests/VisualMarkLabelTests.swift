@@ -93,7 +93,7 @@ import Testing
         #expect(timeline?.value.contains("Axis does not start at zero") == false)
     }
 
-    @Test func guidanceNamesTheGestureAndDoesNotPerformIt() {
+    @Test func visualMarkGuidanceNamesTheGestureAndDoesNotPerformIt() {
         var badgeScene = scene()
         badgeScene.objects["go"] = ExplanationObject(
             id: "go",

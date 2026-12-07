@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Temporarily enable normal motion only in a disposable GitHub-hosted Mac profile."""
+import contextlib
 import os
 import platform
 import signal
@@ -45,6 +46,62 @@ def interrupted(_signal, _frame):
 
 HARNESS_FLAG = "--harness"
 HARNESS_KEY = "ZEUS_HARNESS_REDUCE_MOTION"
+FILM_CHECK = "native-OnboardingFilmLifecycleTests"
+
+
+def hosted_github_mac():
+    return (platform.system() == "Darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted")
+
+
+def _restore_preference(original):
+    try:
+        write_preference(original)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        raise ValueError("CI motion profile restoration failed") from error
+
+
+@contextlib.contextmanager
+def hosted_normal_motion(check_id):
+    """Normal motion for the decorative-film suite on one disposable hosted Mac.
+
+    The app job already holds this profile for every native suite. Entering again
+    would restore the image default while that outer profile is still running, so
+    an active marker is left untouched. Other suites, local machines, and
+    self-hosted runners never read or write the preference.
+    """
+    if check_id != FILM_CHECK or os.environ.get(MARKER) == "1" or not hosted_github_mac():
+        yield False
+        return
+    try:
+        original = read_preference()
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        raise ValueError("CI motion profile unavailable: existing boolean preference could not be read") from error
+    previous = os.environ.get(MARKER)
+    try:
+        write_preference(False)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        _restore_preference(original)
+        raise ValueError("CI motion profile unavailable") from error
+    os.environ[MARKER] = "1"
+    try:
+        yield True
+    finally:
+        if previous is None:
+            os.environ.pop(MARKER, None)
+        else:
+            os.environ[MARKER] = previous
+        restored = False
+        restore_error = None
+        try:
+            write_preference(original)
+            restored = True
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            restore_error = error
+        print(f"CI motion profile: film_suite original_reduce_motion={str(original).lower()}; restored={str(restored).lower()}",
+              flush=True)
+        if restore_error is not None:
+            raise ValueError("CI motion profile restoration failed") from restore_error
 
 
 def run_harness(arguments):
@@ -76,8 +133,7 @@ def main(arguments=None):
     forwarded = list(sys.argv[1:] if arguments is None else arguments)
     if HARNESS_FLAG in forwarded:
         return run_harness([item for item in forwarded if item != HARNESS_FLAG])
-    if not (platform.system() == "Darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"):
+    if not hosted_github_mac():
         print("CI motion profile unavailable: requires a GitHub-hosted Mac runner")
         return 1
     try:

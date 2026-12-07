@@ -704,8 +704,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let request = route.request(for: text, model: model)
         let session = Self.elevenLabsSession
         let chunkBytes = Self.pcmChunkBytes
-        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
-            await MainActor.run { [weak self] in
+        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { [weak self] chunk in
+            await MainActor.run {
                 guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                 feeder.push(chunk)
                 return true
@@ -748,8 +748,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let chunkBytes = Self.pcmChunkBytes
         let attempt = Task { () -> String? in
             if prepared.rawPCM {
-                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
-                    await MainActor.run { [weak self] in
+                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { [weak self] chunk in
+                    await MainActor.run {
                         guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                         feeder.push(chunk)
                         return true
@@ -937,8 +937,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
         let session = Self.urlSession === URLSession.shared ? Self.geminiSession : Self.urlSession
         let attempt = Task { () -> String? in
-            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { chunk in
-                await MainActor.run { [weak self] in
+            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { [weak self] chunk in
+                await MainActor.run {
                     guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                     feeder.push(chunk)
                     return true

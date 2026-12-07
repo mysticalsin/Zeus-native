@@ -21,76 +21,104 @@ struct BuddyOverlayView: View {
         let micOn = MicIndicator.showsYellowBars(listening: model.mode == .listening, level: model.audioLevel)
         let micLevel = MicIndicator.liveLevel(listening: model.mode == .listening, level: model.audioLevel)
 
+        let stepHere = walkthroughStepIsOnThisDisplay
         ZStack(alignment: .topLeading) {
-            if let ring = model.ringFrame {
+            Group {
+                if let ring = model.ringFrame, stepHere {
+                    let origin = local(CGPoint(x: ring.minX, y: ring.maxY))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Theme.bolt.opacity(marker.ringOpacity), lineWidth: CGFloat(marker.ringWidth))
+                        .frame(width: ring.width, height: ring.height)
+                        .shadow(color: Theme.bolt.opacity(ringGlow > 0 ? 0.8 : 0), radius: CGFloat(ringGlow))
+                        .offset(x: origin.x, y: origin.y)
+                }
+
+                if model.strikeProgress < 1 {
+                    let diameter = 4 + 36 * model.strikeProgress
+                    Circle()
+                        .stroke(Theme.bolt, lineWidth: 2)
+                        .frame(width: diameter, height: diameter)
+                        .shadow(color: Theme.bolt.opacity(0.8), radius: 6)
+                        .opacity(0.9 * (1 - model.strikeProgress))
+                        .offset(x: strike.x - diameter / 2, y: strike.y - diameter / 2)
+                }
+
+                // Classic keeps the bolt. Orb replaces only this avatar; the rest of the overlay is unchanged.
+                // TODO: bind the phase to CompanionTurnPhase once S1 merges. S1 owns CompanionTurnMachine.swift
+                // and CompanionTurnPhase.swift. BuddyMode is the stand-in until then.
+                if PersonaSetting.shared.showsOrb {
+                    OrbMascotView(visualState: OrbVisualStateMap.visualState(forPhaseName: buddyOrbPhase(model.mode)),
+                                  reduceMotion: reduced,
+                                  paused: !(model.sparkVisible && model.hasAppeared))
+                        .frame(width: 88, height: 88)
+                        .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
+                        .animation(Motion.reducible(.easeIn(duration: model.hasAppeared ? 0.25 : 2)), value: model.sparkVisible)
+                        .animation(Motion.reducible(.easeIn(duration: 2)), value: model.hasAppeared)
+                        .offset(x: spark.x - 44, y: spark.y - 44)
+                } else {
+                    // The avatar art: one coloured bolt per state. It leans into a flight, upright otherwise.
+                    AvatarView(state: AvatarStatus.shared.current, size: SparkView.avatarSize, paused: !(model.sparkVisible && model.hasAppeared))
+                        .rotationEffect(.degrees(model.mode == .flying ? model.rotation : 0))
+                        .scaleEffect(model.scale)
+                        .shadow(color: Theme.bolt.opacity(0.55), radius: model.glow)
+                        .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
+                        .animation(Motion.reducible(.easeIn(duration: model.hasAppeared ? 0.25 : 2)), value: model.sparkVisible)
+                        .animation(Motion.reducible(.easeIn(duration: 2)), value: model.hasAppeared)
+                        .offset(x: spark.x - SparkView.avatarSize / 2, y: spark.y - SparkView.avatarSize / 2)
+                }
+
+                WaveformView(level: micLevel, active: micOn, reduceMotion: reduced)
+                    .opacity(micOn ? 1 : 0)
+                    .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: micOn)
+                    .offset(x: spark.x - 9, y: spark.y - 8)
+
+                SpinnerView(active: model.mode == .thinking, reduceMotion: reduced)
+                    .opacity(model.mode == .thinking ? 1 : 0)
+                    .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: model.mode)
+                    .offset(x: spark.x - 7, y: spark.y - 7)
+
+                BubbleView(text: model.bubbleText)
+                    .scaleEffect(model.bubbleVisible ? 1 : 0.5, anchor: .topLeading)
+                    .opacity(model.bubbleVisible ? 1 : 0)
+                    .animation(Motion.reducible(model.bubbleVisible ? .spring(response: 0.4, dampingFraction: 0.6) : .easeOut(duration: 0.5)),
+                               value: model.bubbleVisible)
+                    .offset(x: spark.x + 14, y: spark.y + 14)
+
+                CaptionView(text: model.caption)
+                    .opacity(model.captionVisible ? 1 : 0)
+                    .animation(Motion.reducible(.easeOut(duration: 0.25)), value: model.captionVisible)
+                    .offset(x: captionX(spark.x), y: spark.y + (model.bubbleVisible ? 46 : 18))
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+
+            if let ring = model.ringFrame, stepHere,
+               let spoken = model.walkthroughStepLabel, model.onWalkthroughActivate != nil {
                 let origin = local(CGPoint(x: ring.minX, y: ring.maxY))
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Theme.bolt.opacity(marker.ringOpacity), lineWidth: CGFloat(marker.ringWidth))
-                    .frame(width: ring.width, height: ring.height)
-                    .shadow(color: Theme.bolt.opacity(ringGlow > 0 ? 0.8 : 0), radius: CGFloat(ringGlow))
-                    .offset(x: origin.x, y: origin.y)
+                Button {
+                    model.onWalkthroughActivate?()
+                } label: {
+                    Color.clear
+                        .frame(width: ring.width, height: ring.height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(spoken)
+                .offset(x: origin.x, y: origin.y)
             }
-
-            if model.strikeProgress < 1 {
-                let diameter = 4 + 36 * model.strikeProgress
-                Circle()
-                    .stroke(Theme.bolt, lineWidth: 2)
-                    .frame(width: diameter, height: diameter)
-                    .shadow(color: Theme.bolt.opacity(0.8), radius: 6)
-                    .opacity(0.9 * (1 - model.strikeProgress))
-                    .offset(x: strike.x - diameter / 2, y: strike.y - diameter / 2)
-            }
-
-            // Classic keeps the bolt. Orb replaces only this avatar; the rest of the overlay is unchanged.
-            // TODO: bind the phase to CompanionTurnPhase once S1 merges. S1 owns CompanionTurnMachine.swift
-            // and CompanionTurnPhase.swift. BuddyMode is the stand-in until then.
-            if PersonaSetting.shared.showsOrb {
-                OrbMascotView(visualState: OrbVisualStateMap.visualState(forPhaseName: buddyOrbPhase(model.mode)),
-                              reduceMotion: reduced,
-                              paused: !(model.sparkVisible && model.hasAppeared))
-                    .frame(width: 88, height: 88)
-                    .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
-                    .animation(Motion.reducible(.easeIn(duration: model.hasAppeared ? 0.25 : 2)), value: model.sparkVisible)
-                    .animation(Motion.reducible(.easeIn(duration: 2)), value: model.hasAppeared)
-                    .offset(x: spark.x - 44, y: spark.y - 44)
-            } else {
-                // The avatar art: one coloured bolt per state. It leans into a flight, upright otherwise.
-                AvatarView(state: AvatarStatus.shared.current, size: SparkView.avatarSize, paused: !(model.sparkVisible && model.hasAppeared))
-                    .rotationEffect(.degrees(model.mode == .flying ? model.rotation : 0))
-                    .scaleEffect(model.scale)
-                    .shadow(color: Theme.bolt.opacity(0.55), radius: model.glow)
-                    .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
-                    .animation(Motion.reducible(.easeIn(duration: model.hasAppeared ? 0.25 : 2)), value: model.sparkVisible)
-                    .animation(Motion.reducible(.easeIn(duration: 2)), value: model.hasAppeared)
-                    .offset(x: spark.x - SparkView.avatarSize / 2, y: spark.y - SparkView.avatarSize / 2)
-            }
-
-            WaveformView(level: micLevel, active: micOn, reduceMotion: reduced)
-                .opacity(micOn ? 1 : 0)
-                .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: micOn)
-                .offset(x: spark.x - 9, y: spark.y - 8)
-
-            SpinnerView(active: model.mode == .thinking, reduceMotion: reduced)
-                .opacity(model.mode == .thinking ? 1 : 0)
-                .animation(Motion.reducible(.easeInOut(duration: 0.15)), value: model.mode)
-                .offset(x: spark.x - 7, y: spark.y - 7)
-
-            BubbleView(text: model.bubbleText)
-                .scaleEffect(model.bubbleVisible ? 1 : 0.5, anchor: .topLeading)
-                .opacity(model.bubbleVisible ? 1 : 0)
-                .animation(Motion.reducible(model.bubbleVisible ? .spring(response: 0.4, dampingFraction: 0.6) : .easeOut(duration: 0.5)),
-                           value: model.bubbleVisible)
-                .offset(x: spark.x + 14, y: spark.y + 14)
-
-            CaptionView(text: model.caption)
-                .opacity(model.captionVisible ? 1 : 0)
-                .animation(Motion.reducible(.easeOut(duration: 0.25)), value: model.captionVisible)
-                .offset(x: captionX(spark.x), y: spark.y + (model.bubbleVisible ? 46 : 18))
         }
+        .accessibilityElement(children: .contain)
         .frame(width: screenFrame.width, height: screenFrame.height, alignment: .topLeading)
-        .allowsHitTesting(false)
-        // Decorative: what ZEUS says is spoken and captioned; VoiceOver reads approvals in the notch.
-        .accessibilityHidden(true)
+    }
+
+    /// A walkthrough ring stays on the display that owns the step. Other pointing rings are unchanged.
+    private var walkthroughStepIsOnThisDisplay: Bool {
+        guard let owned = model.ringDisplayFrame else { return true }
+        return WalkthroughStepDisplay.shows(
+            windowMinX: Double(screenFrame.minX), windowMinY: Double(screenFrame.minY),
+            windowMaxX: Double(screenFrame.maxX), windowMaxY: Double(screenFrame.maxY),
+            stepMinX: Double(owned.minX), stepMinY: Double(owned.minY),
+            stepMaxX: Double(owned.maxX), stepMaxY: Double(owned.maxY))
     }
 }
 

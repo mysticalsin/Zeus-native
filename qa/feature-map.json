@@ -725,7 +725,7 @@
       "tier": "native-integration",
       "suite": "OnboardingFilmLifecycleTests",
       "file": "Tests/ZeusAppTests/OnboardingFilmLifecycleTests.swift",
-      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, OS preference writes, private media, physical FPS or measured CPU/energy acceptance."
+      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, private media, physical FPS or measured CPU/energy acceptance. The suite command does not write OS preferences; the feature-map runner applies and restores the disposable hosted normal-motion profile around this suite only."
     },
     {
       "id": "native-AudioSamplesConversionTests",
@@ -3496,7 +3496,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Finding the control again stores the new window and capture revision and does not skip the step. A verified action on another display does not advance, and the next guidance names that step's display. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate. This display check is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3528,6 +3528,10 @@
             },
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aClickOnAnotherDisplayDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
             },
             {
@@ -3541,6 +3545,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
             }
           ]
         },
@@ -3620,6 +3628,33 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughAXVerifierTests.swift",
               "function": "aDeviceJourneyStaysPutUntilTheRegroundedPress"
+            }
+          ]
+        },
+        {
+          "id": "F09.walkthrough-ax-display",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A fresh accessibility read advances a walkthrough step only when that read still names one enabled, non-secret control on the step's display. A read of the same label on another display, a missing display, a click that is not on a display, a stale snapshot, two matches, a secure field, a changed window, a partial label, a dwell, a speech-length estimate, and a pointer with no read do not advance and do not invent a click receipt. These tests supply the reads. A Mac multi-display journey was not measured. This is not an end-to-end pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aFreshReadOnTheSameDisplayAdmitsTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aDwellPointerOrSpeechEstimateIsNotARead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aMissingDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "twoControlsOrAHiddenFieldOrAStaleReadDoNotAdmitTheStep"
             }
           ]
         },
@@ -3738,7 +3773,7 @@
         {
           "id": "F09.scene-snapshot",
           "check": "portable-assistant-guidance",
-          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
+          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay restores a stored user edit as the user, and scoped clear and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -3779,6 +3814,10 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "replayKeepsAStoredUserEditAsUser"
             }
           ]
         },
@@ -3925,11 +3964,19 @@
         },
         {
           "check": "portable-presentation",
-          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work.",
+          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A walkthrough step stays on the display it names, a click on another display does not advance it, and one accessibility activation of that step advances the live tour once. This is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
               "function": "lateClickCannotAdvanceAReplacementTourAtTheSameIndex"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aClickOnTheOtherDisplayDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
             },
             {
               "file": "Tests/ZeusCoreTests/SpeechTimelineTests.swift",
@@ -6386,7 +6433,7 @@
             },
             {
               "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
-              "function": "guidanceNamesTheGestureAndDoesNotPerformIt"
+              "function": "visualMarkGuidanceNamesTheGestureAndDoesNotPerformIt"
             },
             {
               "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
@@ -6415,7 +6462,7 @@
         {
           "id": "F10.assistant-records",
           "check": "portable-assistant-guidance",
-          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
+          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A result link opens a local path and refuses a scheme, a scheme-relative URL, and a percent-encoded scheme. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -6476,6 +6523,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aResultLinkOpensTheGivenDestination"
             },
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -11554,6 +11605,37 @@
             {
               "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
               "function": "theReadoutDoesNotSpeakEitherPath"
+            }
+          ]
+        },
+        {
+          "id": "S06.packaging-paths",
+          "check": "release-mocks",
+          "acceptance": "Package and install stages stay inside their real parent directories. A symlinked build directory, rollback folder, destination parent, or disk image path is refused. A staged app that does not match its source is not installed. A Windows drive, UNC, or backslash path is not an install destination. Mock tools only: this does not sign, notarize, staple, or Gatekeeper-assess a package, and it does not mark S06.2 or S06.3 passed.",
+          "cases": [
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_a_symlinked_build_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_to_publish_over_a_symlinked_disk_image"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_rollback_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_destination_parent"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
             }
           ]
         }

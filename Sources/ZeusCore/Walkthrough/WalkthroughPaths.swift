@@ -323,13 +323,14 @@ public struct WalkthroughPathJourney: Equatable, Sendable {
             }
         }
         return apply(.verified(action: step.expected, targetID: target.id, captureRevision: target.captureRevision,
-                               method: method, revision: revision ?? state.revision))
+                               method: method, revision: revision ?? state.revision, displayID: target.displayID))
     }
 
     @discardableResult
-    public mutating func reground(captureRevision: Int) -> [WalkthroughMachine.Effect] {
-        guard let id = state.current?.target?.id else { return [] }
-        return apply(.regrounded(targetID: id, captureRevision: captureRevision, revision: state.revision))
+    public mutating func reground(captureRevision: Int, windowID: String? = nil) -> [WalkthroughMachine.Effect] {
+        guard let target = state.current?.target else { return [] }
+        return apply(.regrounded(targetID: target.id, captureRevision: captureRevision,
+                                 windowID: windowID ?? target.windowID, revision: state.revision))
     }
 
     @discardableResult

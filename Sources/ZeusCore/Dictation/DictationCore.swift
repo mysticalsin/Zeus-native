@@ -628,7 +628,7 @@ private enum DictateHistoryIO {
             if counter > 10_000 { return nil }
         }
         guard renameat(folder, "meta.json", folder, name) == 0 else { return nil }
-        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         if file >= 0 {
             _ = fchmod(file, mode_t(0o600))
             _ = close(file)

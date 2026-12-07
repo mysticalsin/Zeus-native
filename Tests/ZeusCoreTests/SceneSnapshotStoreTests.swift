@@ -70,6 +70,38 @@ import Testing
             return
         }
         #expect(Set(replayed.objects.map(\.id)) == Set(["turn-mark", "kept"]))
+        #expect(replayed.objects.first { $0.id == "kept" }?.owner == "user")
+        #expect(replayed.objects.first { $0.id == "turn-mark" }?.owner == "model")
+    }
+
+    @Test func replayKeepsAStoredUserEditAsUser() {
+        guard case .applied(let saved) = SceneSnapshotStore.apply(
+            upsert(1, id: "arrow", fields: ["size": "1"], origin: "user"), to: document(), actor: .user) else {
+            Issue.record("user upsert should apply")
+            return
+        }
+        guard case .applied(let replayed) = SceneSnapshotStore.replay(saved, through: 1) else {
+            Issue.record("replay should rebuild the user edit")
+            return
+        }
+        #expect(replayed.objects.first?.owner == "user")
+        #expect(replayed.objects.first?.origin == "user")
+        #expect(replayed.objects.first?.userEdited == ["size"])
+        #expect(replayed.events.first?.origin == "user")
+        let patch = SceneSnapshotStore.Event(sequence: 2, atMs: 20, op: "patch", objectID: "arrow",
+                                             fields: ["size": "9"], expectedRevision: 1, origin: "model")
+        guard case .conflict(let patched, let preserved, _) = SceneSnapshotStore.apply(patch, to: saved) else {
+            Issue.record("a model patch should keep the user field")
+            return
+        }
+        #expect(preserved == ["size"])
+        guard case .applied(let again) = SceneSnapshotStore.replay(patched, through: 2) else {
+            Issue.record("replay should keep the user field after the model patch")
+            return
+        }
+        #expect(again.objects.first?.fields["size"] == "1")
+        #expect(again.objects.first?.owner == "user")
+        #expect(again.objects.first?.userEdited == ["size"])
     }
 
     @Test func undoRestoresThePreviousObjects() {

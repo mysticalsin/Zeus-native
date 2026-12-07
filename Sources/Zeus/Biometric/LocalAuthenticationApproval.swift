@@ -33,10 +33,21 @@ enum LocalAuthenticationApproval {
         let reported = sensor(of: context.biometryType, canEvaluate: can)
         guard can, reported.isSupported else {
             if current === context { current = nil }
+            if !can, let probe, (probe as Error as? LAError)?.code == .biometryLockout {
+                return .systemLockout(reported)
+            }
             return .unavailable(reported)
         }
         do {
-            let matched = try await context.evaluatePolicy(policy, localizedReason: reason)
+            let matched: Bool = try await withCheckedThrowingContinuation { continuation in
+                context.evaluatePolicy(policy, localizedReason: reason) { ok, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: ok)
+                    }
+                }
+            }
             if current === context { current = nil }
             return matched ? .matched(reported) : .failed(reported)
         } catch {
@@ -47,8 +58,8 @@ enum LocalAuthenticationApproval {
 
     private static func sensor(of type: LABiometryType, canEvaluate: Bool) -> BiometricSensor {
         switch type {
-        case .touchID: .touchID
-        case .opticID: .opticID
+        case .touchID: canEvaluate ? .touchID : .none
+        case .opticID: canEvaluate ? .opticID : .none
         case .faceID: .faceIDReported
         case .none: canEvaluate ? .appleWatch : .none
         @unknown default: .none

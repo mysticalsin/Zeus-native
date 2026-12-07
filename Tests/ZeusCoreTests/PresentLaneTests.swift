@@ -60,15 +60,41 @@ struct GuidedPresentTests {
     @Test func clickMustLandInsideTolerance() {
         let shot = ScreenShot(jpegData: Data(), label: "screen 1", pixelWidth: 1280, pixelHeight: 720,
                               displayFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        let frames = GuidedPresent.displayFrames(from: [shot])
         let target = GuidedPresent.ResolvedTarget(
             screenPoint: CGPoint(x: 500, y: 400), label: "Save", waitForClick: true,
-            hitRect: CGRect(x: 476, y: 376, width: 48, height: 48))
-        #expect(GuidedPresent.clickHits(CGPoint(x: 500, y: 400), target: target))
-        #expect(GuidedPresent.clickHits(CGPoint(x: 524, y: 400), target: target))
-        #expect(GuidedPresent.clickHits(CGPoint(x: 500, y: 424), target: target))
-        #expect(!GuidedPresent.clickHits(CGPoint(x: 525, y: 400), target: target))
-        #expect(!GuidedPresent.clickHits(CGPoint(x: 600, y: 400), target: target))
-        _ = shot
+            hitRect: CGRect(x: 476, y: 376, width: 48, height: 48),
+            displayID: 1, displayFrame: shot.displayFrame)
+        #expect(GuidedPresent.clickHits(CGPoint(x: 500, y: 400), target: target, displays: frames))
+        #expect(GuidedPresent.clickHits(CGPoint(x: 524, y: 400), target: target, displays: frames))
+        #expect(GuidedPresent.clickHits(CGPoint(x: 500, y: 424), target: target, displays: frames))
+        #expect(!GuidedPresent.clickHits(CGPoint(x: 525, y: 400), target: target, displays: frames))
+        #expect(!GuidedPresent.clickHits(CGPoint(x: 600, y: 400), target: target, displays: frames))
+    }
+
+    @Test func aStepStaysOnTheDisplayItNamed() {
+        let primary = ScreenShot(jpegData: Data(), label: "screen 1", pixelWidth: 1920, pixelHeight: 1080,
+                                 displayFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        let side = ScreenShot(jpegData: Data(), label: "screen 2", pixelWidth: 1920, pixelHeight: 1080,
+                              displayFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080))
+        let shots = [primary, side]
+        let snapshot = AXSnapshot(id: 1, app: "Preview", elements: [
+            AXSnapshotElement(role: "AXButton", label: "Share", frame: CGRect(x: 60, y: 560, width: 80, height: 40)),
+            AXSnapshotElement(role: "AXButton", label: "Share", frame: CGRect(x: 2460, y: 560, width: 80, height: 40)),
+        ])
+        let step = Walkthrough.Step(say: "Click Share", targetLabel: "Share", waitForClick: true, screen: 2)
+        let resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
+        #expect(resolved?.displayID == 2)
+        #expect(resolved?.displayFrame == side.displayFrame)
+        #expect(resolved?.screenPoint.x == 2500)
+        #expect(resolved?.screenPoint.y == 500)
+        let missing = Walkthrough.Step(say: "Click Share", targetLabel: "Share", waitForClick: true, screen: 3)
+        #expect(GuidedPresent.resolve(step: missing, shots: shots, snapshot: snapshot) == nil)
+        let frames = GuidedPresent.displayFrames(from: shots)
+        if let resolved {
+            #expect(!GuidedPresent.clickHits(CGPoint(x: 100, y: 500), target: resolved, displays: frames))
+            #expect(GuidedPresent.clickHits(resolved.screenPoint, target: resolved, displays: frames))
+        }
     }
 
     @Test func walkthroughWaitFlagParses() {

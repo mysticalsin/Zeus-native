@@ -184,6 +184,50 @@ import Testing
         #expect(click.state.index == 0)
     }
 
+    @Test func regroundKeepsTheNewWindowAndDoesNotAdvance() {
+        let state = started([clickStep()])
+        let changed = WalkthroughMachine.reduce(state, .windowChanged(windowID: "other", revision: state.revision))
+        #expect(changed.state.index == 0)
+        #expect(changed.state.guide.steps[0].target?.windowID == "win")
+        #expect(changed.state.guide.steps[0].target?.captureRevision == 3)
+        if case .recovering(.windowChanged) = changed.state.phase {} else { Issue.record("a new window should wait") }
+        let blank = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " ", revision: changed.state.revision))
+        #expect(blank.state.guide.steps[0].target?.windowID == "win")
+        #expect(blank.state.guide.steps[0].target?.captureRevision == 3)
+        let hidden = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: "oth\u{0001}er", revision: changed.state.revision))
+        #expect(hidden.state.guide.steps[0].target?.windowID == "win")
+        let stale = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 3, windowID: "other", revision: changed.state.revision))
+        #expect(stale.state.guide.steps[0].target?.windowID == "win")
+        #expect(stale.state.guide.steps[0].target?.captureRevision == 3)
+        #expect(stale.effects.contains(.blocked("The control was not found again.")))
+        let found = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " other ", revision: changed.state.revision))
+        #expect(found.state.index == 0)
+        #expect(found.state.receipts.isEmpty)
+        #expect(found.state.phase == .guiding)
+        #expect(found.state.guide.steps[0].target?.windowID == "other")
+        #expect(found.state.guide.steps[0].target?.captureRevision == 4)
+        let sameWindow = WalkthroughMachine.reduce(found.state, .windowChanged(windowID: "other", revision: found.state.revision))
+        #expect(sameWindow.state.phase == .guiding)
+        #expect(sameWindow.effects.isEmpty)
+        let click = WalkthroughMachine.reduce(found.state, .verified(action: .click, targetID: "composer", captureRevision: 4,
+                                                                     method: .accessibilityEvent, revision: found.state.revision))
+        #expect(click.state.phase == .finished)
+        #expect(click.state.receipts.count == 1)
+        let returned = WalkthroughMachine.reduce(changed.state, .regrounded(targetID: "composer", captureRevision: 4, windowID: " win ", revision: changed.state.revision))
+        #expect(returned.state.index == 0)
+        #expect(returned.state.receipts.isEmpty)
+        #expect(returned.state.phase == .guiding)
+        #expect(returned.state.guide.steps[0].target?.windowID == "win")
+        #expect(returned.state.guide.steps[0].target?.captureRevision == 4)
+        let gone = WalkthroughMachine.reduce(state, .targetDisappeared(revision: state.revision))
+        let samePlace = WalkthroughMachine.reduce(gone.state, .regrounded(targetID: "composer", captureRevision: 5, windowID: "win", revision: gone.state.revision))
+        #expect(samePlace.state.index == 0)
+        #expect(samePlace.state.receipts.isEmpty)
+        #expect(samePlace.state.phase == .guiding)
+        #expect(samePlace.state.guide.steps[0].target?.windowID == "win")
+        #expect(samePlace.state.guide.steps[0].target?.captureRevision == 5)
+    }
+
     @Test func unscopedAccessibilityDoesNotRun() {
         var step = clickStep()
         step.needsAccessibility = false
@@ -200,6 +244,45 @@ import Testing
         let scoped = WalkthroughMachine.reduce(needed, .authorizeScoped(.accessibility, scoped: true)).state
         let ran = WalkthroughMachine.reduce(scoped, .revalidateAutomation(targetID: "composer", captureRevision: 3, revision: scoped.revision))
         #expect(ran.effects.contains(.performAutomation(stepID: "outline", targetID: "composer", captureRevision: 3)))
+    }
+
+    @Test func aClickOnAnotherDisplayDoesNotAdvance() {
+        let here = WalkthroughMachine.Target(id: "share", captureRevision: 4, windowID: "main", displayID: 1)
+        let there = WalkthroughMachine.Target(id: "share", captureRevision: 4, windowID: "side", displayID: 2)
+        let first = WalkthroughMachine.Step(id: "one", instruction: "Click Share on this display", target: here,
+                                            expected: .click, observation: .accessibilityEvent,
+                                            textAlternative: "Click Share on the main display.")
+        let second = WalkthroughMachine.Step(id: "two", instruction: "Click Share on the other display", target: there,
+                                             expected: .click, observation: .accessibilityEvent,
+                                             textAlternative: "Click Share on the second display.")
+        let state = started([first, second])
+        let wrong = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                               method: .accessibilityEvent, revision: state.revision, displayID: 2))
+        #expect(wrong.state.index == 0)
+        #expect(wrong.state.receipts.isEmpty)
+        #expect(wrong.state.phase == .guiding)
+        #expect(wrong.effects.contains(.blocked("That click was on another display. The step stays here.")))
+        let omitted = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                 method: .accessibilityEvent, revision: state.revision, displayID: nil))
+        #expect(omitted.state.index == 0)
+        #expect(omitted.state.receipts.isEmpty)
+        let right = WalkthroughMachine.reduce(state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                               method: .accessibilityEvent, revision: state.revision, displayID: 1))
+        #expect(right.state.index == 1)
+        #expect(right.state.receipts.count == 1)
+        #expect(right.effects.contains(.showGuidance(stepID: "two", instruction: "Click Share on the other display",
+                                                     accessibilityLabel: "Click Share on the second display. Guidance only. Pause, skip, back, or cancel from the keyboard.",
+                                                     immediate: false, displayID: 2)))
+        let stale = WalkthroughMachine.reduce(right.state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                     method: .accessibilityEvent, revision: right.state.revision, displayID: 1))
+        #expect(stale.state.index == 1)
+        #expect(stale.state.receipts.count == 1)
+        #expect(stale.state.phase == .guiding)
+        let done = WalkthroughMachine.reduce(right.state, .verified(action: .click, targetID: "share", captureRevision: 4,
+                                                                    method: .accessibilityEvent, revision: right.state.revision, displayID: 2))
+        #expect(done.state.phase == .finished)
+        #expect(done.state.receipts.count == 2)
+        #expect(done.state.receipts.last?.clickVerified == true)
     }
 }
 

@@ -591,14 +591,15 @@ final class SpeechInput: @unchecked Sendable {
     }
 
     /// One Apple callback for `attempt`, after that task was installed. A stale attempt returns
-    /// without opening another request.
+    /// without opening another request; an already-installed attempt still delivers its final
+    /// result or error while `.stopping` so `stop(waitForFinal: true)` can finish cleanly.
     private func handleRecognition(result: SFSpeechRecognitionResult?, error: Error?, recognizer: SFSpeechRecognizer, turn: RecognitionTurn, attempt: Int) {
         let live = lock.withLock {
             AppleASRRecovery.mayInstall(
                 appleRecognition: recognizesFlag,
                 ownedSession: turn.sessionID,
                 activeSession: generation,
-                stopping: recorder.isStopping,
+                stopping: false,
                 ownedAttempt: attempt,
                 activeAttempt: recognitionAttempt)
         }
@@ -638,7 +639,8 @@ final class SpeechInput: @unchecked Sendable {
                     return effects
                 }
                 if effects.contains(.finishTurn) {
-                    finish(ifSession: turn.sessionID, recognizerFinished: true, owner: armedGeneration)
+                    let owner = lock.withLock { armedGeneration }
+                    finish(ifSession: turn.sessionID, recognizerFinished: true, owner: owner)
                 } else if effects.contains(.restart) {
                     reopenAppleRecognition(request: nextRequest, recognizer: recognizer, turn: turn, recognizerFinished: true)
                 }
@@ -682,7 +684,8 @@ final class SpeechInput: @unchecked Sendable {
         if reopen, beginRecognition(request: request, recognizer: recognizer, turn: turn.restarted()) {
             return
         }
-        finish(ifSession: turn.sessionID, recognizerFinished: recognizerFinished, owner: armedGeneration)
+        let owner = lock.withLock { armedGeneration }
+        finish(ifSession: turn.sessionID, recognizerFinished: recognizerFinished, owner: owner)
     }
 
     private static let maxErrorRestarts = 8

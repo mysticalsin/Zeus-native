@@ -28,6 +28,12 @@ final class BuddyModel {
     var glow: Double = 8
     /// Element frame in AppKit global points. Nil once the next click or key clears it.
     var ringFrame: CGRect?
+    /// When set, the ring is this display's frame only. Nil draws the ring on every overlay window.
+    var ringDisplayFrame: CGRect?
+    /// Spoken text alternative for the walkthrough step on `ringDisplayFrame`. Nil hides the accessibility step.
+    var walkthroughStepLabel: String?
+    /// Accessibility activation of that step. The tour advances once from this closure.
+    @ObservationIgnored var onWalkthroughActivate: (@MainActor () -> Void)?
     var hasAppeared = false
 
     var bubbleText = ""

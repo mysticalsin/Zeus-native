@@ -228,6 +228,7 @@ def validate_case(case, root=ROOT, _root_real=None, _path_cache=None, _decl_cach
         "qa/closed-loop/tests/test_settings_catalog.py", "qa/closed-loop/tests/test_source_lint.py",
         "qa/closed-loop/tests/test_motion_bypass_lint.py",
         "qa/closed-loop/tests/test_feature_proof.py",
+        "qa/closed-loop/tests/test_packaging_paths.py",
         "qa/closed-loop/tests/test_beat_compare.py",
         "qa/closed-loop/tests/test_parity_capture.py"}, "case must be a repository test")
     require(type(case["function"]) is str and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", case["function"]), "invalid test function")
