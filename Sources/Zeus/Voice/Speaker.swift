@@ -391,9 +391,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             switch step {
             case .synthetic:
                 if settings.kokoroReady, !settings.isProviderPaused(.kokoro) {
-                    let voice = UltronCloudVoice.kokoroVoice
+                    let voice = settings.kokoroVoice.isEmpty ? UltronCloudVoice.kokoroVoice : settings.kokoroVoice
+                    let speed = settings.kokoroSpeed
                     attemptedKokoroVoices.insert(voice)
-                    if await speakKokoro(text, voice: voice, speed: UltronCloudVoice.kokoroSpeed, began: began) {
+                    if await speakKokoro(text, voice: voice, speed: speed, began: began) {
                         settings.clearProviderPause(.kokoro)
                         return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
                     }

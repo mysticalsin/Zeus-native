@@ -132,6 +132,12 @@ if command -v npm >/dev/null; then
       printf '%s\n' "$EXT_STAMP" > "$EXT_STAMP_FILE"
     fi
   fi
+else
+  if [ ! -d extension/dist ] || [ -z "$(ls -A extension/dist 2>/dev/null)" ]; then
+    echo "bundle: npm is required to build extension/dist (not found on PATH)." >&2
+    exit 1
+  fi
+  echo "bundle: warning: npm not found on PATH; bundling existing extension/dist as-is." >&2
 fi
 mkdir -p "$APP/Contents/Resources/ChromeExtension"
 cp extension/manifest.json "$APP/Contents/Resources/ChromeExtension/"

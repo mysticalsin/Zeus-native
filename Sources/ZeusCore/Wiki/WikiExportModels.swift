@@ -34,7 +34,7 @@ public struct WikiExportDestination: Codable, Equatable, Sendable {
 
     public init(connection: BrainConnection) throws {
         guard connection.access == .readWrite, [.obsidian, .markdown].contains(connection.source.kind) else {
-            throw WikiExportError.destination("Choose a read-and-write Obsidian or Markdown vault in Settings › Memory first.")
+            throw WikiExportError.destination("Choose a read-and-write Obsidian or Markdown vault in Settings › Integrations first.")
         }
         try WikiExportVault.validateInbox(connection.inboxFolder)
         let root = connection.source.url.resolvingSymlinksInPath().standardizedFileURL
@@ -94,7 +94,7 @@ public struct WikiExportDraft: Codable, Equatable, Identifiable, Sendable {
             throw WikiExportError.selection("Select between 1 and \(maxPages) Memory pages to export.")
         }
         guard let connection = snapshot.connection else {
-            throw WikiExportError.destination("Connect an Obsidian or Markdown vault in Settings › Memory first.")
+            throw WikiExportError.destination("Connect an Obsidian or Markdown vault in Settings › Integrations first.")
         }
         let selected = snapshot.pages.filter { selectedIDs.contains($0.id) }.sorted { $0.id < $1.id }
         guard selected.count == selectedIDs.count, Set(selected.map(\.id)).count == selected.count else {

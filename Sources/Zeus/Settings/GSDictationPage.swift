@@ -191,6 +191,9 @@ struct DictationSettingsPage: View {
             GSDivider()
             GSToggleRow(symbol: "keyboard.badge.ellipsis", title: "Type instead of paste", text: "Slower, but works where \u{2318}V is blocked.",
                         isOn: Binding(get: { settings.alwaysType }, set: { settings.alwaysType = $0 }))
+            GSDivider()
+            GSToggleRow(symbol: "doc.on.clipboard", title: "Restore clipboard after pasting", text: "Puts back what you had copied before dictating.",
+                        isOn: Binding(get: { settings.restoreClipboard }, set: { settings.restoreClipboard = $0 }))
         }
         soundCard
         GSCard("Voice glow") {

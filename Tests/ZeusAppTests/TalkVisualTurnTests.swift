@@ -114,6 +114,9 @@ struct TalkVisualTurnTests {
             continuation.yield(.done(nil))
             continuation.finish()
         }
+        let priorSpeakReplies = SettingsStore.shared.string("voice.speakReplies")
+        SettingsStore.shared.set("voice.speakReplies", "true")
+        defer { SettingsStore.shared.set("voice.speakReplies", priorSpeakReplies) }
         return await controller.runScriptedTurn(transcript: "where do I export this as a PDF", screenshots: screenshots,
                                                 replay: (id: winner, events: events), replaySawScreen: sighted)
     }

@@ -2,10 +2,11 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRouter, securityHeaders } from '../core/router.js';
 
-const PUBLIC = new URL('../public/', import.meta.url).pathname;
-const FONT = new URL('../../Sources/Zeus/Fonts/PlusJakartaSans.ttf', import.meta.url).pathname;
+const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+const FONT = fileURLToPath(new URL('../../Sources/Zeus/Fonts/PlusJakartaSans.ttf', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf', '.ico': 'image/x-icon' };
 
@@ -50,7 +51,7 @@ export function startServer({ portal, secrets, config, port, host = '127.0.0.1' 
         headers.set(name, Array.isArray(value) ? value.join(', ') : value);
       }
       const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body });
-      const response = await router.handle(request);
+      const response = await router.handle(request, { remoteIP: req.socket?.remoteAddress ?? 'local' });
       res.writeHead(response.status, { ...securityHeaders, ...Object.fromEntries(response.headers) });
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch {

@@ -51,6 +51,7 @@ mkdir "$STAGE/image"
 ditto build/Zeus.app "$STAGE/image/Zeus.app"
 ln -s /Applications "$STAGE/image/Applications"
 cp Resources/AppIcon.icns "$STAGE/image/.VolumeIcon.icns"
+if command -v SetFile >/dev/null 2>&1; then SetFile -a C "$STAGE/image" || true; fi
 hdiutil create -quiet -volname "ZEUS" -srcfolder "$STAGE/image" -fs HFS+ -format UDZO "$STAGE/ZEUS.dmg"
 if [ "${RELEASE:-0}" = 1 ]; then
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$STAGE/ZEUS.dmg"

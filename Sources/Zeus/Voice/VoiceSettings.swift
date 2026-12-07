@@ -606,6 +606,10 @@ final class VoiceSettings {
         library = []
         elevenLabsStatusMessage = nil
         elevenLabsPause.clear()
+        if ttsProvider == .elevenLabs {
+            ttsProvider = UltronVoicePlan.defaultProvider(kokoroReady: kokoroReady, elevenLabsKeyValid: false)
+            engineAuto = true
+        }
         if engine == .elevenLabs { engine = .system }
     }
 

@@ -383,7 +383,7 @@ struct BrainTodayCard: View {
                 Spacer(minLength: 0)
             }
             if model.root == nil, model.loadedAt != nil {
-                Text("Connect your second brain in Settings > Memory and Zeus lists what's on today.")
+                Text("Connect your second brain in Settings › Integrations and Zeus lists what's on today.")
                     .font(TopBarStyle.label(10.5)).foregroundStyle(Theme.cloudSecondary)
             } else if model.tasks.isEmpty {
                 Text(model.loadedAt == nil ? "Reading your brain…" : "Nothing open for today.")

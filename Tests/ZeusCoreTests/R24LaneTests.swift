@@ -27,8 +27,9 @@ struct R24LaneTests {
     @Test func settingsSectionAliasesResolve() {
         #expect(GlanceSettingsSnapshotMapping.resolveSectionID("topBar") == "appearance")
         #expect(GlanceSettingsSnapshotMapping.resolveSectionID("todo") == "features")
-        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("memory") == "features")
-        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("teleprompter") == "beamer")
+        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("memory") == "integrations")
+        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("teleprompter") == "features")
+        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("keepawake") == "insomnia")
         #expect(GlanceSettingsSnapshotMapping.resolveSectionID("Voice") == "voice")
         #expect(GlanceSettingsSnapshotMapping.resolveSectionID("tiling") == "tiling")
         #expect(GlanceSettingsSnapshotMapping.resolveSectionID("Tiling") == "tiling")

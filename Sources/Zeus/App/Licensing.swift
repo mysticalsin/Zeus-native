@@ -31,7 +31,7 @@ final class AssistantAccount {
         case openAI, anthropic, elevenLabs
         var id: String { rawValue }
         var title: String { switch self { case .openAI: "OpenAI"; case .anthropic: "Anthropic"; case .elevenLabs: "ElevenLabs" } }
-        var account: String { "assistant.key.\(rawValue)" }
+        nonisolated var account: String { "assistant.key.\(rawValue)" }
         var hint: String { switch self { case .openAI: "sk-…"; case .anthropic: "sk-ant-…"; case .elevenLabs: "xi-…" } }
         var use: String {
             switch self {

@@ -53,7 +53,14 @@ enum DebugForward {
 /// the one already running (and quit itself) unless this launch needs its own process image
 /// (snapshots, the settings/onboarding parity harnesses, the offline voice self-test).
 enum InstanceGuard {
-    static let exemptFlags: Set<String> = ["--snapshots", "--settings-only", "--onboarding-only", "--voice-selftest", "--voice-engine-selftest", "--engine-logos", "--render-film", "--pointing-selftest", "--orb-proof", "--composer-outline"]
+    static let exemptFlags: Set<String> = [
+        "--snapshots", "--settings-only", "--onboarding-only", "--voice-selftest", "--voice-engine-selftest",
+        "--engine-logos", "--render-film", "--pointing-selftest", "--orb-proof", "--composer-outline",
+        "--jev-settings-test", "--keychain-selftest", "--keychain-import", "--jev-smoke", "--tts-sample",
+        "--drive-dryrun", "--drive-snapshot", "--screen-awareness-dryrun", "--annotate-dryrun", "--agent-dryrun",
+        "--install-hooks", "--uninstall-hooks", "--browseruse-smoke", "--codex-replay",
+        "--tty", "--microphones", "--transcribe", "--chrome", "--ask",
+    ]
 
     /// `argv` excludes the executable path. `others` are pids of other running instances of this
     /// app (excluding our own pid).

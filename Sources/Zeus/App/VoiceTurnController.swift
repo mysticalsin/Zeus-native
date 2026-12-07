@@ -899,8 +899,9 @@ final class VoiceTurnController {
         // Instant commands act before anything waits on the screenshots, the tab or the AX snapshot.
         let turn = UUID()
         currentTurn = turn
+        let shouldSpeak = SettingsStore.shared.bool("voice.speakReplies")
         let result = await deliver(transcript: transcript, finalAt: finalAt, screenshots: [], activeTab: nil,
-                                   turn: turn, deep: false, speak: true, awaitActions: false, loadCaptures: true)
+                                   turn: turn, deep: false, speak: shouldSpeak, awaitActions: false, loadCaptures: true)
         if currentTurn == turn { currentTurn = nil }
         return result
     }
@@ -978,8 +979,9 @@ final class VoiceTurnController {
     /// Builds a present card's steps under the pointer while each step is spoken.
     /// A card with no words is not this drawing.
     func showPresentSteps(_ plan: PresentStepsDraw, spoken: [String], speak: Bool) {
-        showExplainPlan(plan, speak: speak) {
-            if speak {
+        let speakNow = speak && SettingsStore.shared.bool("voice.speakReplies")
+        showExplainPlan(plan, speak: speakNow) {
+            if speakNow {
                 for line in spoken { self.speaker.speak(Self.voiced(line)) }
             }
         }
@@ -1833,7 +1835,7 @@ final class VoiceTurnController {
         explainBegan = Date()
         explainFrozen = 0
         explainAudioStarts = Array(repeating: nil, count: turn.phrases.count)
-        let speaksNow = speak && turn.speaksWhileDrawing
+        let speaksNow = speak && turn.speaksWhileDrawing && SettingsStore.shared.bool("voice.speakReplies")
         if speaksNow {
             speaker.armExplainCues(turn.phrases.enumerated().map { index, phrase in
                 ExplainLine(text: phrase.text, cueID: phrase.id.isEmpty ? "protocol-\(index)" : phrase.id)
@@ -1878,7 +1880,7 @@ final class VoiceTurnController {
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                await self.finishExplainDrawing(token: token, speak: speaksNow)
             }
         }
         if speaksNow {
@@ -1898,7 +1900,7 @@ final class VoiceTurnController {
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
         remember(transcript, spoken)
-        scheduleFinishChime(for: currentTurn, speak: speak)
+        scheduleFinishChime(for: currentTurn, speak: speaksNow)
         return TurnResult(spoken: spoken)
     }
 
@@ -1911,6 +1913,7 @@ final class VoiceTurnController {
     /// spoken-only and not painted all at once. No new capture and no model request.
     /// `talk.drawOnScreen` still gates a screenshot sent to an engine. This path does not send one.
     private func presentExplain(_ plan: ExplainShowcase, transcript: String, speak: Bool) -> TurnResult {
+        let speakNow = speak && SettingsStore.shared.bool("voice.speakReplies")
         VoiceLog.log("route", "explain-showcase")
         VoiceLog.log("brain", "engine=local model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
@@ -1923,7 +1926,7 @@ final class VoiceTurnController {
         explainBegan = Date()
         explainFrozen = 0
         explainAudioStarts = Array(repeating: nil, count: plan.sentences.count)
-        if speak {
+        if speakNow {
             speaker.armExplainCues(plan.sentences.enumerated().map { index, text in
                 ExplainLine(text: text, cueID: "explain-\(index)")
             })
@@ -1938,7 +1941,7 @@ final class VoiceTurnController {
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
                 while !Task.isCancelled {
                     guard let self else { return }
-                    let elapsed = self.explainElapsed(speech: speak)
+                    let elapsed = self.explainElapsed(speech: speakNow)
                     guard let frame = plan.penFrame(at: elapsed, audioStarts: self.explainAudioStarts) else { return }
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
@@ -1946,7 +1949,7 @@ final class VoiceTurnController {
                         self.showPen(frame, shot: shot, token: token, label: plan.caption(forBeat: frame.beat))
                     }
                     if frame.finished { break }
-                    if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
+                    if speakNow, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
                         if let final = plan.penFrame(at: 1_000_000, audioStarts: self.explainAudioStarts) {
                             self.showPen(final, shot: shot, token: token, label: plan.caption(forBeat: final.beat))
                         }
@@ -1955,7 +1958,7 @@ final class VoiceTurnController {
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                await self.finishExplainDrawing(token: token, speak: speakNow)
             }
         } else if ready, plan.builtFrame(at: 0) != nil {
             showBuilt(plan.builtFrame(at: 0), shot: shot, token: token, caption: plan.boltCaption(at: 0))
@@ -1965,7 +1968,7 @@ final class VoiceTurnController {
                 var beats = plan.schedule.revealed(at: 0).count
                 while !Task.isCancelled {
                     guard let self else { return }
-                    let elapsed = self.explainElapsed(speech: speak)
+                    let elapsed = self.explainElapsed(speech: speakNow)
                     let shownBeats = plan.schedule.revealed(at: elapsed).count
                     let count = plan.builtInkCount(at: elapsed)
                     if count != ink || shownBeats != beats {
@@ -1978,7 +1981,7 @@ final class VoiceTurnController {
                         }
                     }
                     if shownBeats >= plan.schedule.indexes.count { break }
-                    if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
+                    if speakNow, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
                         self.showBuilt(plan.builtFrame(at: 1_000_000), shot: shot, token: token, caption: plan.boltCaption(at: 1_000_000))
                         self.flyGuide(plan, at: 1_000_000, shot: shot, label: plan.boltCaption(at: 1_000_000))
                         break
@@ -1986,7 +1989,7 @@ final class VoiceTurnController {
                     try? await Task.sleep(for: .milliseconds(40))
                 }
                 guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                await self.finishExplainDrawing(token: token, speak: speakNow)
             }
         } else if ready {
             let beats = plan.schedule.indexes
@@ -1995,7 +1998,7 @@ final class VoiceTurnController {
             explainReveal = Task { @MainActor [weak self] in
                 for (offset, beat) in beats.dropFirst().enumerated() {
                     let target = Double(offset + 1) * ExplainBeatSchedule.gap
-                    if speak, self?.speaker.drivesSpeechClock == true {
+                    if speakNow, self?.speaker.drivesSpeechClock == true {
                         while !Task.isCancelled {
                             guard let self else { return }
                             let elapsed = self.explainElapsed(speech: true)
@@ -2007,15 +2010,15 @@ final class VoiceTurnController {
                         try? await Task.sleep(for: .seconds(ExplainBeatSchedule.gap))
                     }
                     guard !Task.isCancelled else { return }
-                    let elapsed = self?.explainElapsed(speech: speak) ?? target
+                    let elapsed = self?.explainElapsed(speech: speakNow) ?? target
                     self?.presenter.reveal(sentence: beat, token: token)
                     self?.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                 }
                 guard let self, !Task.isCancelled else { return }
-                await self.finishExplainDrawing(token: token, speak: speak)
+                await self.finishExplainDrawing(token: token, speak: speakNow)
             }
         }
-        let narration = plan.speakDraw(speakReplies: speak)
+        let narration = plan.speakDraw(speakReplies: speakNow)
         if let narration, narration.speaksWhileDrawing {
             for (index, sentence) in narration.lines.enumerated() {
                 speaker.speak(Self.voiced(sentence), onStart: { [weak self] in
@@ -2033,7 +2036,7 @@ final class VoiceTurnController {
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
         remember(transcript, spoken)
-        scheduleFinishChime(for: currentTurn, speak: speak)
+        scheduleFinishChime(for: currentTurn, speak: speakNow)
         return TurnResult(spoken: spoken)
     }
 
@@ -2682,7 +2685,7 @@ final class VoiceTurnController {
                             let line = AckLines.filler(personality: ZeusPersonality.current())
                             VoiceLog.log("timing", "filler at \(msSinceRelease()) ms, nothing streamed yet")
                             if drawing, let visual = ThinkingDraw.plan(line: line) {
-                                self.showExplainPlan(visual, speak: true)
+                                self.showExplainPlan(visual, speak: SettingsStore.shared.bool("voice.speakReplies"))
                                 self.say(line)
                                 self.buddy.showCaption(visual.boltCaption(at: 0))
                             } else {
@@ -2784,11 +2787,12 @@ final class VoiceTurnController {
             }
             if !pointed { buddy.idle() }
             if let notice = sightLine {
+                let speakNotice = speak && SettingsStore.shared.bool("voice.speakReplies")
                 if let visual = ScreenSightDraw.from(message: notice) {
-                    showExplainPlan(visual, speak: speak)
-                    if speak { speaker.speak(notice) } else { buddy.showCaption(notice); buddy.hideCaption() }
+                    showExplainPlan(visual, speak: speakNotice)
+                    if speakNotice { speaker.speak(notice) } else { buddy.showCaption(notice); buddy.hideCaption() }
                     buddy.showCaption(visual.boltCaption(at: 0))
-                } else if speak {
+                } else if speakNotice {
                     speaker.speak(notice)
                 } else {
                     buddy.showCaption(notice)
@@ -2801,7 +2805,7 @@ final class VoiceTurnController {
             let personality = ZeusPersonality.current()
             let answer = PersonaReplyClamp.clamp(ResponseSanitizer.sanitize(spoken), transcript: transcript, personality: personality)
             if answer.isEmpty { VoiceLog.log("spoken", "(nothing)") } else { VoiceLog.logContent("spoken", answer) }
-            scheduleFinishChime(for: turn, speak: speak)
+            scheduleFinishChime(for: turn, speak: speak && SettingsStore.shared.bool("voice.speakReplies"))
             lastAnswerAt = Date()
             if let route, !answer.isEmpty {
                 var memory = agentStore.memory(for: route.agent)
@@ -3070,6 +3074,7 @@ final class VoiceTurnController {
             currentTurn: currentTurn,
             cancelled: Task.isCancelled
         ) else { return false }
+        guard SettingsStore.shared.bool("voice.speakReplies") else { onStart?(); return true }
         speaker.speak(Self.voiced(line), onStart: onStart)
         return true
     }
