@@ -147,13 +147,29 @@ final class SpeechInput: @unchecked Sendable {
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    struct TimedSegment: Equatable, Sendable {
+        let substring: String
+        let timestamp: TimeInterval
+        let duration: TimeInterval
+    }
+
     private var latest = ""
+    private var latestSegments: [TimedSegment] = []
     private var finished = false
     private var waiters: [CheckedContinuation<String, Never>] = []
     /// Bumped on every start, so a cancelled task's late callbacks can't end the next turn.
     private var generation = 0
     private var samples: [Float] = []
     private var resampler: AudioSamples.Resampler?
+
+    /// Returns and clears the most recent Apple Speech transcription segment timestamps.
+    func takeTranscriptionSegments() -> [TimedSegment] {
+        lock.withLock {
+            let out = latestSegments
+            latestSegments = []
+            return out
+        }
+    }
     /// What the current (or last) turn's input saw. Guarded by `lock`.
     private var captureDiagnostics = CaptureDiagnostics()
     // Regression (QA round 9, real E2E): a held dictation with a mid-sentence pause ("Meet me at
@@ -265,6 +281,7 @@ final class SpeechInput: @unchecked Sendable {
         self.engine = capture
         self.request = request
         latest = ""
+        latestSegments = []
         finalizedText = ""
         finished = false
         Self.resetLiveTapSuppression(suppress: &suppressLiveTap)
@@ -502,6 +519,7 @@ final class SpeechInput: @unchecked Sendable {
         engine = AVCaptureEngine(freshEngine)
         self.request = request
         latest = ""
+        latestSegments = []
         finalizedText = ""
         finished = false
         suppressLiveTap = true
@@ -618,10 +636,18 @@ final class SpeechInput: @unchecked Sendable {
         // or restart can advance `generation` at any point after an earlier check passed.
         if let result {
             let text = result.bestTranscription.formattedString
+            let segments = result.bestTranscription.segments.prefix(512).map { segment in
+                TimedSegment(
+                    substring: segment.substring,
+                    timestamp: segment.timestamp,
+                    duration: segment.duration
+                )
+            }
             let combined = lock.withLock { () -> String? in
                 guard generation == turn.sessionID, recognitionAttempt == attempt else { return nil }
                 let joined = finalizedText.isEmpty ? text : finalizedText + " " + text
                 latest = joined
+                latestSegments = segments
                 recorder = SpeechRecorder.reduce(recorder, .resultArrived(session: turn.sessionID)).0
                 return joined
             }
@@ -936,6 +962,7 @@ final class SpeechInput: @unchecked Sendable {
     private func resetCaptureForNewStart() {
         let (oldTask, capture) = lock.withLock { () -> (SFSpeechRecognitionTask?, Capture) in
             stopRequested = true
+            latestSegments = []
             defer { task = nil }
             return (task, takeCapture())
         }
@@ -954,6 +981,7 @@ final class SpeechInput: @unchecked Sendable {
             let owner = only ?? generation
             if generation != owner { return nil }
             stopRequested = true
+            latestSegments = []
             samples = DictateCaptureRelease.keptSamples(owner: owner, current: generation, samples: samples)
             delivery.cancel()
             traceCancelled = delivery.traceCancelled

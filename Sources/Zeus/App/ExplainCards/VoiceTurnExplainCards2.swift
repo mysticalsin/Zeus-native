@@ -1294,7 +1294,7 @@ extension VoiceTurnController {
 
     /// Circling on the screen, and whether safe steps wait. Reading them does not start a mark or change drive.
     private func showMeParts() -> (show: String, steps: String) {
-        let show = (UserDefaults.standard.object(forKey: AnnotationController.enabledKey) as? Bool) ?? true
+        let show = SettingsStore.shared.bool(AnnotationController.enabledKey)
         let autonomy = DriveAutonomy(rawValue: UserDefaults.standard.string(forKey: DriveAutonomy.settingsKey) ?? "") ?? .default
         return (show ? "On" : "Off", autonomy == .ask ? "Off" : "On")
     }

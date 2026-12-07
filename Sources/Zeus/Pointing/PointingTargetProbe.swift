@@ -140,9 +140,9 @@ enum PointingTargetProbe {
     }
 
     /// The focused text input's frame in Quartz global points, so the explanation card can stay clear
-    /// of where the owner is typing. Reads only the role and the frame, never a value, so a secure
-    /// field's contents are not collected. Nil when Accessibility is not trusted or nothing editable has focus.
-    nonisolated static func focusedInputFrame() -> CGRect? {
+    /// of where the owner is typing. Reads only the role and the frame on the main actor, never a value,
+    /// so a secure field's contents are not collected. Nil when Accessibility is not trusted or nothing editable has focus.
+    @MainActor static func focusedInputFrame() -> CGRect? {
         guard AXIsProcessTrusted() else { return nil }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, messagingTimeout)
@@ -155,6 +155,30 @@ enum PointingTargetProbe {
               ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role),
               let frame = frame(of: element), frame.width > 0, frame.height > 0 else { return nil }
         return frame
+    }
+
+    /// True when the currently focused control is a password/secret input (by AX role/subrole or metadata label).
+    /// Main actor only; never reads `kAXValueAttribute`.
+    @MainActor static func isFocusedElementSecure() -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, messagingTimeout)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        let role = string(element, kAXRoleAttribute)
+        let subrole = string(element, kAXSubroleAttribute)
+        if role == "AXSecureTextField" || subrole == "AXSecureTextField" { return true }
+        let metadataAttributes = [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute, "AXPlaceholderValue"]
+        for attribute in metadataAttributes {
+            if let text = string(element, attribute), !text.isEmpty,
+               DriveStep.looksSecret(DriveTarget(label: text)) {
+                return true
+            }
+        }
+        return false
     }
 
     private nonisolated static func string(_ element: AXUIElement, _ attribute: String) -> String? {

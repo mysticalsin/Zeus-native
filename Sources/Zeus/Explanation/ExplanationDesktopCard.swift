@@ -93,6 +93,13 @@ final class ExplanationDesktopCard {
         signature = nil; lastLayout = nil; fit = nil; focus = nil
     }
 
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        for panel in ownedWindows {
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
+        }
+    }
+
     func dismissByOwner() {
         guard lifecycle.token != nil else { return }
         lifecycle.dismissByOwner()

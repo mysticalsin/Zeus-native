@@ -59,7 +59,12 @@ protocol ExplanationInputCapturing: AnyObject {
     func start(generation: UInt64, appleRecognition: Bool, deviceUID: String?, locale: String?, hints: [String]) throws
     func stop() async -> String
     func takeSamples() -> [Float]
+    func takeTranscriptionSegments() -> [SpeechInput.TimedSegment]
     func cancel()
+}
+
+extension ExplanationInputCapturing {
+    func takeTranscriptionSegments() -> [SpeechInput.TimedSegment] { [] }
 }
 
 @MainActor
@@ -106,11 +111,12 @@ private final class NativeExplanationInputCapture: ExplanationInputCapturing {
 
     func stop() async -> String { await speech.stop() }
     func takeSamples() -> [Float] { speech.takeSamples() }
+    func takeTranscriptionSegments() -> [SpeechInput.TimedSegment] { speech.takeTranscriptionSegments() }
     func cancel() {
         generation &+= 1
         updatesTask?.cancel(); updatesTask = nil
         speech.onLevel = nil; speech.onIdentifiedPartial = nil; speech.onCaptureFailure = nil
-        speech.cancel(); _ = speech.takeSamples()
+        speech.cancel(); _ = speech.takeSamples(); _ = speech.takeTranscriptionSegments()
     }
     isolated deinit { updatesTask?.cancel(); speech.cancel() }
 }
@@ -138,6 +144,7 @@ final class ExplanationMicrophone {
     private(set) var partial = ""
     private(set) var level = 0.0
     private(set) var problem: ExplanationMicrophoneError?
+    private(set) var lastTranscriptionSegments: [SpeechInput.TimedSegment] = []
     /// Fired on MainActor whenever microphone input level updates (drives top-bar round PTT indicator).
     var onLevelChanged: (@MainActor (Double) -> Void)?
     private let permissions: any ExplanationInputPermissions
@@ -169,7 +176,7 @@ final class ExplanationMicrophone {
         try Task.checkCancellation()
         generation &+= 1
         let current = generation
-        state = .requestingPermission; problem = nil; partial = ""; level = 0
+        state = .requestingPermission; problem = nil; partial = ""; level = 0; lastTranscriptionSegments = []
         do {
             let apple: Bool
             switch selection {
@@ -232,6 +239,7 @@ final class ExplanationMicrophone {
         let live = await capture.stop()
         try check(current)
         let samples = capture.takeSamples()
+        let segments = capture.takeTranscriptionSegments()
         capture.cancel(); relinquish()
         let text: String
         switch selection {
@@ -252,6 +260,7 @@ final class ExplanationMicrophone {
         let bounded = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(16_000))
         guard !bounded.isEmpty else { throw ExplanationMicrophoneError.noSpeech }
         partial = bounded
+        lastTranscriptionSegments = segments
         return bounded
     }
 
@@ -260,7 +269,7 @@ final class ExplanationMicrophone {
         limitTask?.cancel(); limitTask = nil
         transcription?.cancel() // Keep its slot owned until the real operation unwinds.
         capture.cancel(); relinquish()
-        state = .idle; partial = ""; level = 0; onLevelChanged?(0)
+        state = .idle; partial = ""; level = 0; lastTranscriptionSegments = []; onLevelChanged?(0)
     }
 
     private func check(_ current: UInt64) throws {

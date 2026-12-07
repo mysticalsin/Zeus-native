@@ -21,6 +21,7 @@ final class CursorPresenceController {
     }
 
     private weak var panel: NSPanel?
+    private var visibleInShare = false
     private var sizeProvider: (() -> CGSize)?
     private var caretProvider: () -> CGRect? = { nil }
     private var displayLink: CADisplayLink?
@@ -32,6 +33,13 @@ final class CursorPresenceController {
     /// hud-state`/tests, and so a second `track` call on the same panel is a cheap no-op check).
     private(set) var isTracking = false
 
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        if let panel {
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
+        }
+    }
+
     /// Starts anchoring `panel` near the pointer. A no-op when the setting is off (the caller's
     /// existing fixed placement is left untouched) -- check `CursorPresenceController.isEnabled`
     /// first if the caller needs to know which placement it's about to use.
@@ -39,6 +47,7 @@ final class CursorPresenceController {
         guard Self.isEnabled else { return }
         stop()
         self.panel = panel
+        ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         self.sizeProvider = size
         self.caretProvider = caretRect
         let target = targetFrame()

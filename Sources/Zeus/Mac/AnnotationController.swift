@@ -21,7 +21,7 @@ final class AnnotationController {
     /// Asks the brain about the marked spot: prompt plus the marked screenshots.
     var onMark: ((String, [ScreenShot]) -> Void)?
 
-    var enabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var enabled: Bool { SettingsStore.shared.bool(Self.enabledKey) }
 
     func start() {
         AccessibilityGate.whenTrusted { AnnotationController.shared.startMonitors() }

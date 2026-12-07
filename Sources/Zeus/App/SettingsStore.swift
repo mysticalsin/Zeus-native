@@ -336,6 +336,7 @@ final class SettingsStore {
         "lights.airDrop", "lights.screenshot", "lights.earbuds", "lights.focus", "earbuds.listeningMode", "about.autoUpdate",
         "face.presence", "privacy.biometricApproval", "audio.equaliser", "camera.preview",
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
+        "pointing.memory.enabled", "annotate.enabled",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
         "browserAgent.enabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",
         "lockScreen.enabled", "lockScreen.showTrackDetails", "lockScreen.lyrics",

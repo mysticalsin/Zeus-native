@@ -58,6 +58,11 @@ final class ExplanationController {
     var cardWindows: [NSWindow] { desktopCard.ownedWindows }
     var cardVisible: Bool { desktopCard.isVisible }
     var cardLayout: ExplanationCardLayout? { desktopCard.lastLayout }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        overlay.applyScreenSharePolicy(visibleInShare: visibleInShare)
+        desktopCard.applyScreenSharePolicy(visibleInShare: visibleInShare)
+    }
     /// Real first audio start of a pointing turn (not the request, not the first token).
     @ObservationIgnored var onSpeechStart: (() -> Void)?
     /// A cue was admitted by real playback; the argument is the admitted target scene.

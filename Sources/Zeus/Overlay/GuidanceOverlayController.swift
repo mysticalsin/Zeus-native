@@ -17,6 +17,8 @@ final class GuidanceOverlayController {
     private var lastScreens: [GuidanceDisplay] = []
     private var lastReduceMotion = false
     private var animation: Task<Void, Never>?
+    private var clock: OverlaySampleClock = (try? OverlaySampleClock(sampleRate: 48_000, generation: 1))!
+    private var generation: UInt64 = 1
     private var announced: String?
     private(set) var policy = GuidanceOverlayPolicy.passive()
     /// A bounded hit control reports here. The full-screen mark does not.
@@ -36,6 +38,10 @@ final class GuidanceOverlayController {
     /// Replaces turn-scoped marks and keeps user-scoped marks.
     func replaceTurn(with incoming: GuidanceMarkStore, policy: GuidanceOverlayPolicy, screens: [GuidanceDisplay],
                      reduceMotion: Bool, announcement: String?, cue: ComposerOutlineCue = .staticFallback) {
+        animation?.cancel()
+        animation = nil
+        generation &+= 1
+        clock.beginGeneration(generation)
         store.clear(scope: .turn)
         for frame in incoming.frames where frame.scope == .turn { store.upsert(frame) }
         for pill in incoming.pills where pill.scope == .turn { store.upsert(pill) }
@@ -56,6 +62,11 @@ final class GuidanceOverlayController {
     }
 
     func clear(scope: GuidanceMarkScope) {
+        if scope == .turn {
+            animation?.cancel()
+            animation = nil
+            clock.bargeIn()
+        }
         store.clear(scope: scope)
         if store.frames.isEmpty, store.pills.isEmpty {
             clearAll()
@@ -67,6 +78,7 @@ final class GuidanceOverlayController {
     func clearAll() {
         animation?.cancel()
         animation = nil
+        clock.bargeIn()
         store.clearAll()
         announced = nil
         retire(Array(panels.values))
@@ -162,14 +174,17 @@ final class GuidanceOverlayController {
 
     private func startAnimation(reduceMotion: Bool, cue: ComposerOutlineCue) {
         animation?.cancel()
+        let activeGeneration = clock.generation
+        let activeEpoch = clock.epoch
         let started = Date()
         animation = Task { @MainActor [weak self] in
             let horizon = (cue.onsetSeconds ?? 0) + ComposerOutlineFixture.revealDuration + 0.05
             while !Task.isCancelled {
+                guard let self, self.clock.generation == activeGeneration, self.clock.epoch == activeEpoch else { break }
                 let time = Date().timeIntervalSince(started)
                 let trim = ComposerOutlineMotion.trim(at: time, cue: cue, reduceMotion: reduceMotion)
                 let opacity = trim
-                self?.models.values.forEach {
+                self.models.values.forEach {
                     $0.trim = trim
                     $0.opacity = opacity
                 }
