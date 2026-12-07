@@ -75,21 +75,39 @@ public enum BrainToday {
         return Array(ranked.prefix(limit))
     }
 
+    private nonisolated(unsafe) static let numberedFolderRegex = try! NSRegularExpression(pattern: #"^\d\d_"#)
+    private nonisolated(unsafe) static let ticketPrefixRegex = try! NSRegularExpression(pattern: #"^\s*[A-Z]+-\d+\s+"#)
+    private nonisolated(unsafe) static let tagRegex = try! NSRegularExpression(pattern: #"\s#[\w/-]+"#)
+    private nonisolated(unsafe) static let emojiDateRegex = try! NSRegularExpression(pattern: #"[📅⏳🛫✅⏫🔺🔼🔽]\s*\d{4}-\d{2}-\d{2}"#)
+    private nonisolated(unsafe) static let priorityEmojiRegex = try! NSRegularExpression(pattern: #"[⏫🔺🔼🔽]"#)
+    private nonisolated(unsafe) static let wikiLinkRegex = try! NSRegularExpression(pattern: #"\[\[([^\]|]+)\|?([^\]]*)\]\]"#)
+
+    private static func replacing(_ regex: NSRegularExpression, in text: String, with template: String) -> String {
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+    }
+
     static func projectName(_ relative: String) -> String {
         let parts = relative.split(separator: "/").map(String.init)
-        if parts.count >= 2, parts[0].range(of: #"^\d\d_"#, options: .regularExpression) != nil { return parts.count > 2 ? parts[1] : parts[0].replacingOccurrences(of: #"^\d\d_"#, with: "", options: .regularExpression) }
-        if parts.count >= 2 { return parts[0] }
+        if parts.count >= 2 {
+            let first = parts[0]
+            let range = NSRange(first.startIndex..<first.endIndex, in: first)
+            if numberedFolderRegex.firstMatch(in: first, range: range) != nil {
+                return parts.count > 2 ? parts[1] : numberedFolderRegex.stringByReplacingMatches(in: first, range: range, withTemplate: "")
+            }
+            return first
+        }
         return (parts.first ?? relative).replacingOccurrences(of: ".md", with: "")
     }
 
     /// Drops ids, tags, dates and emoji markers so the line reads like a to-do.
     static func clean(_ body: String) -> String {
         var text = body
-        text = text.replacingOccurrences(of: #"^\s*[A-Z]+-\d+\s+"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"\s#[\w/-]+"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"[📅⏳🛫✅⏫🔺🔼🔽]\s*\d{4}-\d{2}-\d{2}"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"[⏫🔺🔼🔽]"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"\[\[([^\]|]+)\|?([^\]]*)\]\]"#, with: "$1", options: .regularExpression)
+        text = replacing(ticketPrefixRegex, in: text, with: "")
+        text = replacing(tagRegex, in: text, with: "")
+        text = replacing(emojiDateRegex, in: text, with: "")
+        text = replacing(priorityEmojiRegex, in: text, with: "")
+        text = replacing(wikiLinkRegex, in: text, with: "$1")
         return BrainTodayTitleBox.trimmedTitle(text)
     }
 }

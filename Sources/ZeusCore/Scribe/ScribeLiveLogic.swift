@@ -1459,6 +1459,39 @@ public struct ScribeMeetingStore: Sendable {
         }
     }
 
+    /// Reads the single canonical file for `id`, returning nil when absent, unreadable, or mismatched.
+    public func load(id: UUID) -> ScribeMeetingRecord? {
+        let target = directory.appendingPathComponent(ScribeMeetingRecord.fileName(for: id))
+        guard let data = try? Data(contentsOf: target),
+              let record = try? Self.decoder().decode(ScribeMeetingRecord.self, from: data),
+              record.id == id else { return nil }
+        return record
+    }
+
+    /// Reads the meeting for `id` while still detecting ambiguous duplicates in non-canonical JSON files,
+    /// without decoding every other meeting's canonical `<other-uuid>.json` file.
+    public func loadUnique(id: UUID) -> ScribeMeetingRecord? {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: directory.path),
+              let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        let decoder = Self.decoder()
+        var matched: ScribeMeetingRecord?
+        for file in files where file.pathExtension == "json" {
+            let stem = file.deletingPathExtension().lastPathComponent
+            if let fileUUID = UUID(uuidString: stem), fileUUID != id {
+                continue
+            }
+            guard let data = try? Data(contentsOf: file),
+                  let record = try? decoder.decode(ScribeMeetingRecord.self, from: data),
+                  record.id == id else { continue }
+            if matched != nil { return nil }
+            matched = record
+        }
+        return matched
+    }
+
     public func loadAll() -> LoadResult {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: directory.path) else { return LoadResult(records: [], failures: []) }
@@ -1470,10 +1503,11 @@ public struct ScribeMeetingStore: Sendable {
         }
         var records: [ScribeMeetingRecord] = []
         var failures: [String] = []
+        let decoder = Self.decoder()
         for file in files where file.pathExtension == "json" {
             do {
                 let data = try Data(contentsOf: file)
-                records.append(try Self.decoder().decode(ScribeMeetingRecord.self, from: data))
+                records.append(try decoder.decode(ScribeMeetingRecord.self, from: data))
             } catch {
                 failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
             }

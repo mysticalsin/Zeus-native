@@ -23,29 +23,50 @@ async function serveStatic(request) {
   }
 }
 
+const MAX_BODY = 256 * 1024;
+
 export function startServer({ portal, secrets, config, port, host = '127.0.0.1' }) {
   const router = createRouter({ portal, secrets, config, serveStatic, publicBase: config.publicBase ?? '' });
-  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const allowedHosts = new Set(port ? [`127.0.0.1:${port}`, `localhost:${port}`] : []);
   const server = http.createServer(async (req, res) => {
-    // DNS-rebinding guard: only answer to our own host names.
-    if (!allowedHosts.has(req.headers.host ?? '')) { res.writeHead(421).end('Wrong host'); return; }
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > 512 * 1024) { res.writeHead(413).end(); return; }
-      chunks.push(chunk);
+    try {
+      // DNS-rebinding guard: only answer to our own host names.
+      if (!allowedHosts.has(req.headers.host ?? '')) { res.writeHead(421).end('Wrong host'); return; }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_BODY) {
+          res.writeHead(413, { connection: 'close' }).end();
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive'].includes(name)) continue;
+        headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+      }
+      const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body });
+      const response = await router.handle(request);
+      res.writeHead(response.status, { ...securityHeaders, ...Object.fromEntries(response.headers) });
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch {
+      if (!res.headersSent) res.writeHead(400).end();
+      else res.destroy();
     }
-    const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(req.headers)) {
-      if (['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive'].includes(name)) continue;
-      headers.set(name, Array.isArray(value) ? value.join(', ') : value);
-    }
-    const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body });
-    const response = await router.handle(request);
-    res.writeHead(response.status, { ...securityHeaders, ...Object.fromEntries(response.headers) });
-    res.end(Buffer.from(await response.arrayBuffer()));
   });
-  return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
+  return new Promise((resolve) => server.listen(port, host, () => {
+    const bound = server.address();
+    if (bound && typeof bound === 'object') {
+      allowedHosts.add(`127.0.0.1:${bound.port}`);
+      allowedHosts.add(`localhost:${bound.port}`);
+    }
+    resolve(server);
+  }));
 }

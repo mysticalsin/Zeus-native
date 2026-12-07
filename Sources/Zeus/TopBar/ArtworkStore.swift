@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import Observation
 import SwiftUI
 import ZeusCore
@@ -85,14 +86,23 @@ final class ArtworkStore {
             return
         }
         guard !failed.contains(key) else { return }
+        let dir = directory
+        let urlSession = session
         task = Task { [weak self] in
+            let work = Task.detached(priority: .utility) {
+                await Self.loadOffMain(playing, key: key, directory: dir, session: urlSession)
+            }
+            let loaded = await withTaskCancellationHandler {
+                await work.value
+            } onCancel: {
+                work.cancel()
+            }
             guard let self else { return }
-            let data = await self.load(playing, key: key)
-            guard !Task.isCancelled, let data, let image = NSImage(data: data) else {
+            guard !Task.isCancelled, let loaded, let image = NSImage(data: loaded.data) else {
                 if !Task.isCancelled { self.failed.insert(key) }
                 return
             }
-            let glow = Self.glow(of: image)
+            let glow = loaded.glow ?? Self.glow(of: image)
             self.remember(key, image: image, glow: glow)
             if self.currentKey == key {
                 self.image = image
@@ -123,37 +133,49 @@ final class ArtworkStore {
 
     // MARK: Loading
 
-    private func file(_ key: String) -> URL { directory.appendingPathComponent(key + ".img") }
+    private nonisolated static func file(_ key: String, in directory: URL) -> URL {
+        directory.appendingPathComponent(key + ".img")
+    }
 
-    private func load(_ playing: NowPlaying, key: String) async -> Data? {
+    private nonisolated static func loadOffMain(
+        _ playing: NowPlaying, key: String, directory: URL, session: URLSession
+    ) async -> (data: Data, glow: ArtworkColor.RGB?)? {
+        guard !Task.isCancelled else { return nil }
         let strategy = playing.source.artworkStrategy
         // A page's cover returns before the disk read and never reaches `save`.
         switch strategy {
-        case .pageImage: return await pageCover(playing)
-        case .none: return nil
-        case .spotifyOEmbed, .catalogSearch: break
+        case .pageImage:
+            guard let data = await pageCover(playing, session: session), !Task.isCancelled else { return nil }
+            return (data, glow(ofData: data))
+        case .none:
+            return nil
+        case .spotifyOEmbed, .catalogSearch:
+            break
         }
-        if let cached = try? Data(contentsOf: file(key)), NSImage(data: cached) != nil {
-            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file(key).path)
-            return cached
+        let target = file(key, in: directory)
+        if let cached = try? Data(contentsOf: target), isValidImage(cached) {
+            guard !Task.isCancelled else { return nil }
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
+            return (cached, glow(ofData: cached))
         }
+        guard !Task.isCancelled else { return nil }
         let data: Data?
         switch strategy {
-        case .spotifyOEmbed: data = await spotifyCover(playing)
-        case .catalogSearch: data = await musicCover(playing)
+        case .spotifyOEmbed: data = await spotifyCover(playing, session: session)
+        case .catalogSearch: data = await musicCover(playing, session: session)
         case .pageImage, .none: data = nil
         }
-        if let data, NSImage(data: data) != nil {
-            save(data, key: key)
-            return data
+        if !Task.isCancelled, let data, isValidImage(data) {
+            save(data, key: key, in: directory)
+            return (data, glow(ofData: data))
         }
         return nil
     }
 
     /// The page's own cover link, only when `pageImageAllowed`. Nothing else is tried.
-    private func pageCover(_ playing: NowPlaying) async -> Data? {
+    private nonisolated static func pageCover(_ playing: NowPlaying, session: URLSession) async -> Data? {
         guard let url = playing.artworkURL, ArtworkSource.pageImageAllowed(url) else { return nil }
-        guard let data = await Self.fetchPageImage(url, session: session), NSImage(data: data) != nil else { return nil }
+        guard let data = await fetchPageImage(url, session: session), isValidImage(data) else { return nil }
         return data
     }
 
@@ -177,27 +199,27 @@ final class ArtworkStore {
         return data
     }
 
-    private func spotifyCover(_ playing: NowPlaying) async -> Data? {
+    private nonisolated static func spotifyCover(_ playing: NowPlaying, session: URLSession) async -> Data? {
         if let id = ArtworkSource.spotifyTrackID(playing.trackID), let oembed = ArtworkSource.spotifyOEmbedURL(trackID: id),
-           let json = await fetch(oembed), let thumb = ArtworkSource.parseOEmbed(json) {
-            if let big = await fetchImage(ArtworkSource.spotifyFullSize(thumb)) { return big }
-            if let small = await fetchImage(thumb) { return small }
+           let json = await fetch(oembed, session: session), let thumb = ArtworkSource.parseOEmbed(json) {
+            if let big = await fetchImage(ArtworkSource.spotifyFullSize(thumb), session: session) { return big }
+            if let small = await fetchImage(thumb, session: session) { return small }
         }
         // Fallback: ask Spotify itself, only when Automation is already allowed (never prompts).
         guard Automation.allowed(NowPlaying.Player.spotify.bundleID),
-              let text = Self.script("tell application id \"com.spotify.client\" to return artwork url of current track")?.stringValue,
+              let text = script("tell application id \"com.spotify.client\" to return artwork url of current track")?.stringValue,
               let url = URL(string: text), url.scheme == "https" else { return nil }
-        return await fetchImage(url)
+        return await fetchImage(url, session: session)
     }
 
-    private func musicCover(_ playing: NowPlaying) async -> Data? {
+    private nonisolated static func musicCover(_ playing: NowPlaying, session: URLSession) async -> Data? {
         if let search = ArtworkSource.iTunesSearchURL(artist: playing.artist, album: playing.album, title: playing.title),
-           let json = await fetch(search), let url = ArtworkSource.parseITunes(json) {
-            if let data = await fetchImage(url) { return data }
+           let json = await fetch(search, session: session), let url = ArtworkSource.parseITunes(json) {
+            if let data = await fetchImage(url, session: session) { return data }
         }
         // Fallback: the cover embedded in the track, when Automation is already allowed.
         guard Automation.allowed(NowPlaying.Player.music.bundleID),
-              let descriptor = Self.script("tell application id \"com.apple.Music\" to return data of artwork 1 of current track") else { return nil }
+              let descriptor = script("tell application id \"com.apple.Music\" to return data of artwork 1 of current track") else { return nil }
         let data = descriptor.data
         return data.isEmpty ? nil : data
     }
@@ -208,27 +230,27 @@ final class ArtworkStore {
         return error == nil ? result : nil
     }
 
-    private func fetch(_ url: URL) async -> Data? {
+    private nonisolated static func fetch(_ url: URL, session: URLSession) async -> Data? {
         guard let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
     }
 
-    private func fetchImage(_ url: URL) async -> Data? {
-        guard let data = await fetch(url), NSImage(data: data) != nil else { return nil }
+    private nonisolated static func fetchImage(_ url: URL, session: URLSession) async -> Data? {
+        guard let data = await fetch(url, session: session), isValidImage(data) else { return nil }
         return data
     }
 
     // MARK: Disk
 
-    private func save(_ data: Data, key: String) {
+    private nonisolated static func save(_ data: Data, key: String, in directory: URL) {
         let manager = FileManager.default
         try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: file(key), options: .atomic)
-        trim()
+        try? data.write(to: file(key, in: directory), options: .atomic)
+        trim(directory: directory)
     }
 
-    private func trim() {
+    private nonisolated static func trim(directory: URL) {
         let manager = FileManager.default
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
         guard let urls = try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
@@ -241,9 +263,29 @@ final class ArtworkStore {
 
     // MARK: Colour
 
+    private nonisolated static func isValidImage(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return CGImageSourceGetCount(source) > 0
+    }
+
+    private nonisolated static func glow(ofData data: Data) -> ArtworkColor.RGB? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 32,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return glow(of: cg)
+    }
+
     /// Average colour from an 8 x 8 copy of the cover.
     static func glow(of image: NSImage) -> ArtworkColor.RGB? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return glow(of: cg)
+    }
+
+    private nonisolated static func glow(of cg: CGImage) -> ArtworkColor.RGB? {
         var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,

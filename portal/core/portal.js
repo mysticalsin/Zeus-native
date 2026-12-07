@@ -41,10 +41,11 @@ export class Portal {
     const expires = span ? issued + span * DAY : null;
     const id = licenseID();
     const key = await encodeBlob(PREFIX.license, { id, email, plan, issued, expires, name, seats }, this.signer.privateKey);
+    const fp = await fingerprint(key);
     const statements = [
       this.q(`INSERT INTO licenses (id, key, fingerprint, plan, email, name, seats, issued, expires, source, order_ref, replaces, note)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id, key, await fingerprint(key), plan, email, name, seats, issued, expires, source, orderRef, replaces, note),
+      id, key, fp, plan, email, name, seats, issued, expires, source, orderRef, replaces, note),
       this.logStatement(actor, 'issue', id, { plan, seats, source, orderRef, expires }),
     ];
     if (replaces) {
@@ -58,16 +59,36 @@ export class Portal {
         issued, id, mail.to, mail.subject, mail.body));
     }
     await this.db.batch(statements); // one transaction
-    return this.get(id);
+    return {
+      id, key, fingerprint: fp, plan, email, name, seats, issued, expires,
+      status: 'active', revoked_at: null, revoke_reason: null, source,
+      order_ref: orderRef, replaces, replaced_by: null, note,
+      state: expires && expires < issued ? 'expired' : 'active',
+      activations: [], used: 0,
+    };
+  }
+
+  async getRaw(id) {
+    return this.q('SELECT * FROM licenses WHERE id = ?', id).first();
+  }
+
+  async requireRaw(id) {
+    const row = await this.getRaw(id);
+    if (!row) throw new PortalError('not_found', 'No license with that ID.', 404);
+    return row;
   }
 
   async get(id) {
-    const row = await this.q('SELECT * FROM licenses WHERE id = ?', id).first();
+    const row = await this.getRaw(id);
     return row ? this.decorate(row) : null;
   }
 
+  async findByOrderRaw(source, orderRef) {
+    return this.q('SELECT * FROM licenses WHERE source = ? AND order_ref = ?', source, orderRef).first();
+  }
+
   async findByOrder(source, orderRef) {
-    const row = await this.q('SELECT * FROM licenses WHERE source = ? AND order_ref = ?', source, orderRef).first();
+    const row = await this.findByOrderRaw(source, orderRef);
     return row ? this.decorate(row) : null;
   }
 
@@ -84,46 +105,84 @@ export class Portal {
   }
 
   async list({ q = '', state = '', limit = 500 } = {}) {
-    const like = `%${String(q).trim().toLowerCase()}%`;
-    const rows = await this.all(`SELECT l.*, (SELECT count(*) FROM activations a WHERE a.license_id = l.id) AS used FROM licenses l
-      WHERE (? = '%%' OR lower(l.email) LIKE ? OR lower(coalesce(l.name, '')) LIKE ? OR lower(l.id) LIKE ?
-      OR lower(coalesce(l.order_ref, '')) LIKE ? OR l.fingerprint LIKE ?) ORDER BY l.issued DESC, l.rowid DESC LIMIT ?`,
-    like, like, like, like, like, like, Math.min(Number(limit) || 500, 5000));
+    const maxRows = Math.max(1, Math.min(Number(limit) || 500, 5000));
     const now = this.now();
-    const all = rows.map((r) => ({ ...r, state: r.status === 'revoked' ? 'revoked' : (r.expires && r.expires < now ? 'expired' : 'active') }));
-    return state ? all.filter((l) => l.state === state) : all;
+    const search = String(q ?? '').trim().toLowerCase();
+    const clauses = [];
+    const args = [];
+    if (state) {
+      if (state === 'revoked') {
+        clauses.push('l.status = \'revoked\'');
+      } else if (state === 'expired') {
+        clauses.push('l.status != \'revoked\' AND l.expires IS NOT NULL AND l.expires < ?');
+        args.push(now);
+      } else if (state === 'active') {
+        clauses.push('l.status != \'revoked\' AND (l.expires IS NULL OR l.expires >= ?)');
+        args.push(now);
+      } else {
+        return [];
+      }
+    }
+    if (search) {
+      const escaped = search.replace(/[\\%_]/g, '\\$&');
+      const like = `%${escaped}%`;
+      clauses.push(`(lower(l.email) LIKE ? ESCAPE '\\' OR lower(coalesce(l.name, '')) LIKE ? ESCAPE '\\' OR lower(l.id) LIKE ? ESCAPE '\\' OR lower(coalesce(l.order_ref, '')) LIKE ? ESCAPE '\\' OR l.fingerprint LIKE ? ESCAPE '\\')`);
+      args.push(like, like, like, like, like);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')} ` : '';
+    const rows = await this.all(
+      `WITH page AS MATERIALIZED (SELECT l.* FROM licenses l ${where}ORDER BY l.issued DESC, l.rowid DESC LIMIT ?)
+      SELECT p.*, (SELECT count(*) FROM activations a WHERE a.license_id = p.id) AS used FROM page p`,
+      ...args, maxRows,
+    );
+    return rows.map((r) => ({ ...r, state: r.status === 'revoked' ? 'revoked' : (r.expires && r.expires < now ? 'expired' : 'active') }));
   }
 
   async stats() {
-    const all = await this.list({ limit: 5000 });
-    const count = (s) => all.filter((l) => l.state === s).length;
-    return { total: all.length, active: count('active'), revoked: count('revoked'), expired: count('expired'),
-      activations: all.reduce((n, l) => n + l.used, 0), lifetime: all.filter((l) => l.plan === 'lifetime' && l.state === 'active').length };
+    const now = this.now();
+    const row = await this.q(`SELECT
+      count(*) AS total,
+      coalesce(sum(CASE WHEN status != 'revoked' AND (expires IS NULL OR expires >= ?) THEN 1 ELSE 0 END), 0) AS active,
+      coalesce(sum(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END), 0) AS revoked,
+      coalesce(sum(CASE WHEN status != 'revoked' AND expires IS NOT NULL AND expires < ? THEN 1 ELSE 0 END), 0) AS expired,
+      coalesce(sum(CASE WHEN plan = 'lifetime' AND status != 'revoked' AND (expires IS NULL OR expires >= ?) THEN 1 ELSE 0 END), 0) AS lifetime,
+      (SELECT count(*) FROM activations) AS activations
+      FROM licenses`, now, now, now).first();
+    return {
+      total: Number(row?.total ?? 0),
+      active: Number(row?.active ?? 0),
+      revoked: Number(row?.revoked ?? 0),
+      expired: Number(row?.expired ?? 0),
+      activations: Number(row?.activations ?? 0),
+      lifetime: Number(row?.lifetime ?? 0),
+    };
   }
 
   async revoke(id, { reason = 'revoked', actor = 'admin' } = {}) {
-    const license = await this.require(id);
-    if (license.status === 'revoked') return license;
+    const row = await this.requireRaw(id);
+    if (row.status === 'revoked') return this.decorate(row);
+    const now = this.now();
+    const clamped = String(reason).slice(0, 80);
     await this.db.batch([
-      this.q('UPDATE licenses SET status = \'revoked\', revoked_at = ?, revoke_reason = ? WHERE id = ?', this.now(), String(reason).slice(0, 80), id),
+      this.q('UPDATE licenses SET status = \'revoked\', revoked_at = ?, revoke_reason = ? WHERE id = ?', now, clamped, id),
       this.logStatement(actor, 'revoke', id, { reason }),
     ]);
-    return this.get(id);
+    return this.decorate({ ...row, status: 'revoked', revoked_at: now, revoke_reason: clamped });
   }
 
   async restore(id, { actor = 'admin' } = {}) {
-    const license = await this.require(id);
-    if (license.replaced_by) throw new PortalError('replaced', 'This key was re-issued. Use the new key instead.');
+    const row = await this.requireRaw(id);
+    if (row.replaced_by) throw new PortalError('replaced', 'This key was re-issued. Use the new key instead.');
     await this.db.batch([
       this.q('UPDATE licenses SET status = \'active\', revoked_at = NULL, revoke_reason = NULL WHERE id = ?', id),
       this.logStatement(actor, 'restore', id),
     ]);
-    return this.get(id);
+    return this.decorate({ ...row, status: 'active', revoked_at: null, revoke_reason: null });
   }
 
   /** New key with the same buyer, plan, seats and end date; the old key is turned off in the same transaction. */
   async reissue(id, { actor = 'admin' } = {}) {
-    const old = await this.require(id);
+    const old = await this.requireRaw(id);
     if (old.replaced_by) throw new PortalError('replaced', 'This key was already re-issued.');
     const days = old.expires ? Math.max(Math.ceil((old.expires - this.now()) / DAY), 1) : null;
     return this.issue({ plan: old.plan, email: old.email, name: old.name, seats: old.seats, days,
@@ -131,29 +190,34 @@ export class Portal {
   }
 
   async updateNote(id, note, { actor = 'admin' } = {}) {
-    await this.require(id);
-    await this.db.batch([this.q('UPDATE licenses SET note = ? WHERE id = ?', note ? String(note).slice(0, 500) : null, id),
+    const row = await this.requireRaw(id);
+    const nextNote = note ? String(note).slice(0, 500) : null;
+    await this.db.batch([this.q('UPDATE licenses SET note = ? WHERE id = ?', nextNote, id),
       this.logStatement(actor, 'note', id)]);
-    return this.get(id);
+    return this.decorate({ ...row, note: nextNote });
   }
 
   async removeActivation(id, device, { actor = 'admin' } = {}) {
-    await this.require(id);
+    const row = await this.requireRaw(id);
     await this.db.batch([this.q('DELETE FROM activations WHERE license_id = ? AND device = ?', id, device),
       this.logStatement(actor, 'remove_activation', id, { device })]);
-    return this.get(id);
+    return this.decorate(row);
   }
 
   // Public API used by the app.
 
   /** A key this server issued, matched by signature and fingerprint. */
-  async lookupKey(key) {
+  async lookupKeyRaw(key) {
     key = cleanKey(key);
     const decoded = await decodeBlob(PREFIX.license, key, this.signer.publicKey);
     if (decoded.error) throw new PortalError(decoded.error, decoded.error === 'malformed' ? 'That is not a ZEUS license key.' : 'This key is not valid.');
-    const license = await this.get(decoded.payload.id);
-    if (!license || license.fingerprint !== await fingerprint(key)) throw new PortalError('unknown_license', 'This server does not know this key.', 404);
-    return license;
+    const row = await this.getRaw(decoded.payload.id);
+    if (!row || row.fingerprint !== await fingerprint(key)) throw new PortalError('unknown_license', 'This server does not know this key.', 404);
+    return row;
+  }
+
+  async lookupKey(key) {
+    return this.decorate(await this.lookupKeyRaw(key));
   }
 
   async activate({ key, device, name = null }) {
@@ -181,7 +245,7 @@ export class Portal {
   }
 
   async deactivate({ key, device }) {
-    const license = await this.lookupKey(key);
+    const license = await this.lookupKeyRaw(key);
     const result = await this.q('DELETE FROM activations WHERE license_id = ? AND device = ?', license.id, String(device ?? '')).run();
     const freed = (result.meta?.changes ?? 0) > 0;
     if (freed) await this.log('app', 'deactivate', license.id, { device });
@@ -210,7 +274,10 @@ export class Portal {
       this.logStatement(actor, 'email_marked_sent', row.license_id, { outbox: id })]);
   }
 
-  async email(id) { return deliveryEmail(await this.require(id), this.config); }
+  async email(licenseOrId) {
+    const license = typeof licenseOrId === 'string' ? await this.requireRaw(licenseOrId) : licenseOrId;
+    return deliveryEmail(license, this.config);
+  }
 
   async csv() {
     const cols = ['id', 'state', 'plan', 'email', 'name', 'seats', 'used', 'issued', 'expires', 'source', 'order_ref',

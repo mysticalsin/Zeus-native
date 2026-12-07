@@ -121,7 +121,7 @@ export async function handleWebhook({ provider, raw, headers, portal, config, ge
   try {
     let licenseId = null;
     if (parsed.kind === 'order') {
-      const existing = await portal.findByOrder(provider, parsed.orderRef);
+      const existing = await portal.findByOrderRaw(provider, parsed.orderRef);
       if (existing) {
         licenseId = existing.id;
       } else {
@@ -132,7 +132,7 @@ export async function handleWebhook({ provider, raw, headers, portal, config, ge
         licenseId = license.id;
       }
     } else if (parsed.kind === 'refund') {
-      const license = await portal.findByOrder(provider, parsed.orderRef);
+      const license = await portal.findByOrderRaw(provider, parsed.orderRef);
       if (license) { await portal.revoke(license.id, { reason: 'refunded', actor: `webhook:${provider}` }); licenseId = license.id; }
     }
     await portal.q('UPDATE webhook_events SET status = \'done\', license_id = ? WHERE provider = ? AND event_id = ?', licenseId, provider, parsed.eventId).run();

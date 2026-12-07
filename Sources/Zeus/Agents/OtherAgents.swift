@@ -27,9 +27,64 @@ enum AgentHookInstaller {
         var errorDescription: String? { "couldn't read \(path). Fix it or move it aside, then try again." }
     }
 
+    private struct InstalledCacheEntry: Equatable {
+        let dev: dev_t
+        let ino: ino_t
+        let size: off_t
+        let mode: mode_t
+        let mtimeSec: Int64
+        let mtimeNsec: Int64
+        let ctimeSec: Int64
+        let ctimeNsec: Int64
+        let installed: Bool
+    }
+    private static let installedCacheLock = NSLock()
+    private nonisolated(unsafe) static var installedCache: [String: InstalledCacheEntry] = [:]
+
     static func isInstalled(_ agent: AgentHookConfig.Agent) -> Bool {
-        guard let config = try? read(agent) else { return false }
-        return AgentHookConfig.isInstalled(in: config, agent: agent)
+        let path = url(agent).path
+        var info = stat()
+        guard stat(path, &info) == 0 else {
+            installedCacheLock.lock()
+            installedCache.removeValue(forKey: path)
+            installedCacheLock.unlock()
+            return false
+        }
+        let dev = info.st_dev
+        let ino = info.st_ino
+        let size = info.st_size
+        let mode = info.st_mode
+        let mtimeSec = Int64(info.st_mtimespec.tv_sec)
+        let mtimeNsec = Int64(info.st_mtimespec.tv_nsec)
+        let ctimeSec = Int64(info.st_ctimespec.tv_sec)
+        let ctimeNsec = Int64(info.st_ctimespec.tv_nsec)
+        installedCacheLock.lock()
+        if let hit = installedCache[path],
+           hit.dev == dev, hit.ino == ino, hit.size == size, hit.mode == mode,
+           hit.mtimeSec == mtimeSec, hit.mtimeNsec == mtimeNsec,
+           hit.ctimeSec == ctimeSec, hit.ctimeNsec == ctimeNsec {
+            installedCacheLock.unlock()
+            return hit.installed
+        }
+        installedCacheLock.unlock()
+        let result: Bool
+        if let config = try? read(agent) {
+            result = AgentHookConfig.isInstalled(in: config, agent: agent)
+        } else {
+            result = false
+        }
+        installedCacheLock.lock()
+        if installedCache.count >= 32, installedCache[path] == nil {
+            installedCache.removeAll(keepingCapacity: true)
+        }
+        installedCache[path] = InstalledCacheEntry(
+            dev: dev, ino: ino, size: size, mode: mode,
+            mtimeSec: mtimeSec, mtimeNsec: mtimeNsec,
+            ctimeSec: ctimeSec, ctimeNsec: ctimeNsec,
+            installed: result
+        )
+        installedCacheLock.unlock()
+        return result
     }
 
     static func install(_ agent: AgentHookConfig.Agent) throws {
@@ -114,6 +169,9 @@ enum AgentHookInstaller {
         let target = url(agent)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(config).write(to: target, options: .atomic)
+        installedCacheLock.lock()
+        installedCache.removeValue(forKey: target.path)
+        installedCacheLock.unlock()
     }
 }
 
@@ -192,51 +250,39 @@ struct OtherAgentsSection: View {
     private var leadingAlignment: HorizontalAlignment { .leading }
 }
 
-/// Follows Codex from its rollout logs when its hooks are not connected: every 4 seconds it
-/// reads only what recently touched files gained. Nothing runs while Codex is idle.
-@MainActor
-final class CodexSessionWatcher {
-    private let ingest: (HookEvent) -> Void
-    private var timer: Timer?
-    private var files: [URL: (offset: Int, watch: CodexRolloutWatch)] = [:]
-    /// Sessions shown in the notch and when their log last moved.
-    private var shown: [URL: (session: String, last: Date)] = [:]
-    /// A finished session leaves the notch after this long without new lines.
-    static let idleTimeout: TimeInterval = 20 * 60
+/// Off-main-thread state and filesystem poller for `CodexSessionWatcher`.
+private actor CodexPollWorker {
     private let root: URL
+    private let idleTimeout: TimeInterval
+    private var files: [URL: (offset: Int, watch: CodexRolloutWatch)] = [:]
+    private var shown: [URL: (session: String, last: Date)] = [:]
+    private var seeded = false
 
-    init(ingest: @escaping (HookEvent) -> Void) {
-        self.ingest = ingest
-        let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-        root = codexHome.appendingPathComponent("sessions", isDirectory: true)
+    init(root: URL, idleTimeout: TimeInterval) {
+        self.root = root
+        self.idleTimeout = idleTimeout
     }
 
-    func start() {
-        guard timer == nil else { return }
+    func seed() {
+        guard !seeded else { return }
+        seeded = true
         // Start at the end of today's files so old sessions don't replay.
         for url in recentFiles(within: 600) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             files[url] = (size, CodexRolloutWatch())
         }
-        let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
-        }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    private func poll() {
+    func poll() -> [HookEvent] {
+        guard !Task.isCancelled else { return [] }
+        if !seeded { seed() }
+        guard !Task.isCancelled else { return [] }
         // Hooks are faster and richer; the watcher steps aside once they are connected.
         // With hooks on, the logs are read only for errors, which the Codex hook does not report.
         let hooksOn = AgentHookInstaller.isInstalled(.codex)
+        var events: [HookEvent] = []
         for url in recentFiles(within: 120) {
+            if Task.isCancelled { return [] }
             var state = files[url] ?? (0, CodexRolloutWatch())
             var offset = state.offset
             guard let (data, start) = UsageScanner.read(url, from: &offset) else { continue }
@@ -245,21 +291,27 @@ final class CodexSessionWatcher {
                                                             "\"task_complete\"", "\"task_started\"", "\"turn_context\"",
                                                             "\"function_call\"", "\"custom_tool_call\"", "\"error\""], prefixLimit: 320) { line in
                 if let change = state.watch.apply(line: line) {
-                    if hooksOn { if case .failed = change { emit(change, watch: state.watch, file: url) } } else { emit(change, watch: state.watch, file: url) }
+                    if hooksOn {
+                        if case .failed = change { events.append(makeEvent(change, watch: state.watch, file: url)) }
+                    } else {
+                        events.append(makeEvent(change, watch: state.watch, file: url))
+                    }
                 }
             }
             state.offset = start + consumed
             files[url] = state
         }
-        guard !hooksOn else { return }
-        for (url, entry) in shown where Date().timeIntervalSince(entry.last) > Self.idleTimeout && files[url]?.watch.working != true {
-            ingest(HookEvent(source: .codex, event: "SessionEnd", session: entry.session, needsDecision: false))
+        guard !hooksOn, !Task.isCancelled else { return events }
+        let now = Date()
+        for (url, entry) in shown where now.timeIntervalSince(entry.last) > idleTimeout && files[url]?.watch.working != true {
+            events.append(HookEvent(source: .codex, event: "SessionEnd", session: entry.session, needsDecision: false))
             shown[url] = nil
             files[url] = nil
         }
+        return events
     }
 
-    private func emit(_ change: CodexRolloutWatch.Change, watch: CodexRolloutWatch, file: URL) {
+    private func makeEvent(_ change: CodexRolloutWatch.Change, watch: CodexRolloutWatch, file: URL) -> HookEvent {
         let session = watch.session ?? file.deletingPathExtension().lastPathComponent
         shown[file] = (session, Date())
         let event: (String, String?, String?) = switch change {
@@ -269,8 +321,8 @@ final class CodexSessionWatcher {
         case .finished(let message): ("Stop", message, nil)
         case .failed(let reason): ("StopFailure", reason, nil)
         }
-        ingest(HookEvent(source: .codex, event: event.0, session: session, cwd: watch.cwd, tool: event.2,
-                         detail: event.1.map { String($0.prefix(400)) }, needsDecision: false))
+        return HookEvent(source: .codex, event: event.0, session: session, cwd: watch.cwd, tool: event.2,
+                         detail: event.1.map { String($0.prefix(400)) }, needsDecision: false)
     }
 
     private func recentFiles(within seconds: TimeInterval) -> [URL] {
@@ -286,6 +338,70 @@ final class CodexSessionWatcher {
             return items.filter { url in
                 url.pathExtension == "jsonl"
                     && ((try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >= cutoff
+            }
+        }
+    }
+}
+
+/// Follows Codex from its rollout logs when its hooks are not connected: every 4 seconds it
+/// reads only what recently touched files gained. Nothing runs while Codex is idle.
+@MainActor
+final class CodexSessionWatcher {
+    private let ingest: (HookEvent) -> Void
+    private var timer: Timer?
+    private var pollTask: Task<Void, Never>?
+    private var generation: UInt64 = 0
+    /// A finished session leaves the notch after this long without new lines.
+    static let idleTimeout: TimeInterval = 20 * 60
+    private let worker: CodexPollWorker
+
+    init(ingest: @escaping (HookEvent) -> Void) {
+        self.ingest = ingest
+        let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        let root = codexHome.appendingPathComponent("sessions", isDirectory: true)
+        self.worker = CodexPollWorker(root: root, idleTimeout: Self.idleTimeout)
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        generation &+= 1
+        let gen = generation
+        let worker = self.worker
+        pollTask?.cancel()
+        pollTask = Task.detached(priority: .utility) { [weak self] in
+            await worker.seed()
+            await MainActor.run {
+                guard let self, self.generation == gen else { return }
+                self.pollTask = nil
+            }
+        }
+        let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.schedulePoll() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        generation &+= 1
+        timer?.invalidate()
+        timer = nil
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    private func schedulePoll() {
+        guard pollTask == nil else { return }
+        let gen = generation
+        let worker = self.worker
+        pollTask = Task.detached(priority: .utility) { [weak self] in
+            let events = await worker.poll()
+            await MainActor.run {
+                guard let self, self.generation == gen, self.timer != nil else { return }
+                self.pollTask = nil
+                for event in events { self.ingest(event) }
             }
         }
     }

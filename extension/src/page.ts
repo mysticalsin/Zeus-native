@@ -13,11 +13,17 @@ export function pageContext(limit: number, expectedURL?: string) {
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden";
   };
-  const controls = Array.from(document.querySelectorAll("a[href], button, [role=button], input[type=submit], summary"))
-    .filter(visible)
-    .map((el) => clean(el.getAttribute("aria-label") || (el as HTMLElement).innerText || el.getAttribute("title") || ""))
-    .filter((label, index, all) => label.length > 0 && label.length < 60 && all.indexOf(label) === index)
-    .slice(0, 40);
+  const seen = new Set<string>();
+  const controls: string[] = [];
+  for (const el of document.querySelectorAll("a[href], button, [role=button], input[type=submit], summary")) {
+    if (!visible(el)) continue;
+    const label = clean(el.getAttribute("aria-label") || (el as HTMLElement).innerText || el.getAttribute("title") || "");
+    if (label.length > 0 && label.length < 60 && !seen.has(label)) {
+      seen.add(label);
+      controls.push(label);
+      if (controls.length >= 40) break;
+    }
+  }
   return {
     url: location.href,
     title: document.title,
@@ -34,19 +40,26 @@ export function clickElement(text: string, expectedURL?: string): { clicked: str
   }
   const clean = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
   const wanted = clean(text);
-  const candidates = Array.from(
-    document.querySelectorAll<HTMLElement>("a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button], summary, label")
-  ).filter((el) => {
+  let exactMatch: { el: HTMLElement; label: string } | null = null;
+  let partialMatch: { el: HTMLElement; label: string } | null = null;
+  for (const el of document.querySelectorAll<HTMLElement>("a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button], summary, label")) {
+    if ((el as HTMLButtonElement).disabled) continue;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 && !(el as HTMLButtonElement).disabled;
-  });
-  const label = (el: HTMLElement) =>
-    clean(el.getAttribute("aria-label") || el.innerText || (el as HTMLInputElement).value || el.getAttribute("title") || "");
-  const match = candidates.find((el) => label(el) === wanted) ?? candidates.find((el) => label(el).includes(wanted));
-  if (!match) return { error: { code: "not_found", message: `Nothing called "${text}" to click on this page` } };
-  match.scrollIntoView({ block: "center" });
-  match.click();
-  return { clicked: label(match) };
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const elLabel = clean(el.getAttribute("aria-label") || el.innerText || (el as HTMLInputElement).value || el.getAttribute("title") || "");
+    if (elLabel === wanted) {
+      exactMatch = { el, label: elLabel };
+      break;
+    }
+    if (!partialMatch && elLabel.includes(wanted)) {
+      partialMatch = { el, label: elLabel };
+    }
+  }
+  const chosen = exactMatch ?? partialMatch;
+  if (!chosen) return { error: { code: "not_found", message: `Nothing called "${text}" to click on this page` } };
+  chosen.el.scrollIntoView({ block: "center" });
+  chosen.el.click();
+  return { clicked: chosen.label };
 }
 
 /** Types into the field matching `target` (label, placeholder, name), or the focused field. */
@@ -216,17 +229,6 @@ export function indexElements(max: number, expectedURL?: string): { state: strin
     "[contenteditable=''], [contenteditable=true], [contenteditable=plaintext-only]",
   ].join(", ");
 
-  const shown = (el: Element) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
-    if ((el as HTMLButtonElement).disabled || el.closest("[aria-hidden=true], [inert]")) return false;
-    const style = getComputedStyle(el);
-    return style.visibility !== "hidden" && style.display !== "none";
-  };
-  const onScreen = (el: Element) => {
-    const rect = el.getBoundingClientRect();
-    return rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
-  };
   const roleOf = (el: Element): string => {
     const explicit = el.getAttribute("role");
     if (explicit) return explicit.split(/\s+/)[0];
@@ -280,10 +282,21 @@ export function indexElements(max: number, expectedURL?: string): { state: strin
     }
   };
 
-  const all = Array.from(document.querySelectorAll(selector)).filter(shown);
-  const visible = all.filter(onScreen);
-  const rest = all.filter((el) => !visible.includes(el));
-  const picked = [...visible, ...rest].slice(0, Math.max(1, Math.min(max, 150)));
+  const visible: { el: Element; inViewport: boolean }[] = [];
+  const rest: { el: Element; inViewport: boolean }[] = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if ((el as HTMLButtonElement).disabled || el.closest("[aria-hidden=true], [inert]")) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || style.display === "none") continue;
+    const inViewport = rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+    if (inViewport) visible.push({ el, inViewport: true });
+    else rest.push({ el, inViewport: false });
+  }
+  const total = visible.length + rest.length;
+  const pickedEntries = [...visible, ...rest].slice(0, Math.max(1, Math.min(max, 150)));
+  const picked = pickedEntries.map((entry) => entry.el);
 
   // Same document, no DOM changes and the same elements: keep the state, so numbers hold.
   const previous = scope.__zeusIndex;
@@ -308,8 +321,8 @@ export function indexElements(max: number, expectedURL?: string): { state: strin
   }
 
   const state = scope.__zeusIndex!.state;
-  const elements = picked.map((el, i): IndexedElement => {
-    const item: IndexedElement = { index: i + 1, role: roleOf(el), text: labelOf(el), inViewport: onScreen(el) };
+  const elements = pickedEntries.map(({ el, inViewport }, i): IndexedElement => {
+    const item: IndexedElement = { index: i + 1, role: roleOf(el), text: labelOf(el), inViewport };
     const href = hrefOf(el);
     if (href) item.href = href;
     if (el instanceof HTMLSelectElement) {
@@ -317,7 +330,7 @@ export function indexElements(max: number, expectedURL?: string): { state: strin
     }
     return item;
   });
-  return { state, total: all.length, elements };
+  return { state, total, elements };
 }
 
 /** Clicks, types into, chooses an option in, or scrolls to element `index` of page state `state`. */
@@ -524,9 +537,10 @@ export function mediaState() {
     };
     const length = (el: HTMLMediaElement) => (Number.isFinite(el.duration) ? el.duration : 0);
     const candidates = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio"))
-      .filter((el) => el.srcObject === null && el.currentSrc !== "" && !el.muted && el.volume > 0);
-    candidates.sort((a, b) => Number(a.paused) - Number(b.paused) || area(b) - area(a) || length(b) - length(a));
-    return candidates[0] ?? null;
+      .filter((el) => el.srcObject === null && el.currentSrc !== "" && !el.muted && el.volume > 0)
+      .map((el) => ({ el, paused: Number(el.paused), area: area(el), length: length(el) }));
+    candidates.sort((a, b) => a.paused - b.paused || b.area - a.area || b.length - a.length);
+    return candidates[0]?.el ?? null;
   };
   const fingerprint = (el: HTMLMediaElement) => {
     const text = `${el.currentSrc}|${Number.isFinite(el.duration) ? Math.round(el.duration) : "live"}`;
@@ -578,9 +592,10 @@ export async function mediaCommand(
     };
     const length = (el: HTMLMediaElement) => (Number.isFinite(el.duration) ? el.duration : 0);
     const candidates = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio"))
-      .filter((el) => el.srcObject === null && el.currentSrc !== "" && !el.muted && el.volume > 0);
-    candidates.sort((a, b) => Number(a.paused) - Number(b.paused) || area(b) - area(a) || length(b) - length(a));
-    return candidates[0] ?? null;
+      .filter((el) => el.srcObject === null && el.currentSrc !== "" && !el.muted && el.volume > 0)
+      .map((el) => ({ el, paused: Number(el.paused), area: area(el), length: length(el) }));
+    candidates.sort((a, b) => a.paused - b.paused || b.area - a.area || b.length - a.length);
+    return candidates[0]?.el ?? null;
   };
   const fingerprint = (el: HTMLMediaElement) => {
     const text = `${el.currentSrc}|${Number.isFinite(el.duration) ? Math.round(el.duration) : "live"}`;

@@ -305,6 +305,16 @@ public struct DictationStore: Sendable {
         hasRetainedAudio(id: id)
     }
 
+    /// Reads one history entry directly by `id` (O_NOFOLLOW) without scanning every folder under `history/`.
+    public func load(id: String) -> DictationRecord? {
+        guard DictationAssetID.admits(id) else { return nil }
+        guard let meta = try? withAsset(id: id, create: false, { DictateHistoryIO.meta($0) }),
+              case .bytes(let data) = meta,
+              let record = try? Self.decoder().decode(DictationRecord.self, from: data),
+              record.id == id else { return nil }
+        return record
+    }
+
     /// Newest first. A corrupt metadata file is set aside (see `loadHistory`).
     public func history(limit: Int = 200) -> [DictationRecord] {
         loadHistory(limit: limit).records
@@ -328,6 +338,7 @@ public struct DictationStore: Sendable {
         }
         var records: [DictationRecord] = []
         var problems: [URL] = []
+        let decoder = Self.decoder()
         for name in names {
             guard DictationAssetID.admits(name), DictateHistoryIO.isRealDirectory(history, name: name) else { continue }
             let folder = openat(history, name, DictateHistoryIO.directoryFlags)
@@ -337,7 +348,7 @@ public struct DictationStore: Sendable {
             case .absent, .link:
                 continue
             case .bytes(let data):
-                if let record = try? Self.decoder().decode(DictationRecord.self, from: data), record.id == name {
+                if let record = try? decoder.decode(DictationRecord.self, from: data), record.id == name {
                     records.append(record)
                 } else {
                     problems.append(setAside(folder, id: name, now: now))

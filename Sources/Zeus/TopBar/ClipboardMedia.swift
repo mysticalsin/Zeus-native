@@ -37,22 +37,55 @@ enum ClipboardMedia {
         return .image(file: saved.file, width: saved.width, height: saved.height)
     }
 
+    private nonisolated static let ioQueue = DispatchQueue(label: "app.zeus.clipboard.io", qos: .utility)
+    private nonisolated static let stateLock = NSLock()
+    private nonisolated(unsafe) static var latestKeeping: Set<String> = []
+    private nonisolated(unsafe) static var unprunedSaves: Set<String> = []
+    private nonisolated(unsafe) static var pruneGeneration: UInt64 = 0
+
     /// Saves a picture as PNG named by its content hash, so the same picture is one file.
     static func save(_ image: NSImage) -> (file: String, width: Int, height: Int)? {
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]), png.count <= maxBytes else { return nil }
         let hash = SHA256.hash(data: png).prefix(10).map { String(format: "%02x", $0) }.joined()
         let name = hash + ".png"
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let dir = directory
         let target = url(for: name)
+        stateLock.lock()
+        unprunedSaves.insert(name)
+        pruneGeneration &+= 1
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: target.path) { try? png.write(to: target, options: .atomic) }
+        stateLock.unlock()
         return (name, rep.pixelsWide, rep.pixelsHigh)
     }
 
-    /// Drops pictures the history no longer holds.
+    /// Drops pictures the history no longer holds (off the main thread, serialized against saves).
     static func prune(keeping: Set<String>) {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
-        for name in names where !keeping.contains(name) { try? FileManager.default.removeItem(at: url(for: name)) }
+        let dir = directory
+        let gen: UInt64 = {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            latestKeeping = keeping
+            unprunedSaves.removeAll(keepingCapacity: true)
+            pruneGeneration &+= 1
+            return pruneGeneration
+        }()
+        ioQueue.async {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
+            for name in names {
+                guard !name.hasPrefix("."), name.hasSuffix(".png") else { continue }
+                let aborted: Bool = {
+                    stateLock.lock()
+                    defer { stateLock.unlock() }
+                    guard pruneGeneration == gen else { return true }
+                    guard !latestKeeping.contains(name), !unprunedSaves.contains(name) else { return false }
+                    try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+                    return false
+                }()
+                if aborted { return }
+            }
+        }
     }
 
     /// A small picture for a row: the saved image, an image file's contents, or a file's Finder icon.

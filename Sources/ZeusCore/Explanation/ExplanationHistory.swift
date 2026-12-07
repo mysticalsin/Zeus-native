@@ -497,10 +497,46 @@ public actor ExplanationHistoryStore {
         public let warnings: [Failure]
     }
 
+    private struct FileStamp: Equatable, Sendable {
+        let dev: dev_t
+        let ino: ino_t
+        let size: off_t
+        let mode: mode_t
+        let mtimeSec: Int64
+        let mtimeNsec: Int64
+        let ctimeSec: Int64
+        let ctimeNsec: Int64
+
+        init(_ info: stat) {
+            dev = info.st_dev
+            ino = info.st_ino
+            size = info.st_size
+            mode = info.st_mode
+            #if canImport(Darwin)
+            mtimeSec = Int64(info.st_mtimespec.tv_sec)
+            mtimeNsec = Int64(info.st_mtimespec.tv_nsec)
+            ctimeSec = Int64(info.st_ctimespec.tv_sec)
+            ctimeNsec = Int64(info.st_ctimespec.tv_nsec)
+            #else
+            mtimeSec = Int64(info.st_mtim.tv_sec)
+            mtimeNsec = Int64(info.st_mtim.tv_nsec)
+            ctimeSec = Int64(info.st_ctim.tv_sec)
+            ctimeNsec = Int64(info.st_ctim.tv_nsec)
+            #endif
+        }
+    }
+
+    private struct CachedSummary: Sendable {
+        let stamp: FileStamp
+        let registry: ExplanationRegistry
+        let summary: Summary
+    }
+
     public let root: URL
     public let policy: Policy
     private let parts: [String]
     private let faultHook: (@Sendable (FaultStage) throws -> Void)?
+    private var summaryCache: [UUID: CachedSummary] = [:]
     private static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
 
     public init(root: URL, policy: Policy = .init(),
@@ -554,6 +590,7 @@ public actor ExplanationHistoryStore {
             default: throw StoreError.conflict
             }
             try commit(data, id: history.id, folder: folder)
+            primeSummaryCache(history: history, bytes: data.count, folder: folder, registry: registry)
             var warnings: [Failure] = []
             let directorySynced: Bool
             do {
@@ -579,6 +616,7 @@ public actor ExplanationHistoryStore {
     public func delete(id: UUID) throws {
         try withFolder(create: false) { folder in
             try deleteFile(id: id, folder: folder)
+            summaryCache.removeValue(forKey: id)
             guard fsync(folder) == 0 else { throw Self.system("confirm deletion durability") }
         }
     }
@@ -595,18 +633,60 @@ public actor ExplanationHistoryStore {
         return history
     }
 
+    private func validStamp(id: UUID, folder: Int32) -> FileStamp? {
+        var info = stat()
+        guard fstatat(folder, Self.fileName(id), &info, AT_SYMLINK_NOFOLLOW) == 0,
+              (try? Self.validateFile(info)) != nil,
+              (info.st_mode & 0o400) != 0,
+              info.st_size >= 0, info.st_size <= ExplanationHistory.maxRecordBytes else { return nil }
+        return FileStamp(info)
+    }
+
+    private func primeSummaryCache(history: ExplanationHistory, bytes: Int, folder: Int32, registry: ExplanationRegistry) {
+        guard let stamp = validStamp(id: history.id, folder: folder), Int(stamp.size) == bytes else {
+            summaryCache.removeValue(forKey: history.id)
+            return
+        }
+        let summary = Summary(id: history.id, sessionID: history.canonicalScene.sessionID,
+                              title: history.title, revision: history.revision,
+                              createdAt: history.createdAt, updatedAt: history.updatedAt,
+                              bytes: bytes, checkpointID: history.lastCheckpointID)
+        summaryCache[history.id] = CachedSummary(stamp: stamp, registry: registry, summary: summary)
+    }
+
     private func scan(folder: Int32, registry: ExplanationRegistry) throws -> Listing {
         var listing = Listing(records: [], failures: [], ignoredEntries: 0)
+        var seenIDs = Set<UUID>()
         for name in try entryNames(folder) {
             guard let id = Self.recordID(name) else { listing.ignoredEntries += 1; continue }
+            seenIDs.insert(id)
+            if let stamp = validStamp(id: id, folder: folder),
+               let cached = summaryCache[id],
+               cached.stamp == stamp,
+               cached.registry == registry {
+                listing.records.append(cached.summary)
+                continue
+            }
             do {
-                guard let data = try read(id: id, folder: folder) else { throw StoreError.notFound }
-                let history = try decode(data, id: id, registry: registry)
-                listing.records.append(.init(id: id, sessionID: history.canonicalScene.sessionID,
-                                             title: history.title, revision: history.revision,
-                                             createdAt: history.createdAt, updatedAt: history.updatedAt,
-                                             bytes: data.count, checkpointID: history.lastCheckpointID))
-            } catch { listing.failures.append(.init(id: id, message: error.localizedDescription)) }
+                guard let loaded = try readWithStamp(id: id, folder: folder) else { throw StoreError.notFound }
+                let history = try decode(loaded.data, id: id, registry: registry)
+                let summary = Summary(id: id, sessionID: history.canonicalScene.sessionID,
+                                      title: history.title, revision: history.revision,
+                                      createdAt: history.createdAt, updatedAt: history.updatedAt,
+                                      bytes: loaded.data.count, checkpointID: history.lastCheckpointID)
+                listing.records.append(summary)
+                if (loaded.stamp.mode & 0o400) != 0 {
+                    summaryCache[id] = CachedSummary(stamp: loaded.stamp, registry: registry, summary: summary)
+                } else {
+                    summaryCache.removeValue(forKey: id)
+                }
+            } catch {
+                summaryCache.removeValue(forKey: id)
+                listing.failures.append(.init(id: id, message: error.localizedDescription))
+            }
+        }
+        if summaryCache.count > seenIDs.count {
+            summaryCache = summaryCache.filter { seenIDs.contains($0.key) }
         }
         listing.records.sort {
             $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id.uuidString < $1.id.uuidString
@@ -624,6 +704,7 @@ public actor ExplanationHistoryStore {
             guard expired || report.remainingRecords > policy.maxRecords || report.remainingBytes > policy.maxTotalBytes else { continue }
             do {
                 try deleteFile(id: record.id, folder: folder)
+                summaryCache.removeValue(forKey: record.id)
                 report.deletedIDs.append(record.id); report.remainingRecords -= 1; report.remainingBytes -= record.bytes
             } catch { report.failures.append(.init(id: record.id, message: error.localizedDescription)) }
         }
@@ -664,6 +745,10 @@ public actor ExplanationHistoryStore {
     }
 
     private func read(id: UUID, folder: Int32) throws -> Data? {
+        try readWithStamp(id: id, folder: folder)?.data
+    }
+
+    private func readWithStamp(id: UUID, folder: Int32) throws -> (data: Data, stamp: FileStamp)? {
         let file = openat(folder, Self.fileName(id), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else {
             if errno == ENOENT { return nil }
@@ -705,7 +790,7 @@ public actor ExplanationHistoryStore {
         guard before.st_mtim.tv_sec == after.st_mtim.tv_sec, before.st_mtim.tv_nsec == after.st_mtim.tv_nsec,
               before.st_ctim.tv_sec == after.st_ctim.tv_sec, before.st_ctim.tv_nsec == after.st_ctim.tv_nsec else { throw StoreError.conflict }
         #endif
-        return data
+        return (data, FileStamp(after))
     }
 
     private func deleteFile(id: UUID, folder: Int32) throws {
