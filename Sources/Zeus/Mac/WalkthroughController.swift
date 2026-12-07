@@ -190,9 +190,14 @@ final class WalkthroughController {
             if let display = target.displayID, let displayFrame = target.displayFrame {
                 let revision = session.revision
                 let stepLabel = target.label
-                let activate: (@MainActor () -> Void)? = step.holdsForClick(found: true) ? {
-                    WalkthroughController.shared.accessibilityActivated(display: display, label: stepLabel, revision: revision)
-                } : nil
+                let activate: (@MainActor () -> Void)?
+                if step.holdsForClick(found: true) {
+                    activate = { @MainActor in
+                        WalkthroughController.shared.accessibilityActivated(display: display, label: stepLabel, revision: revision)
+                    }
+                } else {
+                    activate = nil
+                }
                 buddy?.placeWalkthroughStep(displayFrame: displayFrame, spoken: activate == nil ? nil : cue.spoken,
                                             onActivate: activate)
             }
