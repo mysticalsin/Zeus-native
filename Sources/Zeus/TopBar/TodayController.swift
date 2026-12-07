@@ -287,39 +287,34 @@ final class NotificationsController {
         var sqlMuted = mutedApps
         sqlMuted.insert((Bundle.main.bundleIdentifier ?? "app.zeus.mac").lowercased())
         let previousStamp = (failure == nil && lastMutedSetting == mutedSetting) ? lastChangeStamp : nil
-        Task.detached(priority: .utility) { [weak self] in
-            let dbURL = NotificationMirror.databaseURL
-            let stamp = NotificationMirror.changeStamp(url: dbURL)
-            if let stamp, let previousStamp, stamp == previousStamp {
-                await MainActor.run {
-                    guard let self else { return }
-                    self.refreshInFlight = false
-                    if self.needsRefresh { self.needsRefresh = false; self.refresh() }
+        Task { [weak self] in
+            let outcome = await Task.detached(priority: .utility) { () -> (stamp: Date?, result: Result<[MirroredNotification], NotificationMirror.Failure>?) in
+                let dbURL = NotificationMirror.databaseURL
+                let stamp = NotificationMirror.changeStamp(url: dbURL)
+                if let stamp, let previousStamp, stamp == previousStamp {
+                    return (stamp, nil)
                 }
-                return
-            }
-            let result = NotificationMirror.recent(limit: 40, muted: sqlMuted, url: dbURL)
-            await MainActor.run {
-                guard let self else { return }
-                self.refreshInFlight = false
-                if self.enabled && !self.seeded {
-                    switch result {
-                    case .success(let list):
-                        // Muted apps (Settings > Notifications) stay out of the Alerts tab too.
-                        let currentMuted = NotificationPeekRules.mutedSet(SettingsStore.shared.string("notify.mutedApps"))
-                        self.items = list.filter { !NotificationPeekRules.isMuted($0.app, muted: currentMuted) }
-                        self.failure = nil
-                        self.lastChangeStamp = stamp
-                        self.lastMutedSetting = mutedSetting
-                    case .failure(let error):
-                        self.items = []
-                        self.failure = error
-                        self.lastChangeStamp = nil
-                        self.lastMutedSetting = nil
-                    }
+                return (stamp, NotificationMirror.recent(limit: 40, muted: sqlMuted, url: dbURL))
+            }.value
+            guard let self else { return }
+            self.refreshInFlight = false
+            if let result = outcome.result, self.enabled && !self.seeded {
+                switch result {
+                case .success(let list):
+                    // Muted apps (Settings > Notifications) stay out of the Alerts tab too.
+                    let currentMuted = NotificationPeekRules.mutedSet(SettingsStore.shared.string("notify.mutedApps"))
+                    self.items = list.filter { !NotificationPeekRules.isMuted($0.app, muted: currentMuted) }
+                    self.failure = nil
+                    self.lastChangeStamp = outcome.stamp
+                    self.lastMutedSetting = mutedSetting
+                case .failure(let error):
+                    self.items = []
+                    self.failure = error
+                    self.lastChangeStamp = nil
+                    self.lastMutedSetting = nil
                 }
-                if self.needsRefresh { self.needsRefresh = false; self.refresh() }
             }
+            if self.needsRefresh { self.needsRefresh = false; self.refresh() }
         }
     }
 

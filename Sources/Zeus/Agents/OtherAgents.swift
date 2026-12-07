@@ -369,12 +369,10 @@ final class CodexSessionWatcher {
         let gen = generation
         let worker = self.worker
         pollTask?.cancel()
-        pollTask = Task.detached(priority: .utility) { [weak self] in
+        pollTask = Task(priority: .utility) { [weak self] in
             await worker.seed()
-            await MainActor.run {
-                guard let self, self.generation == gen else { return }
-                self.pollTask = nil
-            }
+            guard let self, self.generation == gen else { return }
+            self.pollTask = nil
         }
         let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePoll() }
@@ -396,13 +394,11 @@ final class CodexSessionWatcher {
         guard pollTask == nil else { return }
         let gen = generation
         let worker = self.worker
-        pollTask = Task.detached(priority: .utility) { [weak self] in
+        pollTask = Task(priority: .utility) { [weak self] in
             let events = await worker.poll()
-            await MainActor.run {
-                guard let self, self.generation == gen, self.timer != nil else { return }
-                self.pollTask = nil
-                for event in events { self.ingest(event) }
-            }
+            guard let self, self.generation == gen, self.timer != nil else { return }
+            self.pollTask = nil
+            for event in events { self.ingest(event) }
         }
     }
 }
