@@ -15,10 +15,12 @@ import Testing
 
     @Test func aDifferentHudOrAFreshCueStartsTheWing() {
         let volume = NotchCue.volume(0.25, muted: false)
-        #expect(!WingMotion.continues(nil, volume))
-        #expect(!WingMotion.continues(.copied("note"), volume))
-        #expect(!WingMotion.continues(volume, .brightness(0.4)))
-        #expect(!WingMotion.continues(.brightness(0.2), .keyboardBacklight(0.2)))
+        let brightness = NotchCue.brightness(0.2)
+        let keyboard = NotchCue.keyboardBacklight(0.2)
+        #expect(WingMotion.continues(nil, volume) == false)
+        #expect(WingMotion.continues(.copied("note"), volume) == false)
+        #expect(WingMotion.continues(volume, .brightness(0.4)) == false)
+        #expect(WingMotion.continues(brightness, keyboard) == false)
         #expect(WingMotion.hudIdentity(.trackChanged(title: "Song", artist: "Band", source: nil, sourceChanged: false)) == nil)
     }
 }
