@@ -126,9 +126,14 @@ struct EnginePage: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Jev API key")
                             .onSubmit(saveKey)
-                        Button("Save key", action: saveKey).buttonStyle(GSButtonStyle()).disabled(page.jevKeyDraft.isEmpty)
+                        Button("Save key", action: saveKey)
+                            .buttonStyle(GSButtonStyle())
+                            .disabled(page.jevKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .accessibilityLabel("Save Jev API key")
                         if center.hasJevKey {
-                            Button("Remove") { center.saveJevKey("") }.buttonStyle(GSButtonStyle())
+                            Button("Remove") { center.saveJevKey("") }
+                                .buttonStyle(GSButtonStyle())
+                                .accessibilityLabel("Remove Jev API key")
                         }
                     }
                 }
@@ -148,7 +153,9 @@ struct EnginePage: View {
                         .onSubmit(saveCap)
                     Button("Set limit", action: saveCap).buttonStyle(GSButtonStyle()).disabled(parsedCapDraft == nil)
                     if (center.jevBudget.monthlyCap ?? 0) > 0 {
-                        Button("Remove") { page.capDraft = ""; center.setJevCap(nil) }.buttonStyle(GSButtonStyle())
+                        Button("Remove") { page.capDraft = ""; center.setJevCap(nil) }
+                            .buttonStyle(GSButtonStyle())
+                            .accessibilityLabel("Remove Jev monthly limit")
                     }
                 }
             }
@@ -322,9 +329,14 @@ struct EnginePage: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                             .accessibilityLabel("Kev API key")
                             .onSubmit(saveKevKey)
-                            Button("Save key", action: saveKevKey).buttonStyle(GSButtonStyle()).disabled(page.kevKeyDraft.isEmpty)
+                            Button("Save key", action: saveKevKey)
+                                .buttonStyle(GSButtonStyle())
+                                .disabled(page.kevKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .accessibilityLabel("Save Kev API key")
                             if center.hasKevKey {
-                                Button("Remove") { center.saveKevKey("") }.buttonStyle(GSButtonStyle())
+                                Button("Remove") { center.saveKevKey("") }
+                                    .buttonStyle(GSButtonStyle())
+                                    .accessibilityLabel("Remove Kev API key")
                             }
                         }
                     }
@@ -429,7 +441,7 @@ struct EnginePage: View {
 
     private func jevKeyParts() -> (save: String, drop: String) {
         if testMode { return ("Hidden", "Hidden") }
-        let save = page.jevKeyDraft.isEmpty ? "Dim" : "Ready"
+        let save = page.jevKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Dim" : "Ready"
         let drop = center.hasJevKey ? "Shown" : "Hidden"
         return (save, drop)
     }

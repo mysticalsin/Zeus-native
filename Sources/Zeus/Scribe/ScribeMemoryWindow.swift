@@ -99,12 +99,15 @@ struct ScribeMemoryView: View {
             ScribeMemoryHeader(
                 query: $query, filterPeople: $filterPeople,
                 choices: choices,
+                shownCount: shown.count, totalCount: rows.count, isFiltered: !search.isEmpty,
+                resetFilters: { query = ""; filterPeople = [] },
                 openLearned: openLearned
             )
             HStack(spacing: 0) {
                 ScribeMemoryList(
                     rows: shown, totalCount: rows.count, selectedID: selection?.id,
-                    hoveredID: $hoveredID, select: { id in select(id) }
+                    hoveredID: $hoveredID, select: { id in select(id) },
+                    resetFilters: { query = ""; filterPeople = [] }
                 )
                 .frame(width: Self.listWidth)
                 ScribeMemoryDetail(scribe: scribe, row: selection, hasAnyMeeting: !rows.isEmpty)
@@ -153,6 +156,10 @@ private struct ScribeMemoryHeader: View {
     @Binding var query: String
     @Binding var filterPeople: [String]
     let choices: [String]
+    let shownCount: Int
+    let totalCount: Int
+    let isFiltered: Bool
+    let resetFilters: () -> Void
     let openLearned: () -> Void
     @FocusState private var focused: Bool
 
@@ -166,11 +173,22 @@ private struct ScribeMemoryHeader: View {
                     .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
                     .accessibilityHint("Opens the pages Zeus wrote from your meetings.")
             }
-            if !filterPeople.isEmpty {
-                HStack(spacing: 6) {
+            if isFiltered || !filterPeople.isEmpty {
+                HStack(spacing: 8) {
                     ForEach(filterPeople, id: \.self) { name in
                         filterChip(name)
                     }
+                    if totalCount > 0 {
+                        Text("Showing \(shownCount) of \(totalCount)")
+                            .font(TopBarStyle.label(10.5, .medium)).monospacedDigit()
+                            .foregroundStyle(Theme.cloudSecondary)
+                            .accessibilityLabel("Showing \(shownCount) of \(totalCount) meetings")
+                    }
+                    Spacer(minLength: 4)
+                    Button("Reset filters", action: resetFilters)
+                        .buttonStyle(.plain)
+                        .font(TopBarStyle.label(10.5, .semibold)).foregroundStyle(ScribeNotesStyle.accent)
+                        .accessibilityLabel("Reset search and person filters")
                 }
             }
         }
@@ -239,6 +257,7 @@ private struct ScribeMemoryList: View {
     let selectedID: ScribeSessionID?
     @Binding var hoveredID: ScribeSessionID?
     let select: (ScribeSessionID) -> Void
+    let resetFilters: () -> Void
 
     var body: some View {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -266,8 +285,15 @@ private struct ScribeMemoryList: View {
                     }
                 }
                 if rows.isEmpty && totalCount > 0 {
-                    Text("No meetings match.")
-                        .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary).padding(10)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No meetings match.")
+                            .font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary)
+                        Button("Reset filters", action: resetFilters)
+                            .buttonStyle(.plain)
+                            .font(TopBarStyle.label(11, .semibold)).foregroundStyle(ScribeNotesStyle.accent)
+                            .accessibilityLabel("Reset search and person filters")
+                    }
+                    .padding(10)
                 }
             }
             .padding(.horizontal, 8).padding(.bottom, 8)

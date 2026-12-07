@@ -36,10 +36,18 @@ enum OB {
     /// The accent as a fill behind white text (6:1 contrast).
     static let controlAccentFill = Color(rgb: 41, 98, 210)
     static let blue = controlAccentFill
-    static let blueLight = Color(rgb: 128, 178, 249)
-    static let blueText = Color(rgb: 121, 169, 237)
+    static let blueLight = adaptiveColor(light: (24, 88, 198), dark: (128, 178, 249))
+    static let blueText = adaptiveColor(light: (18, 76, 178), dark: (121, 169, 237))
     static let toggleOn = controlAccent
-    static let allowed = Color(rgb: 136, 219, 161)
+    static let allowed = adaptiveColor(light: (18, 114, 50), dark: (136, 219, 161))
+
+    private static func adaptiveColor(light: (Int, Int, Int), dark: (Int, Int, Int)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isLight = appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua
+            let rgb = isLight ? light : dark
+            return NSColor(srgbRed: CGFloat(rgb.0) / 255, green: CGFloat(rgb.1) / 255, blue: CGFloat(rgb.2) / 255, alpha: 1)
+        })
+    }
 
     // MARK: Layout (window coordinates, top-left origin)
     /// Shared left edge for the brand mark and every step heading (QA19 alignment).
@@ -456,16 +464,18 @@ struct OBToggleStyle: ToggleStyle {
     @Environment(\.ob) private var ob
     func makeBody(configuration: Configuration) -> some View {
         let track = size == .small ? CGSize(width: 44, height: 20) : CGSize(width: 64, height: 24)
+        let isLight = ob.popup == OB.light.popup
+        let offKnob = isLight ? Color.white : Color(rgb: 223, 224, 224)
         return Button { configuration.isOn.toggle() } label: {
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule().fill(configuration.isOn ? OB.toggleOn : ob.track).frame(width: track.width, height: track.height)
-                Capsule().fill(configuration.isOn ? Color(rgb: 225, 235, 254) : Color(rgb: 223, 224, 224))
+                Capsule().fill(configuration.isOn ? Color(rgb: 225, 235, 254) : offKnob)
+                    .shadow(color: isLight && !configuration.isOn ? Color.black.opacity(0.18) : .clear, radius: 1, y: 0.5)
                     .frame(width: track.width * 0.6, height: track.height - 4).padding(.horizontal, 2)
             }
             .modifier(MotionEffect(active: configuration.isOn, curve: .page, includesOnboardingOverride: true))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Switch"))
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }

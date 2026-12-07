@@ -432,6 +432,7 @@ private struct ScribeMeetingCardBody: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("More meeting actions")
         .ownedJourneyControl("scribe.meetingCard.apps")
     }
 

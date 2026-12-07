@@ -87,6 +87,10 @@ final class SettingsStore {
         for option in SettingsCatalog.all where option.state != .custom {
             values[option.id] = defaults.string(forKey: Self.key(option.id)) ?? option.defaultValue
         }
+        if defaults.string(forKey: Self.key(PhysicalPointerSettings.defaultsKey)) == nil,
+           PhysicalPointerSettings.enabled(storedValue: defaults.object(forKey: PhysicalPointerSettings.defaultsKey) as? Bool) {
+            values[PhysicalPointerSettings.defaultsKey] = "true"
+        }
         // One shared request per key, so a double click raises one prompt.
         askForMicrophone = { [weak self] in
             Task { @MainActor in
@@ -141,7 +145,12 @@ final class SettingsStore {
         if id == ScribeAutoStartMode.settingID { applyAutoStartChoice(value, origin: origin) }
         guard values[id] != value else { return }
         values[id] = value
-        if !TopBarStyle.isSnapshot { defaults.set(value, forKey: Self.key(id)) }
+        if !TopBarStyle.isSnapshot {
+            defaults.set(value, forKey: Self.key(id))
+            if id == PhysicalPointerSettings.defaultsKey {
+                defaults.set(value == "true", forKey: PhysicalPointerSettings.defaultsKey)
+            }
+        }
         onChange?(id)
     }
 

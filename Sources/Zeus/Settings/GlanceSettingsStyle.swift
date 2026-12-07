@@ -425,11 +425,14 @@ struct GSPopup: View {
 }
 
 extension OB.Palette {
-    /// The guide's dark palette with Settings' pop-up grey.
-    static let settings = OB.Palette(
-        canvas: GS.window, watermark: GS.window, text: GS.text, secondary: GS.secondary, hairline: GS.separator,
-        dotOff: GS.separator, fieldFill: GS.card, fieldStroke: GS.cardStroke, track: GS.toggleOff, popup: Color(rgb: 66, 68, 73),
-        tile: GS.selectedFill, tileStroke: GS.cardStroke)
+    /// Settings' active palette (follows Light/Dark WindowGlassAppearance dynamically).
+    static var settings: OB.Palette {
+        OB.Palette(
+            canvas: GS.window, watermark: GS.window, text: GS.text, secondary: GS.secondary, hairline: GS.separator,
+            dotOff: GS.separator, fieldFill: GS.card, fieldStroke: GS.cardStroke, track: GS.toggleOff,
+            popup: WindowGlassAppearance.resolved == .light ? OB.light.popup : OB.dark.popup,
+            tile: GS.selectedFill, tileStroke: GS.cardStroke)
+    }
 }
 
 /// Large picture choices (card style, avatar, halo): a tile with a caption and a selection ring.
@@ -439,6 +442,11 @@ struct GSPictureChoice<Art: View>: View {
     let selected: Bool
     let action: () -> Void
     @ViewBuilder let art: Art
+
+    private var nonEmptyCaption: String? {
+        guard let caption, !caption.isEmpty else { return nil }
+        return caption
+    }
 
     var body: some View {
         Button(action: action) {
@@ -451,7 +459,7 @@ struct GSPictureChoice<Art: View>: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(OB.font(13.5, .semibold)).foregroundStyle(GS.text)
-                        if let caption { Text(caption).font(OB.font(12)).foregroundStyle(GS.secondary) }
+                        if let caption = nonEmptyCaption { Text(caption).font(OB.font(12)).foregroundStyle(GS.secondary) }
                     }
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -466,7 +474,7 @@ struct GSPictureChoice<Art: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(caption.map { "\(title), \($0)" } ?? title)
+        .accessibilityLabel(nonEmptyCaption.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }

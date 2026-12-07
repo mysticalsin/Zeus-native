@@ -159,6 +159,7 @@ struct AIConnectionsPage: View {
         .onChange(of: macToken) { publishMacButtons() }
         AnyLLMCard(services: services)
         DirectConnectionsCard()
+        GSMemoryVaultCard()
         GSCard("Available apps") {
             let shown = AIProvider.allCases.filter { provider in
                 guard provider.supportsNewChats else { return false }

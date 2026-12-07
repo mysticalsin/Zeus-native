@@ -136,17 +136,19 @@ final class OnboardingOptions {
     static var live: OnboardingOptions {
         OnboardingOptions(access: Access(read: { key in
             switch key {
-            case "general.windowTheme": UserDefaults.standard.string(forKey: "opt.general.windowTheme") ?? "System"
+            case "insomnia.lidClosed": String(InsomniaController.shared.lidClosedMode)
             case "notify.approvals": String(ExtraPreferences.shared.peekApprovals)
             case "notify.agentDone": String(ExtraPreferences.shared.peekAgentDone)
+            case "notify.quietSharing": String(ExtraPreferences.shared.quietWhileSharing)
             case "sound.on": String(ExtraPreferences.shared.soundsOn)
             default: SettingsStore.shared.string(key)
             }
         }, write: { key, value in
             switch key {
-            case "general.windowTheme": if !TopBarStyle.isSnapshot { UserDefaults.standard.set(value, forKey: "opt.general.windowTheme") }
+            case "insomnia.lidClosed": if !TopBarStyle.isSnapshot { InsomniaController.shared.lidClosedMode = value == "true" }
             case "notify.approvals": ExtraPreferences.shared.peekApprovals = value == "true"
             case "notify.agentDone": ExtraPreferences.shared.peekAgentDone = value == "true"
+            case "notify.quietSharing": ExtraPreferences.shared.quietWhileSharing = value == "true"
             case "sound.on": ExtraPreferences.shared.soundsOn = value == "true"
             default: SettingsStore.shared.set(key, value)
             }
@@ -192,10 +194,11 @@ final class OnboardingOptions {
 
     // The guide's initial fixture values; no SettingsStore initializer or migration runs here.
     private static let defaults = [
-        "general.windowTheme": "System", "notify.approvals": "true", "notify.agentDone": "true", "notify.errors": "true",
+        "general.windowTheme": "System", "notify.approvals": "true", "notify.agentDone": "true",
+        "notify.errors": "true", "notify.quietSharing": "true",
         "notch.displays": "Built-in display", "insomnia.lidClosed": "false", "appearance.cardStyle": "Liquid Glass",
         "halo.style": "classic", "halo.entrance": "sweep", "halo.armWidth": "Medium", "halo.thickness": "100",
         "sound.on": "true", "sound.startStyle": "Classic", "sound.approvalStyle": "Classic",
-        "sound.answerStyle": "Classic", "sound.doneStyle": "Success",
+        "sound.answerStyle": SoundStyles.answer[0], "sound.doneStyle": "Success",
     ]
 }
