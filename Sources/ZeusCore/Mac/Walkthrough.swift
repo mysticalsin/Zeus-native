@@ -132,6 +132,9 @@ public struct WalkthroughSession: Equatable, Sendable {
         let t = WalkthroughCommandBox.trimmedCommand(transcript)
         if ["next", "done", "ok next", "got it", "okay", "ok"].contains(t) { return "next" }
         if ["back", "go back", "previous"].contains(t) { return "back" }
+        if ["pause", "pause tour", "pause the tour", "hold on"].contains(t) { return "pause" }
+        if ["resume", "resume tour", "resume the tour", "continue"].contains(t) { return "resume" }
+        if ["skip", "skip step", "skip this step"].contains(t) { return "skip" }
         if ["stop", "cancel", "stop the tour", "end tour"].contains(t) { return "cancel" }
         return nil
     }

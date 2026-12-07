@@ -174,7 +174,6 @@ struct SettingsView: View {
     let connections: ConnectionsModel
     let preferences: Preferences
     var permissions: PermissionsModel? = nil
-    @AppStorage(AnnotationController.enabledKey) private var annotateEnabled = true
     @AppStorage(DriveAutonomy.settingsKey) private var driveAutonomy = DriveAutonomy.default.rawValue
     var topBar: TopBarModel? = nil
     var dictation: DictationController? = nil
@@ -341,7 +340,7 @@ struct SettingsView: View {
             }
             GlassCard(title: "Show me and drive") {
                 GlassRow(title: "Draw on screen", note: "Hold the left Control key, then circle or underline anything. ZEUS answers about that spot.") {
-                    GlassToggle(isOn: $annotateEnabled, label: "Show me")
+                    GlassToggle(isOn: SettingsStore.shared.boolBinding(AnnotationController.enabledKey), label: "Show me")
                 }
                 GlassDivider()
                 GlassRow(title: "Let ZEUS run safe steps", note: "Opening apps, scrolling and typing you can undo run at once. Clicks, shortcuts, menus, switches and filled fields wait for your yes. Esc stops ZEUS.") {

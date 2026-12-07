@@ -20,23 +20,46 @@ enum OutputDevices {
 
     @discardableResult
     static func setDefault(_ id: AudioDeviceID) -> Bool {
+        setDefaultStatus(id) == noErr
+    }
+
+    nonisolated static func setDefaultStatus(_ id: AudioDeviceID) -> Int32 {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var device = id
         return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
-                                          UInt32(MemoryLayout<AudioDeviceID>.size), &device) == noErr
+                                          UInt32(MemoryLayout<AudioDeviceID>.size), &device)
     }
 
-    private static func defaultOutput() -> AudioDeviceID {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var id = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id)
-        return id
+    nonisolated static func factsSnapshot() -> (facts: [OutputDeviceFacts], defaultObjectID: UInt32?) {
+        let current = DefaultOutput.current()
+        let facts: [OutputDeviceFacts] = ids().map { id in
+            OutputDeviceFacts(
+                objectID: UInt32(id),
+                uid: string(id, kAudioDevicePropertyDeviceUID) ?? "",
+                name: name(id) ?? "",
+                transportCode: uint32(id, kAudioDevicePropertyTransportType),
+                outputChannels: channels(id),
+                canBeDefault: boolProperty(id, kAudioDevicePropertyDeviceCanBeDefaultDevice, scope: kAudioDevicePropertyScopeOutput),
+                isHidden: boolProperty(id, kAudioDevicePropertyIsHidden, scope: kAudioObjectPropertyScopeGlobal),
+                isAlive: boolProperty(id, kAudioDevicePropertyDeviceIsAlive, scope: kAudioObjectPropertyScopeGlobal)
+            )
+        }
+        return (facts, current.map { UInt32($0) })
     }
 
-    private static func ids() -> [AudioDeviceID] {
+    nonisolated static func currentDefaultIdentity() -> (uid: String?, name: String?) {
+        guard let current = DefaultOutput.current() else { return (nil, nil) }
+        let uid = string(current, kAudioDevicePropertyDeviceUID)
+        let cleaned = name(current).flatMap { OutputName.clean($0) }
+        return (uid, cleaned)
+    }
+
+    private nonisolated static func defaultOutput() -> AudioDeviceID {
+        DefaultOutput.current() ?? AudioDeviceID(0)
+    }
+
+    private nonisolated static func ids() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -49,7 +72,7 @@ enum OutputDevices {
         }
     }
 
-    private static func string(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+    private nonisolated static func string(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
         var address = AudioObjectPropertyAddress(mSelector: selector,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var value: Unmanaged<CFString>?
@@ -58,7 +81,25 @@ enum OutputDevices {
         return value.takeRetainedValue() as String
     }
 
-    private static func channels(_ id: AudioDeviceID) -> Int {
+    private nonisolated static func uint32(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var address = AudioObjectPropertyAddress(mSelector: selector,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
+    private nonisolated static func boolProperty(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope) -> Bool? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectHasProperty(id, &address) else { return nil }
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value != 0
+    }
+
+    private nonisolated static func channels(_ id: AudioDeviceID) -> Int {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
                                                  mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -69,7 +110,7 @@ enum OutputDevices {
         return UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
-    private static func name(_ id: AudioDeviceID) -> String? {
+    private nonisolated static func name(_ id: AudioDeviceID) -> String? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var value: Unmanaged<CFString>?

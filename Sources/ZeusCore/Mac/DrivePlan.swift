@@ -101,7 +101,7 @@ public enum DriveStep: Equatable, Sendable {
         }
     }
 
-    static func looksSecret(_ target: DriveTarget) -> Bool {
+    public static func looksSecret(_ target: DriveTarget) -> Bool {
         if target.secure { return true }
         let label = (target.label ?? "").lowercased()
         let words = Set(label.split { !$0.isLetter && !$0.isNumber }.map(String.init))

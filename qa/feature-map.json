@@ -1515,6 +1515,14 @@
       "suite": "FastPathTests",
       "file": "Tests/ZeusAppTests/FastPathTests.swift",
       "scope": "FastPath app index lookup, ambiguity handling, partial revision confirmation, Spotify play-label extraction, and temp-folder bundle scan. No real app launch or control."
+    },
+    {
+      "id": "native-Wave7HeyClickyGuardsTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "Wave7HeyClickyGuardsTests",
+      "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+      "scope": "Own-process Wave 7 HeyClicky guards covering explicit openURL confirmation/decline, live focused secure-field refusal for insertText, system speech marker word-alignment computation, monotonic ExplanationPlayback output-device recovery rebuild, opt-in AnnotationController SettingsStore default, PointingProviders localOnly cloud-path blocking, and Walkthrough pause/resume/skip commands. Uses synthetic adapters; zero TCC prompts, network, or hardware."
     }
   ],
   "features": [
@@ -6172,6 +6180,10 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "earbudsPresenterStaysQuietWhenClosedNotchCuesAreOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "earbudsPresenterStaysQuietWhenOptInLightIsOff"
             },
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
@@ -11144,6 +11156,41 @@
             {
               "file": "Tests/ZeusAppTests/HeyClickyProofTests.swift",
               "function": "voiceTurnFinishChimePlaysOnceAndStaysSilentOnDuplicateCancelOrStaleReply"
+            }
+          ]
+        },
+        {
+          "id": "F13.wave7-heyclicky-pointing-guards",
+          "check": "native-Wave7HeyClickyGuardsTests",
+          "acceptance": "openURL proposals require explicit confirmation and respect decline, live focused secure fields refuse insertText even without a secure candidate, system speech markers produce sentence word alignment marks, audio output-device recovery rebuilds from beat start without regressing ExplanationPlayback monotonicity, AnnotationController honors the opt-in SettingsStore default, PointingProviders enforce localOnly by blocking cloud paths, and WalkthroughSession parses pause, resume, and skip voice commands.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "openURLProposalRequiresExplicitAcceptanceAndRespectsDecline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "liveFocusedSecureFieldRefusesInsertTextEvenWithoutSecureCandidate"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "systemSpeechOutputComputesAlignmentMarksFromWriterMarkers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "audioPlayerRebuildsFromBeatStartOnOutputDeviceChange"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "annotationControllerRespectsOptInSettingsStoreDefault"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "pointingProvidersEnforceLocalOnlyAndBlockCloudPaths"
+            },
+            {
+              "file": "Tests/ZeusAppTests/Wave7HeyClickyGuardsTests.swift",
+              "function": "walkthroughSessionRecognizesPauseResumeAndSkipVoiceCommands"
             }
           ]
         },

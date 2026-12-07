@@ -21,6 +21,9 @@ final class WhiteboardGlassOverlay {
     /// sibling has already registered the tools that should appear.
     var usesReferenceTools = true
 
+    /// Persists user-owned `.persistent` marks through `WhiteboardSceneStore` when non-nil.
+    var persistentStoreURL: URL? = WhiteboardGlassOverlay.defaultStoreURL()
+
     private var session: WhiteboardOverlaySession?
     private var tools = WhiteboardToolRegistry()
     private let model = WhiteboardGlassModel()
@@ -30,8 +33,10 @@ final class WhiteboardGlassOverlay {
     private var visibleInShare = false
     private var localMonitor: Any?
     private var globalMonitor: Any?
+    private var keyMonitor: Any?
     private var visible = WhiteboardRect(x: 0, y: 0, width: 1, height: 1)
     private var lastSample = Date()
+    private var restoredPersistent = false
 
     private init() {}
 
@@ -63,16 +68,61 @@ final class WhiteboardGlassOverlay {
         return result
     }
 
+    @discardableResult
+    func present(scene: VoiceVisualScene, bridge: WhiteboardCueBridge) -> WhiteboardAdoptResult {
+        if session == nil { show() }
+        guard var session else { return WhiteboardAdoptResult(applied: [], conflicts: Array(scene.objects.keys)) }
+        let result = WhiteboardSceneLink.present(scene, bridge: bridge, on: &session)
+        self.session = session
+        refresh(pointer: nil)
+        return result
+    }
+
+    func sync(bridge: WhiteboardCueBridge) {
+        guard var session else { return }
+        WhiteboardSceneLink.sync(bridge, on: &session)
+        self.session = session
+        refresh(pointer: nil)
+    }
+
+    /// Clears assistant/turn-scoped marks (for example on barge-in or turn end) while preserving user persistent marks.
+    func clearTurnMarks() {
+        guard var session else { return }
+        _ = session.clear(scope: .turn)
+        self.session = session
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+    }
+
+    func undo() {
+        guard var session, session.canUndo else { return }
+        session.undo()
+        self.session = session
+        savePersistentMarks()
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+    }
+
+    func redo() {
+        guard var session, session.canRedo else { return }
+        session.redo()
+        self.session = session
+        savePersistentMarks()
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+    }
+
     func toggle() {
         if isVisible { hide() } else { show() }
     }
 
     func show() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let screen = Self.screenUnderPointer() else { return }
         if usesReferenceTools { WhiteboardHostTools.installReference(into: &tools) }
         let frame = Self.displayFrame(for: screen)
         if session == nil, let opened = WhiteboardOverlaySession.open(on: frame) {
             session = opened
+        }
+        if !restoredPersistent {
+            restoredPersistent = true
+            restorePersistentMarks()
         }
         session?.disarm()
         session?.play()
@@ -92,6 +142,7 @@ final class WhiteboardGlassOverlay {
     }
 
     func hide() {
+        savePersistentMarks()
         stopMonitors()
         tracker?.invalidate()
         tracker = nil
@@ -117,7 +168,7 @@ final class WhiteboardGlassOverlay {
     }
 
     private func screensChanged() {
-        guard isVisible, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard isVisible, let screen = Self.screenUnderPointer() else { return }
         session?.focus(Self.displayFrame(for: screen))
         visible = Self.visibleRect(on: screen)
         installPanel(on: screen)
@@ -193,6 +244,10 @@ final class WhiteboardGlassOverlay {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             MainActor.assumeIsolated { self?.sample(event, global: true) }
         }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let handled = MainActor.assumeIsolated { self?.handleLocalKey(event) ?? false }
+            return handled ? nil : event
+        }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -204,8 +259,40 @@ final class WhiteboardGlassOverlay {
     private func stopMonitors() {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         localMonitor = nil
         globalMonitor = nil
+        keyMonitor = nil
+    }
+
+    private func handleLocalKey(_ event: NSEvent) -> Bool {
+        guard isVisible, var session else { return false }
+        guard session.interaction != .editingText else { return false }
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.keyCode == 53, mods.isEmpty {
+            if session.interaction != .passive || session.armedToolID != nil {
+                session.disarm()
+                self.session = session
+                refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+            } else {
+                hide()
+            }
+            return true
+        }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if mods == .command, key == "z" {
+            undo()
+            return true
+        }
+        if mods == [.command, .shift], key == "z" {
+            redo()
+            return true
+        }
+        if mods == .command, event.keyCode == 51 {
+            clearTurnMarks()
+            return true
+        }
+        return false
     }
 
     /// Mouse movement updates the hit flag immediately. The 30 Hz timer only advances the clock
@@ -240,6 +327,8 @@ final class WhiteboardGlassOverlay {
                 if session.hasLatentEmptyPress || session.interaction == .drawing {
                     session.pointerUp(at: point, tools: tools)
                     presentEditorIfNeeded(session, on: panel)
+                    self.session = session
+                    savePersistentMarks()
                 }
             case .mouseMoved:
                 // A move with the button up is not the stroke. A move with the button down
@@ -291,6 +380,8 @@ final class WhiteboardGlassOverlay {
         case .leftMouseUp:
             session.pointerUp(at: point, tools: tools)
             presentEditorIfNeeded(session, on: panel)
+            self.session = session
+            savePersistentMarks()
         case .scrollWheel:
             let factor = event.scrollingDeltaY > 0 ? 1.08 : 0.92
             session.zoom(by: factor, around: point)
@@ -339,6 +430,7 @@ final class WhiteboardGlassOverlay {
             session.cancelTextEdit()
         }
         self.session = session
+        if commit { savePersistentMarks() }
         let point = localPoint(NSEvent.mouseLocation, on: panel)
         applyPolicy(session.policy(at: point, panelSize: panelSize(panel), tools: tools, editorBounds: editorBounds(session), visible: visible), on: panel)
         refresh(pointer: point)
@@ -387,6 +479,44 @@ final class WhiteboardGlassOverlay {
         return WhiteboardEditorFrame.bounds(around: mark.bounds)
     }
 
+    private func savePersistentMarks() {
+        guard !TopBarStyle.isSnapshot, let url = persistentStoreURL, let session else { return }
+        let persistentOnly = session.projection().objects.filter { $0.scope == "persistent" }
+        let projection = WhiteboardSceneProjection(
+            displayID: session.display.displayID,
+            width: session.display.width,
+            height: session.display.height,
+            backingScale: session.display.backingScale,
+            objects: persistentOnly
+        )
+        let base = VoiceVisualScene(sessionId: "whiteboard", turnId: "persistent", generationId: "persistent")
+        guard let merged = try? WhiteboardSceneLink.merge(projection, into: base) else { return }
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? WhiteboardSceneStore.save(merged, to: url)
+    }
+
+    private func restorePersistentMarks() {
+        guard !TopBarStyle.isSnapshot, let url = persistentStoreURL,
+              FileManager.default.fileExists(atPath: url.path),
+              var session,
+              let loaded = try? WhiteboardSceneStore.load(from: url) else { return }
+        _ = WhiteboardSceneLink.adopt(loaded, on: &session)
+        self.session = session
+    }
+
+    private static func defaultStoreURL() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Zeus/whiteboard-scene.json")
+    }
+
+    private static func screenUnderPointer() -> NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(pointer) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+    }
+
     private static func visibleRect(on screen: NSScreen) -> WhiteboardRect {
         let full = screen.frame
         let live = screen.visibleFrame
@@ -419,8 +549,22 @@ final class WhiteboardGlassOverlay {
     }
 
     private static func displayFrame(panel: NSPanel) -> WhiteboardDisplayFrame {
-        WhiteboardDisplayFrame(displayID: 1, globalX: Double(panel.frame.origin.x), globalY: Double(panel.frame.origin.y),
-                               width: Double(panel.frame.width), height: Double(panel.frame.height), backingScale: 2)
+        if let screen = panel.screen
+            ?? NSScreen.screens.first(where: { $0.frame.equalTo(panel.frame) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first {
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            return WhiteboardDisplayFrame(
+                displayID: number?.uint32Value ?? 1,
+                globalX: Double(panel.frame.origin.x), globalY: Double(panel.frame.origin.y),
+                width: Double(panel.frame.width), height: Double(panel.frame.height),
+                backingScale: Double(screen.backingScaleFactor))
+        }
+        return WhiteboardDisplayFrame(
+            displayID: 1,
+            globalX: Double(panel.frame.origin.x), globalY: Double(panel.frame.origin.y),
+            width: Double(panel.frame.width), height: Double(panel.frame.height),
+            backingScale: Double(panel.backingScaleFactor))
     }
 }
 

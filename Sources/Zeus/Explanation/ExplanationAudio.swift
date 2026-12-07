@@ -106,13 +106,32 @@ final class ExplanationSpeechRenderQueue {
     }
 }
 
+struct ExplanationRawSpeechMarker: Sendable {
+    var kind: SystemSpeechMarkerFact.Kind
+    var utf16Location: Int
+    var utf16Length: Int
+    var byteSampleOffset: Int
+}
+
 /// A fake writer can deliver synthetic PCM without requesting an installed voice,
 /// playing sound, contacting a provider, or opening any capture device.
 @MainActor
 protocol ExplanationSpeechWriting: AnyObject {
     func write(text: String, voiceIdentifier: String?, language: String,
                receive: @escaping @Sendable (AVAudioBuffer) -> Void) throws
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               receiveMarkers: @escaping @Sendable ([ExplanationRawSpeechMarker]) -> Void) throws
     func stop()
+}
+
+extension ExplanationSpeechWriting {
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               receiveMarkers: @escaping @Sendable ([ExplanationRawSpeechMarker]) -> Void) throws {
+        _ = receiveMarkers
+        try write(text: text, voiceIdentifier: voiceIdentifier, language: language, receive: receive)
+    }
 }
 
 enum ExplanationSystemVoices {
@@ -145,6 +164,12 @@ private final class InstalledSystemSpeechWriter: ExplanationSpeechWriting {
 
     func write(text: String, voiceIdentifier: String?, language: String,
                receive: @escaping @Sendable (AVAudioBuffer) -> Void) throws {
+        try write(text: text, voiceIdentifier: voiceIdentifier, language: language, receive: receive, receiveMarkers: { _ in })
+    }
+
+    func write(text: String, voiceIdentifier: String?, language: String,
+               receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+               receiveMarkers: @escaping @Sendable ([ExplanationRawSpeechMarker]) -> Void) throws {
         // Enumerate installed voices only. An explicit unavailable choice fails;
         // no default provider chain, asset installer or network service is invoked.
         let installed = AVSpeechSynthesisVoice.speechVoices()
@@ -155,10 +180,84 @@ private final class InstalledSystemSpeechWriter: ExplanationSpeechWriting {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        synthesizer.write(utterance, toBufferCallback: receive)
+        Self.writeUtterance(utterance, with: synthesizer, receive: receive, receiveMarkers: receiveMarkers)
+    }
+
+    private nonisolated static func writeUtterance(
+        _ utterance: AVSpeechUtterance,
+        with synthesizer: AVSpeechSynthesizer,
+        receive: @escaping @Sendable (AVAudioBuffer) -> Void,
+        receiveMarkers: @escaping @Sendable ([ExplanationRawSpeechMarker]) -> Void
+    ) {
+        synthesizer.write(utterance, toBufferCallback: receive) { markers in
+            var converted: [ExplanationRawSpeechMarker] = []
+            converted.reserveCapacity(markers.count)
+            for marker in markers {
+                let kind: SystemSpeechMarkerFact.Kind
+                switch marker.mark {
+                case .word: kind = .word
+                case .sentence: kind = .sentence
+                case .phoneme: kind = .phoneme
+                default: continue
+                }
+                let range = marker.textRange
+                guard range.location != NSNotFound, range.length > 0, marker.byteSampleOffset >= 0 else { continue }
+                converted.append(ExplanationRawSpeechMarker(
+                    kind: kind,
+                    utf16Location: range.location,
+                    utf16Length: range.length,
+                    byteSampleOffset: marker.byteSampleOffset
+                ))
+            }
+            if !converted.isEmpty {
+                receiveMarkers(converted)
+            }
+        }
     }
 
     func stop() { synthesizer.stopSpeaking(at: .immediate) }
+}
+
+private final class ExplanationMarkerCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private let text: String
+    private var raw: [ExplanationRawSpeechMarker] = []
+    private var bytesPerSecond: Double = 0
+
+    init(text: String) {
+        self.text = text
+    }
+
+    func append(_ markers: [ExplanationRawSpeechMarker]) {
+        lock.withLock {
+            let remaining = SystemSpeechMarkerAlignment.maxMarkers - raw.count
+            guard remaining > 0 else { return }
+            raw.append(contentsOf: markers.prefix(remaining))
+        }
+    }
+
+    func recordFormat(_ format: AVAudioFormat) {
+        let bytesPerFrame = Double(format.streamDescription.pointee.mBytesPerFrame)
+        let rate = bytesPerFrame * format.sampleRate
+        guard rate.isFinite, rate > 0 else { return }
+        lock.withLock {
+            if bytesPerSecond <= 0 { bytesPerSecond = rate }
+        }
+    }
+
+    func alignment(duration: Double) -> [ExplanationAlignmentMark] {
+        let (collected, rate) = lock.withLock { (raw, bytesPerSecond) }
+        guard !collected.isEmpty, rate > 0, duration.isFinite, duration > 0 else { return [] }
+        let facts = collected.map { item in
+            SystemSpeechMarkerFact(
+                kind: item.kind,
+                utf16Location: item.utf16Location,
+                utf16Length: item.utf16Length,
+                time: Double(item.byteSampleOffset) / rate
+            )
+        }
+        return SystemSpeechMarkerAlignment.sentenceWordMarks(text: text, markers: facts, duration: duration)
+    }
 }
 
 /// Synchronous bounded sink on the synthesis callback: no per-buffer Task backlog,
@@ -178,11 +277,13 @@ final class ExplanationPCMSink: @unchecked Sendable {
     private var completion: (@Sendable (Result<ExplanationPreparedAudio, Error>) -> Void)?
     /// Real provider word timings, computed from the final clip duration. Empty for providers with none.
     private let alignment: @Sendable (Double) -> [ExplanationAlignmentMark]
+    private let onFormat: (@Sendable (AVAudioFormat) -> Void)?
 
     init(request: ExplanationSpeechRequest, root: URL = FileManager.default.temporaryDirectory,
          alignment: @escaping @Sendable (Double) -> [ExplanationAlignmentMark] = { _ in [] },
+         onFormat: (@Sendable (AVAudioFormat) -> Void)? = nil,
          completion: @escaping @Sendable (Result<ExplanationPreparedAudio, Error>) -> Void) throws {
-        self.request = request; self.completion = completion; self.alignment = alignment
+        self.request = request; self.completion = completion; self.alignment = alignment; self.onFormat = onFormat
         directory = root.appendingPathComponent("zeus-explanation-" + UUID().uuidString, isDirectory: true)
         url = directory.appendingPathComponent("speech.caf")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
@@ -224,6 +325,7 @@ final class ExplanationPCMSink: @unchecked Sendable {
                 }
                 if file == nil {
                     format = incoming
+                    onFormat?(incoming)
                     file = try AVAudioFile(forWriting: url, settings: incoming.settings,
                                            commonFormat: incoming.commonFormat, interleaved: incoming.isInterleaved)
                     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -280,11 +382,17 @@ final class SystemExplanationSpeechOutput: SpeechOutputProvider {
         let voiceIdentifier = selectedVoice().flatMap { $0.isEmpty ? nil : $0 }
         let id = UUID(); active = id
         let cancellation = ExplanationSynthesisCancellation()
+        let collector = ExplanationMarkerCollector(text: request.speech.text)
         defer { cancellation.cancel(); writer.stop(); active = nil }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 do {
-                    let sink = try ExplanationPCMSink(request: request, root: temporaryRoot) { result in
+                    let sink = try ExplanationPCMSink(
+                        request: request,
+                        root: temporaryRoot,
+                        alignment: { duration in collector.alignment(duration: duration) },
+                        onFormat: { format in collector.recordFormat(format) }
+                    ) { result in
                         continuation.resume(with: result)
                     }
                     cancellation.install(sink)
@@ -295,8 +403,13 @@ final class SystemExplanationSpeechOutput: SpeechOutputProvider {
                     }
                     cancellation.setTimer(timer)
                     do {
-                        try writer.write(text: request.speech.text, voiceIdentifier: voiceIdentifier,
-                                         language: language) { buffer in sink.receive(buffer) }
+                        try writer.write(
+                            text: request.speech.text,
+                            voiceIdentifier: voiceIdentifier,
+                            language: language,
+                            receive: { buffer in sink.receive(buffer) },
+                            receiveMarkers: { markers in collector.append(markers) }
+                        )
                     } catch { sink.abort(error) }
                 } catch { continuation.resume(throwing: error) }
             }
@@ -348,6 +461,8 @@ private final class NativeExplanationMediaPlayer: NSObject, ExplanationMediaPlay
 final class ExplanationAudioPlayer {
     typealias Factory = @MainActor (URL) throws -> any ExplanationMediaPlaying
     var onObservation: ((ExplanationPlaybackObservation) -> Void)?
+    /// Fired when a live audio output device change triggers a beat restart from the beginning.
+    var onOutputDeviceRecovery: ((String) -> Void)?
     /// Window visibility is not proof of display-link delivery: occlusion may
     /// suspend the native link without a SwiftUI disappearance notification.
     var externalDisplayClockActive = false {
@@ -360,10 +475,16 @@ final class ExplanationAudioPlayer {
     }
     private let factory: Factory
     private let monotonicNow: () -> ContinuousClock.Instant
+    private let watchOutputDevice: Bool
     private var lastExternalObservation: ContinuousClock.Instant?
     private var prepared: [UUID: ExplanationPreparedAudio] = [:]
     private var ticket: ExplanationPlaybackTicket?
+    private var activeAudio: ExplanationAudioChunk?
+    private var activeRate: Double = 1.0
+    private var emittedHighWaterPosition: Double = 0
     private var player: (any ExplanationMediaPlaying)?
+    private var recovery = PointingFailureRecovery()
+    private var outputWatchToken: DefaultOutputWatch.Token?
     private var clockTask: Task<Void, Never>?
     private var observations: [ExplanationPlaybackObservation] = []
     private var observationTask: Task<Void, Never>?
@@ -373,6 +494,7 @@ final class ExplanationAudioPlayer {
     init(factory: Factory? = nil, monotonicNow: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.factory = factory ?? { try NativeExplanationMediaPlayer(file: $0) }
         self.monotonicNow = monotonicNow
+        self.watchOutputDevice = (factory == nil)
     }
 
     func register(_ audio: ExplanationPreparedAudio) throws {
@@ -389,7 +511,12 @@ final class ExplanationAudioPlayer {
         prepared[id] = nil
     }
 
-    func stopAll() { discardObservations(); stopCurrent(); prepared.removeAll() }
+    func stopAll() {
+        stopWatchingOutputDevice()
+        discardObservations()
+        stopCurrent()
+        prepared.removeAll()
+    }
 
     func execute(_ command: ExplanationPlaybackCommand) {
         switch command {
@@ -407,7 +534,13 @@ final class ExplanationAudioPlayer {
                 guard player.duration.isFinite, player.duration > 0,
                       abs(player.duration - audio.duration) <= max(0.05, 2 / audio.sampleRate)
                 else { throw ExplanationAudioError.invalidPlayback }
-                self.ticket = ticket; self.player = player
+                self.ticket = ticket; self.activeAudio = audio; self.activeRate = rate; self.player = player
+                let currentDevice = watchOutputDevice
+                    ? (DefaultOutput.current().map { "audio-\($0)" } ?? "audio-unknown")
+                    : "synthetic-output"
+                recovery = PointingFailureRecovery()
+                _ = recovery.beginBeat(.init(id: audio.beatID, index: 0), deviceID: currentDevice)
+                if watchOutputDevice { startWatchingOutputDevice() }
                 player.onFinish = { [weak self] success in self?.finished(ticketID: ticket.id, success: success) }
                 player.rate = Float(rate); player.currentTime = position
                 guard player.play() else { throw ExplanationAudioError.invalidPlayback }
@@ -421,14 +554,63 @@ final class ExplanationAudioPlayer {
         case .pause(let ticketID):
             guard ticket?.id == ticketID, let player else { return }
             player.pause(); clockTask?.cancel(); clockTask = nil
-            emit(.init(ticketID: ticketID, position: player.currentTime, state: .paused))
+            let reported = min(player.duration, max(player.currentTime, emittedHighWaterPosition))
+            emittedHighWaterPosition = reported
+            emit(.init(ticketID: ticketID, position: reported, state: .paused))
         case .stop(let ticketID):
             guard ticket?.id == ticketID else { return }
             discardObservations()
             stopCurrent()
         case let .setRate(ticketID, rate):
             guard ticket?.id == ticketID, rate.isFinite, (0.5...2).contains(rate) else { return }
+            activeRate = rate
             player?.rate = Float(rate)
+        }
+    }
+
+    /// Rebuilds the active media player at beat start when the audio output route changes mid-sentence.
+    func handleOutputDeviceChange(to deviceID: String) {
+        guard let currentTicket = ticket, let currentAudio = activeAudio, player?.isPlaying == true else { return }
+        let decision = recovery.outputDeviceChanged(to: deviceID)
+        guard case .rebuildAndResume(_, _, let startPosition) = decision.order else { return }
+        if case .outputDeviceChanged(let message) = decision.notice {
+            onOutputDeviceRecovery?(message)
+        }
+        guard let owned = prepared[currentAudio.id] else { return }
+        clockTask?.cancel(); clockTask = nil
+        player?.onFinish = nil; player?.stop(); player = nil
+        do {
+            let rebuilt = try factory(owned.file)
+            self.player = rebuilt
+            rebuilt.onFinish = { [weak self] success in self?.finished(ticketID: currentTicket.id, success: success) }
+            rebuilt.rate = Float(activeRate)
+            rebuilt.currentTime = startPosition
+            guard rebuilt.play() else { throw ExplanationAudioError.invalidPlayback }
+            _ = recovery.playerRebuilt()
+            observeClock()
+            startFallbackClock()
+        } catch {
+            let failPosition = max(startPosition, emittedHighWaterPosition)
+            stopCurrent()
+            emit(.init(ticketID: currentTicket.id, position: failPosition,
+                       state: .failed("Narration playback is unavailable after output change.")))
+        }
+    }
+
+    private func startWatchingOutputDevice() {
+        guard outputWatchToken == nil else { return }
+        outputWatchToken = DefaultOutputWatch.shared.subscribe { [weak self] in
+            let nextID = DefaultOutput.current().map { "audio-\($0)" } ?? "audio-unknown"
+            Task { @MainActor [weak self] in
+                self?.handleOutputDeviceChange(to: nextID)
+            }
+        }
+    }
+
+    private func stopWatchingOutputDevice() {
+        if let token = outputWatchToken {
+            DefaultOutputWatch.shared.unsubscribe(token)
+            outputWatchToken = nil
         }
     }
 
@@ -438,7 +620,10 @@ final class ExplanationAudioPlayer {
         guard let ticket, let player, player.isPlaying else { return }
         let position = player.currentTime
         guard position.isFinite, position >= 0 else { finished(ticketID: ticket.id, success: false); return }
-        emit(.init(ticketID: ticket.id, position: min(position, player.duration), state: .playing))
+        _ = recovery.tick(elapsed: position)
+        let reported = min(player.duration, max(position, emittedHighWaterPosition))
+        emittedHighWaterPosition = reported
+        emit(.init(ticketID: ticket.id, position: reported, state: .playing))
     }
 
     func observeDisplayClock() {
@@ -456,7 +641,7 @@ final class ExplanationAudioPlayer {
 
     private func finished(ticketID: UUID, success: Bool) {
         guard ticket?.id == ticketID, let player else { return }
-        let position = success ? player.duration : player.currentTime
+        let position = success ? player.duration : min(player.duration, max(player.currentTime, emittedHighWaterPosition))
         stopCurrent()
         emit(.init(ticketID: ticketID, position: position,
                    state: success ? .finished : .failed("Narration playback failed.")))
@@ -465,7 +650,9 @@ final class ExplanationAudioPlayer {
     private func stopCurrent() {
         clockTask?.cancel(); clockTask = nil
         lastExternalObservation = nil
-        ticket = nil; player?.onFinish = nil; player?.stop(); player = nil
+        emittedHighWaterPosition = 0
+        ticket = nil; activeAudio = nil; player?.onFinish = nil; player?.stop(); player = nil
+        stopWatchingOutputDevice()
     }
 
     private func startFallbackClock() {

@@ -110,18 +110,25 @@ final class PointingController {
         var probe: @Sendable (CGPoint) async -> PointingRawTarget? = { point in
             await MainActor.run { PointingTargetProbe.hitTest(atQuartzPoint: point) }
         }
-        /// The focused text input's Quartz frame, for the explanation card. Runs off the main actor.
+        /// The focused text input's Quartz frame, for the explanation card. Main actor only (AX rule).
         var focusedInput: @Sendable () async -> CGRect? = {
-            await Task.detached(priority: .userInitiated) { PointingTargetProbe.focusedInputFrame() }.value
+            await MainActor.run { PointingTargetProbe.focusedInputFrame() }
         }
+        /// True when the currently focused control is a password or secret input. Main actor only.
+        var isFocusedSecure: () -> Bool = { PointingTargetProbe.isFocusedElementSecure() }
         var enabled: () -> Bool = { PointingSettings.enabled }
         var sendScreenshot: () -> Bool = { PointingSettings.sendScreenshot }
         var drawWhileHeld: () -> Bool = { PointingSettings.drawWhileHeld }
         var textEntryEnabled: () -> Bool = { PointingSettings.textEntry }
+        var memoryEnabled: () -> Bool = { SettingsStore.shared.bool("pointing.memory.enabled") }
         /// Opens an allowlisted app. Tests replace this. A refused proposal never reaches it.
         var openBundle: (String) -> Bool = { bundle in
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return false }
             return NSWorkspace.shared.open(url)
+        }
+        /// Opens an explicitly confirmed HTTPS URL. Tests replace this. Unconfirmed URLs never reach it.
+        var openURL: (URL) -> Bool = { url in
+            NSWorkspace.shared.open(url)
         }
         /// One `[ZEUS] pointing-trace` line per turn. Offsets only; never text or image data.
         /// `fputs` does not drain the main queue. `NSLog` does, and that drain ran a Swift job
@@ -180,6 +187,10 @@ final class PointingController {
     private struct TurnStorage {
         var session = PointingSession()
         var actionTools = PointingActionTools()
+        var sessionMemory = PointingSessionMemory(enabled: false)
+        var activeMemorySessionID: UUID?
+        var pendingURLConfirmations: [String: (url: URL, host: String, summary: String)] = [:]
+        var awaitingGuidance: (tool: PointingProposal.Tool, summary: String)?
         var metrics = Metrics()
         var trace = PointingTrace()
         var candidatesForTest: [PointingTargetCandidate] = []
@@ -399,6 +410,7 @@ final class PointingController {
         removeSystemObservers()
         textEntry.hide()
         confirmationCard.hide()
+        clearSessionMemory()
         PointingTargetProbe.prepareHitTest = nil
         PointingTargetProbe.finishHitTest = nil
         let cancelID = attempt
@@ -752,7 +764,11 @@ final class PointingController {
         stopWatching()
         if let pendingID = confirmationCard.activeCardID {
             _ = actionTools.decline(pendingID)
+            pendingURLConfirmations.removeValue(forKey: pendingID)
         }
+        actionTools = PointingActionTools()
+        pendingURLConfirmations.removeAll()
+        awaitingGuidance = nil
         confirmationCard.hide()
         if resetPTT { onPTTStateChanged?(false, false) }
         explanation.desktopTurn = nil
@@ -956,7 +972,9 @@ final class PointingController {
         }
         let inputFrame = await services.focusedInput()
         let inputArea = inputFrame.flatMap { mapper.convert($0, from: .ax, to: .screen, context: MapContext()) }
-        return .init(context: context, snapshot: services.sendScreenshot() ? snapshot : nil,
+        let deliveredSnapshot = services.sendScreenshot() ? snapshot : nil
+        rememberTurnSnapshotIfOptedIn(deliveredSnapshot)
+        return .init(context: context, snapshot: deliveredSnapshot,
                      displayID: capture?.currentDisplay.displayID ?? displays.first(where: { $0.frame.contains(release) })?.id,
                      inputArea: inputArea, pointer: release, resolveDeixis: resolver)
     }
@@ -1277,7 +1295,7 @@ final class PointingController {
         let candidates = candidatesForTest.map {
             PointingProposalCandidate(id: $0.id, isSecure: $0.isSecure, label: $0.label ?? "")
         }
-        let focusedSecure = candidatesForTest.contains { $0.isSecure }
+        let focusedSecure = services.isFocusedSecure() || candidatesForTest.contains { $0.isSecure }
         let decisions = performProposals(drafts, candidates: candidates, focusedSecure: focusedSecure, sink: actionSink)
         admittedProposalsThisTurn += decisions.filter {
             if case .refused = $0 { return false }
@@ -1285,28 +1303,69 @@ final class PointingController {
         }.count
         if case .confirming(let card) = actionTools.phase {
             confirmationCard.show(card, near: services.mouseLocation())
+        } else if showNextPendingURLConfirmation() {
+            return
         } else if case .refused(let refusal) = actionTools.phase {
             onNotice?(.hint(refusal.explanation))
             if refusal.reason == .secureField { say?(refusal.explanation) }
         }
     }
 
+    @discardableResult
+    private func showNextPendingURLConfirmation() -> Bool {
+        guard let nextID = pendingURLConfirmations.keys.sorted().first,
+              let pendingURL = pendingURLConfirmations[nextID] else { return false }
+        confirmationCard.showURLConfirmation(
+            id: nextID,
+            host: pendingURL.host,
+            summary: pendingURL.summary,
+            near: services.mouseLocation()
+        )
+        return true
+    }
+
     private func acceptConfirmation(_ id: String) {
-        let focusedSecure = candidatesForTest.contains { $0.isSecure }
+        if let pending = pendingURLConfirmations.removeValue(forKey: id) {
+            if services.openURL(pending.url) {
+                onNotice?(.hint("Opened \(pending.host)."))
+            } else {
+                onNotice?(.hint("Could not open \(pending.host)."))
+            }
+            _ = showNextPendingURLConfirmation()
+            return
+        }
+        let wasClipboard: Bool
+        if case .confirming(let card) = actionTools.phase, card.id == id, card.kind == .writeClipboard {
+            wasClipboard = true
+        } else {
+            wasClipboard = false
+        }
+        let focusedSecure = services.isFocusedSecure() || candidatesForTest.contains { $0.isSecure }
         let phase = actionTools.accept(id, focusedFieldIsSecure: focusedSecure, sink: actionSink)
         switch phase {
         case .indicated(let indicator) where indicator.state == .done:
-            onNotice?(.hint(indicator.summary))
+            if wasClipboard && canUndoClipboard {
+                onNotice?(.hint("\(indicator.summary) (Undo copy available in Zeus menu.)"))
+            } else {
+                onNotice?(.hint(indicator.summary))
+            }
         case .refused(let refusal):
             onNotice?(.hint(refusal.explanation))
             if refusal.reason == .secureField { say?(refusal.explanation) }
         default:
             break
         }
+        _ = showNextPendingURLConfirmation()
     }
 
     private func declineConfirmation(_ id: String) {
+        if pendingURLConfirmations.removeValue(forKey: id) != nil {
+            onNotice?(.hint("Link cancelled."))
+            _ = showNextPendingURLConfirmation()
+            return
+        }
         _ = actionTools.decline(id)
+        _ = showNextPendingURLConfirmation()
     }
 
     /// The allowlist runs first. A refusal does not insert, copy, or open an app.
@@ -1318,19 +1377,105 @@ final class PointingController {
         for decision in decisions {
             _ = actionTools.offer(decision, sink: sink)
             switch decision {
+            case .guide(let proposal):
+                awaitingGuidance = (tool: proposal.tool, summary: proposal.summary)
+                onNotice?(.hint(proposal.summary))
             case .proceed(let proposal, _) where proposal.tool == .openApp:
                 if let bundle = proposal.arguments["bundleID"] {
-                    _ = services.openBundle(bundle)
+                    let opened = services.openBundle(bundle)
+                    onNotice?(.hint(opened ? "Opened \(proposal.summary)." : "Could not open \(proposal.summary)."))
                 }
             case .askHost(let proposal, let host):
-                if proposal.tool == .openURL, !host.isEmpty {
-                    onNotice?(.hint("Ready to open \(host)."))
+                if proposal.tool == .openURL, !host.isEmpty,
+                   let raw = proposal.arguments["url"],
+                   let url = URL(string: raw),
+                   url.scheme?.lowercased() == "https",
+                   url.user == nil,
+                   url.password == nil {
+                    pendingURLConfirmations[proposal.id] = (url: url, host: host, summary: proposal.summary)
                 }
             default:
                 break
             }
         }
         return decisions
+    }
+
+    var canUndoClipboard: Bool { actionSink.previousClipboard != nil }
+
+    @discardableResult
+    func undoClipboardWrite() -> Bool {
+        guard actionSink.undoClipboard() else { return false }
+        onNotice?(.hint("Restored previous clipboard."))
+        return true
+    }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        explanation.applyScreenSharePolicy(visibleInShare: visibleInShare)
+        confirmationCard.applyScreenSharePolicy(visibleInShare: visibleInShare)
+    }
+
+    func setSessionMemoryEnabled(_ enabled: Bool) {
+        var memory = turnMemory.pointer.pointee.sessionMemory
+        if enabled {
+            memory.enable()
+        } else {
+            memory.disable()
+            turnMemory.pointer.pointee.activeMemorySessionID = nil
+        }
+        turnMemory.pointer.pointee.sessionMemory = memory
+    }
+
+    func clearSessionMemory() {
+        var memory = turnMemory.pointer.pointee.sessionMemory
+        memory.quit()
+        turnMemory.pointer.pointee.activeMemorySessionID = nil
+        turnMemory.pointer.pointee.sessionMemory = memory
+    }
+
+    func sessionMemoryListing(now: Date = Date()) -> PointingSessionMemory.Listing {
+        var memory = turnMemory.pointer.pointee.sessionMemory
+        let listing = memory.list(at: now)
+        turnMemory.pointer.pointee.sessionMemory = memory
+        return listing
+    }
+
+    private func rememberTurnSnapshotIfOptedIn(_ snapshot: ExplanationScreenSnapshot?) {
+        let optedIn = services.memoryEnabled()
+        var memory = turnMemory.pointer.pointee.sessionMemory
+        guard optedIn else {
+            if memory.enabled {
+                memory.disable()
+                turnMemory.pointer.pointee.activeMemorySessionID = nil
+                turnMemory.pointer.pointee.sessionMemory = memory
+            }
+            return
+        }
+        if !memory.enabled { memory.enable() }
+        let now = Date()
+        let sessionID: UUID
+        if let active = turnMemory.pointer.pointee.activeMemorySessionID {
+            sessionID = active
+        } else {
+            let fresh = UUID()
+            _ = memory.beginSession(id: fresh, at: now)
+            turnMemory.pointer.pointee.activeMemorySessionID = fresh
+            sessionID = fresh
+        }
+        if let data = snapshot?.jpegData, !data.isEmpty {
+            _ = memory.rememberSnapshot(id: UUID(), bytes: data, sessionID: sessionID, at: now)
+        }
+        turnMemory.pointer.pointee.sessionMemory = memory
+    }
+
+    private var pendingURLConfirmations: [String: (url: URL, host: String, summary: String)] {
+        get { turnMemory.pointer.pointee.pendingURLConfirmations }
+        set { turnMemory.pointer.pointee.pendingURLConfirmations = newValue }
+    }
+
+    private var awaitingGuidance: (tool: PointingProposal.Tool, summary: String)? {
+        get { turnMemory.pointer.pointee.awaitingGuidance }
+        set { turnMemory.pointer.pointee.awaitingGuidance = newValue }
     }
 
     /// A click on the admitted ring moves to the next step. A miss stays on this step.
@@ -1340,9 +1485,11 @@ final class PointingController {
         guard session.state == .guiding, session.guide != nil else { return false }
         let transition = session.guideClick(at: PointerGuidePoint(x: screen.x, y: screen.y))
         if transition.effects.contains(.showGuideStep), let step = session.guide?.current {
+            if awaitingGuidance?.tool == .awaitClick { awaitingGuidance = nil }
             let caption = PointerGuideCaptionSplit.boltText(step.caption) ?? "Here"
             _ = marker.flight(CGPoint(x: step.bolt.x, y: step.bolt.y), caption)
         } else if transition.to == .idle {
+            awaitingGuidance = nil
             marker.idle()
         }
         return true
@@ -1376,6 +1523,10 @@ final class PointingController {
         handleLiveProposals(drafts)
     }
 
+    func acceptConfirmationForTest(_ id: String) {
+        acceptConfirmation(id)
+    }
+
     func declineConfirmationForTest(_ id: String) {
         declineConfirmation(id)
     }
@@ -1396,6 +1547,14 @@ final class PointingController {
         if !flightLaunched, let scene = explanation.scene { revealed(scene, fallback: true) }
         if !flightLaunched { marker.idle() }
         if session.state != .guiding { _ = session.send(.turnCompleted) }
+        _ = GuidancePrivacyLog.entry(
+            eventID: "pointing-turn-\(metrics.turns)",
+            durationMs: max(0, Int(((metrics.firstAudioAt ?? services.now()) - (metrics.releaseAt ?? services.now())) * 1000)),
+            count: metrics.turns,
+            category: "pointing",
+            body: "completed",
+            droppedFrames: metrics.droppedSamples
+        )
         emitTrace(.completed)
     }
 
@@ -1410,4 +1569,14 @@ final class PointingController {
         emitTrace(.empty)
         _ = session.send(.cleanedUp)
     }
+}
+
+/// Settings and menu bridge for RAM-only `PointingSessionMemory` and clipboard undo.
+@MainActor
+enum PointingSessionMemoryBridge {
+    static var setEnabled: (Bool) -> Void = { _ in }
+    static var clear: () -> Void = {}
+    static var summary: () -> String = { "No in-memory pointing snapshots." }
+    static var canUndoClipboard: () -> Bool = { false }
+    static var undoClipboard: () -> Bool = { false }
 }

@@ -12,7 +12,6 @@ import ZeusCore
 final class MenuBarTrueToneController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
     private var choice: MenuBarTrueToneChoice
     private var readout = MenuBarTrueToneReadout.make(reading: .unreadable, enabled: false)
     private var timer: Timer?
@@ -23,7 +22,6 @@ final class MenuBarTrueToneController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
         self.choice = Self.storedChoice()
         super.init()
     }
@@ -32,7 +30,6 @@ final class MenuBarTrueToneController: NSObject {
         guard !running else { return }
         running = true
         choice = Self.storedChoice()
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         if choice.enabled {
             beginWatching()
         } else {
@@ -87,21 +84,17 @@ final class MenuBarTrueToneController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         if readout.iconOnly {
             guard claimed else { return }
             claimed = false
-            button.title = ""
-            item.length = NSStatusItem.squareLength
-            button.imagePosition = quietImagePosition
-            button.setAccessibilityLabel(MenuBarTrueTone.iconLabel)
-            button.toolTip = MenuBarTrueTone.iconLabel
+            coordinator.set(nil, for: .trueTone)
         } else {
             claimed = true
-            button.title = readout.title
-            item.length = NSStatusItem.variableLength
-            button.imagePosition = .imageLeading
-            button.setAccessibilityLabel(readout.accessibilityLabel)
-            button.toolTip = readout.accessibilityLabel
+            coordinator.set(
+                MenuBarStatusContribution(title: readout.title, accessibilityLabel: readout.accessibilityLabel),
+                for: .trueTone
+            )
         }
     }
 

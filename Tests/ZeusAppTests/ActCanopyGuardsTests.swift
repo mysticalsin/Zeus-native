@@ -30,7 +30,30 @@ struct ActCanopyGuardsTests {
         #expect(spoken.isEmpty)
     }
 
+    @Test func earbudsPresenterStaysQuietWhenOptInLightIsOff() {
+        let store = SettingsStore.shared
+        let previous = store.string("lights.earbuds")
+        defer { store.set("lights.earbuds", previous) }
+        store.set("lights.earbuds", "false")
+
+        let topBar = makeTopBar(cuesEnabled: true)
+        let presenter = EarbudsNotchPresenter()
+        presenter.topBar = topBar
+        var spoken: [String] = []
+        presenter.say = { spoken.append($0) }
+
+        presenter.present(EarbudsCueFacts(name: "AirPods Pro", connected: true), id: "output-42", speak: true)
+
+        #expect(topBar.cue == nil)
+        #expect(spoken.isEmpty)
+    }
+
     @Test func earbudsPresenterRespectsProtectedNotchCueAndSpeaksOnlyWhenShown() {
+        let store = SettingsStore.shared
+        let previous = store.string("lights.earbuds")
+        defer { store.set("lights.earbuds", previous) }
+        store.set("lights.earbuds", "true")
+
         let topBar = makeTopBar(cuesEnabled: true)
         topBar.setCueForSnapshot(.volume(0.5, muted: false))
         let presenter = EarbudsNotchPresenter()
@@ -73,6 +96,11 @@ struct ActCanopyGuardsTests {
     }
 
     @Test func aBlankIdAndAnEmptySessionDoNotPublishLevels() {
+        let store = SettingsStore.shared
+        let previous = store.string("lights.earbuds")
+        defer { store.set("lights.earbuds", previous) }
+        store.set("lights.earbuds", "true")
+
         let topBar = makeTopBar(cuesEnabled: true)
         let presenter = EarbudsNotchPresenter()
         presenter.topBar = topBar

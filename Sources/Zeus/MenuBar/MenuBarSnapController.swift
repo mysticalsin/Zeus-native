@@ -51,6 +51,15 @@ final class MenuBarSnapController: NSObject {
         }
     }
 
+    func setPresetName(_ rawName: String) {
+        let next = MenuBarSnap.preset(named: rawName)
+        guard next != preset else { return }
+        preset = next
+        if !TopBarStyle.isSnapshot {
+            UserDefaults.standard.set(rawName, forKey: MenuBarSnap.presetNameKey)
+        }
+    }
+
     private func actionItem(_ row: MenuBarSnapMenu.Item) -> NSMenuItem {
         let item = NSMenuItem(title: row.title, action: #selector(snap(_:)), keyEquivalent: "")
         item.target = self

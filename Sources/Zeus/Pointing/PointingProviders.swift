@@ -170,47 +170,62 @@ final class PointingAnthropicProvider: ExplanationModelProviding {
             try Self.request(input, key: key, model: chosenModel)
         }.value
         try Task.checkCancellation()
-        let events = Self.stream(request, sessionID: input.scene.sessionID, turnID: input.turnID,
-                                 sceneID: input.scene.sceneID, baseRevision: input.scene.revision,
-                                 profile: input.pointing.map { .v3(candidateIDs: $0.candidateIDs) } ?? .v1)
-        for try await event in events {
-            try Task.checkCancellation()
-            try await receive(event)
-        }
+        try await Self.readEvents(
+            request,
+            sessionID: input.scene.sessionID,
+            turnID: input.turnID,
+            sceneID: input.scene.sceneID,
+            baseRevision: input.scene.revision,
+            profile: input.pointing.map { .v3(candidateIDs: $0.candidateIDs) } ?? .v1,
+            deliver: receive
+        )
     }
 
-    /// The byte loop runs off the main actor and hands validated events over; the consumer
-    /// applies them on the main actor. A turn is at most 64 small events, so the buffer is bounded.
-    nonisolated static func stream(_ request: URLRequest, sessionID: UUID, turnID: UUID, sceneID: UUID,
-                                   baseRevision: Int, profile: ExplanationWireProfile) -> AsyncThrowingStream<ExplanationEvent, Error> {
-        AsyncThrowingStream(ExplanationEvent.self, bufferingPolicy: .unbounded) { continuation in
-            let task = Task {
-                let session = URLSession(configuration: PointingHTTP.configuration(timeout: 60),
-                                         delegate: ExplanationNoRedirects(), delegateQueue: nil)
-                defer { session.invalidateAndCancel() }
-                do {
-                    let (bytes, response) = try await session.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse else { throw ExplanationProviderError.invalidResponse }
-                    guard http.statusCode == 200 else {
-                        let body = await PointingHTTP.errorBody(bytes)
-                        throw ExplanationProviderError.classified(.classify(httpStatus: http.statusCode, body: body), provider: "Anthropic")
-                    }
-                    var parser = try ExplanationAnthropicStream(sessionID: sessionID, turnID: turnID, sceneID: sceneID,
-                                                                baseRevision: baseRevision, profile: profile)
-                    var line = Data()
-                    for try await byte in bytes {
-                        try Task.checkCancellation()
-                        line.append(byte)
-                        guard byte == 10 else { continue }
-                        for event in try parser.append(line) { continuation.yield(event) }
-                        line.removeAll(keepingCapacity: true)
-                    }
-                    if !line.isEmpty { _ = try parser.append(line) }
-                    try parser.finish()
-                    continuation.finish()
-                } catch { continuation.finish(throwing: mapped(error)) }
+    /// Runs the byte and SSE loop off the main actor, awaiting delivery of each validated event
+    /// so consumer backpressure bounds memory without an unbounded buffer.
+    nonisolated static func readEvents(
+        _ request: URLRequest,
+        sessionID: UUID,
+        turnID: UUID,
+        sceneID: UUID,
+        baseRevision: Int,
+        profile: ExplanationWireProfile,
+        deliver: @escaping @MainActor (ExplanationEvent) async throws -> Void
+    ) async throws {
+        let session = URLSession(configuration: PointingHTTP.configuration(timeout: 60),
+                                 delegate: ExplanationNoRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { throw ExplanationProviderError.invalidResponse }
+            guard http.statusCode == 200 else {
+                let body = await PointingHTTP.errorBody(bytes)
+                throw ExplanationProviderError.classified(.classify(httpStatus: http.statusCode, body: body), provider: "Anthropic")
             }
-            continuation.onTermination = { _ in task.cancel() }
+            var parser = try ExplanationAnthropicStream(sessionID: sessionID, turnID: turnID, sceneID: sceneID,
+                                                        baseRevision: baseRevision, profile: profile)
+            var line = Data()
+            for try await byte in bytes {
+                try Task.checkCancellation()
+                guard line.count <= 131_072 else { throw ExplanationProviderError.invalidResponse }
+                line.append(byte)
+                guard byte == 10 else { continue }
+                let events = try parser.append(line)
+                line.removeAll(keepingCapacity: true)
+                for event in events {
+                    try Task.checkCancellation()
+                    try await deliver(event)
+                }
+            }
+            if !line.isEmpty {
+                for event in try parser.append(line) {
+                    try Task.checkCancellation()
+                    try await deliver(event)
+                }
+            }
+            try parser.finish()
+        } catch {
+            throw mapped(error)
         }
     }
 
@@ -238,10 +253,12 @@ final class PointingModelRouter: ExplanationModelProviding {
     var onFirstToken: ((PointingProviderPath, Double) -> Void)?
     var onFailure: ((PointingProviderPath, Error) -> Void)?
     private let adapters: [PointingProviderPath: any ExplanationModelProviding]
+    private let localOnly: () -> Bool
     private let now: () -> TimeInterval
 
     init(anyLLM: @escaping ExplanationHTTPProvider.Configuration, localOnly: @escaping () -> Bool,
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.localOnly = localOnly
         self.now = now
         adapters = [
             .anthropicElevenLabs: PointingAnthropicProvider(),
@@ -257,8 +274,15 @@ final class PointingModelRouter: ExplanationModelProviding {
 
     func respond(_ request: ExplanationModelRequest,
                  receive: @escaping @MainActor (ExplanationEvent) async throws -> Void) async throws {
-        var lastError: Error = ExplanationProviderError.notConfigured
+        let restrictLocal = localOnly()
+        var lastError: Error = restrictLocal ? ExplanationProviderError.localEndpointRequired : ExplanationProviderError.notConfigured
         for path in order {
+            if restrictLocal && path != .zeusSetup {
+                let error = ExplanationProviderError.localEndpointRequired
+                onFailure?(path, error)
+                lastError = error
+                continue
+            }
             guard let adapter = adapters[path] else { continue }
             activePath = path
             let started = now()
@@ -473,14 +497,19 @@ final class PointingSpeechRouter: SpeechOutputProvider {
     private let system: any SpeechOutputProvider
     private let elevenLabs: any SpeechOutputProvider
     private let openAI: any SpeechOutputProvider
+    private let localOnly: () -> Bool
 
     init(system: any SpeechOutputProvider = SystemExplanationSpeechOutput(),
          elevenLabs: any SpeechOutputProvider = PointingElevenLabsSpeech(),
-         openAI: any SpeechOutputProvider = PointingOpenAISpeech()) {
-        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI
+         openAI: any SpeechOutputProvider = PointingOpenAISpeech(),
+         localOnly: @escaping () -> Bool = { false }) {
+        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI; self.localOnly = localOnly
     }
 
     func render(_ request: ExplanationSpeechRequest) async throws -> ExplanationPreparedAudio {
+        if localOnly() {
+            return try await system.render(request)
+        }
         let vendor: (any SpeechOutputProvider)?
         switch path {
         case .anthropicElevenLabs: vendor = elevenLabs
@@ -506,6 +535,7 @@ final class PointingProviders {
     let speech: PointingSpeechRouter
     private(set) var book = PointingLatencyBook()
     private let health: PointingProviderHealth
+    private let localOnly: () -> Bool
     private let anyLLMComplete: () -> Bool
     private let choice: () -> PointingProviderChoice
     private let now: () -> TimeInterval
@@ -517,8 +547,9 @@ final class PointingProviders {
          anyLLMComplete: @escaping () -> Bool, choice: @escaping () -> PointingProviderChoice = { PointingSettings.providerChoice },
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          health: PointingProviderHealth = PointingProviderHealth()) {
+        self.localOnly = localOnly
         model = PointingModelRouter(anyLLM: anyLLM, localOnly: localOnly)
-        speech = PointingSpeechRouter()
+        speech = PointingSpeechRouter(localOnly: localOnly)
         self.anyLLMComplete = anyLLMComplete; self.choice = choice; self.now = now; self.health = health
         model.onFirstToken = { [weak self] path, seconds in
             self?.firstTokenByPath[path] = seconds
@@ -536,19 +567,26 @@ final class PointingProviders {
     /// Returns them (empty means nothing is configured).
     @discardableResult
     func prepareTurn() async -> [PointingProviderPath] {
-        let credentials = PointingCredentials.available(anyLLMComplete: anyLLMComplete())
+        let restrictLocal = localOnly()
         let selected = choice()
-        let candidates = selected.path.map { [$0] } ?? PointingProviderSelector.defaultOrder.filter { credentials.contains($0) }
-        let healthy = selected == .auto ? health.cachedResults(for: candidates) : [:]
-        if selected == .auto, !candidates.isEmpty {
-            let probeTargets = candidates
-            let healthRef = health
-            Task { @MainActor in _ = await healthRef.results(for: probeTargets) }
-        }
-        let order = PointingProviderSelector.order(choice: selected, credentials: credentials, health: healthy,
+        let order: [PointingProviderPath]
+        if restrictLocal {
+            let allowsLocal = (selected == .auto || selected == .zeusSetup) && anyLLMComplete()
+            order = allowsLocal ? [.zeusSetup] : []
+        } else {
+            let credentials = PointingCredentials.available(anyLLMComplete: anyLLMComplete())
+            let candidates = selected.path.map { [$0] } ?? PointingProviderSelector.defaultOrder.filter { credentials.contains($0) }
+            let healthy = selected == .auto ? health.cachedResults(for: candidates) : [:]
+            if selected == .auto, !candidates.isEmpty {
+                let probeTargets = candidates
+                let healthRef = health
+                Task { @MainActor in _ = await healthRef.results(for: probeTargets) }
+            }
+            order = PointingProviderSelector.order(choice: selected, credentials: credentials, health: healthy,
                                                    latency: book, now: now())
+        }
         model.order = order
-        speech.path = order.first ?? .zeusSetup
+        speech.path = restrictLocal ? .zeusSetup : (order.first ?? .zeusSetup)
         activeSpeechPath = order.first
         firstTokenByPath = [:]
         return order

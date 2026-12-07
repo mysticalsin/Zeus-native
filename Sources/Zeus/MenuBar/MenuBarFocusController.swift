@@ -12,8 +12,6 @@ import ZeusCore
 final class MenuBarFocusController: NSObject {
     private let item: NSStatusItem
     private let button: NSStatusBarButton
-    private let quietImagePosition: NSControl.ImagePosition
-    private let quietFont: NSFont?
     private var choice: MenuBarFocusChoice
     private var state: MenuBarFocusState = .unknown
     private var readout = MenuBarFocus.readout(state: .unknown, enabled: false)
@@ -25,8 +23,6 @@ final class MenuBarFocusController: NSObject {
     init(item: NSStatusItem, button: NSStatusBarButton) {
         self.item = item
         self.button = button
-        self.quietImagePosition = button.imagePosition
-        self.quietFont = button.font
         self.choice = Self.storedChoice()
         super.init()
     }
@@ -109,26 +105,18 @@ final class MenuBarFocusController: NSObject {
     }
 
     private func applyIcon() {
+        let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
         if readout.iconOnly {
-            guard let appliedTitle else { return }
-            if button.title == appliedTitle {
-                item.length = NSStatusItem.squareLength
-                button.title = ""
-                button.imagePosition = quietImagePosition
-                button.font = quietFont
-                button.setAccessibilityLabel(MenuBarFocus.iconLabel)
-                button.toolTip = MenuBarFocus.iconLabel
-            }
-            self.appliedTitle = nil
+            guard appliedTitle != nil else { return }
+            appliedTitle = nil
+            coordinator.set(nil, for: .focus)
             return
         }
         appliedTitle = readout.title
-        item.length = NSStatusItem.variableLength
-        button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        button.title = readout.title
-        button.imagePosition = .imageLeading
-        button.setAccessibilityLabel(readout.accessibilityLabel)
-        button.toolTip = readout.accessibilityLabel
+        coordinator.set(
+            MenuBarStatusContribution(title: readout.title, accessibilityLabel: readout.accessibilityLabel),
+            for: .focus
+        )
     }
 
     private func switchItem() -> NSMenuItem {

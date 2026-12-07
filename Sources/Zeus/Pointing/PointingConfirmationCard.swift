@@ -23,8 +23,23 @@ final class PointingConfirmationCardController {
     }
 
     func show(_ card: PointingActionCard, near point: CGPoint) {
+        present(.action(card), near: point)
+    }
+
+    func showURLConfirmation(id: String, host: String, summary: String, near point: CGPoint) {
+        present(.openURL(id: id, host: host, summary: summary), near: point)
+    }
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        self.visibleInShare = visibleInShare
+        if let panel {
+            ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
+        }
+    }
+
+    private func present(_ presentation: PointingConfirmationPresentation, near point: CGPoint) {
         hide()
-        activeID = card.id
+        activeID = presentation.id
         let size = CGSize(width: 320, height: 112)
         let origin = Self.frameOrigin(near: point, size: size)
         let rect = NSRect(origin: origin, size: size)
@@ -44,9 +59,9 @@ final class PointingConfirmationCardController {
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         ZeusWindowSharing.apply(to: created, visibleInShare: visibleInShare, surface: .zeusStandard)
 
-        let id = card.id
+        let id = presentation.id
         let view = PointingConfirmationCardView(
-            card: card,
+            presentation: presentation,
             onAccept: { [weak self] in
                 self?.hide()
                 self?.onAccept?(id)
@@ -103,6 +118,56 @@ final class PointingConfirmationCardController {
     }
 }
 
+private enum PointingConfirmationPresentation {
+    case action(PointingActionCard)
+    case openURL(id: String, host: String, summary: String)
+
+    var id: String {
+        switch self {
+        case .action(let card): card.id
+        case .openURL(let id, _, _): id
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .action(let card): card.kind == .writeClipboard ? "doc.on.clipboard" : "text.cursor"
+        case .openURL: "safari"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .action(let card):
+            switch card.kind {
+            case .writeClipboard: "Copy to clipboard"
+            case .insertText: "Insert text"
+            }
+        case .openURL(_, let host, _):
+            "Open \(host)"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .action(let card): card.summary
+        case .openURL(_, _, let summary): summary
+        }
+    }
+
+    var acceptLabel: String {
+        switch self {
+        case .action(let card):
+            switch card.kind {
+            case .writeClipboard: "Copy"
+            case .insertText: "Insert"
+            }
+        case .openURL:
+            "Open"
+        }
+    }
+}
+
 private enum PointingConfirmationMonitors {
     nonisolated static func installEscape(_ onEscape: @escaping @MainActor @Sendable () -> Void) -> [Any] {
         var installed: [Any] = []
@@ -129,36 +194,22 @@ private final class PointingConfirmationPanel: NSPanel {
 }
 
 private struct PointingConfirmationCardView: View {
-    let card: PointingActionCard
+    let presentation: PointingConfirmationPresentation
     let onAccept: () -> Void
     let onDecline: () -> Void
-
-    private var title: String {
-        switch card.kind {
-        case .writeClipboard: "Copy to clipboard"
-        case .insertText: "Insert text"
-        }
-    }
-
-    private var acceptLabel: String {
-        switch card.kind {
-        case .writeClipboard: "Copy"
-        case .insertText: "Insert"
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: card.kind == .writeClipboard ? "doc.on.clipboard" : "text.cursor")
+                Image(systemName: presentation.symbol)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.bolt)
-                Text(title)
+                Text(verbatim: presentation.title)
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.cloudPrimary)
                 Spacer(minLength: 4)
             }
-            Text(card.summary)
+            Text(verbatim: presentation.summary)
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(Theme.cloudSecondary)
                 .lineLimit(2)
@@ -171,7 +222,7 @@ private struct PointingConfirmationCardView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Color.white.opacity(0.08)))
-                Button(acceptLabel, action: onAccept)
+                Button(presentation.acceptLabel, action: onAccept)
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.storm)
@@ -185,7 +236,7 @@ private struct PointingConfirmationCardView: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.94)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(title): \(card.summary)")
+        .accessibilityLabel("\(presentation.title): \(presentation.summary)")
     }
 }
 
@@ -211,12 +262,14 @@ final class LivePointingActionSink: PointingActionSink {
         board.setString(text, forType: .string)
     }
 
-    func undoClipboard() {
-        guard let previous = previousClipboard else { return }
+    @discardableResult
+    func undoClipboard() -> Bool {
+        guard let previous = previousClipboard else { return false }
         let board = NSPasteboard.general
         board.clearContents()
         board.setString(previous, forType: .string)
         previousClipboard = nil
+        return true
     }
 
     nonisolated func insertText(_ text: String) {
@@ -230,7 +283,7 @@ final class LivePointingActionSink: PointingActionSink {
     }
 
     private static func insertTextOnMain(_ text: String) {
-        guard AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted(), !PointingTargetProbe.isFocusedElementSecure() else { return }
         let system = AXUIElementCreateSystemWide()
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,

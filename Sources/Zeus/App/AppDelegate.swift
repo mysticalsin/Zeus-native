@@ -198,6 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GeminiLiveController.shared.stop()
         KevSidecarController.shared.shutdown()
         MachineGlanceModel.shared.stopAll()
+        SystemFocusNotchController.shared.stop()
+        LockScreenCoordinator.shared.willQuit()
+        ListeningModeController.shared.switchChanged(on: false)
+        pointing?.clearSessionMemory()
     }
 
     /// A voice saved outside the app (a script, another ZEUS) is picked up when the app comes forward.
@@ -288,6 +292,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trueTone.start()
             menuBarTrueTone = trueTone
         }
+        MenuBarToolkitBridge.setMeter = { [weak self] meter, on in self?.menuBarMeters?.set(meter, on: on) }
+        MenuBarToolkitBridge.setSound = { [weak self] lane, on in self?.menuBarSound?.set(lane, on: on) }
+        MenuBarToolkitBridge.setFocus = { [weak self] on in self?.menuBarFocus?.setEnabled(on) }
+        MenuBarToolkitBridge.setBrightness = { [weak self] on in self?.menuBarBrightness?.setEnabled(on) }
+        MenuBarToolkitBridge.setNightShift = { [weak self] on in self?.menuBarNightShift?.setEnabled(on) }
+        MenuBarToolkitBridge.setTrueTone = { [weak self] on in self?.menuBarTrueTone?.setEnabled(on) }
+        MenuBarToolkitBridge.setClipboard = { [weak self] on in self?.menuBarClipboard?.setEnabled(on) }
+        MenuBarToolkitBridge.setAppSwitcher = { [weak self] on in self?.menuBarAppSwitcher?.setEnabled(on) }
+        MenuBarToolkitBridge.setSnap = { [weak self] on in self?.menuBarSnap?.setEnabled(on) }
+        MenuBarToolkitBridge.setSnapPreset = { [weak self] name in self?.menuBarSnap?.setPresetName(name) }
         if on(.notchUI) { ScreenCornerOverlay.shared.start() }
         // A permission cue is eligible for a system notification, which reads SettingsStore.shared (migration
         // writes), so a QA startup never wires it.
@@ -307,6 +321,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             topBarServices = TopBarServices(model: topBar)
             topBarServices.notchIsOpen = { [weak self] in self?.notch.model.presentation != .closed }
             topBarServices.start()
+            OutputListController.shared.topBar = topBar
+            ListeningModeController.shared.switchChanged(on: SettingsStore.shared.bool(EarbudsSwitchForwarder.modeID))
+            SystemFocusNotchController.shared.launch(topBar: topBar)
+            LockScreenCoordinator.shared.launch(topBar: topBar)
         }
         // Continuity: a cue from Zeus when Beamer moves your keyboard to another machine.
         if on(.beamer) {
@@ -1645,8 +1663,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             anyLLM: { (AIConnections.shared.anyLLM, AIConnections.shared.anyLLMCredential()) },
             localOnly: { FeatureSettings.bool("explanation.localOnly", default: false) },
             anyLLMComplete: { AIConnections.shared.anyLLM.isComplete })
+        providers.speech.onFallback = { [weak self] path, _ in
+            self?.topBar.show(.hint("Using Mac voice instead of \(path.title)."))
+        }
+        let pointingPlayer = ExplanationAudioPlayer()
+        pointingPlayer.onOutputDeviceRecovery = { [weak self] message in
+            self?.topBar.show(.hint(message))
+        }
         // In memory only: a desktop session is never written to disk.
         let controller = ExplanationController(provider: providers.model, speechProvider: providers.speech,
+            player: pointingPlayer,
             microphone: ExplanationMicrophone(acquire: acquireMic, release: releaseMic), acquireAudio: acquireAudio, releaseAudio: releaseAudio)
         controller.reduceMotion = Motion.reduced
         controller.localInput = dictation?.whisperKit
@@ -1658,6 +1684,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pointing = PointingController(explanation: controller, marker: marker,
             prepare: { await providers.prepareTurn() },
             recordAudio: { providers.recordFirstAudio(secondsSinceRelease: $0) })
+        pointing.setSessionMemoryEnabled(SettingsStore.shared.bool("pointing.memory.enabled"))
         pointing.say = { [weak self] text in self?.voice?.say(text) }
         controller.microphone.onLevelChanged = { [weak self] level in
             guard let self else { return }
@@ -1683,6 +1710,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.topBar.show(.permission("Pointing needs Input Monitoring or Accessibility to see the hold keys.", pane: "Privacy_ListenEvent"))
         }
         self.pointing = pointing; pointingProviders = providers
+        PointingSurfaceBridge.shared = pointing
+        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
+        PointingSessionMemoryBridge.setEnabled = { [weak pointing] enabled in
+            pointing?.setSessionMemoryEnabled(enabled)
+        }
+        PointingSessionMemoryBridge.clear = { [weak pointing] in
+            pointing?.clearSessionMemory()
+        }
+        PointingSessionMemoryBridge.summary = { [weak pointing] in
+            guard let listing = pointing?.sessionMemoryListing() else { return "No in-memory pointing snapshots." }
+            let count = listing.snapshots.count
+            return count == 0 ? "No in-memory pointing snapshots." : "\(count) in-memory snapshot\(count == 1 ? "" : "s") (RAM only)."
+        }
+        PointingSessionMemoryBridge.canUndoClipboard = { [weak pointing] in
+            pointing?.canUndoClipboard ?? false
+        }
+        PointingSessionMemoryBridge.undoClipboard = { [weak pointing] in
+            pointing?.undoClipboardWrite() ?? false
+        }
         buddy.onPointingClick = { [weak pointing] point in
             if WalkthroughController.shared.isRunning { return true }
             return pointing?.guideClick(at: point) ?? false
@@ -1750,7 +1796,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let store = try? storeFactory()
         let microphone = ExplanationMicrophone(acquire: acquire, release: release)
+        let player = ExplanationAudioPlayer()
+        player.onOutputDeviceRecovery = { [weak self] message in
+            self?.topBar.show(.hint(message))
+        }
         let controller = ExplanationController(provider: provider, speechProvider: SystemExplanationSpeechOutput(),
+            player: player,
             microphone: microphone, store: store, storeFactory: storeFactory, acquireAudio: acquire, releaseAudio: release)
         controller.localInput = dictation?.whisperKit
         controller.onSubmission = { [weak controller] text in
@@ -1759,6 +1810,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                      conversationID: history.canonicalScene.sessionID)
         }
         explanation = controller
+        ExplanationSurfaceBridge.shared = controller
+        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
         return controller
     }
 
@@ -1847,6 +1900,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             || pointing?.explanation.isBusy == true
             || (pointing != nil && pointing?.state != .idle)
             || pointing?.explanation.overlayVisible == true
+        if PointingSessionMemoryBridge.canUndoClipboard() {
+            let undoCopy = menu.addItem(withTitle: "Undo Last Pointing Copy", action: #selector(undoPointingCopyFromMenu), keyEquivalent: "")
+            undoCopy.target = self
+            undoCopy.isEnabled = true
+        }
         menu.autoenablesItems = false
         menu.addItem(.separator())
         menu.addItem(ScreenShareQuickToggle.menuItem(target: self, action: #selector(toggleScreenShareFromMenu)))
@@ -1901,7 +1959,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard on(.teleprompter) else { return }
         PrompterHub.shared.toggle()
     }
-    @objc private func stopSpeakingFromMenu() { pointing?.interrupt(); explanation?.stop(); voice?.stopSpeaking() }
+    @objc private func stopSpeakingFromMenu() {
+        pointing?.interrupt()
+        explanation?.stop()
+        voice?.stopSpeaking()
+        WhiteboardGlassOverlay.shared.clearTurnMarks()
+    }
+    @objc private func undoPointingCopyFromMenu() {
+        _ = PointingSessionMemoryBridge.undoClipboard()
+    }
     @objc private func openSettingsFromMenu() { showSettings() }
     @objc private func toggleScreenShareFromMenu() {
         guard ScreenShareQuickToggle.allowMenuAction() else { return }
@@ -2199,6 +2265,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case MaintenanceModels.cleanerReminderEnabledSettingID,
                  MaintenanceModels.cleanerReminderIntervalSettingID:
                 MaintenanceController.shared.syncCleanerReminder(topBar: self?.topBar)
+            case "lights.airDrop", "lights.screenshot":
+                self?.topBarServices?.updateIntakeWatcher()
+            case EarbudsSwitchForwarder.presenceID:
+                if store.bool(id) {
+                    self?.earbudsWatch.poll()
+                } else {
+                    self?.earbudsNotch.updateStatus(nil)
+                }
+            case EarbudsSwitchForwarder.modeID:
+                EarbudsSwitchForwarder.forward(
+                    id: id,
+                    value: store.bool(id),
+                    presence: nil,
+                    mode: ListeningModeController.shared
+                )
+            case SystemFocusNotchController.settingID:
+                SystemFocusNotchController.shared.settingChanged(store.bool(id))
+            case "lights.musicWingsHold":
+                self?.topBar.musicWingsHoldPolicyChanged()
+            case LockScreenCoordinator.enabledID,
+                 LockScreenCoordinator.showTrackDetailsID,
+                 LockScreenCoordinator.lyricsID:
+                LockScreenCoordinator.shared.settingsChanged()
+            case "pointing.memory.enabled":
+                PointingSessionMemoryBridge.setEnabled(store.bool(id))
             default:
                 if id.hasPrefix("shortcut.util.") {
                     KeyboardUtilityController.shared.sync()
@@ -2318,7 +2409,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || ((PolyglotController.shared.isListening || PolyglotController.shared.isStarting)
                     && PolyglotController.shared.activeSource != .system)
             MeetingState.refresh(ownMicInUse: ownMic)
-            earbudsWatch.poll()
+            SystemFocusNotchController.shared.refreshDetailsHidden()
+            if options.bool(EarbudsSwitchForwarder.presenceID) {
+                earbudsWatch.poll()
+            } else if topBar.earbudsStatus != nil {
+                earbudsNotch.updateStatus(nil)
+            }
             let agents = Dictionary(grouping: notch.model.sessions, by: \.agent).map { "\($0.key) · \($0.value.count)" }.sorted()
             let nextAgents: (Bool, String) = agents.isEmpty ? (false, "None yet") : (true, agents.joined(separator: ", "))
             let currentAgents = options.statusOverrides["diag.agents"]

@@ -53,6 +53,9 @@ struct FeaturesSettingsPage: View {
     @AppStorage("prompterWindow.private") private var hideFromSharing = true
     @AppStorage("prompterWindow.mirror") private var mirror = false
     @AppStorage("prompterWindow.countdown") private var countdown = true
+    @State private var heyClickyRevision = 0
+    @State private var installedVoices: [(id: String, label: String)] = []
+    @State private var explanationVoiceID = UserDefaults.standard.string(forKey: ExplanationSystemVoices.preferenceKey) ?? ""
 
     var body: some View {
         GSPageHeading(section: .features, subtitle: "What Zeus does on its own, and how far it may go.")
@@ -151,6 +154,7 @@ struct FeaturesSettingsPage: View {
 
     private var desktopPointingCard: some View {
         let pointingOn = store.bool("pointing.enabled")
+        let warnings = pointingShortcutWarnings
         return GSCard("Desktop pointing") {
             GSToggleRow(symbol: "hand.point.up.left", title: "Enable desktop pointing",
                         text: "Hold the pointing keys, ask about what is under your pointer, and Zeus rings it and answers aloud. Nothing is captured until you hold the keys.",
@@ -164,6 +168,11 @@ struct FeaturesSettingsPage: View {
             }
             .disabled(!pointingOn)
             .opacity(pointingOn ? 1 : 0.5)
+            if pointingOn, !warnings.isEmpty {
+                ForEach(warnings, id: \.self) { warning in
+                    GSInfo(text: warning)
+                }
+            }
             GSDivider()
             GSToggleRow(symbol: "scribble.variable", title: "Draw while held",
                         text: "Leaves a trail on the screen while you hold the pointing keys. Clicks still reach your apps.",
@@ -195,7 +204,60 @@ struct FeaturesSettingsPage: View {
             GSToggleRow(symbol: "globe", title: "Use Fn+Control for dictation",
                         text: "Sets the dictation key to Fn+Control. Turning it off puts your previous dictation key back.",
                         isOn: store.boolBinding("pointing.dictationFnControl"))
+            GSDivider()
+            GSToggleRow(symbol: "cursorarrow.motionlines", title: "Show Zeus next to cursor",
+                        text: "Anchors summoned presence panels near the pointer instead of the notch.",
+                        isOn: store.boolBinding("presence.nearCursor"))
+            GSDivider()
+            GSToggleRow(symbol: "pencil.tip.crop.circle", title: "Screen annotation overlay",
+                        text: "Allows temporary callout annotations on screen when you ask.",
+                        isOn: store.boolBinding("annotate.enabled"))
+            GSDivider()
+            GSToggleRow(symbol: "memorychip", title: "Keep pointing snapshots in memory",
+                        text: "Keeps up to three pointing snapshots in RAM for ten minutes.",
+                        isOn: store.boolBinding("pointing.memory.enabled"))
+                .disabled(!pointingOn)
+                .opacity(pointingOn ? 1 : 0.5)
+            if store.bool("pointing.memory.enabled") {
+                let _ = heyClickyRevision
+                GSDivider()
+                GSRow(symbol: "trash", title: "Pointing memory", text: PointingSessionMemoryBridge.summary()) {
+                    Button("Clear") {
+                        PointingSessionMemoryBridge.clear()
+                        heyClickyRevision += 1
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
+            GSDivider()
+            GSRow(symbol: "rectangle.and.pencil.and.ellipsis", title: "Whiteboard glass",
+                  text: "Transparent click-through drawing glass over the active display.") {
+                let _ = heyClickyRevision
+                HStack(spacing: 8) {
+                    Button(WhiteboardGlassOverlay.shared.isVisible ? "Hide glass" : "Open glass") {
+                        WhiteboardGlassOverlay.shared.toggle()
+                        heyClickyRevision += 1
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Clear turn marks") {
+                        WhiteboardGlassOverlay.shared.clearTurnMarks()
+                        heyClickyRevision += 1
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
         }
+    }
+
+    private var pointingShortcutWarnings: [String] {
+        ShortcutConflicts.pointingWarnings(
+            pointing: PointingSettings.shortcut,
+            talk: Preferences.shared.pushToTalk,
+            dictation: DictationSettings.shared.enabled ? DictationSettings.shared.key : nil,
+            chat: ChatHotkeyMonitor.shared.hotkey,
+            doubleControlTextEntry: store.bool("pointing.textEntry"),
+            voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled
+        )
     }
 
     private var visualExplanationCard: some View {
@@ -213,7 +275,70 @@ struct FeaturesSettingsPage: View {
             }
             .disabled(!visualOn)
             .opacity(visualOn ? 1 : 0.5)
+            GSDivider()
+            GSToggleRow(symbol: "lock.shield", title: "Local-only mode",
+                        text: "Allows only local loopback endpoints for visual explanations and pointing.",
+                        isOn: store.boolBinding("explanation.localOnly"))
+            GSDivider()
+            GSRow(symbol: "waveform", title: "Explanation narration voice",
+                  text: "Installed Mac voice used for visual explanation narration.") {
+                GSPopup(selection: explanationVoiceBinding, options: explanationVoiceOptions, label: "Explanation narration voice")
+            }
         }
+        .onAppear {
+            if installedVoices.isEmpty {
+                installedVoices = Self.buildInstalledVoiceChoices()
+            }
+            explanationVoiceID = UserDefaults.standard.string(forKey: ExplanationSystemVoices.preferenceKey) ?? ""
+        }
+    }
+
+    private static func buildInstalledVoiceChoices() -> [(id: String, label: String)] {
+        let raw = ExplanationSystemVoices.installed()
+        var baseCounts: [String: Int] = [:]
+        for choice in raw {
+            let base = "\(choice.name) (\(choice.language))"
+            baseCounts[base, default: 0] += 1
+        }
+        var usedLabels: Set<String> = []
+        return raw.map { choice in
+            let base = "\(choice.name) (\(choice.language))"
+            var label = base
+            if (baseCounts[base] ?? 0) > 1 {
+                let suffix = choice.id.split(separator: ".").last.map(String.init) ?? choice.id
+                label = "\(base) · \(suffix)"
+                if usedLabels.contains(label) {
+                    label = "\(base) · \(choice.id)"
+                }
+            }
+            usedLabels.insert(label)
+            return (id: choice.id, label: label)
+        }
+    }
+
+    private var explanationVoiceOptions: [String] {
+        ["System default"] + installedVoices.map(\.label)
+    }
+
+    private var explanationVoiceBinding: Binding<String> {
+        let choices = installedVoices
+        return Binding(
+            get: {
+                guard !explanationVoiceID.isEmpty,
+                      let match = choices.first(where: { $0.id == explanationVoiceID }) else { return "System default" }
+                return match.label
+            },
+            set: { selected in
+                guard !TopBarStyle.isSnapshot else { return }
+                if let match = choices.first(where: { $0.label == selected }) {
+                    explanationVoiceID = match.id
+                    UserDefaults.standard.set(match.id, forKey: ExplanationSystemVoices.preferenceKey)
+                } else {
+                    explanationVoiceID = ""
+                    UserDefaults.standard.removeObject(forKey: ExplanationSystemVoices.preferenceKey)
+                }
+            }
+        )
     }
 
     private var scribeCard: some View {

@@ -93,12 +93,16 @@ final class BannerAutoDismisser {
 
     private func processBanner(element: AXUIElement) {
         let store = SettingsStore.shared
-        guard store.bool("notify.replaceBanners") else { return }
+        let enabled = store.bool("notify.replaceBanners")
+        let trusted = AXIsProcessTrusted()
+        guard enabled, trusted else { return }
         let ticked = BannerDismissDecision.parseTickedApps(store.string("notify.dismissApps"))
         guard !ticked.isEmpty else { return }
 
-        // Inspect window and find Close action with strict traversal bounds
+        // Inspect window, collect visible text fragments, and find Close action with strict traversal bounds.
         var closeButton: AXUIElement?
+        var fragments: [String] = []
+        collectFragments(from: element, into: &fragments)
 
         var childrenValue: AnyObject?
         if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenValue) == .success,
@@ -109,6 +113,8 @@ final class BannerAutoDismisser {
             while !searchQueue.isEmpty && inspectedCount < 30 {
                 let current = searchQueue.removeFirst()
                 inspectedCount += 1
+
+                collectFragments(from: current, into: &fragments)
 
                 var roleValue: AnyObject?
                 AXUIElementCopyAttributeValue(current, kAXRoleAttribute as CFString, &roleValue)
@@ -140,8 +146,51 @@ final class BannerAutoDismisser {
             }
         }
 
-        if let close = closeButton {
-            AXUIElementPerformAction(close, kAXPressAction as CFString)
+        guard let close = closeButton else { return }
+
+        let mirrored = NotificationsController.shared.items
+        let candidates = mirrored.map { item in
+            BannerDismissMatcher.MirroredCandidate(
+                id: item.id,
+                app: item.app,
+                appDisplayName: NotificationsController.shared.appName(item.app),
+                title: item.title,
+                subtitle: item.subtitle,
+                body: item.body,
+                date: item.date
+            )
+        }
+        let mirroredIDs = Set(mirrored.map(\.id))
+        let matched = BannerDismissMatcher.match(
+            fragments: fragments,
+            candidates: candidates,
+            tickedApps: ticked,
+            now: Date()
+        )
+
+        // Fail closed: dismiss ONLY when matched to a ticked app whose notification Zeus already mirrored.
+        guard BannerDismissDecision.shouldDismiss(
+            app: matched?.app ?? "",
+            autoDismissEnabled: enabled,
+            accessibilityTrusted: trusted,
+            tickedApps: ticked,
+            mirroredIDs: mirroredIDs,
+            notificationID: matched?.id
+        ) else { return }
+
+        AXUIElementPerformAction(close, kAXPressAction as CFString)
+    }
+
+    private func collectFragments(from element: AXUIElement, into fragments: inout [String]) {
+        guard fragments.count < 48 else { return }
+        for attribute in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute] {
+            var value: AnyObject?
+            guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+                  let text = value as? String else { continue }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.count >= 2, fragments.count < 48 {
+                fragments.append(trimmed)
+            }
         }
     }
 }

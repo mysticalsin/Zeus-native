@@ -29,7 +29,7 @@ final class TopBarServices {
     private let eventStore = EKEventStore()
     private var volumeDevice = AudioObjectID(kAudioObjectUnknown)
     private var previousOutputMeta: (symbol: String, name: String)?
-    private var defaultOutputListener: (AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)?
+    private var defaultOutputWatchToken: DefaultOutputWatch.Token?
     private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
     private var lastMuted = false
@@ -77,13 +77,6 @@ final class TopBarServices {
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
-        MusicLaunchBlockerController.shared.sync()
-        SleepBluetoothController.shared.launch()
-        DockUtilityController.shared.sync()
-        MouseUtilityController.shared.sync()
-        KeyboardUtilityController.shared.sync()
-        WindowUtilitiesController.shared.sync()
-        FinderUtilityController.shared.sync()
 
         every(1) { [weak self] in
             self?.tickFocus()
@@ -125,10 +118,9 @@ final class TopBarServices {
         if let systemKeyMonitor { NSEvent.removeMonitor(systemKeyMonitor) }
         flagsMonitor = nil; keyMonitor = nil; systemKeyMonitor = nil
         removeVolumeListeners()
-        if let (addr, block) = defaultOutputListener {
-            var mutable = addr
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &mutable, .main, block)
-            defaultOutputListener = nil
+        if let token = defaultOutputWatchToken {
+            DefaultOutputWatch.shared.unsubscribe(token)
+            defaultOutputWatchToken = nil
         }
         volumeDevice = AudioObjectID(kAudioObjectUnknown)
         hudMonitor?.stop(); hudMonitor = nil
@@ -441,13 +433,10 @@ final class TopBarServices {
     // MARK: Volume (Core Audio listener on the default output)
 
     private func observeVolume() {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.attachVolumeListener() }
-        }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
-            defaultOutputListener = (address, block)
+        defaultOutputWatchToken = DefaultOutputWatch.shared.subscribe { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.attachVolumeListener()
+            }
         }
         attachVolumeListener()
     }
@@ -461,11 +450,7 @@ final class TopBarServices {
     }
 
     private func attachVolumeListener() {
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+        guard let device = DefaultOutput.current(),
               device != volumeDevice else { return }
         let priorMeta = previousOutputMeta
         removeVolumeListeners()
