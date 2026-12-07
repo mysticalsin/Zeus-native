@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Darwin
 import Observation
 import UserNotifications
 import ZeusCore
@@ -53,9 +54,12 @@ final class ZeusWatchRunner {
         defer { ticking = false }
         // The shell tests run off the main thread, with a timeout, before the snapshot is read.
         var shellResults: [String: Bool] = [:]
-        for watch in watches {
+        let snapshotWatches = watches
+        for watch in snapshotWatches {
+            guard watches.contains(where: { $0.id == watch.id }) else { continue }
             guard case .shellTest(let command) = watch.trigger, ZeusWatchVoice.isRunnableTest(command) else { continue }
             let ok = await Self.runTest(command)
+            guard watches.contains(where: { $0.id == watch.id }) else { continue }
             if !ok { armedShell.insert(watch.id) }
             shellResults[command] = ok && armedShell.contains(watch.id)
         }
@@ -132,14 +136,36 @@ final class ZeusWatchRunner {
         var window: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) == .success,
               let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return "" }
+        let axWindow = window as! AXUIElement
         var title: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(unsafeBitCast(window, to: AXUIElement.self), kAXTitleAttribute as CFString, &title) == .success else { return "" }
+        guard AXUIElementCopyAttributeValue(axWindow, kAXTitleAttribute as CFString, &title) == .success else { return "" }
         return title as? String ?? ""
     }
 
-    /// Holds the child so the timeout can end it from another queue.
+    /// Holds the child so timeout escalation cannot signal a reaped PID.
     private final class TestProcess: @unchecked Sendable {
         let process = Process()
+        private let lock = NSLock()
+        private var exited = false
+
+        func markExited() {
+            lock.withLock { exited = true }
+        }
+
+        func terminateIfActive() {
+            lock.withLock {
+                guard !exited, process.isRunning else { return }
+                process.terminate()
+            }
+        }
+
+        func killIfActive() {
+            lock.withLock {
+                guard !exited, process.isRunning else { return }
+                let pid = process.processIdentifier
+                if pid > 0 { _ = Darwin.kill(pid, SIGKILL) }
+            }
+        }
     }
 
     /// Exit 0 within 3 seconds; anything else (including a timeout) is false.
@@ -155,11 +181,16 @@ final class ZeusWatchRunner {
                     continuation.resume(returning: false)
                     return
                 }
-                let killer = DispatchWorkItem { if child.process.isRunning { child.process.terminate() } }
+                let killer = DispatchWorkItem { child.terminateIfActive() }
+                let hardKiller = DispatchWorkItem { child.killIfActive() }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: killer)
+                DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: hardKiller)
                 child.process.waitUntilExit()
+                child.markExited()
                 killer.cancel()
-                continuation.resume(returning: child.process.terminationStatus == 0)
+                hardKiller.cancel()
+                let ok = child.process.terminationReason == .exit && child.process.terminationStatus == 0
+                continuation.resume(returning: ok)
             }
         }
     }

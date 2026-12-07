@@ -12,6 +12,7 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     private let machine: WhisperKitDownloadMachine
     private let lock = NSLock()
     private var loading: Task<PipeBox, Error>?
+    private var loadingID: UInt64 = 0
     private var preparedPipe: PipeBox?
     private var decoding = false
 
@@ -62,9 +63,10 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     public func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard store.isDownloaded else { throw TranscriptionError.notReady(kind) }
+        let pipe = try await loadedPipe().pipe
+        try Task.checkCancellation()
         try claimInference()
         defer { lock.withLock { decoding = false } }
-        let pipe = try await loadedPipe().pipe
         return try await decode(samples: samples, hints: hints, language: language, pipe: pipe)
     }
 
@@ -125,8 +127,10 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
 
     /// Loads and prewarms once; concurrent callers share the one load. A failed load is retried next time.
     private func loadedPipe() async throws -> PipeBox {
-        let task: Task<PipeBox, Error> = lock.withLock {
-            if let loading { return loading }
+        let (task, id): (Task<PipeBox, Error>, UInt64) = lock.withLock {
+            if let loading { return (loading, loadingID) }
+            loadingID &+= 1
+            let nextID = loadingID
             let folder = store.modelFolder.path
             let tokenizers = store.root
             let task = Task {
@@ -134,7 +138,7 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
                                                       verbose: false, prewarm: true, load: true, download: false)))
             }
             loading = task
-            return task
+            return (task, nextID)
         }
         do {
             let result = try await task.value
@@ -143,7 +147,9 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
             }
             return result
         } catch {
-            lock.withLock { loading = nil }
+            lock.withLock {
+                if loadingID == id { loading = nil }
+            }
             throw error
         }
     }

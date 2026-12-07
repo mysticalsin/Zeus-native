@@ -344,7 +344,7 @@ public struct KevDecision: DecisionProvider {
         #if !canImport(FoundationNetworking)
         return { try await AnyLLMHTTPTransport.data(for: $0) }
         #else
-        return { try await URLSession.shared.data(for: $0) }
+        return { try await decisionURLSessionData(for: $0) }
         #endif
     }
 }

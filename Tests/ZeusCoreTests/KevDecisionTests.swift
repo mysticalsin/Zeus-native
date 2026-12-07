@@ -285,4 +285,39 @@ struct KevDecisionTests {
             #expect(KevModelChoice.fromDisplayName(choice.rawValue) == choice)
         }
     }
+
+    @Test func endpointPolicyNormalizerIsIdempotentAndSidecarAlwaysBindsLoopback() {
+        let validInputs = [
+            "",
+            "  ",
+            "http://127.0.0.1:8009",
+            "http://127.0.0.1:8009/",
+            "http://127.0.0.1:8009/v1/systemone",
+            "http://127.0.0.1:8009/v1/models/",
+            "http://localhost:9000/v1/models",
+            "http://[::1]:8009",
+            "https://kev.example.com",
+            "https://KEV.Example.COM/prefix/v1/systemone/",
+            "https://kev.example.com:8443/v1/models",
+        ]
+        for raw in validInputs {
+            guard let normalized = KevEndpointPolicy.normalizeBaseURL(raw) else {
+                Issue.record("expected valid normalization for \(raw)")
+                continue
+            }
+            #expect(KevEndpointPolicy.normalizeBaseURL(normalized.absoluteString) == normalized)
+            #expect(KevEndpointPolicy.normalizeBaseURL(KevEndpointPolicy.systemOneURL(base: normalized).absoluteString) == normalized)
+            #expect(KevEndpointPolicy.normalizeBaseURL(KevEndpointPolicy.modelsURL(base: normalized).absoluteString) == normalized)
+            #expect(AnyLLMEndpointPolicy.permits(normalized))
+            if let port = KevEndpointPolicy.sidecarPort(for: normalized) {
+                #expect(KevEndpointPolicy.isLoopback(normalized))
+                #expect(normalized.scheme == "http")
+                #expect((1024...65535).contains(port))
+                for model in KevModelChoice.allCases {
+                    let args = KevSidecarPlan.pythonServeArguments(model: model, port: port)
+                    #expect(args == ["-m", "kev.serve", "--run", model.rawValue, "--host", "127.0.0.1", "--port", String(port)])
+                }
+            }
+        }
+    }
 }

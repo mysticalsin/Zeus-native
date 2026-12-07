@@ -101,4 +101,28 @@ struct KokoroWhisperOpenAILiveAppTests {
         #expect(KokoroWorker.modelDir(from: defaults).path == custom.path)
         #expect(!KokoroWorker.modelFilesPresent(defaults: defaults))
     }
+
+    @Test func openAILiveBargeInSuppressesLateDeltasUntilNextResponse() {
+        let controller = OpenAILiveController()
+        defer { controller.stop() }
+
+        let gen = controller.beginSyntheticTestSession(outputMode: .kokoro)
+        controller.handleEvent(.responseStarted, generation: gen)
+        controller.handleEvent(.outputText("First reply "), generation: gen)
+        controller.handleEvent(.interrupted, generation: gen)
+        #expect(controller.cancelRequestsSent == 1)
+
+        // Late server deltas arriving after barge-in before the next response must be dropped.
+        controller.handleEvent(.outputText("stale trailing sentence. Still stale."), generation: gen)
+        controller.handleEvent(.outputTranscript("stale trailing"), generation: gen)
+        #expect(controller.kokoroDispatchedSentences.isEmpty)
+        #expect(controller.lastOutputTranscript.isEmpty)
+
+        // Once the next response starts, output flows normally again.
+        controller.handleEvent(.responseStarted, generation: gen)
+        controller.handleEvent(.outputText("Clean answer."), generation: gen)
+        controller.handleEvent(.turnComplete, generation: gen)
+        #expect(controller.kokoroDispatchedSentences == ["Clean answer."])
+        #expect(controller.lastOutputTranscript == "Clean answer.")
+    }
 }

@@ -177,4 +177,106 @@ struct BiometricApprovalTests {
     private func begin(_ gate: inout BiometricApprovalGate, _ id: String) -> Bool {
         gate.userChose(.allow, approvalID: id, enabled: true, sensor: .touchID, now: now) == .prompt("Confirm with Touch ID or Apple Watch.")
     }
+
+    @Test func exhaustiveStateSpaceMaintainsAllSecurityInvariantsAcrossTwoCards() {
+        struct StateKey: Hashable {
+            let failures: Int
+            let locked: Bool
+            let askingID: String?
+            let spentA: Bool
+            let spentB: Bool
+        }
+        func key(of gate: BiometricApprovalGate) -> StateKey {
+            StateKey(
+                failures: gate.failures,
+                locked: gate.locked,
+                askingID: gate.askingID,
+                spentA: gate.spent.contains("a"),
+                spentB: gate.spent.contains("b")
+            )
+        }
+
+        let ids = ["a", "b"]
+        let verdicts: [BiometricVerdict] = [.allow, .deny, .ask]
+        let sensors: [BiometricSensor] = [.touchID, .none, .faceIDReported]
+        let readings: [BiometricReading] = [
+            .matched(.touchID),
+            .matched(.faceIDReported),
+            .matched(.none),
+            .failed(.touchID),
+            .cancelled(.touchID),
+            .unavailable(.touchID),
+            .systemLockout(.touchID),
+            .camera,
+        ]
+
+        var queue: [BiometricApprovalGate] = [BiometricApprovalGate()]
+        var visited: Set<StateKey> = [key(of: queue[0])]
+        var transitions = 0
+
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
+
+            #expect(current.failures < BiometricApproval.failureLimit || current.locked)
+
+            func enqueue(_ next: BiometricApprovalGate) {
+                if current.locked { #expect(next.locked, "lockout must be irreversible") }
+                #expect(current.spent.isSubset(of: next.spent), "spent set must never shrink")
+                let nextKey = key(of: next)
+                if visited.insert(nextKey).inserted {
+                    queue.append(next)
+                }
+            }
+
+            for id in ids {
+                for verdict in verdicts {
+                    for enabled in [false, true] {
+                        for sensor in sensors {
+                            var next = current
+                            let step = next.userChose(verdict, approvalID: id, enabled: enabled, sensor: sensor, now: now)
+                            transitions += 1
+                            if enabled, verdict == .allow {
+                                if current.locked || current.spent.contains(id) || !sensor.isSupported {
+                                    #expect(step != .clearBoth(.allow))
+                                    if case .prompt = step { Issue.record("unexpected prompt for locked/spent/unsupported") }
+                                }
+                            }
+                            if verdict != .allow, let asking = current.askingID, asking != id {
+                                #expect(next.askingID == asking, "other card \(verdict) must not clear active askingID")
+                            }
+                            enqueue(next)
+                        }
+                        var nextDeadline = current
+                        let dStep = nextDeadline.deadline(verdict, approvalID: id, enabled: enabled, now: now)
+                        transitions += 1
+                        if enabled, verdict == .allow {
+                            #expect(dStep == .clearBoth(.deny), "deadline allow with biometric enabled must deny")
+                        }
+                        if let asking = current.askingID, asking != id {
+                            #expect(nextDeadline.askingID == asking, "other card deadline must not clear active askingID")
+                        }
+                        enqueue(nextDeadline)
+                    }
+                }
+                for reading in readings {
+                    var next = current
+                    let step = next.receive(reading, approvalID: id, now: now)
+                    transitions += 1
+                    let mayApprove = !current.locked && current.askingID == id && reading == .matched(.touchID)
+                    if mayApprove {
+                        #expect(step == .clearBoth(.allow))
+                        #expect(next.spent.contains(id))
+                        #expect(next.askingID == nil)
+                    } else {
+                        #expect(step != .clearBoth(.allow), "unauthorized reading \(reading) approved card \(id)")
+                    }
+                    enqueue(next)
+                }
+            }
+        }
+        #expect(visited.count >= 16)
+        #expect(transitions > 500)
+    }
 }

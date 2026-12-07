@@ -103,6 +103,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private var lineEpoch = 0
     private var directGeminiTask: Task<String?, Never>?
     private var systemRendering = false
+    private var systemContinuation: AsyncStream<SystemVoiceRender.Box>.Continuation?
+    private var systemContinuationEpoch = 0
     private var prewarmed: UltronEngine?
     /// When the audio for the line now playing was first ready. Speech-start is measured to this.
     private var audioReadyAt: Date?
@@ -211,17 +213,17 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         ExplanationAudioArbitration.yieldToNewCapture()
         defer { endAnswer() }
         let began = Date()
+        let streamEpoch = speakEpoch
         var first: Played?
         var count = 0
         speakSentences: for await sentence in sentenceStream {
-            switch VoicePathSeam.admitTTS(text: sentence, ownedEpoch: speakEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+            switch VoicePathSeam.admitTTS(text: sentence, ownedEpoch: streamEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
             case .proceed(let text):
-                let epoch = speakEpoch
-                while ProviderPlaybackGate.shared.isPlaying, VoicePathSeam.ttsMayCommit(ownedEpoch: epoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+                while ProviderPlaybackGate.shared.isPlaying, VoicePathSeam.ttsMayCommit(ownedEpoch: streamEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
                     try? await Task.sleep(for: .milliseconds(40))
                 }
-                guard VoicePathSeam.ttsMayCommit(ownedEpoch: epoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) else { break speakSentences }
-                let played = await speakLine(text, began: count == 0 ? began : Date(), epoch: epoch)
+                guard VoicePathSeam.ttsMayCommit(ownedEpoch: streamEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) else { break speakSentences }
+                let played = await speakLine(text, began: count == 0 ? began : Date(), epoch: streamEpoch)
                 if first == nil { first = played }
                 count += 1
             case .drop(.empty):
@@ -230,7 +232,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 break speakSentences
             }
         }
-        while ProviderSentencePump.holds(chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
+        while ProviderSentencePump.holds(chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying),
+              VoicePathSeam.ttsMayCommit(ownedEpoch: streamEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
         return SpeakOutcome(engine: first?.engine.logName ?? "none", voice: first?.voice ?? "", reason: first?.reason ?? "nothing was spoken",
                             firstAudioMs: first?.firstAudioMs, sentences: count)
     }
@@ -318,6 +323,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         directGeminiTask = nil
         chain.stop()
         synthesizer.stopSpeaking(at: .immediate)
+        systemContinuation?.finish()
+        systemContinuation = nil
         PluginAudioPlay.stop()
         systemRendering = false
         spokenPhraseCount = 0
@@ -391,7 +398,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                         return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
                     }
                     let hasDistinctKokoroFallback = steps.contains(.kokoro) && settings.kokoroVoice != voice
-                    if !hasDistinctKokoroFallback, countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    if !hasDistinctKokoroFallback, countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: KokoroWorker.modelFilesPresent() ? .offline : .missingModel) }
                 } else if !steps.contains(.kokoro), let voiceName = await speakSystem(text) {
                     return played(.system, voice: personaVoice, reason: "zeus.synthetic local voice (\(voiceName))", began: began, settings: settings)
                 }
@@ -401,7 +408,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                       !attemptedKokoroVoices.contains(voice) else { continue }
                 attemptedKokoroVoices.insert(voice)
                 guard await speakKokoro(text, voice: voice, speed: settings.kokoroSpeed, began: began) else {
-                    if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: KokoroWorker.modelFilesPresent() ? .offline : .missingModel) }
                     continue
                 }
                 settings.clearProviderPause(.kokoro)
@@ -526,7 +533,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 settings.clearProviderPause(.kokoro)
                 return settings.kokoroVoice
             }
-            if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+            if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: KokoroWorker.modelFilesPresent() ? .offline : .missingModel) }
             return nil
         case .chatterbox:
             if await speakChatterbox(text, began: began) {
@@ -1084,24 +1091,34 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             return name + " (no audio output for the effect)"
         }
         let (stream, continuation) = AsyncStream<SystemVoiceRender.Box>.makeStream()
+        let renderEpoch = lineEpoch
+        systemContinuation?.finish()
+        systemContinuation = continuation
+        systemContinuationEpoch = renderEpoch
         systemRendering = true
+        defer {
+            if systemContinuationEpoch == renderEpoch {
+                systemContinuation = nil
+                systemRendering = false
+            }
+        }
         SystemVoiceRender.render(utterance(), with: synthesizer,
                                  deliver: { continuation.yield($0) }, finished: { continuation.finish() })
-        var gotAudio = false
-        let watchdog = Task { @MainActor in
+        @MainActor final class RenderFlag { var gotAudio = false }
+        let flag = RenderFlag()
+        let watchdog = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            if !gotAudio { continuation.finish() }
+            if !flag.gotAudio || self?.mayCommitAudio() != true { continuation.finish() }
         }
         for await box in stream {
             if !mayCommitAudio() { break }
             if chain.schedule(box.buffer) {
-                if !gotAudio { markAudioReady() }
-                gotAudio = true
+                if !flag.gotAudio { markAudioReady() }
+                flag.gotAudio = true
             }
         }
         watchdog.cancel()
-        systemRendering = false
-        if !gotAudio, mayCommitAudio() {
+        if !flag.gotAudio, mayCommitAudio() {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.
             chain.releaseOutput()
@@ -1223,12 +1240,20 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 continue
             }
             stop()
+            let selfTestEpoch = speakEpoch
+            lineEpoch = selfTestEpoch
+            lineOnStart = nil
+            lineBase = 0
             audioReadyAt = nil
             let began = Date()
             let name = await attempt(engine, line, settings: settings, began: began)
             let ms = audioReadyAt.map { Int($0.timeIntervalSince(began) * 1000) }
             let waitUntil = Date().addingTimeInterval(25)
-            while ProviderSentencePump.holds(chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying) || synthesizer.isSpeaking, Date() < waitUntil { try? await Task.sleep(for: .milliseconds(80)) }
+            while ProviderSentencePump.holds(chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying) || synthesizer.isSpeaking,
+                  Date() < waitUntil,
+                  VoicePathSeam.ttsMayCommit(ownedEpoch: selfTestEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+                try? await Task.sleep(for: .milliseconds(80))
+            }
             let reason = name.map { "spoke with \($0)" } ?? "engine produced no audio"
             rows.append(VoiceSelfTestRow(engine: engine.logName, available: true, reason: reason, spoke: name != nil && ms != nil, firstAudioMs: ms, effectPercent: percent))
         }

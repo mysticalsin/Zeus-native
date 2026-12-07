@@ -1484,6 +1484,37 @@
       "tier": "contract",
       "group": "weather-agenda-bar",
       "scope": "Pass 2 layout for the weather page and the Home agenda list: separate fact chips, night hour symbols, a reserved agenda time column, and two agenda rows. No forecast fetch, no Calendar prompt, no notch window, and no device frame."
+    },
+    {
+      "id": "portable-decision",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "decision",
+      "scope": "Local-first System One decision routing (rules, Kev, paid Jev, Ollama), Kev endpoint/sidecar policy, Jev estimate budget ledger, and 216-case routing truth table. Uses synthetic transports and in-memory stores; no real network or Keychain."
+    },
+    {
+      "id": "native-KevSettingsTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "KevSettingsTests",
+      "file": "Tests/ZeusAppTests/KevSettingsTests.swift",
+      "scope": "Isolated Test Mode IntelligenceCenter blocking all Kev writes/network/sidecar triggers, plus Kev engine display naming and calibrated FastPath confidence threshold. No real network, Keychain, or subprocess."
+    },
+    {
+      "id": "native-WhisperKitEngineTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "WhisperKitEngineTests",
+      "file": "Tests/ZeusAppTests/WhisperKitEngineTests.swift",
+      "scope": "WhisperKitEngine model-on-disk availability marker check, not-ready rejection without downloaded model, and vocabulary prompt token filtering. No model download, CoreML inference, or audio capture."
+    },
+    {
+      "id": "native-FastPathTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "FastPathTests",
+      "file": "Tests/ZeusAppTests/FastPathTests.swift",
+      "scope": "FastPath app index lookup, ambiguity handling, partial revision confirmation, Spotify play-label extraction, and temp-folder bundle scan. No real app launch or control."
     }
   ],
   "features": [
@@ -1829,6 +1860,25 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
               "function": "aBiasOrALongTailDoesNotSetTheListenCue"
+            }
+          ]
+        },
+        {
+          "id": "F01.whisperkit-engine",
+          "check": "native-WhisperKitEngineTests",
+          "acceptance": "WhisperKitEngine reports ready only when all required model folders and completion marker exist, refuses transcription when not downloaded, and filters special tokens out of vocabulary prompts. No downloads or CoreML inference.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/WhisperKitEngineTests.swift",
+              "function": "availabilityFollowsTheModelOnDisk"
+            },
+            {
+              "file": "Tests/ZeusAppTests/WhisperKitEngineTests.swift",
+              "function": "transcribingWithoutAModelIsNotReady"
+            },
+            {
+              "file": "Tests/ZeusAppTests/WhisperKitEngineTests.swift",
+              "function": "vocabularyPromptPassesThroughToTheTokenizer"
             }
           ]
         }
@@ -3655,6 +3705,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
               "function": "twoControlsOrAHiddenFieldOrAStaleReadDoNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "decideIsPermutationInvariantAndFailsClosedOnEveryMissingRequirement"
             }
           ]
         },
@@ -3761,6 +3815,10 @@
             {
               "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
               "function": "anImportedFileCannotTurnTheSwitchOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "exhaustiveStateSpaceMaintainsAllSecurityInvariantsAcrossTwoCards"
             }
           ]
         },
@@ -6396,6 +6454,10 @@
             {
               "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
               "function": "aBlankOrAbsentNotificationIsUnchanged"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "applySatisfiesSetAlgebraAndSingleSettlementProperties"
             }
           ]
         },
@@ -7445,6 +7507,10 @@
             {
               "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
               "function": "kokoroWorkerHonorsExplicitModelDirectoryOverride"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+              "function": "openAILiveBargeInSuppressesLateDeltasUntilNextResponse"
             }
           ]
         },
@@ -8995,6 +9061,95 @@
             {
               "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
               "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "cleanedIsIdempotentBoundedControlFreeAndPreservesNonBlankUnicode"
+            }
+          ]
+        },
+        {
+          "id": "F11.decision-kev-routing",
+          "check": "portable-decision",
+          "acceptance": "DecisionRouter routes Rules -> Kev -> paid Jev -> Ollama across all 216 combinations, skips local Kev and Ollama when constrained while keeping remote HTTPS Kev, never bills paid Jev after a Kev timeout, and KevEndpointPolicy normalizes idempotently while rejecting cleartext non-loopback endpoints and binding the sidecar strictly to 127.0.0.1.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DecisionTests.swift",
+              "function": "localFirstRoutingPrefersKevOverPaidJevAndFallsBackOnFailure"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DecisionTests.swift",
+              "function": "constrainedSkipsLocalKevButAllowsRemoteHTTPSKev"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DecisionTests.swift",
+              "function": "slowFailingKevPastBudgetDoesNotBillJev"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DecisionTests.swift",
+              "function": "exhaustiveDecisionRouterTruthTableCoversAll216Combinations"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/KevDecisionTests.swift",
+              "function": "endpointPolicyPermitsLoopbackAndHTTPSAndNormalizesSuffixes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/KevDecisionTests.swift",
+              "function": "endpointPolicyRejectsCleartextRemoteCredentialsAndUnsafeSchemes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/KevDecisionTests.swift",
+              "function": "kevDecisionDecodesCalibratedSystemOneResponseAtZeroCost"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/KevDecisionTests.swift",
+              "function": "endpointPolicyNormalizerIsIdempotentAndSidecarAlwaysBindsLoopback"
+            }
+          ]
+        },
+        {
+          "id": "F11.kev-settings",
+          "check": "native-KevSettingsTests",
+          "acceptance": "Isolated Settings test mode blocks every Kev preference write, Keychain write, probe, and sidecar action, while IntelligenceCenter names Kev and calibrated Kev confidence clears FastPath's 0.7 threshold.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/KevSettingsTests.swift",
+              "function": "isolatedTestCenterBlocksAllKevWritesNetworkAndSidecarActions"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KevSettingsTests.swift",
+              "function": "intelligenceCenterNamesKevAndFastPathThresholdAllowsCalibratedKev"
+            }
+          ]
+        },
+        {
+          "id": "F11.fast-path",
+          "check": "native-FastPathTests",
+          "acceptance": "FastPath resolves installed apps, asks on ambiguity, refuses stale revised partials, parses Spotify play targets, and scans app bundles in synthetic folders without launching real apps.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "lookupFindsInstalledApps"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "lookupAsksWhenTwoAppsFitEqually"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "resolveOpensAppsAndAsksOrPassesOtherwise"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "aRevisedPartialDoesNotConfirmTheOldApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "spotifyPlayLabels"
+            },
+            {
+              "file": "Tests/ZeusAppTests/FastPathTests.swift",
+              "function": "scanReadsAppBundlesFromAFolder"
             }
           ]
         }
@@ -11230,6 +11385,10 @@
             {
               "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
               "function": "anotherSourceDoesNotDropTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "reconcilePropertiesPreserveMonotonicityAndNumericalBounds"
             }
           ]
         },

@@ -146,7 +146,7 @@ enum CaretLocator {
         guard status == .success, let boundsValue = boundsRef else { return nil }
         guard CFGetTypeID(boundsValue) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
-        let boxed = unsafeBitCast(boundsValue, to: AXValue.self)
+        let boxed = boundsValue as! AXValue
         guard AXValueGetValue(boxed, .cgRect, &rect) else { return nil }
         // AX bounds are in top-left-origin (Quartz display) coordinates, relative to the main
         // screen's top edge; AppKit's own coordinate space has the *main* screen's bottom-left

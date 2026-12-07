@@ -10996,6 +10996,66 @@
         "file": "qa/closed-loop/tests/test_ci_motion_profile.py",
         "function": "test_feature_map_film_suite_uses_hosted_normal_motion_and_restores_it"
       }
+    },
+    {
+      "id": "REG-1521",
+      "failure": "VoicePathSeam.cleaned sliced trimmed.prefix(limit) without re-trimming, leaving trailing blank scalars when a cut landed inside whitespace and violating idempotence.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-path-seams",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+        "function": "cleanedIsIdempotentBoundedControlFreeAndPreservesNonBlankUnicode"
+      }
+    },
+    {
+      "id": "REG-1522",
+      "failure": "BiometricApprovalGate cleared askingID unconditionally on deny, ask, or deadline for another approvalID, breaking cross-card isolation.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "exhaustiveStateSpaceMaintainsAllSecurityInvariantsAcrossTwoCards"
+      }
+    },
+    {
+      "id": "REG-1523",
+      "failure": "PlaybackHold.reconcile froze the progress bar on a paused contradicting sample with rate=0 after pressing Play and could rewind on negative clock skew.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+        "function": "reconcilePropertiesPreserveMonotonicityAndNumericalBounds"
+      }
+    },
+    {
+      "id": "REG-1524",
+      "failure": "OpenAI Live Kokoro mode could dispatch late output text or transcript deltas after a barge-in interruption before the next response started.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-KokoroWhisperOpenAILiveAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/KokoroWhisperOpenAILiveAppTests.swift",
+        "function": "openAILiveBargeInSuppressesLateDeltasUntilNextResponse"
+      }
+    },
+    {
+      "id": "REG-1525",
+      "failure": "DecisionRouter and KevEndpointPolicy lacked portable contract verification across all routing combinations and URL normalization idempotence.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DecisionTests.swift",
+        "function": "exhaustiveDecisionRouterTruthTableCoversAll216Combinations"
+      }
     }
   ]
 }

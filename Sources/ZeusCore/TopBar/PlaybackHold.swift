@@ -48,10 +48,13 @@ public enum PlaybackHold {
         if sample.isPlaying == latch.isPlaying { return (sample, nil) }
         var held = sample
         held.isPlaying = latch.isPlaying
-        let rate = sample.rate.isFinite ? max(sample.rate, 0) : 0
-        let advanced = latch.isPlaying ? latch.position + now.timeIntervalSince(latch.positionAt) * rate : latch.position
+        let rawRate = sample.rate.isFinite ? max(sample.rate, 0) : 0
+        let rate = latch.isPlaying ? (rawRate > 0 ? rawRate : 1) : rawRate
+        let elapsed = max(0, now.timeIntervalSince(latch.positionAt))
+        let basePosition = latch.position.isFinite ? max(0, latch.position) : 0
+        let advanced = latch.isPlaying ? basePosition + elapsed * rate : basePosition
         let finite = advanced.isFinite ? max(0, advanced) : 0
-        held.position = sample.duration > 0 ? min(finite, sample.duration) : finite
+        held.position = (sample.duration.isFinite && sample.duration > 0) ? min(finite, sample.duration) : finite
         held.positionAt = now
         return (held, latch)
     }

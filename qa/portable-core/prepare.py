@@ -408,6 +408,14 @@ GROUPS = {
         core("BiometricApproval/BiometricApproval.swift"),
         tests("BiometricApprovalTests"),
     ),
+    # Local-first System One decision router, Kev endpoint/sidecar planner, Jev budget guard, and Ollama fallback.
+    # Foundation + FoundationNetworking only; uses synthetic transports and in-memory stores.
+    "decision": (
+        core("Decision/SystemOne.swift", "Decision/JevBudget.swift", "Decision/DecisionProvider.swift",
+             "Decision/OllamaDecision.swift", "Decision/KevDecision.swift",
+             "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift"),
+        tests("DecisionTests", "KevDecisionTests"),
+    ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",

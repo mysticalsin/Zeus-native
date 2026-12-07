@@ -285,7 +285,7 @@ enum MenuBarSnapWindow {
     }
 
     private typealias AXWindowIDFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
-    private nonisolated(unsafe) static let axGetWindowID: AXWindowIDFn? = {
+    private nonisolated static let axGetWindowID: AXWindowIDFn? = {
         guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
               let sym = dlsym(handle, "_AXUIElementGetWindow") else { return nil }
         return unsafeBitCast(sym, to: AXWindowIDFn.self)
