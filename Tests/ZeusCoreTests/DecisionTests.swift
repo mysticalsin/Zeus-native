@@ -292,9 +292,12 @@ private func day(_ s: String) -> Date { ISO8601DateFormatter().date(from: s + "T
                                 let kevProv: CountingProvider? = kevMode == .absent ? nil : CountingProvider(source: .kev, fails: kevMode == .fails)
                                 let jevProv: CountingProvider? = jevMode == .absent ? nil : CountingProvider(source: .jev, fails: jevMode == .fails)
                                 let ollamaProv: CountingProvider? = ollamaMode == .absent ? nil : CountingProvider(source: .ollama, fails: ollamaMode == .fails)
-                                let rulesFn: (@Sendable (SystemOneRequest) -> Decision?)? = rulesHit
-                                    ? { _ in Decision(source: .rules, answers: [:]) }
-                                    : nil
+                                let rulesFn: (@Sendable (SystemOneRequest) -> Decision?)?
+                                if rulesHit {
+                                    rulesFn = { (_: SystemOneRequest) -> Decision? in Decision(source: .rules, answers: [:]) }
+                                } else {
+                                    rulesFn = nil
+                                }
                                 var router = DecisionRouter(
                                     rules: rulesFn,
                                     kev: kevProv,
