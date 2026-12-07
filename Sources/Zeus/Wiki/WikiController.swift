@@ -192,8 +192,7 @@ final class WikiController {
         if let issue = meetingSourceIssue(id) { setNotice(issue); return }
         // Re-read the original before navigation: the visible source list may outlive a deletion,
         // dismissal or unreadable file. Never recreate a missing recap or un-dismiss one.
-        let matches = meetings.loadAll().records.filter { $0.id == id }
-        guard matches.count == 1, let saved = matches.first else {
+        guard let saved = meetings.loadUnique(id: id) else {
             availableMeetingIDs.remove(id)
             meetingTitles.removeValue(forKey: id)
             setNotice("This saved source is missing, ambiguous, or could not be read.")

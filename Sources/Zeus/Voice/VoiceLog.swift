@@ -81,27 +81,73 @@ enum VoiceLog {
         queue.sync { append(line) }
     }
 
+    private nonisolated(unsafe) static var openPath: String?
+    private nonisolated(unsafe) static var openHandle: FileHandle?
+    private nonisolated(unsafe) static var openDev: dev_t?
+    private nonisolated(unsafe) static var openInode: ino_t?
+    private nonisolated(unsafe) static var approxSize: off_t = 0
+
+    private static func closeCachedHandle() {
+        try? openHandle?.close()
+        openHandle = nil
+        openPath = nil
+        openDev = nil
+        openInode = nil
+        approxSize = 0
+    }
+
     private static func append(_ line: String) {
+        guard let data = (line + "\n").data(using: .utf8) else { return }
+        let target = url
+        let path = target.path
+
+        // Fast path: reuse persistent O_APPEND handle only when dev, inode, exact 0600 mode, and size match.
+        if openPath == path, let handle = openHandle, let cachedDev = openDev, let cachedInode = openInode {
+            var info = stat()
+            if stat(path, &info) == 0,
+               info.st_dev == cachedDev,
+               info.st_ino == cachedInode,
+               (info.st_mode & 0o777) == 0o600,
+               info.st_size == approxSize,
+               Int(info.st_size) + data.count <= 1_000_000 {
+                if (try? handle.write(contentsOf: data)) != nil {
+                    approxSize += off_t(data.count)
+                    return
+                }
+            }
+            closeCachedHandle()
+        }
+
+        closeCachedHandle()
         let fm = FileManager.default
-        let directory = url.deletingLastPathComponent()
+        let directory = target.deletingLastPathComponent()
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        let old = url.deletingPathExtension().appendingPathExtension("old.log")
-        if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 1_000_000 {
+        let old = target.deletingPathExtension().appendingPathExtension("old.log")
+        if let size = (try? fm.attributesOfItem(atPath: path))?[.size] as? Int, size > 1_000_000 {
             try? fm.removeItem(at: old)
-            try? fm.moveItem(at: url, to: old)
+            try? fm.moveItem(at: target, to: old)
         }
-        guard let data = (line + "\n").data(using: .utf8) else { return }
-        if !fm.fileExists(atPath: url.path) {
-            _ = fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        if !fm.fileExists(atPath: path) {
+            _ = fm.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
         }
         // Repairs a file an older build created with the default umask (also the rotated copy).
-        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
         if fm.fileExists(atPath: old.path) { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: old.path) }
-        if let handle = try? FileHandle(forWritingTo: url) {
-            _ = try? handle.seekToEnd()
+        let fd = open(path, O_WRONLY | O_APPEND | O_CLOEXEC)
+        if fd >= 0 {
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             try? handle.write(contentsOf: data)
-            try? handle.close()
+            var info = stat()
+            if fstat(fd, &info) == 0 {
+                openPath = path
+                openHandle = handle
+                openDev = info.st_dev
+                openInode = info.st_ino
+                approxSize = info.st_size
+            } else {
+                try? handle.close()
+            }
         }
     }
 }

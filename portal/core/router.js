@@ -82,11 +82,11 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
       const body = await readJSON(request);
       const license = await portal.issue({ plan: body.plan, email: body.email, name: body.name, seats: body.seats ?? 1,
         days: body.days, note: body.note, queueEmail: Boolean(body.queueEmail) });
-      return json({ ok: true, license, email: await portal.email(license.id) }, 201);
+      return json({ ok: true, license, email: await portal.email(license) }, 201);
     }
     if (resource === 'licenses' && id && !action && method === 'GET') {
       const license = await portal.require(id);
-      return json({ ok: true, license, email: await portal.email(id), audit: await portal.audit({ licenseId: id, limit: 50 }) });
+      return json({ ok: true, license, email: await portal.email(license), audit: await portal.audit({ licenseId: id, limit: 50 }) });
     }
     if (resource === 'licenses' && id && method === 'POST') {
       const body = await readJSON(request);
@@ -94,7 +94,7 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
       if (action === 'restore') return json({ ok: true, license: await portal.restore(id) });
       if (action === 'reissue') {
         const license = await portal.reissue(id);
-        return json({ ok: true, license, email: await portal.email(license.id) });
+        return json({ ok: true, license, email: await portal.email(license) });
       }
       if (action === 'note') return json({ ok: true, license: await portal.updateNote(id, body.note) });
     }

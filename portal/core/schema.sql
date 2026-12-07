@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS licenses (
 );
 CREATE INDEX IF NOT EXISTS licenses_email ON licenses(email);
 CREATE UNIQUE INDEX IF NOT EXISTS licenses_order ON licenses(source, order_ref) WHERE order_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS licenses_issued ON licenses(issued);
+CREATE INDEX IF NOT EXISTS licenses_status_issued ON licenses(status, issued);
+CREATE INDEX IF NOT EXISTS licenses_revoked_id ON licenses(status, id) WHERE status = 'revoked';
+CREATE INDEX IF NOT EXISTS licenses_status_expires_plan ON licenses(status, expires, plan);
 CREATE TABLE IF NOT EXISTS activations (
   license_id TEXT NOT NULL,
   device TEXT NOT NULL,
@@ -27,6 +31,7 @@ CREATE TABLE IF NOT EXISTS activations (
   last_seen INTEGER NOT NULL,
   PRIMARY KEY (license_id, device)
 );
+CREATE INDEX IF NOT EXISTS activations_license_created ON activations(license_id, created, device, name, last_seen);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
@@ -35,6 +40,7 @@ CREATE TABLE IF NOT EXISTS audit (
   license_id TEXT,
   detail TEXT
 );
+CREATE INDEX IF NOT EXISTS audit_license_id ON audit(license_id, id DESC);
 CREATE TABLE IF NOT EXISTS webhook_events (
   provider TEXT NOT NULL,
   event_id TEXT NOT NULL,

@@ -77,15 +77,18 @@ function shell(content) {
 
 function go(view, detail = null) { state.view = view; state.detail = detail; render(); }
 
-async function viewLicenses() {
-  const [{ stats }, { licenses }] = await Promise.all([api('/api/stats'),
-    api(`/api/licenses?q=${encodeURIComponent(state.q)}&state=${state.filter}`)]);
+async function viewLicenses(refreshStats = true) {
+  const listReq = api(`/api/licenses?q=${encodeURIComponent(state.q)}&state=${state.filter}`);
+  const [statsRes, { licenses }] = refreshStats || !state.stats
+    ? await Promise.all([api('/api/stats'), listReq])
+    : [{ stats: state.stats }, await listReq];
+  const stats = statsRes.stats;
   state.stats = stats;
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search email, name, ID or order', value: state.q });
   let timer;
-  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { state.q = search.value; render(true); }, 220); });
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { state.q = search.value; render(true, false); }, 220); });
   const filters = h('div', { class: 'seg' }, ...[['', 'All'], ['active', 'Active'], ['expired', 'Expired'], ['revoked', 'Turned off']]
-    .map(([v, t]) => h('button', { class: state.filter === v ? 'on' : '', onclick: () => { state.filter = v; render(); } }, t)));
+    .map(([v, t]) => h('button', { class: state.filter === v ? 'on' : '', onclick: () => { state.filter = v; render(false, false); } }, t)));
   const stat = (n, l) => h('div', { class: 'card stat' }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, l));
   const table = licenses.length ? h('table', {},
     h('thead', {}, h('tr', {}, ['Buyer', 'Plan', 'Macs', 'Status', 'Issued', 'Ends'].map((t) => h('th', {}, t)))),
@@ -237,13 +240,13 @@ async function viewSettings() {
   return { page };
 }
 
-async function render(keepFocus = false) {
+async function render(keepFocus = false, refreshStats = true) {
   let session;
   try { session = await (await fetch('/api/session', { credentials: 'same-origin' })).json(); } catch { root.replaceChildren(h('div', { class: 'empty' }, 'The portal is not answering.')); return; }
   if (!session.signedIn) return renderLogin(session.setup);
-  const views = { licenses: viewLicenses, new: viewNew, detail: () => viewDetail(state.detail), outbox: viewOutbox, audit: viewAudit, settings: viewSettings };
+  const views = { licenses: () => viewLicenses(refreshStats), new: viewNew, detail: () => viewDetail(state.detail), outbox: viewOutbox, audit: viewAudit, settings: viewSettings };
   try {
-    const { page, focus } = await (views[state.view] ?? viewLicenses)();
+    const { page, focus } = await (views[state.view] ?? views.licenses)();
     if (!state.stats) state.stats = (await api('/api/stats')).stats;
     root.replaceChildren(shell(page));
     if (focus && (keepFocus || state.view === 'new')) { focus.focus(); if (focus.type === 'search') focus.setSelectionRange(focus.value.length, focus.value.length); }

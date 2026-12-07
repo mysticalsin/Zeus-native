@@ -207,44 +207,57 @@ public enum ClaudeUsageParser {
     /// `{"type","timestamp","requestId","message":{"id","model","usage"}}` cut straight from the
     /// bytes. JSON strings escape their quotes, so `"usage":{` etc. only match real keys.
     static func slim(_ line: Data) -> Data? {
-        let bytes = [UInt8](line)
-        func find(_ needle: String, from: Int = 0, last: Bool = false) -> Int? {
-            let n = Array(needle.utf8)
-            guard bytes.count >= n.count, from <= bytes.count - n.count else { return nil }
-            if last {
-                var i = bytes.count - n.count
-                while i >= from { if bytes[i] == n[0] && Array(bytes[i..<i + n.count]) == n { return i + n.count }; i -= 1 }
-                return nil
+        line.withUnsafeBytes { raw -> Data? in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            let count = bytes.count
+            func find(_ needle: StaticString, from: Int = 0, last: Bool = false) -> Int? {
+                let nCount = needle.utf8CodeUnitCount
+                guard nCount > 0, count >= nCount, from <= count - nCount else { return nil }
+                return needle.withUTF8Buffer { n -> Int? in
+                    let first = n[0]
+                    if last {
+                        var i = count - nCount
+                        while i >= from {
+                            if bytes[i] == first && bytes[i..<(i + nCount)].elementsEqual(n) { return i + nCount }
+                            i -= 1
+                        }
+                        return nil
+                    }
+                    var i = from
+                    let limit = count - nCount
+                    while i <= limit {
+                        if bytes[i] == first && bytes[i..<(i + nCount)].elementsEqual(n) { return i + nCount }
+                        i += 1
+                    }
+                    return nil
+                }
             }
-            var i = from
-            while i <= bytes.count - n.count { if bytes[i] == n[0] && Array(bytes[i..<i + n.count]) == n { return i + n.count }; i += 1 }
-            return nil
+            func string(after needle: StaticString, from: Int = 0, last: Bool = false) -> String? {
+                guard let start = find(needle, from: from, last: last) else { return nil }
+                var i = start
+                while i < count, bytes[i] != 0x22 { i += bytes[i] == 0x5C ? 2 : 1 }
+                guard i <= count else { return nil }
+                return String(decoding: bytes[start..<min(i, count)], as: UTF8.self)
+            }
+            guard find("\"type\":\"assistant\"") != nil,
+                  let message = find("\"message\":{"),
+                  let usageStart = find("\"usage\":{", from: message, last: true) else { return nil }
+            var depth = 1, i = usageStart, inString = false
+            while i < count, depth > 0 {
+                let b = bytes[i]
+                if inString { if b == 0x5C { i += 1 } else if b == 0x22 { inString = false } }
+                else if b == 0x22 { inString = true } else if b == 0x7B { depth += 1 } else if b == 0x7D { depth -= 1 }
+                i += 1
+            }
+            guard depth == 0 else { return nil }
+            let usage = String(decoding: bytes[(usageStart - 1)..<i], as: UTF8.self)
+            func quoted(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
+            let text = "{\"type\":\"assistant\",\"timestamp\":\(quoted(string(after: "\"timestamp\":\"", from: i, last: true))),"
+                + "\"requestId\":\(quoted(string(after: "\"requestId\":\"", from: i, last: true) ?? string(after: "\"requestId\":\"", last: true))),"
+                + "\"message\":{\"id\":\(quoted(string(after: "\"id\":\"", from: message))),\"model\":\(quoted(string(after: "\"model\":\"", from: message))),"
+                + "\"usage\":\(usage)}}"
+            return Data(text.utf8)
         }
-        func string(after key: String, from: Int = 0, last: Bool = false) -> String? {
-            guard let start = find("\"\(key)\":\"", from: from, last: last) else { return nil }
-            var i = start
-            while i < bytes.count, bytes[i] != 0x22 { i += bytes[i] == 0x5C ? 2 : 1 }
-            guard i <= bytes.count else { return nil }
-            return String(decoding: bytes[start..<min(i, bytes.count)], as: UTF8.self)
-        }
-        guard find("\"type\":\"assistant\"") != nil,
-              let message = find("\"message\":{"),
-              let usageStart = find("\"usage\":{", from: message, last: true) else { return nil }
-        var depth = 1, i = usageStart, inString = false
-        while i < bytes.count, depth > 0 {
-            let b = bytes[i]
-            if inString { if b == 0x5C { i += 1 } else if b == 0x22 { inString = false } }
-            else if b == 0x22 { inString = true } else if b == 0x7B { depth += 1 } else if b == 0x7D { depth -= 1 }
-            i += 1
-        }
-        guard depth == 0 else { return nil }
-        let usage = String(decoding: bytes[(usageStart - 1)..<i], as: UTF8.self)
-        func quoted(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
-        let text = "{\"type\":\"assistant\",\"timestamp\":\(quoted(string(after: "timestamp", from: i, last: true))),"
-            + "\"requestId\":\(quoted(string(after: "requestId", from: i, last: true) ?? string(after: "requestId", last: true))),"
-            + "\"message\":{\"id\":\(quoted(string(after: "id", from: message))),\"model\":\(quoted(string(after: "model", from: message))),"
-            + "\"usage\":\(usage)}}"
-        return Data(text.utf8)
     }
 
     /// Keyed entries of every complete line in `data`, and where the next read should start.

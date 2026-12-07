@@ -143,10 +143,25 @@ final class TodoController {
         return item
     }
 
+    private func addBatch(_ texts: [String]) -> [TodoItem] {
+        var added: [TodoItem] = []
+        for text in texts {
+            let parsed = TodoQuickAdd.parse(text)
+            guard let item = sync.list.add(parsed.title, due: parsed.due) else { continue }
+            learningStore.learning.observeAdd(item.title, due: item.due)
+            added.append(item)
+        }
+        guard !added.isEmpty else { return [] }
+        persistLearning()
+        save()
+        for item in added { mirrorAdd(item) }
+        return added
+    }
+
     func applySuggestion(_ suggestion: TodoLearning.Suggestion) {
         switch suggestion.kind {
         case "split":
-            for part in suggestion.split { _ = add(part) }
+            _ = addBatch(suggestion.split)
             draft = ""
         case "due":
             if draft.isEmpty { draft = suggestion.title }
@@ -184,7 +199,7 @@ final class TodoController {
     func addSpoken(_ text: String) -> [TodoItem] {
         let parts: [String]
         if case .add(let items)? = TodoVoice.parse(text) { parts = items } else { parts = TodoVoice.split(text) }
-        return parts.compactMap { add($0) }
+        return addBatch(parts)
     }
 
     /// Ticks the first open to-do whose title contains `words` (case and accent blind).

@@ -129,6 +129,8 @@ public enum NotificationMirror {
         }
     }
 
+    private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
     private static func queryDatabase(at url: URL, limit: Int, muted: Set<String>, immutable: Bool) -> Result<[MirroredNotification], Failure> {
         var handle: OpaquePointer?
         let uri = sqliteURI(for: url, immutable: immutable)
@@ -138,9 +140,18 @@ public enum NotificationMirror {
         }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 200)
+        let mutedLower = Set(muted.map { $0.lowercased() }.filter { !$0.isEmpty })
+        let sortedMuted = mutedLower.sorted()
+        let whereClause: String
+        if sortedMuted.isEmpty {
+            whereClause = ""
+        } else {
+            let placeholders = Array(repeating: "?", count: sortedMuted.count).joined(separator: ", ")
+            whereClause = " WHERE lower(app.identifier) NOT IN (\(placeholders))"
+        }
         let sql = """
             SELECT record.rec_id, app.identifier, record.data, record.delivered_date
-            FROM record JOIN app ON app.app_id = record.app_id
+            FROM record JOIN app ON app.app_id = record.app_id\(whereClause)
             ORDER BY record.delivered_date DESC LIMIT ?
             """
         var statement: OpaquePointer?
@@ -149,17 +160,22 @@ public enum NotificationMirror {
             return .failure(sqlite3_errcode(db) == SQLITE_AUTH || sqlite3_errcode(db) == SQLITE_CANTOPEN ? .noAccess : .unreadable)
         }
         defer { sqlite3_finalize(query) }
-        sqlite3_bind_int(query, 1, Int32(limit * 2))
+        for (offset, bundleID) in sortedMuted.enumerated() {
+            sqlite3_bind_text(query, Int32(offset + 1), bundleID, -1, Self.sqliteTransient)
+        }
+        sqlite3_bind_int(query, Int32(sortedMuted.count + 1), Int32(max(limit * 2, limit)))
         var out: [MirroredNotification] = []
+        out.reserveCapacity(min(limit, 64))
         while sqlite3_step(query) == SQLITE_ROW, out.count < limit {
             let id = sqlite3_column_int64(query, 0)
             let app = sqlite3_column_text(query, 1).map { String(cString: $0) } ?? ""
-            guard !muted.contains(app) else { continue }
+            guard !mutedLower.contains(app.lowercased()) else { continue }
             let bytes = sqlite3_column_bytes(query, 2)
             guard bytes > 0, let blob = sqlite3_column_blob(query, 2) else { continue }
             let data = Data(bytes: blob, count: Int(bytes))
             let delivered = sqlite3_column_double(query, 3)
             if var note = parse(data, app: app) {
+                guard !mutedLower.contains(note.app.lowercased()) else { continue }
                 note.id = id
                 note.date = Date(timeIntervalSinceReferenceDate: delivered)
                 out.append(note)

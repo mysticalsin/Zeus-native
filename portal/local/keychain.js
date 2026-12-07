@@ -47,8 +47,11 @@ export class KeychainSecrets {
     this.unlock();
     const run = spawnSync(SECURITY, ['find-generic-password', '-s', this.service, '-a', account, '-w', this.keychain], { encoding: 'utf8' });
     const value = run.status === 0 ? run.stdout.replace(/\n$/, '') : '';
-    if (value) this.cache.set(account, value);
-    return value || null;
+    const resolved = value || null;
+    if (resolved !== null || run.status === 0 || run.status === 44) {
+      this.cache.set(account, resolved);
+    }
+    return resolved;
   }
 
   async set(account, value) {
@@ -63,7 +66,7 @@ export class KeychainSecrets {
   async remove(account) {
     this.unlock();
     spawnSync(SECURITY, ['delete-generic-password', '-s', this.service, '-a', account, this.keychain]);
-    this.cache.delete(account);
+    this.cache.set(account, null);
   }
 }
 

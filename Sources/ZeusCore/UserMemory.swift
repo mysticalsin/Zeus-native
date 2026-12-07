@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// Rules and about-me facts the person asked to remember. Never filled from screen OCR.
 public struct UserMemoryStore: Codable, Equatable, Sendable {
@@ -246,6 +251,63 @@ public enum UserMemoryError: Error, Equatable, LocalizedError, Sendable {
     }
 }
 
+private final class UserMemoryFileCache: @unchecked Sendable {
+    struct Stamp: Equatable {
+        let dev: dev_t
+        let ino: ino_t
+        let size: off_t
+        let mode: mode_t
+        let mtimeSec: Int64
+        let mtimeNsec: Int64
+        let ctimeSec: Int64
+        let ctimeNsec: Int64
+
+        init(_ info: stat) {
+            dev = info.st_dev
+            ino = info.st_ino
+            size = info.st_size
+            mode = info.st_mode
+            #if canImport(Darwin)
+            mtimeSec = Int64(info.st_mtimespec.tv_sec)
+            mtimeNsec = Int64(info.st_mtimespec.tv_nsec)
+            ctimeSec = Int64(info.st_ctimespec.tv_sec)
+            ctimeNsec = Int64(info.st_ctimespec.tv_nsec)
+            #else
+            mtimeSec = Int64(info.st_mtim.tv_sec)
+            mtimeNsec = Int64(info.st_mtim.tv_nsec)
+            ctimeSec = Int64(info.st_ctim.tv_sec)
+            ctimeNsec = Int64(info.st_ctim.tv_nsec)
+            #endif
+        }
+    }
+
+    static let shared = UserMemoryFileCache()
+    private let lock = NSLock()
+    private var entries: [String: (stamp: Stamp, store: UserMemoryStore)] = [:]
+
+    func get(path: String, stamp: Stamp) -> UserMemoryStore? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let hit = entries[path], hit.stamp == stamp else { return nil }
+        return hit.store
+    }
+
+    func set(path: String, stamp: Stamp, store: UserMemoryStore) {
+        lock.lock()
+        defer { lock.unlock() }
+        if entries.count >= 32, entries[path] == nil {
+            entries.removeAll(keepingCapacity: true)
+        }
+        entries[path] = (stamp, store)
+    }
+
+    func remove(path: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeValue(forKey: path)
+    }
+}
+
 /// JSON persistence for rules and facts in Application Support.
 public struct UserMemoryPersistence: Sendable {
     public static let shared = UserMemoryPersistence(url: ZeusPaths.supportDirectory.appendingPathComponent("user-memory.json"))
@@ -263,14 +325,35 @@ public struct UserMemoryPersistence: Sendable {
         (try? loadChecked()) ?? UserMemoryStore()
     }
 
+    private func statStamp() -> UserMemoryFileCache.Stamp? {
+        var fileInfo = stat()
+        guard stat(url.path, &fileInfo) == 0,
+              (fileInfo.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              (fileInfo.st_mode & 0o777) == 0o600 else { return nil }
+        var dirInfo = stat()
+        guard stat(url.deletingLastPathComponent().path, &dirInfo) == 0,
+              (dirInfo.st_mode & 0o777) == 0o700 else { return nil }
+        return UserMemoryFileCache.Stamp(fileInfo)
+    }
+
     /// An empty store only when there is no file. A file (including a zero-byte one) that can't be read or
     /// decoded throws, is never modified, and is copied once to `corruptCopyURL`.
     public func loadChecked() throws -> UserMemoryStore {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: url.path) else { return UserMemoryStore() }
+        guard fm.fileExists(atPath: url.path) else {
+            UserMemoryFileCache.shared.remove(path: url.path)
+            return UserMemoryStore()
+        }
+        if let stamp = statStamp(), let cached = UserMemoryFileCache.shared.get(path: url.path, stamp: stamp) {
+            return cached
+        }
         harden()
+        let beforeStamp = statStamp()
         let data: Data
-        do { data = try Data(contentsOf: url) } catch { throw UserMemoryError.unreadable(error.localizedDescription) }
+        do { data = try Data(contentsOf: url) } catch {
+            UserMemoryFileCache.shared.remove(path: url.path)
+            throw UserMemoryError.unreadable(error.localizedDescription)
+        }
         func preserve() {
             if !fm.fileExists(atPath: corruptCopyURL.path) {
                 _ = fm.createFile(atPath: corruptCopyURL.path, contents: data, attributes: [.posixPermissions: 0o600])
@@ -278,14 +361,22 @@ public struct UserMemoryPersistence: Sendable {
         }
         // A zero-byte file is a truncated one, not an empty memory: keep it and refuse to replace it.
         guard !data.isEmpty else {
+            UserMemoryFileCache.shared.remove(path: url.path)
             preserve()
             throw UserMemoryError.undecodable("the file is empty (truncated)")
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         do {
-            return try decoder.decode(UserMemoryStore.self, from: data)
+            let decoded = try decoder.decode(UserMemoryStore.self, from: data)
+            if let beforeStamp, let afterStamp = statStamp(), beforeStamp == afterStamp {
+                UserMemoryFileCache.shared.set(path: url.path, stamp: afterStamp, store: decoded)
+            } else {
+                UserMemoryFileCache.shared.remove(path: url.path)
+            }
+            return decoded
         } catch {
+            UserMemoryFileCache.shared.remove(path: url.path)
             preserve()
             throw UserMemoryError.undecodable(String(describing: error).prefix(160).description)
         }
@@ -315,11 +406,14 @@ public struct UserMemoryPersistence: Sendable {
             throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // Evict instead of caching un-round-tripped Dates; the next loadChecked() caches the canonical ISO-8601 form.
+        UserMemoryFileCache.shared.remove(path: url.path)
     }
 
     /// Moves an unusable file aside (kept as a `.corrupt` copy) so a fresh memory can start.
     /// Only for an explicit "start over"; nothing calls this on its own.
     public func quarantine() throws {
+        UserMemoryFileCache.shared.remove(path: url.path)
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { return }
         var target = corruptCopyURL

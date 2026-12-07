@@ -260,32 +260,75 @@ final class NotificationsController {
     init() { enabled = UserDefaults.standard.bool(forKey: "notifications.mirror") }
 
     private var seeded = false
-    func seedForSnapshot(_ items: [MirroredNotification]) { seeded = true; enabled = true; self.items = items; failure = nil; clearedThrough = 0; dismissed = [] }
+    @ObservationIgnored private var lastChangeStamp: Date?
+    @ObservationIgnored private var lastMutedSetting: String?
+    @ObservationIgnored private var refreshInFlight = false
+    @ObservationIgnored private var needsRefresh = false
+    @ObservationIgnored private var appNameCache: [String: String] = [:]
+
+    func seedForSnapshot(_ items: [MirroredNotification]) {
+        seeded = true; enabled = true; self.items = items; failure = nil; clearedThrough = 0; dismissed = []
+        lastChangeStamp = nil; lastMutedSetting = nil
+    }
 
     func refresh() {
         guard !seeded else { return }
-        guard enabled else { items = []; failure = nil; return }
-        let muted: Set<String> = [Bundle.main.bundleIdentifier ?? "app.zeus.mac"]
-        Task.detached(priority: .utility) {
-            let result = NotificationMirror.recent(limit: 40, muted: muted)
-            await MainActor.run {
+        guard enabled else {
+            items = []; failure = nil; lastChangeStamp = nil; lastMutedSetting = nil; needsRefresh = false
+            return
+        }
+        if refreshInFlight {
+            needsRefresh = true
+            return
+        }
+        refreshInFlight = true
+        let mutedSetting = SettingsStore.shared.string("notify.mutedApps")
+        let mutedApps = NotificationPeekRules.mutedSet(mutedSetting)
+        var sqlMuted = mutedApps
+        sqlMuted.insert((Bundle.main.bundleIdentifier ?? "app.zeus.mac").lowercased())
+        let previousStamp = (failure == nil && lastMutedSetting == mutedSetting) ? lastChangeStamp : nil
+        Task { [weak self] in
+            let outcome = await Task.detached(priority: .utility) { () -> (stamp: Date?, result: Result<[MirroredNotification], NotificationMirror.Failure>?) in
+                let dbURL = NotificationMirror.databaseURL
+                let stamp = NotificationMirror.changeStamp(url: dbURL)
+                if let stamp, let previousStamp, stamp == previousStamp {
+                    return (stamp, nil)
+                }
+                return (stamp, NotificationMirror.recent(limit: 40, muted: sqlMuted, url: dbURL))
+            }.value
+            guard let self else { return }
+            self.refreshInFlight = false
+            if let result = outcome.result, self.enabled && !self.seeded {
                 switch result {
                 case .success(let list):
                     // Muted apps (Settings > Notifications) stay out of the Alerts tab too.
-                    let muted = NotificationPeekRules.mutedSet(SettingsStore.shared.string("notify.mutedApps"))
-                    NotificationsController.shared.items = list.filter { !NotificationPeekRules.isMuted($0.app, muted: muted) }
-                    NotificationsController.shared.failure = nil
-                case .failure(let error): NotificationsController.shared.items = []; NotificationsController.shared.failure = error
+                    let currentMuted = NotificationPeekRules.mutedSet(SettingsStore.shared.string("notify.mutedApps"))
+                    self.items = list.filter { !NotificationPeekRules.isMuted($0.app, muted: currentMuted) }
+                    self.failure = nil
+                    self.lastChangeStamp = outcome.stamp
+                    self.lastMutedSetting = mutedSetting
+                case .failure(let error):
+                    self.items = []
+                    self.failure = error
+                    self.lastChangeStamp = nil
+                    self.lastMutedSetting = nil
                 }
             }
+            if self.needsRefresh { self.needsRefresh = false; self.refresh() }
         }
     }
 
     func appName(_ bundleID: String) -> String {
+        if let cached = appNameCache[bundleID] { return cached }
+        let resolved: String
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            resolved = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        } else {
+            resolved = NotificationMirror.shortName(bundleID)
         }
-        return NotificationMirror.shortName(bundleID)
+        if appNameCache.count >= 256 { appNameCache.removeAll(keepingCapacity: true) }
+        appNameCache[bundleID] = resolved
+        return resolved
     }
 
     /// The rasterised, cached app icon (nil when it cannot be drawn). See `AppIconCache`.

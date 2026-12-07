@@ -1334,7 +1334,7 @@ final class DictationController {
     /// was kept. The history entry is replaced; nothing is pasted.
     @discardableResult
     func reprocess(_ id: String, modeKey: String, engine: TranscriptionEngineKind?) async -> DictationRecord? {
-        guard let record = topBar.dictationHistory.first(where: { $0.id == id }) ?? store.history(limit: .max).first(where: { $0.id == id }),
+        guard let record = topBar.dictationHistory.first(where: { $0.id == id }) ?? store.load(id: id),
               let newMode = topBar.dictationModes.first(where: { $0.key == modeKey }) else { return nil }
         // A live dictation owns the phase: never start or reset anything beside it.
         guard !topBar.isDictating else {
