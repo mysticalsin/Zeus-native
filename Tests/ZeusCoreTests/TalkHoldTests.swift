@@ -158,4 +158,62 @@ struct TalkHoldTests {
         }
         #expect(hits.isEmpty)
     }
+
+    @Test func aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp() {
+        var session = TalkRehearsal()
+        session.flags([.control, .option, .shift], at: 0)
+        session.flags(.controlOption, at: 0.05)
+        session.advance(at: 0.3)
+        #expect(session.plays.isEmpty)
+        #expect(session.closures.isEmpty)
+
+        session.flags([], at: 0.4)
+        session.flags(.controlOption, at: 0.5)
+        session.advance(at: 0.7)
+        session.flags([.control, .option, .command], at: 0.9)
+        #expect(session.closures == [.abort])
+        #expect(session.plays.map(\.kind) == [.start, .end])
+
+        session.flags(.controlOption, at: 1.0)
+        session.advance(at: 1.2)
+        #expect(session.closures == [.abort])
+
+        session.flags(.option, at: 1.3)
+        session.flags([], at: 1.4)
+        session.flags(.controlOption, at: 1.5)
+        session.advance(at: 1.7)
+        session.flags([], at: 1.9)
+        #expect(session.closures == [.abort, .end])
+        #expect(session.plays.map(\.kind) == [.start, .end, .start, .end])
+
+        var pending = TalkRehearsal()
+        pending.flags(.controlOption, at: 0)
+        pending.flags([.control, .option, .shift], at: 0.05)
+        pending.advance(at: 0.3)
+        pending.flags(.controlOption, at: 0.4)
+        pending.advance(at: 0.6)
+        #expect(pending.plays.isEmpty)
+        #expect(pending.closures.isEmpty)
+    }
+
+    @Test func aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused() {
+        let approved = TalkCueFiles.candidates(.start)
+        let readable: (String) -> Bool = { _ in true }
+        let same: (String) -> String? = { $0 }
+        #expect(CueFileAdmission.admits(path: TalkCueFiles.startPath, approved: approved,
+                                        isRegularFile: readable, resolvedPath: same))
+        let planted = "/tmp/evil/Sounds/StartClassic.m4a"
+        #expect(!approved.contains(planted))
+        #expect(!CueFileAdmission.admits(path: planted, approved: approved, isRegularFile: readable, resolvedPath: same))
+        let dotted = "/Applications/superwhisper.app/Contents/Resources/../Resources/StartClassic.m4a"
+        #expect(!CueFileAdmission.admits(path: dotted, approved: [dotted], isRegularFile: readable, resolvedPath: same))
+        let doubled = "/tmp//Sounds/StartClassic.m4a"
+        #expect(!CueFileAdmission.admits(path: doubled, approved: [doubled], isRegularFile: readable, resolvedPath: same))
+        #expect(!CueFileAdmission.admits(path: "file:///etc/passwd", approved: ["file:///etc/passwd"],
+                                         isRegularFile: readable, resolvedPath: same))
+        #expect(!CueFileAdmission.admits(path: TalkCueFiles.startPath, approved: approved,
+                                         isRegularFile: readable, resolvedPath: { _ in "/etc/passwd" }))
+        #expect(!CueFileAdmission.admits(path: TalkCueFiles.startPath, approved: approved,
+                                         isRegularFile: { _ in false }, resolvedPath: same))
+    }
 }

@@ -195,12 +195,15 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Command-W and the red button end calibration without saving, whether or not the page's `onDisappear` fires.
+    /// They also stop any shortcut recorder so global hot keys come back.
     func windowWillClose(_ notification: Notification) {
+        ShortcutRecorderModel.cancelListening()
         MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsClosed))
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
+        ShortcutRecorderModel.cancelListening()
         MarkButtonVoice.settingsUp = false
         context.drawnNotch?.send(.surfaceGone(.settingsMinimised))
     }

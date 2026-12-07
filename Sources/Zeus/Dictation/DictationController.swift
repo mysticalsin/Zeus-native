@@ -284,7 +284,9 @@ final class DictationController {
         var access: ((SpeechInput, DictationSettings) -> Access)?
         var readyEngine: (() -> (any TranscriptionEngine)?)?
         var speechStart: (SpeechInput, UInt64) throws -> Int = { try $0.start(controllerGeneration: $1) }
-        var speechStop: (SpeechInput, Bool) async -> String = { await $0.stop(waitForFinal: $1) }
+        var speechStop: (SpeechInput, Bool, Int?) async -> String = { input, wait, session in
+            await input.stop(ownedSession: session, waitForFinal: wait)
+        }
         var pauseMedia: ((TopBarModel) -> NowPlayingSource?)?
     }
     var seams = Seams()
@@ -452,6 +454,7 @@ final class DictationController {
 
     private func handleDictationKeyRelease() {
         if effectiveBehavior.finishesOnRelease {
+            holdReleaseShift = hotkey.dictationReleaseShift
             finish()
             endClassicHold()
         }
@@ -544,7 +547,7 @@ final class DictationController {
 
     /// Removes a custom mode's file. A built-in mode comes back as its original.
     func deleteMode(key: String) {
-        try? FileManager.default.removeItem(at: modesFolder.appendingPathComponent("\(key).json"))
+        store.deleteMode(key: key)
         if topBar.selectedModeKey == key { topBar.selectedModeKey = "voice" }
         reloadModesAndHistory()
     }
@@ -605,6 +608,11 @@ final class DictationController {
     private var classicHoldCue = false
     /// True after the start file has actually begun, so a refused start does not play the stop file alone.
     private var classicStartPlayed = false
+    /// Set only by a hold-to-speak release, for the finish that follows it in the same call.
+    /// Nil means this finish is not that release, so a later Shift does not press Return.
+    private var holdReleaseShift: Bool?
+    /// The Return decision of one finish, so a later paste of that same turn does not read the keys again.
+    private var releaseReturn = (generation: UInt64(0), press: false)
 
     private func endClassicHold() {
         InstalledTalkCuePlayer.shared.stopAmbient()
@@ -823,7 +831,10 @@ final class DictationController {
                 context.targetApp?.activate()
                 try? await Task.sleep(for: .milliseconds(200))
                 guard ownership.owns(generation: context.generation) else { return "ERROR dictate-file superseded" }
-                _ = await deliver(turn.resultText, context: context, allowClipboardFallback: false)
+                let again = releaseReturn.generation == context.generation
+                    ? releaseReturn.press
+                    : context.mode.autoSend
+                _ = await deliver(turn.resultText, context: context, allowClipboardFallback: false, pressReturn: again)
                 try? await Task.sleep(for: .milliseconds(400))
                 guard ownership.owns(generation: context.generation) else { return "ERROR dictate-file superseded" }
                 field = TextInserter.focusedFieldText()
@@ -877,15 +888,23 @@ final class DictationController {
     }
 
     func finish() {
+        let shiftAtRelease = holdReleaseShift
+        holdReleaseShift = nil
         guard flow.isListening else { return }
         // Everything below reads this turn's context, never the shared vars a replacement rewrites.
         guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
+        let pressReturn = DictationPushToTalkReturn.pressesReturn(
+            autoSend: context.mode.autoSend,
+            holdRelease: shiftAtRelease != nil,
+            shiftAtRelease: shiftAtRelease ?? false)
+        releaseReturn = (context.generation, pressReturn)
         removeEscape()
         apply(.finishRequested)
         endClassicHold()
         let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
         let released = Date()
         let generation = context.generation
+        let speechSession = ownership.speechSession(for: generation)
         let traceGeneration = speechTraceGeneration
         let stream = turnStream
         // These values belong to this finish flow, never to a later controller turn.
@@ -916,7 +935,7 @@ final class DictationController {
         let flow = DictationFinishFlow(
             isCurrent: isCurrent,
             transcribe: { [self] in
-                let heard = await transcribeTurn(context: context, stream: stream, traceGeneration: traceGeneration)
+                let heard = await transcribeTurn(context: context, stream: stream, traceGeneration: traceGeneration, speechSession: speechSession)
                 transcribeMs = DictationLatency.milliseconds(from: released, to: Date())
                 return heard
             },
@@ -942,7 +961,8 @@ final class DictationController {
                     deliveryMessage = result.message
                     return result.outcome
                 }
-                return await deliver(text, context: context, allowClipboardFallback: true, onTextReady: logTextReady)
+                return await deliver(text, context: context, allowClipboardFallback: true,
+                                     pressReturn: pressReturn, onTextReady: logTextReady)
             },
             onEmpty: { [self] in
                 VoiceLog.log("dictation", "transcript empty")
@@ -1039,10 +1059,12 @@ final class DictationController {
     /// Runs for `context`'s turn only: once cancelled or replaced it touches no shared state.
     private func transcribeTurn(context: DictationTurnContext,
                                 stream: (any TranscriptionStream)?,
-                                traceGeneration: Int) async -> DictationFinishFlow.Heard {
+                                traceGeneration: Int,
+                                speechSession: Int?) async -> DictationFinishFlow.Heard {
         let isCurrent: () -> Bool = { [ownership] in ownership.owns(generation: context.generation) }
         // A ready local engine makes the final text, so release does not wait for Apple's second pass.
-        let live = await seams.speechStop(speech, !(context.useLocal && context.engine != nil))
+        // `speechSession` is the capture this finish opened. A newer dictation keeps its microphone.
+        let live = await seams.speechStop(speech, !(context.useLocal && context.engine != nil), speechSession)
         guard isCurrent() else {
             speech.noteDelivered(generation: traceGeneration)
             return .init(text: "", engine: .apple, samples: [])
@@ -1144,7 +1166,7 @@ final class DictationController {
     }
 
     private func deliver(_ text: String, context: DictationTurnContext, allowClipboardFallback: Bool,
-                         onTextReady: (@MainActor (String) -> Void)? = nil) async -> TextInserter.Outcome {
+                         pressReturn: Bool, onTextReady: (@MainActor (String) -> Void)? = nil) async -> TextInserter.Outcome {
         // A new ordinary turn supersedes any older replacement receipt, even on clipboard fallback.
         insertionTracker.invalidate()
         // Hold Shift while releasing to press Return after pasting.
@@ -1182,7 +1204,7 @@ final class DictationController {
         case .abort:
             return .copiedOnly
         }
-        let pressReturn = context.mode.autoSend || NSEvent.modifierFlags.contains(.shift)
+        // `pressReturn` was decided on the push-to-talk release, or by the mode. The modifiers now are not it.
         let before = insertionTracker.prepareInsertion(in: context.insertionField)
         // The same verdict is asked again at every delayed paste, Return and typed piece.
         let check: TextInserter.DeliveryCheck = { [self] in

@@ -60,11 +60,16 @@ struct ExplanationCanvas: View {
             .frame(minHeight: minimumHeight)
             if showsObjectList {
                 ExplanationObjectList(objects: visibleObjects, selection: $selection,
-                                      isInteractive: isInteractive, onEdit: onEdit)
+                                      isInteractive: isInteractive, onEdit: onEdit,
+                                      words: spokenMarks)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Explanation diagram")
+    }
+
+    private var spokenMarks: [String: VisualMarkLabel.Words] {
+        VisualMarkLabel.catalog(scene: scene, reduceMotion: reduceMotion)
     }
 
     private var visibleObjects: [ExplanationObject] {
@@ -114,26 +119,26 @@ struct ExplanationObjectList: View {
     @Binding var selection: String?
     var isInteractive = true
     var onEdit: (ExplanationOperation) -> Void = { _ in }
+    var words: [String: VisualMarkLabel.Words] = [:]
 
     var body: some View {
         DisclosureGroup("Objects (\(objects.count))") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(objects) { object in
+                        let row = words[object.id] ?? VisualMarkLabel.described(object.accessibleDescription)
                         HStack(alignment: .top, spacing: 8) {
                             Button { selection = object.id } label: {
                                 HStack(alignment: .top) {
                                     Image(systemName: selection == object.id ? "checkmark.circle.fill" : "circle")
+                                        .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(object.accessibleDescription).font(.callout)
                                         if let text = object.text, text != object.accessibleDescription {
                                             Text(text).font(.caption).foregroundStyle(.secondary)
                                         }
-                                        if object.geometry.kind == .chart || object.geometry.kind == .timeline {
-                                            Text(zip(object.geometry.labels ?? [], object.geometry.values ?? [])
-                                                .map { "\($0): \($1.formatted(.number.precision(.fractionLength(0...3))))" }
-                                                .joined(separator: "; "))
-                                                .font(.caption).foregroundStyle(.secondary)
+                                        if !row.value.isEmpty, row.value != row.label {
+                                            Text(row.value).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
                                     Spacer(minLength: 0)
@@ -141,8 +146,12 @@ struct ExplanationObjectList: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!isInteractive)
+                            .accessibilityElement(children: .ignore)
                             .accessibilityIdentifier("explanation.object.\(object.id)")
-                            .accessibilityValue(selection == object.id ? "Selected" : "")
+                            .accessibilityLabel(row.label)
+                            .accessibilityValue(Self.selectedValue(selected: selection == object.id, detail: row.value))
+                            .accessibilityHint(row.hint)
+                            .accessibilityAction { if isInteractive { selection = object.id } }
                             if isInteractive && selection == object.id {
                                 Button { onEdit(.remove(id: object.id)) } label: {
                                     Image(systemName: "trash")
@@ -156,6 +165,13 @@ struct ExplanationObjectList: View {
         }
         .font(.caption.weight(.medium))
         .accessibilityIdentifier("explanation.objects")
+    }
+
+    /// Selected stays in the value, beside the chart series or the arrow direction.
+    private static func selectedValue(selected: Bool, detail: String) -> String {
+        if selected, detail.isEmpty { return "Selected" }
+        if selected { return "Selected. \(detail)" }
+        return detail
     }
 }
 
@@ -433,6 +449,7 @@ enum ExplanationCanvasPainter {
             let stroke = ExplanationRenderPalette.color(object.style.stroke)
             let width = ExplanationCanvasLayout.strokeWidth(item)
             let isFlowArrow = kind == .arrow || kind == .connector
+            let captionPlate = kind == .card && TalkDrawScene.isCaptionPlate(object.style)
             let dashed = (object.style.dashed || kind == .region) && !(layout.reduceMotion && isFlowArrow)
             let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
                                    dash: dashed ? [6, 5] : [])
@@ -464,12 +481,18 @@ enum ExplanationCanvasPainter {
                 }
             } else if kind != .label && kind != .group {
                 if kind != .ring && kind != .region {
-                    ctx.fill(item.path, with: .color(fill.opacity(kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)))
+                    if captionPlate {
+                        // Use a fixed dark plate in both Light and Dark Mode; `.ink` resolves to white in Dark Mode.
+                        ctx.fill(item.path, with: .color(Color(red: 0.09, green: 0.10, blue: 0.12).opacity(0.92)))
+                    } else {
+                        ctx.fill(item.path, with: .color(fill.opacity(kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)))
+                    }
                 }
                 ctx.stroke(item.path.trimmedPath(from: 0, to: item.reveal), with: .color(stroke), style: style)
                 if [.card, .badge].contains(kind), let text = object.text {
-                    ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: .medium))
-                        .foregroundStyle(.primary), in: item.bounds.insetBy(dx: kind == .badge ? 2 : 10, dy: 4))
+                    let ink: Color = captionPlate ? .white : .primary
+                    ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: captionPlate ? .semibold : .medium))
+                        .foregroundStyle(ink), in: item.bounds.insetBy(dx: kind == .badge ? 2 : 10, dy: 4))
                 }
             }
             if object.highlighted || object.id == selectedID {

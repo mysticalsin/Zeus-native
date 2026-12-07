@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import ci_motion_profile
 import native_evidence as native
 import trusted_ax
 import shutil
@@ -302,7 +303,10 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         environment = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
         if native.native_app_host.selected(selection):
             environment.update(native.native_app_host.prepare(output, definition["id"]))
-        code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
+        # The hosted image leaves Reduce Motion on. This suite requires real playback,
+        # so it reuses the app job's disposable profile and restores it before the next suite.
+        with ci_motion_profile.hosted_normal_motion(definition["id"]):
+            code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
         count, suites, _ = swift_summary(log.read_text(), code)
         metrics = native.execution(events, compiled, selection)

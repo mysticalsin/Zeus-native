@@ -47,8 +47,34 @@ public struct MarkLayout {
             guard let screen = current.first(where: { Self.owns(mark.point, on: $0, among: current) }) else { return nil }
             return PlacedScreenMark(number: mark.number, title: mark.title, screenID: screen.id,
                               local: Self.local(mark.point, on: screen),
-                              accessibilityLabel: "Mark \(mark.number), \(mark.title)")
+                              accessibilityLabel: Self.accessibilityLabel(number: mark.number, title: mark.title))
         }
+    }
+
+    /// "Mark 1, Save". A title that is only spaces is omitted, so the label is not "Mark 1, ".
+    /// The point and the screen id are not spoken.
+    static func accessibilityLabel(number: Int, title: String) -> String {
+        let spoken = spokenTitle(title)
+        if spoken.isEmpty { return "Mark \(number)" }
+        return "Mark \(number), \(spoken)"
+    }
+
+    /// Leading and trailing blank scalars go. A run of them inside the title becomes one space.
+    /// A zero-width space, a vertical tab, and an ideographic space stay.
+    static func spokenTitle(_ raw: String) -> String {
+        let scalars = MarkPlaceReadout.trimmedNote(raw).unicodeScalars
+        var result = ""
+        var pendingSpace = false
+        for scalar in scalars {
+            if MarkPlaceReadout.blankScalars.contains(scalar) {
+                pendingSpace = !result.isEmpty
+                continue
+            }
+            if pendingSpace { result.append(" ") }
+            pendingSpace = false
+            result.unicodeScalars.append(scalar)
+        }
+        return result
     }
 
     /// Includes the far edges `CGRect.contains` leaves out. A shared edge stays with the screen

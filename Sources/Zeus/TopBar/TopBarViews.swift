@@ -75,13 +75,13 @@ struct GlyphButton: View {
     /// Spoken state for a toggle ("on", "all"); none for a plain button.
     var value: String?
     var identifier: String?
+    /// Play and pause swap glyphs without a symbol bounce, so the button stays where it is.
+    var steadySymbol = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(active ? Theme.cloudPrimary : tint)
+            glyph
                 .frame(width: max(28, size + 16), height: max(28, size + 16))
                 .background(Capsule().fill(Color.white.opacity(ToggleOnLook.fill(active: active))))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(ToggleOnLook.stroke(active: active)), lineWidth: 1))
@@ -93,6 +93,18 @@ struct GlyphButton: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityValue(value ?? "")
         .accessibilityIdentifier(identifier ?? "")
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        let image = Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(active ? Theme.cloudPrimary : tint)
+        if steadySymbol {
+            image.contentTransition(.identity)
+        } else {
+            image
+        }
     }
 }
 
@@ -977,7 +989,8 @@ struct MusicControls: View {
             if shown.contains(.playPause) {
                 GlyphButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: size + 3,
                             label: isPlaying ? "Pause" : "Play",
-                            identifier: "music.playPause") {
+                            identifier: "music.playPause",
+                            steadySymbol: true) {
                     topBar.musicCommand(.playPause)
                 }
             }
@@ -1188,18 +1201,36 @@ enum DayEventsVoice {
     @MainActor static var speakDay: () -> Void = {}
 }
 
+/// Hear the agenda on the calendar page. Hidden while a snapshot is being drawn.
+private struct HearAgendaButton: View {
+    let topBar: TopBarModel
+
+    var body: some View {
+        if !TopBarStyle.isSnapshot {
+            GlyphButton(symbol: "speaker.wave.2", size: 11, tint: Theme.cloudSecondary,
+                        label: "Hear the agenda", identifier: "calendar.hearAgenda") {
+                guard !TopBarStyle.isSnapshot else { return }
+                topBar.speakAgenda()
+            }
+            .accessibilityHint("Speaks what is still coming up. Nothing is added.")
+        }
+    }
+}
+
 struct CalendarPage: View {
     let topBar: TopBarModel
 
     var body: some View {
         VStack(spacing: 8) {
-            QuickAddEventBar(topBar: topBar)
+            HStack(spacing: 8) {
+                QuickAddEventBar(topBar: topBar)
+                    .frame(maxWidth: .infinity)
+                HearAgendaButton(topBar: topBar)
+            }
             if topBar.calendarAccess == .denied {
-                ZStack(alignment: .topTrailing) {
-                    AccessPrompt(symbol: "calendar", title: "See and add events",
-                                 detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
-                                 button: "Open Settings") { topBar.openPermissions() }
-                }
+                AccessPrompt(symbol: "calendar", title: "See and add events",
+                             detail: "Calendar access is off. Turn it on in System Settings, Privacy & Security, Calendars.",
+                             button: "Open Settings") { topBar.openPermissions() }
             } else {
                 HStack(spacing: 8) {
                     Tile(padding: 8) { CalendarMonthGrid(topBar: topBar) }
@@ -1345,8 +1376,9 @@ private struct CalendarDayList: View {
         let events = topBar.events(on: topBar.calendarDay)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)).uppercased())
-                    .font(TopBarStyle.label(9.5, .bold)).foregroundStyle(Theme.ember)
+                Text(topBar.calendarDay.formatted(ZeusDates.style.weekday(.wide).day().month(.wide)))
+                    .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
             if events.isEmpty {
@@ -1386,6 +1418,7 @@ private struct CalendarDayList: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the details.")
+                        .accessibilityAddTraits(topBar.calendarDetailID == event.id ? .isSelected : [])
                     }
                 }
             }
@@ -1481,7 +1514,7 @@ private struct EventRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title).font(TopBarStyle.label(11.5, .semibold)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
                 Text(event.isAllDay ? "All day" : "\(event.start.formatted(ZeusDates.style.hour().minute())) - \(event.end.formatted(ZeusDates.style.hour().minute()))")
-                    .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                    .font(TopBarStyle.label(10).monospacedDigit()).foregroundStyle(Theme.cloudQuiet).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let url = event.meetingURL {
@@ -1496,7 +1529,50 @@ private struct EventRow: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color.white.opacity(0.08) : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.28 : 0), lineWidth: 1))
         .contentShape(Rectangle())
+    }
+}
+
+/// Place, feels-like, humidity, and wind as their own chips. One row when they fit, two when they do not.
+private struct WeatherFactBand: View {
+    let facts: [WeatherAgendaBarLayout.Fact]
+
+    var body: some View {
+        if facts.isEmpty {
+            EmptyView()
+        } else if facts.count <= 2 {
+            factLine(facts)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                factLine(facts)
+                VStack(alignment: .leading, spacing: 6) {
+                    let first = WeatherAgendaBarLayout.split(facts.count)
+                    factLine(Array(facts.prefix(first)))
+                    factLine(Array(facts.dropFirst(first)))
+                }
+            }
+        }
+    }
+
+    private func factLine(_ facts: [WeatherAgendaBarLayout.Fact]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(fact.label).font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                    Text(fact.value)
+                        .font(TopBarStyle.label(12, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fact.spoken)
+            }
+        }
     }
 }
 
@@ -1521,16 +1597,30 @@ struct WeatherPage: View {
     var body: some View {
         if let weather = topBar.weather {
             VStack(alignment: .leading, spacing: 8) {
+                let band = WeatherAgendaBarLayout.facts(
+                    place: topBar.weatherPlace,
+                    feels: topBar.temperature(weather.apparent),
+                    humidity: weather.humidity,
+                    windKilometersPerHour: weather.wind)
                 HStack(alignment: .center, spacing: 14) {
                     Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 40))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(topBar.temperature(weather.temperature))  \(weather.phrase)")
                             .font(TopBarStyle.label(18, .bold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
-                        Text("\(topBar.weatherPlace) · feels \(topBar.temperature(weather.apparent)) · humidity \(weather.humidity)% · wind \(Int(weather.wind)) km/h")
-                            .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+                            .accessibilityLabel(forecastSpoken(weather))
+                        if let range = WeatherAgendaBarLayout.rangeLine(
+                            high: topBar.temperature(weather.high), low: topBar.temperature(weather.low)) {
+                            Text(range)
+                                .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                        }
                     }
                     Spacer()
+                    hearForecast
                     GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
+                }
+                if !band.isEmpty {
+                    WeatherFactBand(facts: band)
                 }
                 if let rain = weather.rainSoon() {
                     Label("Rain likely around \(rain.time.formatted(ZeusDates.style.hour()))", systemImage: "umbrella.fill")
@@ -1538,10 +1628,12 @@ struct WeatherPage: View {
                 }
                 HStack(spacing: 6) {
                     ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
+                        let hourOfDay = ZeusDates.calendar().component(.hour, from: hour.time)
                         VStack(spacing: 4) {
                             Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-                            Image(systemName: WeatherSnapshot.symbol(for: hour.sky, isDay: true))
+                            Image(systemName: WeatherAgendaBarLayout.hourSymbol(sky: hour.sky, hour: hourOfDay))
                                 .symbolRenderingMode(.multicolor).font(.system(size: 15))
+                                .accessibilityHidden(true)
                             Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
                         }
                         .frame(maxWidth: .infinity)
@@ -1551,26 +1643,47 @@ struct WeatherPage: View {
                 }
             }
         } else {
-            VStack(spacing: 8) {
-                if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
-                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
-                                 button: "Open Settings") { topBar.openSettings() }
-                } else {
-                    AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
-                                 button: "Try again") { topBar.refreshWeather() }
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 8) {
+                    if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
+                        AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
+                                     button: "Open Settings") { topBar.openSettings() }
+                    } else {
+                        AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
+                                     button: "Try again") { topBar.refreshWeather() }
+                    }
                 }
+                hearForecast
+                    .padding(.top, 6)
+                    .padding(.trailing, 6)
             }
         }
     }
 
+    /// Speaks the forecast already on this page. Hidden in snapshots so a still image does not grow a control.
+    @ViewBuilder private var hearForecast: some View {
+        if !TopBarStyle.isSnapshot {
+            GlyphButton(symbol: "speaker.wave.2", size: 11, tint: Theme.cloudSecondary,
+                        label: "Hear the forecast", identifier: "weather.hear") { sayForecast() }
+                .accessibilityHint("Speaks the forecast already loaded on this page. Nothing is fetched.")
+        }
+    }
+
+    private func forecastSpoken(_ weather: WeatherSnapshot) -> String {
+        guard let degrees = DailyPagePickup.degrees(celsius: weather.temperature, useCelsius: topBar.useCelsius) else {
+            return WeatherAsk.notReady
+        }
+        return DailyPagePickup.weather(degrees: degrees, phrase: weather.phrase, place: topBar.weatherPlace, ready: true)
+    }
+
     private func sayForecast() {
-        guard let weather = topBar.weather else {
+        guard !TopBarStyle.isSnapshot else { return }
+        guard let weather = topBar.weather,
+              let degrees = DailyPagePickup.degrees(celsius: weather.temperature, useCelsius: topBar.useCelsius) else {
             topBar.speakWeatherNotReady()
             return
         }
-        let celsius = weather.temperature
-        let value = topBar.useCelsius ? celsius : celsius * 9 / 5 + 32
-        topBar.speakWeather(Int(value.rounded()), weather.phrase, topBar.weatherPlace)
+        topBar.speakWeather(degrees, weather.phrase, topBar.weatherPlace)
     }
 }
 
@@ -2656,6 +2769,12 @@ enum ClosedWingVoice {
     @MainActor static var speakWings: () -> Void = {}
 }
 
+/// The closed-wing spring's identity. HUD levels share one case so the open does not replay.
+enum WingSpringIdentity: Equatable {
+    case hud(SystemHUDKind)
+    case exact(ClosedWings.Kind)
+}
+
 /// What sits either side of the camera housing while the notch is closed: a cue, a live
 /// dictation, a focus countdown or the track that's playing (in that order of importance).
 struct ClosedWings: View {
@@ -2663,7 +2782,20 @@ struct ClosedWings: View {
     /// The width between the wings: the footprint's wing base, so the gap is exactly the notch.
     var notchGap: CGFloat = NotchClosedBodyLayout.noNotchGap
 
-    enum Kind: Equatable { case recordly, scribe, recordingFeedback, actionReceipt, cue(NotchCue), dictation, avatar(AvatarState), focus, music, none }
+    enum Kind: Equatable {
+        case recordly, scribe, recordingFeedback, actionReceipt, cue(NotchCue), dictation, avatar(AvatarState), focus, music, none
+
+        /// What the wing spring watches. A HUD level change stays on the same identity.
+        var springIdentity: WingSpringIdentity {
+            switch self {
+            case .cue(let cue):
+                if let hud = WingMotion.hudIdentity(cue) { return .hud(hud) }
+                return .exact(self)
+            default:
+                return .exact(self)
+            }
+        }
+    }
 
     static func kind(of topBar: TopBarModel) -> Kind {
         if RecordlyController.shared.isRecording { return .recordly }
@@ -2873,6 +3005,7 @@ struct ClosedWings: View {
         case .earbuds(_, let connected): (connected ? "headphones" : "speaker.slash", connected ? Theme.leaf : Theme.cloudSecondary)
         }
         Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+            .contentTransition(.identity)
             .shadow(color: color.opacity(0.7), radius: 4)
     }
 

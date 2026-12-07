@@ -370,6 +370,43 @@ private func elapsedShowcaseNanos(_ work: () -> Void) -> Double {
         }
     }
 
+    @Test func aSpokenCaptionSitsOnACardWhileThatSentencePlays() throws {
+        let showcase = try #require(ExplainShowcase.plan(for: Self.tesla))
+        let opening = try #require(showcase.scheduledOverlay(at: 0))
+        let voiced = try #require(showcase.spokenCaptionDraw(at: 0))
+        #expect(voiced.marks.count == opening.marks.count)
+        #expect(voiced.marks.count <= TalkDraw.maxMarks)
+        let first = showcase.caption(forBeat: 0)
+        let openingCard = try #require(cardTexts(voiced).last)
+        #expect(openingCard.contains(first))
+        #expect(openingCard.contains("upward force"))
+        #expect(openingCard.count <= TalkDraw.maxTextCharacters)
+        #expect(openingCard.contains("\n"))
+        #expect(!openingCard.localizedCaseInsensitiveContains("roadster"))
+        #expect(!openingCard.localizedCaseInsensitiveContains("ramp jump"))
+        #expect(!openingCard.localizedCaseInsensitiveContains("hypothetical hover"))
+        #expect(cardTexts(showcase.draw).last == "fly?")
+        let late = ExplainBeatSchedule.gap * 4
+        let wall = try #require(showcase.spokenCaptionDraw(at: late))
+        let held = try #require(showcase.spokenCaptionDraw(at: late, audioStarts: [0, 2, 4]))
+        #expect(cardTexts(wall).contains { $0.contains("fly?") && $0.contains(showcase.caption(forBeat: 2)) })
+        #expect(cardTexts(held).contains { $0.hasPrefix("upward force") && $0.contains(showcase.caption(forBeat: 1)) })
+        #expect(cardTexts(held).allSatisfy { !$0.contains("fly?") })
+        let still = try #require(ExplainShowcase.plan(for: "explain how photosynthesis works"))
+        let spoken = try #require(still.spokenCaptionDraw(at: ExplainBeatSchedule.gap * 2))
+        #expect(cardTexts(spoken).contains { $0.contains("works?") && $0.contains(still.caption(forBeat: 2)) })
+        let bare = try #require(still.builtFrame(at: ExplainBeatSchedule.gap * 2))
+        #expect(cardTexts(bare).contains("works?"))
+        #expect(cardTexts(bare).allSatisfy { !$0.contains("\n") })
+        let edge = TalkDrawCardPlateBuilder.plate(origin: .init(x: 1275, y: 900), text: "Save", imageWidth: 1280, imageHeight: 800)
+        #expect(edge.kind == "card")
+        #expect(edge.x >= 0 && edge.x + edge.width <= 1280)
+        #expect(edge.y >= 0 && edge.y + edge.height <= 800)
+        let kept = TalkDrawCardPlateBuilder.plate(origin: .init(x: 440, y: 120), text: "Export as PDF", imageWidth: 1280, imageHeight: 800)
+        #expect(kept.kind == "card")
+        #expect(kept.x == 440 && kept.y == 120)
+    }
+
     @Test func teslaFlyExplainSpeaksWhileDrawingTheOverlay() throws {
         let known = try #require(ExplainShowcase.plan(for: Self.tesla))
         let phrases = [

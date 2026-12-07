@@ -183,6 +183,69 @@ public enum TalkDrawCardTextBox {
     }
 }
 
+/// The plate a talk-draw caption uses. The origin is the top-left of the plate, in screenshot pixels.
+/// This type does not read a screen. `TalkDrawScene` turns the plate into a card, not a label.
+public struct TalkDrawCardPlate: Equatable, Sendable {
+    public var text: String
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    /// Always `card`. A caption is not laid out as a label beside an anchor.
+    public var kind: String
+
+    public init(text: String, x: Double, y: Double, width: Double, height: Double, kind: String = "card") {
+        self.text = text
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.kind = kind
+    }
+}
+
+public enum TalkDrawCardPlateBuilder {
+    /// Heading on the first line, the words being spoken on the next, inside the card text limit.
+    /// A heading that already is the caption is not repeated.
+    public static func text(heading: String, caption: String) -> String {
+        let spoken = String(caption.prefix(TalkDraw.maxTextCharacters))
+        let head = heading.split(whereSeparator: \.isNewline).first.map {
+            String($0).trimmingCharacters(in: .whitespaces)
+        } ?? ""
+        if head.isEmpty || head == spoken || spoken.hasPrefix(head) { return spoken }
+        let joined = head + "\n" + spoken
+        if joined.count <= TalkDraw.maxTextCharacters { return joined }
+        return spoken
+    }
+
+    /// One line is a short plate. Two lines leave room for the heading and the spoken caption.
+    public static func size(text: String) -> (width: Double, height: Double) {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let longest = lines.map(\.count).max() ?? 0
+        let width = min(280, max(96, Double(longest) * 7.2 + 28))
+        let height = lines.count > 1 ? 58.0 : 36.0
+        return (width, height)
+    }
+
+    /// Clamps the plate so the whole card stays inside the image. A non-finite edge becomes zero.
+    public static func plate(origin: TalkDraw.Point, text: String, imageWidth: Double, imageHeight: Double) -> TalkDrawCardPlate {
+        let size = size(text: text)
+        let width = imageWidth.isFinite ? max(0, imageWidth) : 0
+        let height = imageHeight.isFinite ? max(0, imageHeight) : 0
+        let rawX = origin.x.isFinite ? origin.x : 0
+        let rawY = origin.y.isFinite ? origin.y : 0
+        let maxX = max(0, width - size.width)
+        let maxY = max(0, height - size.height)
+        return TalkDrawCardPlate(
+            text: text,
+            x: min(max(0, rawX), maxX),
+            y: min(max(0, rawY), maxY),
+            width: min(size.width, max(width, 1)),
+            height: min(size.height, max(height, 1))
+        )
+    }
+}
+
 /// Which titles stay on the Zeus command bar for a query the caller already typed.
 ///
 /// The bar already has its titles. This type does not run a command, open a screen, or read a clock.

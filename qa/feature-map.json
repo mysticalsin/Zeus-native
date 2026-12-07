@@ -13,7 +13,7 @@
       "id": "portable-regressions",
       "kind": "portable",
       "tier": "contract",
-      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts; no native insertion, playback or capture.",
+      "scope": "Correction, vocabulary echo, offline DSP, typing and clock contracts, and dictate history/modes/vocabulary folder containment. No native insertion, playback or capture.",
       "group": "regressions"
     },
     {
@@ -48,7 +48,7 @@
       "id": "portable-explain-showcase",
       "kind": "portable",
       "tier": "contract",
-      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. No model, no capture, no AppKit renderer.",
+      "scope": "An explain request produces spoken sentences and a talk-draw plan on the existing drawing schema. A Tesla-fly explain schedules a ring, an arrow, ink, and cards, and arms those sentences on the voice path in the same turn. The sentence that is playing is written on a card. No model, no capture, no AppKit renderer.",
       "group": "explain-showcase"
     },
     {
@@ -422,7 +422,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "right-option-hold",
-      "scope": "Right Option hold: the bar is requested at the key-down and listening starts once the hold is still alone. No microphone, no AppKit, no notch window."
+      "scope": "Right Option hold and the Control-Option talk cue hold. The bar is requested at the key-down. Listening starts once the hold is still alone. A letter that starts with the key, or a spoiled talk chord, stays down until that key is up. A cue opens only as one approved regular file. No microphone, no AppKit, no notch window."
     },
     {
       "id": "portable-equaliser",
@@ -460,6 +460,13 @@
       "scope": "Snippet expansion and tracking-parameter removal. No pasteboard, network, or notch view."
     },
     {
+      "id": "portable-murmur-listen",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "murmur-listen",
+      "scope": "Command-hold Murmur cue keeps the Classic stereo image, trims the pad, and removes DC bias. No microphone, playback device, or volume HUD."
+    },
+    {
       "id": "portable-color-words",
       "kind": "portable",
       "tier": "contract",
@@ -472,6 +479,13 @@
       "tier": "contract",
       "group": "assistant-guidance",
       "scope": "Screenshot walkthrough verification, synthetic AX and UI-state observations, approval and app-control gates, scene snapshot save/load/conflict, and memory, job, routine, and result-card records. No overlay, capture, microphone, network, live Accessibility, VoiceOver, Totos run, or live app control."
+    },
+    {
+      "id": "portable-biometric-approval",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "biometric-approval",
+      "scope": "Touch ID, Optic ID, or Apple Watch can clear one approval. A miss, a cancel, a timeout, a camera reading, or a reported Face ID cannot. Five failures lock the session. The audit line is a clock, a card id, a result, and a method. No system sheet and no stored secret."
     },
     {
       "id": "portable-mac-utilities",
@@ -711,7 +725,7 @@
       "tier": "native-integration",
       "suite": "OnboardingFilmLifecycleTests",
       "file": "Tests/ZeusAppTests/OnboardingFilmLifecycleTests.swift",
-      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, OS preference writes, private media, physical FPS or measured CPU/energy acceptance."
+      "scope": "Actual muted AVQueuePlayer and bundled local films in owned AppKit windows. Positive playback precedes hide/minimize/occlusion/reduction/detach checks; natural owned completion and foreign same-URL rejection verify bounded queue ownership. No screen/audio capture, private media, physical FPS or measured CPU/energy acceptance. The suite command does not write OS preferences; the feature-map runner applies and restores the disposable hosted normal-motion profile around this suite only."
     },
     {
       "id": "native-AudioSamplesConversionTests",
@@ -733,7 +747,14 @@
       "kind": "portable",
       "tier": "contract",
       "group": "voice-visual",
-      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock, general explain scheduling, and whiteboard stroke adoption/callout placement with the glass session. No window, no TTS, no capture, no reference-recording parity."
+      "scope": "t89u visual-scene JSON, validator, and reducer, plus a sample fake clock. A caller-supplied single OCR word moves the planned ring. No AppKit overlay, no TTS, no capture, no reference-recording parity."
+    },
+    {
+      "id": "portable-voice-path-seams",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-path-seams",
+      "scope": "ASR, model, and TTS handoffs drop a cancelled or replaced turn, and Apple recognition recovery installs a task only while Apple recognition is on and that attempt is still current. No microphone, model request, or audio."
     },
     {
       "id": "portable-whiteboard-overlay",
@@ -747,7 +768,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "roadster-visuals",
-      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader."
+      "scope": "Section 13 visual rules, a general ExplainSceneBuilder for arbitrary explanation requests, and Roadster fixture A as the golden regression. The builder and the fixture share ExplainScenePlayer and the same path, arrow, card, and highlight primitives. VisualMarkLabel names each drawn mark for VoiceOver: an arrow gets a direction, an accepted chart speaks its bars, a refused chart does not speak the rejected number, a guidance badge does not claim the gesture, and a hidden mark stays out of the on-screen summary. No new geometry kind, no TalkDraw fork, no URL fetch, no live provider, no capture, and no hardware frame-time claim. The overlay-clock policy admits a bounded snapshot or rejects it, and a host failure is a flat projection. This group does not execute SceneKit, RealityKit, or a shader. No VoiceOver device run."
     },
     {
       "id": "portable-composer-outline",
@@ -820,6 +841,13 @@
       "reason": "Native compilation/execution of this isolated local feature, real ASR/TTS/model exchanges, full Chat control journeys, screenshot references, multi-display annotations and CPU/GPU/memory/frame-time traces remain unverified. No physical Mac executor is connected."
     },
     {
+      "id": "missing-biometric-approval-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On a Mac, turn on Touch ID for approvals, match, cancel, fail five times, and confirm the system sheet. The card and the terminal choice clear together only after a match.",
+      "reason": "This host cannot present LocalAuthentication or build the macOS app. A real Touch ID or Apple Watch prompt is still an open device check."
+    },
+    {
       "id": "native-ExplanationChatLifecycleTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -839,7 +867,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "pointing",
-      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. Synthetic data; no capture, key tap, provider request or device acceptance."
+      "scope": "Pointing key gesture and spoil rule, session state machine with generation tokens, bounded trace, AX to image coordinate round trips on mixed scales and negative origins, protocol v2 targetID, v3 chart axis wire additions and scene resolver, desktop card anchors, Anthropic stream envelope, ElevenLabs timestamp parsing, provider selection and error classes. A placed mark's VoiceOver label keeps the number and title, drops a blank title's dangling comma, and does not speak the point or the screen id. Synthetic data; no capture, key tap, provider request, VoiceOver device run, or device acceptance."
     },
     {
       "id": "native-PointingHotkeyMonitorTests",
@@ -887,6 +915,14 @@
       "suite": "NowPlayingHubTests",
       "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
       "scope": "Actual NowPlayingHub and TopBarModel with recording closures for every effect: no player, browser, Apple Event, artwork fetch or permission, and no device acceptance."
+    },
+    {
+      "id": "native-SystemHUDLiveTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SystemHUDLiveTests",
+      "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+      "scope": "Actual TopBarModel system HUD updates with the shared settings store. No CoreAudio device, no display, and no device acceptance."
     },
     {
       "id": "native-PageArtworkDiskTests",
@@ -1154,7 +1190,7 @@
       "tier": "native-integration",
       "suite": "TalkVisualOverlayTests",
       "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and label are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
+      "scope": "Own-process drawing panels with a synthetic or main display and capture geometry: ring, arrow and caption card are laid out in capture space, the panel ignores input, is excluded from capture and is removed on hide. No capture, key tap or permission."
     },
     {
       "id": "native-MotionAppTokensTests",
@@ -1378,7 +1414,7 @@
       "tier": "native-integration",
       "suite": "ActCanopyGuardsTests",
       "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
-      "scope": "Own-process Canopy earbuds presenter/output watch guards, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
+      "scope": "Own-process Canopy earbuds presenter/output watch guards, including a blank device id and an empty session that must not publish battery levels, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -1434,6 +1470,20 @@
       "tier": "contract",
       "group": "windows-path",
       "scope": "Shared support-folder layout for a Mac home and a Windows roaming app-data root. The macOS app target, its Package.swift executable, and Apple-only transports are not in this package. Not a tip-exact pass of any other commit."
+    },
+    {
+      "id": "portable-notification-decision",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "notification-decision",
+      "scope": "Accept and dismiss remove one notification id from both the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A later action does not reopen or restore it. No Notification Center, no window, and no live app open."
+    },
+    {
+      "id": "portable-weather-agenda-bar",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "weather-agenda-bar",
+      "scope": "Pass 2 layout for the weather page and the Home agenda list: separate fact chips, night hour symbols, a reserved agenda time column, and two agenda rows. No forecast fetch, no Calendar prompt, no notch window, and no device frame."
     }
   ],
   "features": [
@@ -1444,7 +1494,7 @@
         {
           "id": "F01.receipt",
           "check": "portable-dictation-insertion",
-          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry.",
+          "acceptance": "Only an acknowledged exact field/text/caret receipt permits cross-turn replacement; changed ownership and unconfirmed writes never retry. Words already in the field are not a new dictation landing unless this write added another copy.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
@@ -1457,6 +1507,10 @@
             {
               "file": "Tests/ZeusCoreTests/TextInsertionReceiptTests.swift",
               "function": "setterFailureIsUnconfirmedNeverRetries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+              "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
             }
           ]
         },
@@ -1698,6 +1752,83 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurAmbientAndMusicIconTests.swift",
               "function": "aMutedHoldSkipsTheAmbientBedAndTheClassicFiles"
+            }
+          ]
+        },
+        {
+          "id": "F01.dictate-asset-lifecycle",
+          "check": "portable-regressions",
+          "acceptance": "A dictate recording, mode file, and vocabulary file stay inside the dictate folder via fd-relative O_NOFOLLOW I/O. A parent segment, slash, URL, symlink directory, or symlink target file is refused; a hard-linked metadata file is replaced without rewriting the outside target. A metadata id that names another folder does not release it, and an older capture cancel does not clear current samples.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aParentOrSlashIdDoesNotLeaveHistory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aMismatchedIdDoesNotReleaseAnotherDictateAsset"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aSymlinkOrHardLinkIsNeverFollowedOutsideHistory"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aModeKeyOrModesSymlinkDoesNotLeaveTheFolder"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "aVocabularySymlinkIsNotFollowed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "releaseRemovesAudioAndASecondReadIsEmpty"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+              "function": "anOlderCancelDoesNotClearTheCurrentDictateSamples"
+            }
+          ]
+        },
+        {
+          "id": "F01.dictation-ptt-return",
+          "check": "portable-regressions",
+          "acceptance": "A dictation push-to-talk release that was marked with Shift presses Return. The mark is taken on that release, including when Shift comes up before the dictation key. A plain hold release does not press Return. The mode's own send still does. A stop that is not a hold release ignores Shift. A later plain release clears the mark. No microphone and no Mac window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aShiftedHoldReleasePressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "shiftUpBeforeTheKeyStillPressesReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aPlainHoldReleaseDoesNotPressReturn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aToggleStopIgnoresShift"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+              "function": "aLaterPlainReleaseClearsTheShiftMark"
+            }
+          ]
+        },
+        {
+          "id": "F01.murmur-listen-stereo",
+          "check": "portable-murmur-listen",
+          "acceptance": "A hold that starts Murmur listening plays the bundled stereo StartClassic file as a short cue: both ears stay, the louder ear meets the Crystal peak, then the Settings volume. A mono sum is not the cue. The long silent tail is cut. A DC bias does not set the level. Press-to-toggle keeps the page cue. The hold does not open the volume HUD.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+              "function": "aBiasOrALongTailDoesNotSetTheListenCue"
             }
           ]
         }
@@ -3124,6 +3255,36 @@
               "function": "longBatchLaysOutOnlyTheActualEligiblePrefix"
             }
           ]
+        },
+        {
+          "id": "F07.weather-agenda-bar-2",
+          "check": "portable-weather-agenda-bar",
+          "acceptance": "Weather facts stay in order as separate chips, a night hour uses a night symbol, and the agenda list keeps two rows with a reserved time column. This does not draw the notch or fetch a forecast.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "weatherFactsStayInOrderAndANightHourUsesTheMoon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+              "function": "agendaKeepsTwoRowsAndReservesTheTime"
+            }
+          ]
+        },
+        {
+          "id": "F07.daily-page-pickup",
+          "check": "portable-explain-showcase",
+          "acceptance": "Daily page spoken weather converts Celsius/Fahrenheit consistently with the page, rejects non-finite readings, and speaks upcoming titled agenda items without fetching new data.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+              "function": "theWeatherPageSpeaksTheLoadedForecastInTheUnitsItShows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+              "function": "theAgendaPickupKeepsALiveTitledEventAndRefusesABlankOrFinishedOne"
+            }
+          ]
         }
       ]
     },
@@ -3335,7 +3496,7 @@
         {
           "id": "F09.walkthrough-verification",
           "check": "portable-assistant-guidance",
-          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate.",
+          "acceptance": "A screenshot walkthrough advances once after a verified action. A wrong click, scroll, window change, ambiguous control, permission denial, timeout, or disappearance does not advance. Finding the control again stores the new window and capture revision and does not skip the step. A verified action on another display does not advance, and the next guidance names that step's display. Unavailable observation asks for confirmation and does not invent a click receipt. Automation runs only after the current capture is revalidated. Each step has a text alternative, and reduced motion is immediate. This display check is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
@@ -3367,6 +3528,10 @@
             },
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "aClickOnAnotherDisplayDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "unscopedAccessibilityDoesNotRun"
             },
             {
@@ -3380,6 +3545,10 @@
             {
               "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
               "function": "aVerifiedClickDuringAWindowChangeDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+              "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
             }
           ]
         },
@@ -3463,6 +3632,33 @@
           ]
         },
         {
+          "id": "F09.walkthrough-ax-display",
+          "check": "portable-assistant-guidance",
+          "acceptance": "A fresh accessibility read advances a walkthrough step only when that read still names one enabled, non-secret control on the step's display. A read of the same label on another display, a missing display, a click that is not on a display, a stale snapshot, two matches, a secure field, a changed window, a partial label, a dwell, a speech-length estimate, and a pointer with no read do not advance and do not invent a click receipt. These tests supply the reads. A Mac multi-display journey was not measured. This is not an end-to-end pass.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aFreshReadOnTheSameDisplayAdmitsTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aDwellPointerOrSpeechEstimateIsNotARead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "aMissingDisplayDoesNotAdmitTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+              "function": "twoControlsOrAHiddenFieldOrAStaleReadDoNotAdmitTheStep"
+            }
+          ]
+        },
+        {
           "id": "F09.policy-approval",
           "check": "portable-assistant-guidance",
           "acceptance": "A quiet read does not authorize a send. Approval is bound to the revision, target, and content hash. A change requires approval again. An unknown outcome is checked before retry, and a second execution is refused. Secrets and untrusted text cannot grant permission. App and media control report absence, denial, an unsupported command, a changed state, and a playback conflict.",
@@ -3518,9 +3714,66 @@
           ]
         },
         {
+          "id": "F09.biometric-approval",
+          "check": "portable-biometric-approval",
+          "acceptance": "With the switch on, Touch ID, Optic ID, or Apple Watch clears the approval card and the terminal choice together. A miss, a cancel, a timeout allow, a camera reading, or a reported Face ID leaves the approval unconfirmed. Five failures lock the session, and turning the switch off and on does not clear that lock. The audit line is a clock, a card id, a result, and a method. macOS has no Face ID. The status word stays in place.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anOffSwitchApprovesWithoutAPrompt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMatchClearsTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anAppleWatchMatchClearsWithoutBuiltInTouchID"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aMissLeavesTheCardAndTheTerminalChoice"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "fiveFailuresLockTheSession"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theSwitchDoesNotClearTheLock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aTimeoutAllowIsNotAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "aCameraOrReportedFaceIDCannotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theAuditLineKeepsNoSecret"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "theStatusWordStaysInPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+              "function": "anImportedFileCannotTurnTheSwitchOn"
+            }
+          ]
+        },
+        {
+          "id": "F09.biometric-approval-device",
+          "check": "missing-biometric-approval-device",
+          "acceptance": "A person on a Mac turns the switch on, sees the system Touch ID or Apple Watch sheet, and the approval clears only after a match. This is not claimed from a Linux run.",
+          "cases": []
+        },
+        {
           "id": "F09.scene-snapshot",
           "check": "portable-assistant-guidance",
-          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay, scoped clear, and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
+          "acceptance": "A scene snapshot saves and loads by generation. A stale generation conflicts and leaves the file. A model patch keeps user-edited fields. Replay restores a stored user edit as the user, and scoped clear and undo restore the recorded objects. An unknown schema is rejected, schema 0 migrates, and raw audio or a screenshot is stored only when retention is explicit.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
@@ -3561,6 +3814,10 @@
             {
               "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
               "function": "aModelClearDoesNotRemoveUserOwnedObjects"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+              "function": "replayKeepsAStoredUserEditAsUser"
             }
           ]
         },
@@ -3707,11 +3964,19 @@
         },
         {
           "check": "portable-presentation",
-          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work.",
+          "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A walkthrough step stays on the display it names, a click on another display does not advance it, and one accessibility activation of that step advances the live tour once. This is not a measured multi-display end-to-end pass.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
               "function": "lateClickCannotAdvanceAReplacementTourAtTheSameIndex"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aClickOnTheOtherDisplayDoesNotAdvance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+              "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
             },
             {
               "file": "Tests/ZeusCoreTests/SpeechTimelineTests.swift",
@@ -3722,7 +3987,7 @@
         },
         {
           "check": "portable-regressions",
-          "acceptance": "Typing yields before replacement and on focus changes.",
+          "acceptance": "Typing yields before replacement and on focus changes. A null, a line break, or a piece past 20 UTF-16 units is not typed. A CRLF is one Return, and the text after a null stays untyped.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
@@ -3731,6 +3996,10 @@
             {
               "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
               "function": "focusDriftBetweenChunksStopsBeforeWritingIntoTheNewField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+              "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
             }
           ],
           "id": "F09.2"
@@ -3750,7 +4019,7 @@
         {
           "id": "F09.voice-visual-scene",
           "check": "portable-voice-visual",
-          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. This does not play audio, draw a window, or measure HeyClicky.",
+          "acceptance": "A t89u visualCue decodes only known fields, kinds, and operations. A sequence gap, a conflicting duplicate, a nonfinite number, an unknown operation, a URL asset, an asset id containing dot-dot or a dot lookalike, and a chart with no values do not change the scene. An assistant patch of a user-owned object is refused. A wire upsert cannot mint or escalate owner user, so clear and cancel do not keep that mark. An event past the byte limit is refused. Clearing the turn scope keeps a user mark and a persistent mark. Cancellation drops later cues. The fake clock advances only by samples: a phrase starts at its sample boundary, pause holds the playhead, a late cue reports lateness, and a cancelled generation drops the cue. A bare why question is not a local explain, so a speculative brain run can revise it; explain why still draws. An explain that is not the Roadster, composer, or Tesla-fly fixture schedules each cue at the playback-clock millisecond of its phrase, and the overlay marks for that phrase become visible at the same playhead. A ring-only draft still gains an arrow, ink, and a card on those spoken phrases. Placeholder milliseconds are not the clock. When the caller supplies a display frame and OCR boxes from an already granted read, the explain ring sits on the single matching word. A longer line that only contains that word does not take the ring. The line is used only when no single word box matched. The arrow and the underline follow that word. A secret line, a word outside the display, a non-finite frame, and a read with no boxes leave the ring on the default sketch. A target id still wins when no word box was supplied. This does not play audio, draw a window, capture the screen, or measure HeyClicky.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
@@ -3811,6 +4080,14 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
               "function": "aNonFixtureExplainSchedulesCuesAndMarksOnThePlaybackClock"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+              "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+              "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
             }
           ]
         },
@@ -4455,7 +4732,7 @@
         {
           "id": "F09.quality-lane",
           "check": "portable-regressions",
-          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. The listening-mode row keeps one choice list.",
+          "acceptance": "A revised spoken partial does not commit an action. Canopy refuses a blank id and a protected notch cue. An empty session does not adopt a visible earbuds cue, and a clear notch keeps the remembered device. The listening-mode row keeps one choice list.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/PartialActionQualityTests.swift",
@@ -4480,6 +4757,10 @@
             {
               "file": "Tests/ZeusCoreTests/CanopySlotTests.swift",
               "function": "theSlotDropReadoutMatchesThePolicyAndOmitsTheName"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+              "function": "anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice"
             }
           ]
         },
@@ -5828,7 +6109,7 @@
         {
           "id": "F09.act-canopy-guards",
           "check": "native-ActCanopyGuardsTests",
-          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
+          "acceptance": "Canopy earbuds presenter respects closed-notch cue settings and protected cues, ignores transient device id 0, drops a blank device id before publishing battery levels, refuses levels for an empty session, and still shows levels for the remembered device after the notch cue clears. HandsHUD matches bare Return/Escape and closes empty peeks, and DriveController preserves full multi-step plans alongside change previews.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
@@ -5861,6 +6142,10 @@
             {
               "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
               "function": "driveApprovalCardKeepsFullStepsAlongsideChangePreview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
+              "function": "aBlankIdAndAnEmptySessionDoNotPublishLevels"
             }
           ]
         },
@@ -6090,6 +6375,83 @@
               "function": "screenPinsKeepTheirLabelsAndARingOrInkIsNamed"
             }
           ]
+        },
+        {
+          "id": "F09.notification-decision",
+          "check": "portable-notification-decision",
+          "acceptance": "Accept and dismiss of one notification remove that id from the notch list and the Alerts page list. Accept opens the source. Dismiss does not. A second action does not reopen or restore it. A blank or absent id is unchanged. This is a pure contract: no Notification Center write, no window, and no live app open.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "dismissRemovesItFromBothAndDoesNotOpenTheSource"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aLaterActionDoesNotReopenOrRestoreASettledNotification"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+              "function": "aBlankOrAbsentNotificationIsUnchanged"
+            }
+          ]
+        },
+        {
+          "id": "F09.mark-pin-labels",
+          "check": "portable-pointing",
+          "acceptance": "A placed mark's VoiceOver label is \"Mark N, title\". A title that is only spaces is omitted, so the label is not \"Mark N, \". A newline inside the title becomes a space. A zero-width space stays. The point and the screen id are not spoken. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "eachMarkExposesAnAccessibilityLabel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+              "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+            }
+          ]
+        },
+        {
+          "id": "F09.visual-mark-labels",
+          "check": "portable-roadster-visuals",
+          "acceptance": "Each drawn mark has a VoiceOver label, value, and hint. An upward arrow says Up, and a larger arrow says Larger, without speaking coordinates. A hidden mark is omitted from the on-screen summary and named Hidden in the object list. A refused chart speaks the reason and not the rejected number. An accepted chart speaks each bar, its units, and its provenance once. A timeline is not called a truncated axis. A click badge says the gesture was not performed and does not advance a walkthrough. Reduce Motion says shown at once, once, and an empty drawing says nothing. A missing photo says it is unavailable only when the asset record is known. Repeated wording is spoken once. VoiceOver on a Mac was not run.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anUpwardArrowSaysUpAndAHiddenMarkStaysOutOfTheSummary"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "anAcceptedChartSpeaksEachBarOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "visualMarkGuidanceNamesTheGestureAndDoesNotPerformIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "reducedMotionPrefixesOnceAndAnEmptySceneStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aPhotoFailureIsSpokenOnlyWhenTheAssetIsKnown"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "aScaledArrowSaysLargerWithoutCoordinates"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+              "function": "repeatedWordingIsSpokenOnce"
+            }
+          ]
         }
       ]
     },
@@ -6100,7 +6462,7 @@
         {
           "id": "F10.assistant-records",
           "check": "portable-assistant-guidance",
-          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
+          "acceptance": "Preferences go through the existing memory store. Screen text and an unapproved transcript do not become preferences. A deleted preference does not return from an older cache, and disabled memory stays out of the prompt. A job waiting on the user is not completed, and an irreversible effect is not repeated after recovery. A suggestion does nothing until it is selected. A result link opens a local path and refuses a scheme, a scheme-relative URL, and a percent-encoded scheme. A routine schedule is not a run now, a missed slot is admitted once, and pause, change, and stop need the person to ask.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -6161,6 +6523,10 @@
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
               "function": "captureStateSaysWhetherTheMicAndScreenAreOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+              "function": "aResultLinkOpensTheGivenDestination"
             },
             {
               "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
@@ -7221,11 +7587,11 @@
         {
           "id": "F11.talk-draw-overlay",
           "check": "native-TalkVisualOverlayTests",
-          "acceptance": "A ring, an arrow and a label lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
+          "acceptance": "A ring, an arrow and a caption card lay out in capture space and show on the display panel, which ignores input and is gone after hide; more marks of one capture reuse the panel. Does not prove pixels on a real screen.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-              "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+              "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
             },
             {
               "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
@@ -7349,7 +7715,7 @@
         {
           "id": "F11.explain-showcase",
           "check": "portable-explain-showcase",
-          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
+          "acceptance": "The sentence explain how the Tesla car can fly keeps sentence index 1 and rejects a JSON boolean. A motion ask grows an open pen one point at a time. With no audio the next point waits 0.7 seconds. With sentence start times the pen stays on the sentence that is playing, and that sentence's caption is written on the card for that beat. The stored plan still names the asked end as fly? and does not copy the Roadster fixture. The words state the upward-force mechanism, say no source is on file, and say the drawing does not prove the end happens. How can this Tesla fly schedules the same traveling overlay: ring, arrow, ink, and a callout card, and a spoken turn arms those sentences while the opening frame is already scheduled. A point ask, a secret point, and how can I open Safari stay off this plan. Keeping the model race quiet does not build that drawing. Each pen frame still parses back to the same marks. No model call, no screenshot, and no AppKit drawing in this contract. Hearing the voice beside the ink on a Mac is not this contract.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
@@ -7390,6 +7756,10 @@
             {
               "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
               "function": "teslaFlyExplainSpeaksWhileDrawingTheOverlay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+              "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
             }
           ]
         },
@@ -7459,7 +7829,7 @@
         {
           "id": "F11.right-option-hold",
           "check": "portable-right-option-hold",
-          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. Left Option does nothing.",
+          "acceptance": "Right Option alone shows the bar at the key-down. The same hold listens once it is still alone after the typing window. A letter or a release inside that window hides the bar and does not listen. A letter that is already down on the first press keeps the bar down after that letter lifts, until Right Option itself is up. A Control-Option hold that includes Shift, Command, or Function aborts and stays down until both modifiers are up. A cue path outside the approved list, or one with a dot-dot segment, an empty segment, a URL, or a symlink to another path, stays closed. Left Option does nothing.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
@@ -7480,6 +7850,18 @@
             {
               "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
               "function": "leftOptionShowsNothingAndDoesNotListen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+              "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+              "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
             }
           ]
         },
@@ -7513,7 +7895,7 @@
         {
           "id": "F11.capture-engine-lifecycle-race",
           "check": "native-CaptureEngineLifecycleRaceTests",
-          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer, and an engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
+          "acceptance": "A late stop or cancel closes the engine of the turn it belongs to and never a newer turn's engine or configuration observer. A stop that names the session it started leaves a newer session's engine running, and still closes the engine when that session is current. An engine that finished starting after its turn was stopped is closed again so the microphone is not left running, a stopped turn keeps no live configuration observer and reports no late failure, and a tap installed after a stop is removed. Fake capture engines: no audio hardware or speech recognition.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
@@ -7554,6 +7936,14 @@
             {
               "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
               "function": "aStopBetweenTheOwnershipCheckAndTheTapInstallLeavesNoTapOnTheStoppedEngine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForAnOlderSessionLeavesTheNewerEngineRunning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CaptureEngineLifecycleRaceTests.swift",
+              "function": "aStopNamedForTheCurrentSessionStillClosesThatEngine"
             }
           ]
         },
@@ -8535,6 +8925,76 @@
             {
               "file": "Tests/ZeusCoreTests/VoicePipelineSeamTests.swift",
               "function": "aFinalTranscriptReachesTheModelOnlyWhileItsTurnIsCurrent"
+            }
+          ]
+        },
+        {
+          "id": "F11.hotkey-permission-pass-2",
+          "check": "portable-regressions",
+          "acceptance": "A second talk press while the microphone prompt is up joins that prompt and starts one recovered hold when the answer is ready and the key is still down. A newer press that is already allowed owns the turn, and the older answer stays quiet. A key that came up does not start. A denial does not start or ask again. A key-listen grant does not release the recovered hold. Sleep and wake do. No microphone, prompt, or event tap is opened.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aNewerReadyPressClaimsTheTurnAndTheOldAnswerStaysQuiet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aGrantWhoseKeyAlreadyCameUpWaitsAndDoesNotStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aDeniedAnswerDoesNotStartOrAskAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aFailedRecoveredStartDropsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+              "function": "aKeyGrantLeavesTheRecoveredHoldAndSleepReleasesIt"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-path-seams",
+          "check": "portable-voice-path-seams",
+          "acceptance": "A recogniser transcript enters the model only for the generation that heard it. A model sentence is spoken only while that turn is still current. A TTS line is queued and its audio is committed only for the speak epoch that asked. A stop closes only the capture session it was given. Apple recognition recovery opens another request only while Apple recognition is the listener, the session is current, and the attempt is still the newest one. A local-model-only turn does not reopen Apple recognition. Blank edges are space, tab, newline, carriage return, and no-break space. A zero-width space stays. Other C0 controls and DEL are removed. No microphone, model request, network, or audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "blankScalarsStayTheFiveDocumentedMembers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrKeepsTheHeardGenerationAndDropsAReplacement"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrStripsControlsAndKeepsAZeroWidthSpace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "asrCutsARunawayTranscriptAtTheStageLimit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "modelTextReachesSpeechOnlyForTheLiveTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "ttsQueuesOnlyTheCurrentEpochAndRefusesALateCommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "aStopAndItsFlushStayOnTheSessionThatClaimedThem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+              "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
             }
           ]
         }
@@ -9519,7 +9979,7 @@
         {
           "id": "F13.now-playing-hub",
           "check": "native-NowPlayingHubTests",
-          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
+          "acceptance": "The actual hub with recording closures: one shown source from many entries, commands checked against the shown item's capabilities and ignored outside them, a nil browser closure does nothing, a pin holds, entries go when a feed stops, an equal sample writes nothing, a quick double toggle gives pause then play, a stale playing sample after pause keeps the paused bar, dictation pauses and resumes only the same live source and never reaches Music, a played or paused player is read back and a browser source is not, the track cue and the shuffle and repeat reads follow the shown item. Real players, a real Chrome and VoiceOver remain device proof.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
@@ -9636,6 +10096,10 @@
             {
               "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
               "function": "theCommandTargetIsObservedAndFollowsTheSetting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+              "function": "aStalePlayingSampleKeepsThePausedBarSteady"
             }
           ]
         },
@@ -10745,6 +11209,55 @@
               "function": "aMutedOrUnselectedMusicIconUsesTheGrayedNote"
             }
           ]
+        },
+        {
+          "id": "F13.playback-hold",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A play or pause guess stays on the music bar until the same track reports that state, a different track arrives, or the hold ends. Another source does not clear it. No player is launched.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aContradictingSampleKeepsPlayPauseAndTheBar"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aMatchingSampleEndsTheHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "aNewTrackOrALateSampleWins"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PlaybackHoldTests.swift",
+              "function": "anotherSourceDoesNotDropTheHold"
+            }
+          ]
+        },
+        {
+          "id": "F13.hud-wing-motion",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Repeated readings of the same system HUD share one wing motion identity. A different HUD or a cue that is not a HUD starts a new one. No display is drawn.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+              "function": "aDifferentHudOrAFreshCueStartsTheWing"
+            }
+          ]
+        },
+        {
+          "id": "F13.hud-wing-open",
+          "check": "native-SystemHUDLiveTests",
+          "acceptance": "Presenting repeated levels of the same system HUD (brightness) does not count as a new HUD open, so the wing spring is not asked to start over. Switching to another system HUD (keyboard backlight) counts as a new open. Volume HUD remains disabled.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+              "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
+            }
+          ]
         }
       ]
     },
@@ -11092,6 +11605,37 @@
             {
               "file": "Tests/ZeusCoreTests/ZeusPathLayoutTests.swift",
               "function": "theReadoutDoesNotSpeakEitherPath"
+            }
+          ]
+        },
+        {
+          "id": "S06.packaging-paths",
+          "check": "release-mocks",
+          "acceptance": "Package and install stages stay inside their real parent directories. A symlinked build directory, rollback folder, destination parent, or disk image path is refused. A staged app that does not match its source is not installed. A Windows drive, UNC, or backslash path is not an install destination. Mock tools only: this does not sign, notarize, staple, or Gatekeeper-assess a package, and it does not mark S06.2 or S06.3 passed.",
+          "cases": [
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_a_symlinked_build_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_package_refuses_to_publish_over_a_symlinked_disk_image"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_rollback_directory"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_symlinked_destination_parent"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+            },
+            {
+              "file": "qa/release-scripts/test_release_scripts.py",
+              "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
             }
           ]
         }

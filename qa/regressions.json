@@ -5817,7 +5817,7 @@
       "check": "native-TalkVisualOverlayTests",
       "guard": {
         "file": "Tests/ZeusAppTests/TalkVisualOverlayTests.swift",
-        "function": "aRingAnArrowAndALabelAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
+        "function": "aRingAnArrowAndACardAreLaidOutInCaptureSpaceAndHideLeavesNoPanel"
       }
     },
     {
@@ -10515,6 +10515,486 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/OpenPanelFitTests.swift",
         "function": "anApprovalShrinksThePageBeforeYieldingTheNotchDropAndStaysInsideTheWindow"
+      }
+    },
+    {
+      "id": "REG-1481",
+      "failure": "A dictate history folder, audio recording, mode file, or vocabulary file followed a symlink or parent path, or let a mismatched metadata id prune another folder.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationQAFixTests.swift",
+        "function": "aSymlinkOrHardLinkIsNeverFollowedOutsideHistory"
+      }
+    },
+    {
+      "id": "REG-1482",
+      "failure": "An empty Canopy session treated a visible earbuds cue as the connected device, a clear notch forgot the remembered device, and a blank id could publish levels before refusal.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EarbudsCuePolicyTests.swift",
+        "function": "anEmptySessionDoesNotAdoptAVisibleCueAndAClearNotchKeepsTheDevice"
+      }
+    },
+    {
+      "id": "REG-1483",
+      "failure": "Settings toggles, setup steps, the theme preview, the prompter, the mic meter, alert rows, chat bubbles, countdown digits, and the voice ring kept a spring, slide, digit roll, or 0.3 s fade while Reduce Motion was on.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_motion_bypass_lint.py",
+        "function": "test_reduce_motion_polishes_raw_ui_animations"
+      }
+    },
+    {
+      "id": "REG-1484",
+      "failure": "Opening a notification on the notch left it on the Alerts page, and clearing it on the page left the notch capsule up.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-notification-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/NotificationDecisionTests.swift",
+        "function": "acceptRemovesTheNotificationFromBothSurfacesAndOpensTheSource"
+      }
+    },
+    {
+      "id": "REG-1485",
+      "failure": "An explain ring stayed on the default sketch after a granted OCR read had already measured the subject word, and a longer line that merely contained the word could take the ring. A secret line, a word outside the display, and a read with no boxes stay on the sketch.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualExplainTests.swift",
+        "function": "aGrantedOCRWordSeatsTheExplainRingOnThatWord"
+      }
+    },
+    {
+      "id": "REG-1486",
+      "failure": "An explain-draw caption was a label beside the bolt. The sentence that is playing now sits on a card for that beat. The Roadster fixture stays the example script and is not this overlay.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ExplainShowcaseTests.swift",
+        "function": "aSpokenCaptionSitsOnACardWhileThatSentencePlays"
+      }
+    },
+    {
+      "id": "REG-1487",
+      "failure": "VoiceOver was handed the raw number from a chart the chart math had already refused, so a non-finite series could be heard as measured bars.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-roadster-visuals",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
+        "function": "aRefusedChartDoesNotSpeakTheRejectedNumber"
+      }
+    },
+    {
+      "id": "REG-1488",
+      "failure": "A mark title that was only spaces was spoken as \"Mark 1, \" with a dangling comma, and a title with a newline was not collapsed for VoiceOver.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-pointing",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MarkLayoutTests.swift",
+        "function": "aBlankMarkTitleDoesNotLeaveADanglingComma"
+      }
+    },
+    {
+      "id": "REG-1489",
+      "failure": "Hold Shift while releasing dictation push-to-talk was read from the live modifiers at paste time, so Return was missed once Shift came up, and a later Shift pressed Return on a turn that was not released that way.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DictationPushToTalkReturnTests.swift",
+        "function": "aShiftedHoldReleasePressesReturn"
+      }
+    },
+    {
+      "id": "REG-1490",
+      "failure": "A second talk press while the microphone prompt was up started a second hold, and a later answer from the first press could start again over a press that was already allowed. Returning from a key-listen grant also released the hold the voice answer had just opened.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CommandDictatePathTests.swift",
+        "function": "aSecondPressWhileThePromptIsUpAsksOnceAndStartsOnce"
+      }
+    },
+    {
+      "id": "REG-1491",
+      "failure": "A voice turn that had already been replaced could still stop the new microphone, send the old transcript to a model, and speak the old reply. An Apple recognition restart that lost the race could still install its task. Recovery opens another Apple request only while Apple recognition is on, the session is current, and that attempt is still the newest one.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-path-seams",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoicePathSeamTests.swift",
+        "function": "appleRecoveryInstallsOnlyTheCurrentAttempt"
+      }
+    },
+    {
+      "id": "REG-1492",
+      "failure": "A letter that was already down with Right Option showed the talk bar when that letter lifted, while Right Option stayed down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RightOptionHoldTests.swift",
+        "function": "aLetterDownFromTheFirstPressDoesNotShowTheBarWhenItLifts"
+      }
+    },
+    {
+      "id": "REG-1493",
+      "failure": "A Control-Option talk hold that picked up Shift, Command, or Function sent the turn, or armed again while one of those modifiers was still down.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aSpoiledTalkHoldDoesNotSendOrRearmUntilBothModifiersAreUp"
+      }
+    },
+    {
+      "id": "REG-1494",
+      "failure": "A talk cue could open a path that was not an approved file, including a Sounds suffix, a dot-dot segment, an empty segment, a URL, or a symlink to a different path.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-right-option-hold",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TalkHoldTests.swift",
+        "function": "aCuePathOutsideTheApprovedListOrWithADotDotSegmentIsRefused"
+      }
+    },
+    {
+      "id": "REG-1495",
+      "failure": "A visual scene asset id containing dot-dot, a trailing dot, or a dot lookalike was stored, so a later path join could leave the approved asset.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-visual",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceVisualSceneTests.swift",
+        "function": "aDotDotOrLookalikeAssetIdDoesNotEnterTheScene"
+      }
+    },
+    {
+      "id": "REG-1496",
+      "failure": "A type run wrote a null, a line break, or a piece longer than 20 UTF-16 units into the field.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-regressions",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DriveTypingFlowTests.swift",
+        "function": "aNullLineBreakOrOversizedPieceIsNotTyped"
+      }
+    },
+    {
+      "id": "REG-1497",
+      "failure": "A dictate counted as landed when the field already held those words and this write did not add another copy.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-dictation-insertion",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WarmFieldInsertBoxTests.swift",
+        "function": "anAlreadyPresentFieldDoesNotCountAsANewLanding"
+      }
+    },
+    {
+      "id": "REG-1498",
+      "failure": "A mono mix of the stereo Classic Murmur hold cue cancelled the opposed onset or buried the later note, and a DC bias or long tail skewed the shaped level.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-murmur-listen",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
+        "function": "holdCommandKeepsTheSuperwhisperImageWhenListeningStarts"
+      }
+    },
+    {
+      "id": "REG-1499",
+      "failure": "A stale playing sample after pause flipped the music-bar play/pause control and rewound the bar.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-NowPlayingHubTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/NowPlayingHubTests.swift",
+        "function": "aStalePlayingSampleKeepsThePausedBarSteady"
+      }
+    },
+    {
+      "id": "REG-1500",
+      "failure": "Repeated readings of the same system HUD restarted the notch wing spring instead of continuing the same HUD identity.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WingMotionTests.swift",
+        "function": "aRepeatedVolumeCueKeepsTheSameWingMotion"
+      }
+    },
+    {
+      "id": "REG-1501",
+      "failure": "A repeated system HUD level opened the notch HUD again, so the wing spring restarted.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-SystemHUDLiveTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/SystemHUDLiveTests.swift",
+        "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
+      }
+    },
+    {
+      "id": "REG-1502",
+      "failure": "Today's spoken brief formatted Celsius values directly when Fahrenheit was selected, and daily pages lacked consistent spoken pickup helpers.",
+      "features": [
+        "F07"
+      ],
+      "check": "portable-explain-showcase",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DailyPagePickupTests.swift",
+        "function": "theWeatherPageSpeaksTheLoadedForecastInTheUnitsItShows"
+      }
+    },
+    {
+      "id": "REG-1503",
+      "failure": "The weather page buried place, feels-like, humidity, and wind in one line, and a night hour used a daytime symbol. The agenda count used the title face, and the time could crush the event name.",
+      "features": [
+        "F07"
+      ],
+      "check": "portable-weather-agenda-bar",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WeatherAgendaBarLayoutTests.swift",
+        "function": "weatherFactsStayInOrderAndANightHourUsesTheMoon"
+      }
+    },
+    {
+      "id": "REG-1504",
+      "failure": "A camera reading or a reported Face ID could approve a Zeus card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aCameraOrReportedFaceIDCannotApprove"
+      }
+    },
+    {
+      "id": "REG-1505",
+      "failure": "Five failures, or turning the Touch ID switch off and on, still let a later match approve.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theSwitchDoesNotClearTheLock"
+      }
+    },
+    {
+      "id": "REG-1506",
+      "failure": "A timeout counted as a biometric match and approved the card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "aTimeoutAllowIsNotAMatch"
+      }
+    },
+    {
+      "id": "REG-1507",
+      "failure": "The approval audit line could carry a password, an image, or a template.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "theAuditLineKeepsNoSecret"
+      }
+    },
+    {
+      "id": "REG-1508",
+      "failure": "A Mac without built-in Touch ID paired with an Apple Watch failed biometric approval availability checks.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-biometric-approval",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BiometricApprovalTests.swift",
+        "function": "anAppleWatchMatchClearsWithoutBuiltInTouchID"
+      }
+    },
+    {
+      "id": "REG-1509",
+      "failure": "After the window changed, reground stored the new capture revision and wrote the previous window id back, so the step stayed on the old window.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "regroundKeepsTheNewWindowAndDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1510",
+      "failure": "Replaying a scene log treated a stored user edit as a model write, so the rebuilt object was no longer user-owned.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/SceneSnapshotStoreTests.swift",
+        "function": "replayKeepsAStoredUserEditAsUser"
+      }
+    },
+    {
+      "id": "REG-1511",
+      "failure": "A result card opened a javascript, data, file, or http destination, a scheme-relative URL, or a percent-encoded scheme as if it were a local path.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantRecordsTests.swift",
+        "function": "aResultLinkOpensTheGivenDestination"
+      }
+    },
+    {
+      "id": "REG-1512",
+      "failure": "A verified walkthrough click on another display advanced the step, or the next guidance forgot that step's display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughMachineTests.swift",
+        "function": "aClickOnAnotherDisplayDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1513",
+      "failure": "A walkthrough step advanced from a dwell, a speech-length estimate, a pointer, or an accessibility read of the same control on another display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughAXVerifiedAdvanceTests.swift",
+        "function": "aReadOnAnotherDisplayDoesNotAdmitTheStep"
+      }
+    },
+    {
+      "id": "REG-1514",
+      "failure": "A walkthrough step that named a display advanced on a click from the other display, or took that display's control as its own.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aClickOnTheOtherDisplayDoesNotAdvance"
+      }
+    },
+    {
+      "id": "REG-1515",
+      "failure": "A walkthrough step was shown on another display, and an accessibility activation advanced the live tour twice or on the wrong display.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-presentation",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WalkthroughRevisionTests.swift",
+        "function": "aStepStaysOnItsDisplayAndAccessibilityActivationAdvancesOnce"
+      }
+    },
+    {
+      "id": "REG-1516",
+      "failure": "A symlinked build directory let packaging follow the link and publish the disk image outside the checkout.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_package_refuses_a_symlinked_build_directory"
+      }
+    },
+    {
+      "id": "REG-1517",
+      "failure": "The installer replaced the installed app with a staged copy that did not match the source.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_a_staged_app_that_does_not_match_the_source"
+      }
+    },
+    {
+      "id": "REG-1518",
+      "failure": "A Windows drive, UNC, or backslash receipt path was accepted because Linux does not treat it as absolute.",
+      "features": [
+        "S06"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_packaging_paths.py",
+        "function": "test_windows_drive_unc_and_backslash_receipts_are_rejected"
+      }
+    },
+    {
+      "id": "REG-1519",
+      "failure": "A Windows drive, UNC, or backslash path was accepted as a macOS install source, destination, or rollback folder.",
+      "features": [
+        "S06"
+      ],
+      "check": "release-mocks",
+      "guard": {
+        "file": "qa/release-scripts/test_release_scripts.py",
+        "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
+      }
+    },
+    {
+      "id": "REG-1520",
+      "failure": "Feature-map runs the decorative-film suite on a separate hosted Mac image that leaves Reduce Motion on. All four real-player guards then waited for playback while the ready, muted player stayed correctly ineligible. That suite now uses the same disposable hosted-profile transaction as the app job: normal motion is written only around it, the fresh host must observe the marker, and the original boolean is restored before later suites. An already-active app-job profile is left untouched. Product accessibility policy is unchanged.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_ci_motion_profile.py",
+        "function": "test_feature_map_film_suite_uses_hosted_normal_motion_and_restores_it"
       }
     }
   ]

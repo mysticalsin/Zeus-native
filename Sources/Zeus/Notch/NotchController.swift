@@ -67,6 +67,8 @@ final class NotchController {
     private var alertWake: Task<Void, Never>?
     /// Alerts waiting out their ten minute snooze, by alert id.
     private var snoozeTasks: [String: Task<Void, Never>] = [:]
+    /// Accept or dismiss already recorded for a notification id. A later action cannot reopen it.
+    private var notificationSettled: [String: NotificationDecision.Kind] = [:]
     /// What happens when the notification line is clicked.
     var openNotificationLine: (NotchModel.NotificationLine) -> Void = { _ in }
 
@@ -505,29 +507,76 @@ final class NotchController {
         return await withCheckedContinuation { continuation in
             let id = UUID().uuidString
             var finished = false
-            let finish: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
+            var pendingTrust: (@MainActor () -> Void)?
+            let biometricOn = SettingsStore.shared.bool(BiometricApproval.settingID)
+            let commit: @MainActor (HookDecision.Verdict) -> Void = { [weak self] verdict in
                 guard !finished else { return }
                 finished = true
+                LocalAuthenticationApproval.cancel()
+                let trustAction = verdict == .allow ? pendingTrust : nil
+                pendingTrust = nil
+                trustAction?()
                 if self?.model.approval?.id == id { self?.model.approval = nil }
                 if self?.openChoice?.id == id { self?.openChoice = nil }
                 continuation.resume(returning: verdict)
             }
+            let showLine: @MainActor (String) -> Void = { [weak self] line in
+                guard var card = self?.model.approval, card.id == id, card.biometricLine != line else { return }
+                card.biometricLine = line
+                self?.model.approval = card
+            }
+            let apply: @MainActor (BiometricApprovalGate.Step) -> Void = { [weak self] step in
+                switch step {
+                case .clearBoth(let verdict):
+                    commit(BiometricApprovalBridge.hook(verdict))
+                case .hold(let line):
+                    showLine(line)
+                case .prompt(let line):
+                    showLine(line)
+                    Task { @MainActor in
+                        let reading = await LocalAuthenticationApproval.evaluate(reason: "Confirm this Zeus approval")
+                        guard !finished, self?.model.approval?.id == id else { return }
+                        guard SettingsStore.shared.bool(BiometricApproval.settingID) else { return }
+                        let next = BiometricApprovalSession.shared.receive(reading, approvalID: id)
+                        switch next {
+                        case .clearBoth(let verdict):
+                            commit(BiometricApprovalBridge.hook(verdict))
+                        case .hold(let line):
+                            showLine(line)
+                        case .prompt(let line):
+                            showLine(line)
+                        }
+                    }
+                }
+            }
+            let finish: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                guard !finished else { return }
+                if verdict != .allow { pendingTrust = nil }
+                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                let step = BiometricApprovalSession.shared.userChose(
+                    BiometricApprovalBridge.core(verdict), approvalID: id, enabled: enabled)
+                apply(step)
+            }
+            let resolveCard: @MainActor (HookDecision.Verdict) -> Void = { verdict in
+                pendingTrust = nil
+                finish(verdict)
+            }
             let seconds = Double(timeout.components.seconds)
             let note = switch onTimeout {
             case .ask: "then your terminal asks"
-            case .allow: "then it's approved"
+            case .allow: biometricOn ? "then it stays denied without Touch ID" : "then it's approved"
             case .deny: "then it's denied"
             }
             var trustChat: (@MainActor () -> Void)?
             if let onTrust = trust?.onTrust {
-                trustChat = { onTrust(); finish(.allow) }
+                trustChat = { pendingTrust = onTrust; finish(.allow) }
             }
             model.approval = NotchModel.Approval(
                 id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
                 deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
                 sessionID: trust?.session,
                 trustChat: trustChat,
-                resolve: finish
+                resolve: resolveCard
             )
             openChoice = OpenChoice(id: id, session: choiceSession ?? "", tool: sourceTool ?? tool)
             // The peer app closed its side of this decision (it took the choice there). Clear this card.
@@ -546,7 +595,12 @@ final class NotchController {
             setIgnoresMouse(ignoresMouse(for: model.presentation))
             Task { @MainActor in
                 try? await Task.sleep(for: timeout)
-                finish(onTimeout)
+                guard !finished else { return }
+                pendingTrust = nil
+                let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
+                let step = BiometricApprovalSession.shared.deadline(
+                    BiometricApprovalBridge.core(onTimeout), approvalID: id, enabled: enabled)
+                apply(step)
             }
         }
     }
@@ -981,6 +1035,7 @@ final class NotchController {
     /// `whileOpen` queues the alert even when the notch is open (a snoozed alert coming back must not be lost); it then
     /// shows, with its full time, when the notch closes.
     func postAlert(_ item: AlertItem, whileOpen: Bool = false) {
+        if notificationSettled[item.id] != nil { return }
         switch NotchHoverNotify.alertAdmission(surface: .init(model.presentation), hoverArmed: hoverArmed, whileOpen: whileOpen) {
         case .hold:
             heldAlerts.append(item)
@@ -1013,19 +1068,52 @@ final class NotchController {
     }
 
     func dismissNotificationLine() {
-        model.alerts.clear()
-        alertsChanged()
+        for id in model.alerts.items.map(\.id) {
+            settleNotification(.dismiss, id: id, performOpen: false)
+        }
     }
 
     func dismissAlert(_ id: String) {
-        model.alerts.dismiss(id: id, now: now())
-        alertsChanged()
+        settleNotification(.dismiss, id: id, performOpen: false)
     }
 
     func openAlert(_ id: String) {
-        guard let item = model.alerts.items.first(where: { $0.id == id }) else { return }
-        openNotificationLine(.init(id: Int64(item.id) ?? 0, app: item.appID, title: item.title, detail: item.body))
-        dismissAlert(id)
+        settleNotification(.accept, id: id)
+    }
+
+    /// Accept opens the source and removes the id from the capsule and the Alerts page.
+    /// Dismiss removes it from both and does not open the source. A settled id is left as it is.
+    func settleNotification(_ kind: NotificationDecision.Kind, id: String, performOpen: Bool = true) {
+        let notchIDs = Set(model.alerts.items.map(\.id))
+        let pageItems = NotificationsController.shared.visibleItems
+        let pageIDs = Set(pageItems.map { String($0.id) })
+        let result = NotificationDecision.apply(kind, id: id, settled: notificationSettled, surfaces: .init(notch: notchIDs, page: pageIDs))
+        notificationSettled = result.settled
+        guard let effect = result.effect else { return }
+        snoozeTasks[effect.id]?.cancel()
+        snoozeTasks[effect.id] = nil
+        heldAlerts.removeAll { $0.id == effect.id }
+        if performOpen, effect.openSource {
+            openSettledNotification(effect.id, pageItems: pageItems)
+        }
+        if model.alerts.items.contains(where: { $0.id == effect.id }) {
+            model.alerts.dismiss(id: effect.id, now: now())
+            alertsChanged()
+        }
+        if pageIDs.contains(effect.id), let numeric = Int64(effect.id) {
+            NotificationsController.shared.noteDismissed(numeric)
+        }
+    }
+
+    private func openSettledNotification(_ id: String, pageItems: [MirroredNotification]) {
+        if let item = model.alerts.items.first(where: { $0.id == id }) {
+            openNotificationLine(.init(id: Int64(item.id) ?? 0, app: item.appID, title: item.title, detail: item.body))
+            return
+        }
+        guard let numeric = Int64(id), let item = pageItems.first(where: { $0.id == numeric }) else { return }
+        let name = NotificationsController.shared.appName(item.app)
+        let title = item.title.isEmpty ? name : item.title
+        openNotificationLine(.init(id: item.id, app: item.app, title: title, detail: item.body))
     }
 
     /// Opens the source app on a reply to the alert (a draft the owner sends). Without a reply URL, or when the
@@ -1035,13 +1123,15 @@ final class NotchController {
         guard let url = AlertReply.url(for: item), AlertReplyLauncher.open(url, bundleID: item.appID) else {
             return openAlert(id)
         }
-        dismissAlert(id)
+        settleNotification(.accept, id: id, performOpen: false)
     }
 
     /// Hides the alert and brings it back in ten minutes.
     func snoozeAlert(_ id: String) {
         guard let item = model.alerts.items.first(where: { $0.id == id }) else { return }
-        dismissAlert(id)
+        // Snooze is not a settlement: the page keeps the row, and the capsule comes back.
+        model.alerts.dismiss(id: id, now: now())
+        alertsChanged()
         // One snooze per alert: snoozing it again replaces the pending return instead of doubling it.
         snoozeTasks[id]?.cancel()
         snoozeTasks[id] = Task { @MainActor [weak self] in

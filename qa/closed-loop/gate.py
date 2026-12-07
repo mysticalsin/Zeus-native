@@ -50,9 +50,19 @@ def digest(path: Path) -> str:
     return value.hexdigest()
 
 
+def packaging_paths_module():
+    sibling = Path(__file__).resolve().parent
+    if str(sibling) not in sys.path:
+        sys.path.insert(0, str(sibling))
+    module = importlib.import_module("packaging_paths")
+    if Path(module.__file__).resolve() != sibling / "packaging_paths.py":
+        raise ValueError("packaging path rules are not from the current checkout")
+    return module
+
+
 def artifact(root: Path, relative: str) -> Path:
-    if not isinstance(relative, str) or not relative:
-        raise ValueError("artifact path is missing")
+    # Reject drive, UNC, and backslash names before Path: on Linux those are not absolute.
+    packaging_paths_module().receipt_relative(relative)
     path = Path(relative)
     if path.is_absolute() or any(part in (".", "..") for part in path.parts):
         raise ValueError("artifact path escapes its receipt")

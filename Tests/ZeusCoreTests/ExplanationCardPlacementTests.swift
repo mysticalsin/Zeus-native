@@ -345,6 +345,14 @@ struct ExplanationCardPlacementTests {
         var marksOnly = scene([])
         marksOnly.objects["ring"] = ring
         #expect(ExplanationCardContentBuilder.cardScene(from: marksOnly) == nil)
+        var modelOnly = ExplanationScene(sessionID: UUID(), sceneID: UUID())
+        modelOnly.model = ExplanationModel3D(parts: [
+            "motor": ExplanationPart(id: "motor", kind: .recipe, recipe: .motor, accessibleDescription: "Motor"),
+        ])
+        let kept = try #require(ExplanationCardContentBuilder.cardScene(from: modelOnly))
+        #expect(kept.objects.isEmpty && kept.model?.parts["motor"] != nil)
+        let fit = ExplanationCardContentBuilder.fit(kept)
+        #expect(fit.hasWorld && !fit.hasCanvas)
     }
 
     @Test func cardContentFitsTheDiagramBoundsNotTheWholeStage() throws {

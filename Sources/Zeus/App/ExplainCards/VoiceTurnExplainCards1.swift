@@ -664,11 +664,12 @@ extension VoiceTurnController {
             presentWeatherNotReady(speak: speak)
             return TurnResult(spoken: WeatherAsk.notReady)
         }
-        let celsius = weather.temperature
-        let value = topBar.useCelsius ? celsius : celsius * 9 / 5 + 32
-        let degrees = Int(value.rounded())
+        guard let degrees = DailyPagePickup.degrees(celsius: weather.temperature, useCelsius: topBar.useCelsius) else {
+            presentWeatherNotReady(speak: speak)
+            return TurnResult(spoken: WeatherAsk.notReady)
+        }
         presentWeather(degrees: degrees, phrase: weather.phrase, place: topBar.weatherPlace, speak: speak)
-        let line = WeatherAsk.line(degrees: degrees, phrase: weather.phrase, place: topBar.weatherPlace) ?? WeatherAsk.notReady
+        let line = DailyPagePickup.weather(degrees: degrees, phrase: weather.phrase, place: topBar.weatherPlace, ready: true)
         return TurnResult(spoken: line)
     }
 
@@ -849,7 +850,7 @@ extension VoiceTurnController {
     }
 
     private func upcomingAgenda(now: Date = Date()) -> [TopBarModel.CalendarItem] {
-        (notch.topBar?.events ?? []).filter { $0.end > now && AgendaAsk.cardTitle($0.title, limit: 200) != nil }
+        (notch.topBar?.events ?? []).filter { DailyPagePickup.isUpcoming(title: $0.title, end: $0.end, now: now) }
             .sorted { $0.start < $1.start }
     }
 
@@ -865,7 +866,9 @@ extension VoiceTurnController {
         }
         let first = items[0]
         let when = NextEventAsk.whenLine(first.start, allDay: first.isAllDay)
-        guard let line = AgendaAsk.line(count: items.count, title: first.title, when: when, allDay: first.isAllDay),
+        let line = DailyPagePickup.agendaLine(accessDenied: false, count: items.count, title: first.title,
+                                              when: when, allDay: first.isAllDay)
+        guard line != AgendaAsk.clear,
               let plan = AgendaDraw.plan(count: items.count, title: first.title, when: when, allDay: first.isAllDay) else {
             presentAgendaState(.clear, speak: speak)
             return
@@ -876,11 +879,13 @@ extension VoiceTurnController {
     private func agendaLine() -> String {
         let items = upcomingAgenda()
         if items.isEmpty {
-            return notch.topBar?.calendarAccess == .denied ? AgendaAsk.access : AgendaAsk.clear
+            return DailyPagePickup.agendaLine(accessDenied: notch.topBar?.calendarAccess == .denied,
+                                              count: 0, title: "", when: "", allDay: false)
         }
         let first = items[0]
         let when = NextEventAsk.whenLine(first.start, allDay: first.isAllDay)
-        return AgendaAsk.line(count: items.count, title: first.title, when: when, allDay: first.isAllDay) ?? AgendaAsk.clear
+        return DailyPagePickup.agendaLine(accessDenied: false, count: items.count, title: first.title,
+                                          when: when, allDay: first.isAllDay)
     }
 
     private enum AgendaCard { case clear, access }

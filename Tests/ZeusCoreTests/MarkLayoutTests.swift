@@ -59,6 +59,27 @@ import Testing
         #expect(placed.map(\.accessibilityLabel) == ["Mark 1, Save", "Mark 2, Close"])
     }
 
+    @Test func aBlankMarkTitleDoesNotLeaveADanglingComma() {
+        let layout = MarkLayout { [screen("main", CGRect(x: 0, y: 0, width: 200, height: 100))] }
+        let placed = layout.place([
+            MarkPin(number: 1, title: "  Save\t", point: CGPoint(x: 20, y: 40)),
+            MarkPin(number: 2, title: " \n\t\u{00A0}", point: CGPoint(x: 30, y: 40)),
+            MarkPin(number: 3, title: "Far\nedge", point: CGPoint(x: 40, y: 40)),
+            MarkPin(number: 4, title: "\u{200B}", point: CGPoint(x: 50, y: 40)),
+        ])
+        #expect(placed.map(\.accessibilityLabel) == [
+            "Mark 1, Save",
+            "Mark 2",
+            "Mark 3, Far edge",
+            "Mark 4, \u{200B}",
+        ])
+        for label in placed.map(\.accessibilityLabel) {
+            #expect(!label.hasSuffix(","))
+            #expect(!label.contains("20"))
+            #expect(!label.contains("main"))
+        }
+    }
+
     @Test func aDisplayLeftOfOrBelowThePrimaryIsKept() {
         let primary = screen("primary", CGRect(x: 0, y: 0, width: 100, height: 100))
         let left = screen("left", CGRect(x: -120, y: 0, width: 100, height: 100))

@@ -330,6 +330,7 @@ jobs:
           ZEUS_PORTABLE_SCRATCH_ROOT: ~/Library/Caches/zeus-portable-scratch
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
+          # The film suite applies the disposable hosted normal-motion profile inside run.py and restores it.
           python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
       - name: Preserve runner diagnostics
         if: always()

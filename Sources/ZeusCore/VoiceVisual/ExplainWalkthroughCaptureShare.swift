@@ -27,11 +27,14 @@ public enum ExplainWalkthroughCaptureShare {
         /// True when the word was read from a Zeus window. Those words stay out of a share
         /// until the owner turns on "Show Zeus in screen shares".
         public var fromZeusSurface: Bool
+        /// Optional screen bounding box for this word from an already-granted OCR read.
+        public var box: VoiceVisualWordBox?
 
-        public init(id: String, text: String, fromZeusSurface: Bool) {
+        public init(id: String, text: String, fromZeusSurface: Bool, box: VoiceVisualWordBox? = nil) {
             self.id = id
             self.text = text
             self.fromZeusSurface = fromZeusSurface
+            self.box = box
         }
     }
 
@@ -51,10 +54,12 @@ public enum ExplainWalkthroughCaptureShare {
         public var wantedTargetID: String?
         /// The revision a walkthrough step is still holding. Nil on the first look.
         public var heldRevision: Int?
+        /// Optional display bounds matching the OCR word boxes.
+        public var display: VoiceVisualDisplayBox?
 
         public init(flow: Flow, utterance: String, screenRecordingGranted: Bool, pixelsAuthorized: Bool,
                     showZeusInShare: Bool, captureRevision: Int, displayID: String, windowID: String,
-                    words: [Word], wantedTargetID: String?, heldRevision: Int?) {
+                    words: [Word], wantedTargetID: String?, heldRevision: Int?, display: VoiceVisualDisplayBox? = nil) {
             self.flow = flow
             self.utterance = utterance
             self.screenRecordingGranted = screenRecordingGranted
@@ -66,6 +71,7 @@ public enum ExplainWalkthroughCaptureShare {
             self.words = words
             self.wantedTargetID = wantedTargetID
             self.heldRevision = heldRevision
+            self.display = display
         }
     }
 
@@ -144,6 +150,11 @@ public enum ExplainWalkthroughCaptureShare {
         var hint = VoiceVisualScreenHint()
         if !safe.isEmpty {
             hint.words = safe.map(\.text)
+            let safeBoxes = safe.compactMap(\.box)
+            if !safeBoxes.isEmpty, let display = offer.display {
+                hint.boxes = safeBoxes
+                hint.display = display
+            }
             if let wanted = offer.wantedTargetID, safe.contains(where: { $0.id == wanted }) {
                 hint.targetId = wanted
                 hint.captureRevision = offer.captureRevision
@@ -229,7 +240,7 @@ public enum ExplainWalkthroughCaptureShare {
             guard !id.isEmpty, !text.isEmpty, seen.insert(id).inserted else { continue }
             if word.fromZeusSurface && !showZeus { continue }
             if isSecret(text) { continue }
-            kept.append(Word(id: id, text: text, fromZeusSurface: word.fromZeusSurface))
+            kept.append(Word(id: id, text: text, fromZeusSurface: word.fromZeusSurface, box: word.box))
         }
         return kept
     }

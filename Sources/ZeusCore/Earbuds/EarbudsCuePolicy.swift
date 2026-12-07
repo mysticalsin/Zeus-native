@@ -50,7 +50,8 @@ public struct EarbudsCueShow: Equatable, Sendable, CustomStringConvertible, Cust
 ///
 /// A connect or a disconnect may replace an ordinary cue. A levels update stays on the connected
 /// cue of the same device id. A refusal is dropped. Nothing is queued. Each answer is read from
-/// `EarbudsCuePolicyBox`. A device id keeps a zero-width space.
+/// `EarbudsCuePolicyBox`. A device id keeps a zero-width space. A blank remembered id is an empty
+/// session: it does not adopt a visible earbuds cue, and a clear notch keeps a real remembered id.
 public enum EarbudsCuePolicy {
     public static let connectedDuration: TimeInterval = EarbudsCuePolicyBox.connectedDuration
     public static let disconnectedDuration: TimeInterval = EarbudsCuePolicyBox.disconnectedDuration
@@ -61,6 +62,11 @@ public enum EarbudsCuePolicy {
 
     public static func mayShow(_ cue: EarbudsCueShow, over current: EarbudsCueOccupant) -> Bool {
         EarbudsCuePolicyBox.mayShow(cue, over: current)
+    }
+
+    /// See `EarbudsCuePolicyBox.sessionOccupant`. A blank remembered id is an empty session.
+    public static func sessionOccupant(visible: EarbudsCueOccupant, remembered: EarbudsCueOccupant) -> EarbudsCueOccupant {
+        EarbudsCuePolicyBox.sessionOccupant(visible: visible, remembered: remembered)
     }
 
     /// Words for a protected notch hold. A free slot stays quiet. The device name is not read.

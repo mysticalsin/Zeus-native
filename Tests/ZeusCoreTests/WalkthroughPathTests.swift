@@ -39,7 +39,7 @@ import Testing
         #expect(journey.liveHostOpened == false)
         #expect(journey.commandsIssued.isEmpty)
         #expect(journey.lastEffects.contains { effect in
-            if case .showGuidance(let id, _, let label, true) = effect {
+            if case .showGuidance(let id, _, let label, true, _) = effect {
                 return id == "topbar.home" && label.contains("Home") && label.contains("Shown at once.")
                     && label.contains("Pause, skip, back, or cancel from the keyboard.")
             }
@@ -210,7 +210,7 @@ import Testing
         var journey = WalkthroughPathJourney.start(path)
         #expect(journey.state.guide.id == "heyClicky")
         #expect(journey.lastEffects.contains { effect in
-            if case .showGuidance(let id, _, let label, true) = effect {
+            if case .showGuidance(let id, _, let label, true, _) = effect {
                 return id == WalkthroughHeyClickyPath.shareID && label.contains("Click Share.")
                     && label.contains("Shown at once.")
             }

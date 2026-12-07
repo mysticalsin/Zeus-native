@@ -38,8 +38,8 @@ sends base64 images (:181-195) and runs with the lean flags (:158-160).
    `PresentPointMapping.screenPoint` (PresentPointMapping.swift:20-30; CoordinateMapper.swift:219-224); a test pins it.
 8. **Rendering.** Reuse `ExplanationOverlay` and `ExplanationCanvasArtwork`. `present(scene:context:)` needs an
    `ExplanationScreenContext` lease (ExplanationOverlay.swift:27-31): add `present(scene:capture:reduceMotion:)` sharing
-   the body. Cards are capture-space `label` objects (whether `geometry.kind == .card` renders in capture space is
-   unknown; the hosted test settles it).
+   the body. Cards are capture-space `card` objects. The sentence that is playing is written on that card.
+   A label is not used for these captions.
 9. **Timing.** `Speaker.speak(_:)` has no per-line start hook (Speaker.swift:77-96). Add
    `speak(_ text: String, onStart: (@MainActor () -> Void)?)`, fired in `speakLine` when audio starts. `runTurn` counts
    sentences (VoiceTurnController.swift:837-851) and reveals the marks whose `at` equals that index.

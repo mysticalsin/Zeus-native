@@ -90,7 +90,10 @@ final class VoiceTurnController {
         var duckEnd: @MainActor () -> Void = { SystemAudioDucker.end() }
         var captureScreens: @MainActor () async -> [ScreenShot] = { await ScreenCapture.captureAll() }
         var speechStart: @MainActor (SpeechInput) throws -> Int = { try $0.start() }
-        var speechStop: @MainActor (SpeechInput) async -> String = { await $0.stop() }
+        /// The second value is the session `speechStart` returned. A stop for that session leaves a newer one running.
+        var speechStop: @MainActor (SpeechInput, Int?) async -> String = { input, session in
+            await input.stop(ownedSession: session)
+        }
         static func silent() -> Seams { Seams(warmsOnPress: false, duckBegin: {}, duckEnd: {}, captureScreens: { [] }) }
     }
 
@@ -727,7 +730,7 @@ final class VoiceTurnController {
     private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
         let engine = turnEngine
-        let live = await seams.speechStop(speech).trimmingCharacters(in: .whitespacesAndNewlines)
+        let live = await seams.speechStop(speech, session).trimmingCharacters(in: .whitespacesAndNewlines)
         guard stillCurrent(generation: generation, run: run) else {
             return dropFinishedTurn(generation: generation)
         }
@@ -1199,10 +1202,11 @@ final class VoiceTurnController {
                 return presentExplain(placed.shown(at: revision), transcript: transcript, speak: speak)
             }
             if VoiceVisualExplainRouter.handles(transcript) {
-                let found = await ScreenTextFinder.frontDisplay()
-                let packet = ExplainWalkthroughCaptureShare.admit(explainCaptureOffer(transcript, words: found))
+                // Already granted, or nothing. `frontRead` does not prompt.
+                let read = await ScreenTextFinder.frontRead()
+                let packet = ExplainWalkthroughCaptureShare.admit(explainCaptureOffer(transcript, read: read))
                 if let turn = packet.explainTurn {
-                    return presentProtocolExplain(turn, transcript: transcript, speak: speak)
+                    return presentProtocolExplain(turn, transcript: transcript, speak: speak, display: read.display)
                 }
             }
             if let placed {
@@ -1749,9 +1753,13 @@ final class VoiceTurnController {
     }
 
     /// Screen Recording is an input. This does not request it, and it does not attach pixels.
-    private func explainCaptureOffer(_ transcript: String, words: [ScreenTextFinder.Box]) -> ExplainWalkthroughCaptureShare.Offer {
+    private func explainCaptureOffer(_ transcript: String, read: ScreenTextFinder.Read) -> ExplainWalkthroughCaptureShare.Offer {
         let granted = screenPermission()
-        let readable = granted && !words.isEmpty
+        let readable = granted && !read.boxes.isEmpty
+        let display = read.display.map { frame in
+            VoiceVisualDisplayBox(minX: Double(frame.minX), minY: Double(frame.minY),
+                                  width: Double(frame.width), height: Double(frame.height))
+        }
         return ExplainWalkthroughCaptureShare.Offer(
             flow: .explain,
             utterance: transcript,
@@ -1761,9 +1769,18 @@ final class VoiceTurnController {
             captureRevision: readable ? 0 : -1,
             displayID: readable ? "front" : "",
             windowID: readable ? "front" : "",
-            words: words.map { ExplainWalkthroughCaptureShare.Word(id: $0.id, text: $0.text, fromZeusSurface: false) },
+            words: read.boxes.map { box in
+                ExplainWalkthroughCaptureShare.Word(
+                    id: box.id,
+                    text: box.text,
+                    fromZeusSurface: false,
+                    box: VoiceVisualWordBox(text: box.text, minX: Double(box.frame.minX), minY: Double(box.frame.minY),
+                                            width: Double(box.frame.width), height: Double(box.frame.height))
+                )
+            },
             wantedTargetID: nil,
-            heldRevision: nil
+            heldRevision: nil,
+            display: display
         )
     }
 
@@ -1791,11 +1808,12 @@ final class VoiceTurnController {
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.
     /// The opening beat is on screen when the first line is queued. Later beats appear when that
     /// phrase's audio starts on the speech playback clock. A 0.7s gap is only the silent sketch.
-    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool) -> TurnResult {
+    /// `display` is the frame the granted OCR read used. The overlay is scaled onto that screen.
+    private func presentProtocolExplain(_ turn: VoiceVisualExplainTurn, transcript: String, speak: Bool, display: CGRect? = nil) -> TurnResult {
         VoiceLog.log("route", "explain-protocol")
         VoiceLog.log("brain", "engine=\(turn.usedModelDraft ? "draft" : "local") model=none first_token_ms=0 done_ms=0")
         clearDrawingForNewTurn()
-        let shot = illustrationShot()
+        let shot = illustrationShot(on: display)
         let draw = ExplainShowcase.scaled(turn.overlay, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         let token = UUID()
         let ready = presenter.begin(draw, shot: shot, token: token)
@@ -1902,7 +1920,7 @@ final class VoiceTurnController {
         // Leave listening before the pen flies. idle() clears a flight, so it has to run first.
         buddy.idle()
         if plan.travels, ready {
-            showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.boltCaption(at: 0))
+            showPen(plan.penFrame(at: 0), shot: shot, token: token, label: plan.caption(forBeat: plan.penFrame(at: 0)?.beat ?? 0))
             explainReveal = Task { @MainActor [weak self] in
                 var shown = plan.penFrame(at: 0)?.pointCount ?? 0
                 var shownBeat = plan.penFrame(at: 0)?.beat ?? -1
@@ -1913,12 +1931,12 @@ final class VoiceTurnController {
                     if frame.pointCount != shown || frame.beat != shownBeat {
                         shown = frame.pointCount
                         shownBeat = frame.beat
-                        self.showPen(frame, shot: shot, token: token, label: plan.boltCaption(at: elapsed))
+                        self.showPen(frame, shot: shot, token: token, label: plan.caption(forBeat: frame.beat))
                     }
                     if frame.finished { break }
                     if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
                         if let final = plan.penFrame(at: 1_000_000, audioStarts: self.explainAudioStarts) {
-                            self.showPen(final, shot: shot, token: token, label: plan.boltCaption(at: 1_000_000))
+                            self.showPen(final, shot: shot, token: token, label: plan.caption(forBeat: final.beat))
                         }
                         break
                     }
@@ -1928,7 +1946,7 @@ final class VoiceTurnController {
                 await self.finishExplainDrawing(token: token, speak: speak)
             }
         } else if ready, plan.builtFrame(at: 0) != nil {
-            showBuilt(plan.builtFrame(at: 0), shot: shot, token: token)
+            showBuilt(plan.builtFrame(at: 0), shot: shot, token: token, caption: plan.boltCaption(at: 0))
             flyGuide(plan, at: 0, shot: shot, label: plan.boltCaption(at: 0))
             explainReveal = Task { @MainActor [weak self] in
                 var ink = plan.builtInkCount(at: 0)
@@ -1942,14 +1960,14 @@ final class VoiceTurnController {
                         let beatChanged = shownBeats != beats
                         ink = count
                         beats = shownBeats
-                        self.showBuilt(plan.builtFrame(at: elapsed), shot: shot, token: token)
+                        self.showBuilt(plan.builtFrame(at: elapsed), shot: shot, token: token, caption: plan.boltCaption(at: elapsed))
                         if beatChanged {
                             self.flyGuide(plan, at: elapsed, shot: shot, label: plan.boltCaption(at: elapsed))
                         }
                     }
                     if shownBeats >= plan.schedule.indexes.count { break }
                     if speak, self.speaker.drivesSpeechClock, !self.speaker.isSpeaking {
-                        self.showBuilt(plan.builtFrame(at: 1_000_000), shot: shot, token: token)
+                        self.showBuilt(plan.builtFrame(at: 1_000_000), shot: shot, token: token, caption: plan.boltCaption(at: 1_000_000))
                         self.flyGuide(plan, at: 1_000_000, shot: shot, label: plan.boltCaption(at: 1_000_000))
                         break
                     }
@@ -2059,9 +2077,10 @@ final class VoiceTurnController {
         buddy.flight(to: boltScreen(bolt, shot: shot), label: label)
     }
 
-    private func showBuilt(_ draw: TalkDraw?, shot: ScreenShot, token: UUID) {
+    private func showBuilt(_ draw: TalkDraw?, shot: ScreenShot, token: UUID, caption: String) {
         guard let draw else { return }
-        let scaled = ExplainShowcase.scaled(draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let captioned = ExplainShowcase.withSpokenCaption(draw, caption: caption)
+        let scaled = ExplainShowcase.scaled(captioned, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
                 buddy.idle()
@@ -2073,7 +2092,8 @@ final class VoiceTurnController {
 
     private func showPen(_ frame: ExplainPenFrame?, shot: ScreenShot, token: UUID, label: String) {
         guard let frame else { return }
-        let scaled = ExplainShowcase.scaled(frame.draw, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
+        let captioned = ExplainShowcase.withSpokenCaption(frame.draw, caption: label)
+        let scaled = ExplainShowcase.scaled(captioned, toWidth: shot.pixelWidth, toHeight: shot.pixelHeight)
         guard presenter.showFrame(scaled, token: token) else {
             if presenter.penShouldStop(token) {
                 buddy.idle()
@@ -2096,10 +2116,18 @@ final class VoiceTurnController {
 
     /// The display under the pointer, else the main display. The frame is the one
     /// `TalkVisualPresenter` matches, so the marks land on that screen. JPEG bytes stay empty.
-    func illustrationShot() -> ScreenShot {
+    /// `on` keeps a granted OCR read on the display it measured, even if the pointer has since moved.
+    func illustrationShot(on measured: CGRect? = nil) -> ScreenShot {
         let screens = NSScreen.screens
         let pointer = NSEvent.mouseLocation
-        let chosen = screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
+        let matched = measured.flatMap { target in
+            screens.first { screen in
+                let frame = screen.frame
+                return abs(frame.minX - target.minX) < 1 && abs(frame.minY - target.minY) < 1
+                    && abs(frame.width - target.width) < 1 && abs(frame.height - target.height) < 1
+            }
+        }
+        let chosen = matched ?? screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? screens.first
         let frame = chosen?.frame ?? CGRect(x: 0, y: 0, width: CGFloat(ExplainShowcase.canvasWidth), height: CGFloat(ExplainShowcase.canvasHeight))
         let scale = Double(chosen?.backingScaleFactor ?? 1)
         let pixels = VisualFlight.pixelSize(width: Double(frame.width), height: Double(frame.height), scale: scale)

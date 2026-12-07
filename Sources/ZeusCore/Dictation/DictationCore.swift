@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// A deterministic fix applied after speech recognition ("zeus dot app" → "zeus.app").
 public struct Replacement: Codable, Equatable, Identifiable, Sendable {
@@ -222,16 +227,43 @@ public struct DictationHistoryLoad: Sendable {
     public var isClean: Bool { problems.isEmpty }
 }
 
+/// The id, mode key, or folder name is not one plain name inside the dictate folder.
+public enum DictationAssetRefusal: Error, Equatable, Sendable {
+    case identity
+}
+
+/// The folder name of one dictate recording or mode key. A path, a URL, or a parent reference is not an id.
+public enum DictationAssetID {
+    /// One history folder or mode key: letters, digits, and `-._`, without a leading dot or a parent segment.
+    public static func admits(_ id: String) -> Bool {
+        guard (1...64).contains(id.count), !id.hasPrefix("."), !id.contains(".."), !id.utf8.contains(0) else { return false }
+        return id.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 48...57, 65...90, 97...122: true
+            case 45, 46, 95: true
+            default: false
+            }
+        }
+    }
+}
+
+/// Samples still held after a cancel. Only the session that owns the buffer drops them.
+public enum DictateCaptureRelease {
+    public static func keptSamples(owner: Int, current: Int, samples: [Float]) -> [Float] {
+        owner == current ? [] : samples
+    }
+}
+
 /// Dictation history, modes and vocabulary as plain JSON under one folder:
 /// `history/<id>/meta.json`, `modes/<key>.json`, `vocabulary.json`.
+/// A dictate recording is `history/<id>/audio.wav`. The id and mode key are only that single name.
+/// Directory and file descriptors are opened with `O_NOFOLLOW`, so a symlink cannot move or redirect assets.
 public struct DictationStore: Sendable {
     public let root: URL
 
     public init(root: URL) { self.root = root }
 
     private var historyDir: URL { root.appendingPathComponent("history", isDirectory: true) }
-    private var modesDir: URL { root.appendingPathComponent("modes", isDirectory: true) }
-    private var vocabularyURL: URL { root.appendingPathComponent("vocabulary.json") }
 
     private static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -247,9 +279,30 @@ public struct DictationStore: Sendable {
     }
 
     public func save(_ record: DictationRecord) throws {
-        let folder = historyDir.appendingPathComponent(record.id, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Self.encoder().encode(record).write(to: folder.appendingPathComponent("meta.json"), options: .atomic)
+        try writeInsideHistory(id: record.id, name: "meta.json", data: try Self.encoder().encode(record))
+    }
+
+    /// Writes `history/<id>/audio.wav`. A refused id, or a symlink in that path, writes nothing.
+    public func retainAudio(_ data: Data, id: String) throws {
+        try writeInsideHistory(id: id, name: "audio.wav", data: data)
+    }
+
+    /// Bytes of `audio.wav` when the id is still a regular file inside its history folder.
+    /// A symlink is not read.
+    public func readAudio(id: String) -> Data? {
+        guard let data = try? withAsset(id: id, create: false, { DictateHistoryIO.readRegular($0, name: "audio.wav") }) else {
+            return nil
+        }
+        return data
+    }
+
+    /// True when `audio.wav` is a regular file in that history folder. A symlink is not audio.
+    public func hasRetainedAudio(id: String) -> Bool {
+        (try? withAsset(id: id, create: false, { DictateHistoryIO.isRegularFile($0, name: "audio.wav") })) ?? false
+    }
+
+    func containsAudio(id: String) -> Bool {
+        hasRetainedAudio(id: id)
     }
 
     /// Newest first. A corrupt metadata file is set aside (see `loadHistory`).
@@ -257,48 +310,116 @@ public struct DictationStore: Sendable {
         loadHistory(limit: limit).records
     }
 
-    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json` is moved
-    /// aside to `meta.json.<timestamp>.corrupt` (0600) so it is never overwritten, and listed in
-    /// `problems`. Folders with no `meta.json` are not an error.
+    /// Newest first, plus any metadata file that could not be read. An unreadable `meta.json`, and one
+    /// whose id is not the folder name, is moved aside to `meta.json.<timestamp>.corrupt` (0600) so it
+    /// is never overwritten, and listed in `problems`. A symlink is not an asset and is not followed.
+    /// Folders with no `meta.json` are not an error.
     public func loadHistory(limit: Int = 200, now: Date = Date()) -> DictationHistoryLoad {
-        let fm = FileManager.default
-        let folders = (try? fm.contentsOfDirectory(at: historyDir, includingPropertiesForKeys: nil)) ?? []
+        guard let store = try? DictateHistoryIO.openStore(root, create: false) else {
+            return DictationHistoryLoad(records: [], problems: [])
+        }
+        defer { _ = close(store) }
+        guard let history = try? DictateHistoryIO.openHistory(store, create: false) else {
+            return DictationHistoryLoad(records: [], problems: [])
+        }
+        defer { _ = close(history) }
+        guard let names = DictateHistoryIO.childNames(history) else {
+            return DictationHistoryLoad(records: [], problems: [])
+        }
         var records: [DictationRecord] = []
         var problems: [URL] = []
-        for folder in folders {
-            let meta = folder.appendingPathComponent("meta.json")
-            guard fm.fileExists(atPath: meta.path) else { continue }
-            if let data = try? Data(contentsOf: meta), let record = try? Self.decoder().decode(DictationRecord.self, from: data) {
-                records.append(record)
-            } else {
-                problems.append(Self.quarantine(meta, now: now))
+        for name in names {
+            guard DictationAssetID.admits(name), DictateHistoryIO.isRealDirectory(history, name: name) else { continue }
+            let folder = openat(history, name, DictateHistoryIO.directoryFlags)
+            guard folder >= 0 else { continue }
+            defer { _ = close(folder) }
+            switch DictateHistoryIO.meta(folder) {
+            case .absent, .link:
+                continue
+            case .bytes(let data):
+                if let record = try? Self.decoder().decode(DictationRecord.self, from: data), record.id == name {
+                    records.append(record)
+                } else {
+                    problems.append(setAside(folder, id: name, now: now))
+                }
+            case .unreadable:
+                problems.append(setAside(folder, id: name, now: now))
             }
         }
-        return DictationHistoryLoad(records: Array(records.sorted { $0.datetime > $1.datetime }.prefix(limit)), problems: problems)
-    }
-
-    /// Moves a bad file next to itself as a `.corrupt` backup. Returns the backup, or the original
-    /// location when the move failed (the file is then left untouched).
-    private static func quarantine(_ file: URL, now: Date) -> URL {
-        let fm = FileManager.default
-        let stamp = Int(now.timeIntervalSince1970)
-        var backup = file.deletingLastPathComponent().appendingPathComponent("\(file.lastPathComponent).\(stamp).corrupt")
-        var counter = 1
-        while fm.fileExists(atPath: backup.path) {
-            backup = file.deletingLastPathComponent().appendingPathComponent("\(file.lastPathComponent).\(stamp)-\(counter).corrupt")
-            counter += 1
-        }
-        do {
-            try fm.moveItem(at: file, to: backup)
-            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
-            return backup
-        } catch {
-            return file
-        }
+        let ordered = records.sorted { $0.datetime > $1.datetime }
+        return DictationHistoryLoad(records: Array(ordered.prefix(limit)), problems: problems)
     }
 
     public func delete(_ id: String) {
-        try? FileManager.default.removeItem(at: historyDir.appendingPathComponent(id, isDirectory: true))
+        guard DictationAssetID.admits(id) else { return }
+        guard let store = try? DictateHistoryIO.openStore(root, create: false) else { return }
+        defer { _ = close(store) }
+        // A symlinked history folder is not opened, so deletion cannot land in its target.
+        guard let history = try? DictateHistoryIO.openHistory(store, create: false) else { return }
+        defer { _ = close(history) }
+        do {
+            let folder = try DictateHistoryIO.openAsset(history, id: id, create: false)
+            DictateHistoryIO.removeContents(folder)
+            _ = close(folder)
+            _ = unlinkat(history, id, AT_REMOVEDIR)
+        } catch DictateHistoryIO.Failure.refused {
+            var info = stat()
+            if fstatat(history, id, &info, AT_SYMLINK_NOFOLLOW) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFLNK) {
+                _ = unlinkat(history, id, 0)
+            }
+        } catch {
+            return
+        }
+    }
+
+    private func writeInsideHistory(id: String, name: String, data: Data) throws {
+        try withAsset(id: id, create: true) { folder in
+            try DictateHistoryIO.writeReplacing(folder, name: name, data: data)
+        }
+    }
+
+    private func withAsset<T>(id: String, create: Bool, _ body: (Int32) throws -> T) throws -> T {
+        guard DictationAssetID.admits(id) else { throw DictationAssetRefusal.identity }
+        let store = try Self.publicFile(DictateHistoryIO.openStore(root, create: create))
+        var history: Int32 = -1
+        var asset: Int32 = -1
+        defer {
+            if asset >= 0 { _ = close(asset) }
+            if history >= 0 { _ = close(history) }
+            _ = close(store)
+        }
+        history = try Self.publicFile(DictateHistoryIO.openHistory(store, create: create))
+        asset = try Self.publicFile(DictateHistoryIO.openAsset(history, id: id, create: create))
+        do {
+            return try body(asset)
+        } catch {
+            throw Self.exposed(error)
+        }
+    }
+
+    /// Moves a bad `meta.json` next to itself. Returns the backup, or the original path when the
+    /// rename failed (the file is then left untouched).
+    private func setAside(_ folder: Int32, id: String, now: Date) -> URL {
+        let directory = historyDir.appendingPathComponent(id, isDirectory: true)
+        guard let name = DictateHistoryIO.setAsideMeta(folder, now: now) else {
+            return directory.appendingPathComponent("meta.json")
+        }
+        return directory.appendingPathComponent(name)
+    }
+
+    private static func publicFile<T>(_ body: @autoclosure () throws -> T) throws -> T {
+        do { return try body() }
+        catch { throw exposed(error) }
+    }
+
+    private static func exposed(_ error: Error) -> Error {
+        guard let failure = error as? DictateHistoryIO.Failure else { return error }
+        switch failure {
+        case .refused: return DictationAssetRefusal.identity
+        case .missing: return CocoaError(.fileNoSuchFile)
+        case .io(let message, let code):
+            return NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: message])
+        }
     }
 
     /// Removes records older than `days` (0 keeps everything). Returns how many went. Nothing is
@@ -314,30 +435,297 @@ public struct DictationStore: Sendable {
         return old.count
     }
 
-    /// Built-ins, overridden or extended by any JSON files in `modes/`.
+    /// Built-ins, overridden or extended by any regular JSON files in `modes/`.
     public func modes() -> [DictationMode] {
         var modes = DictationMode.builtIns
-        let files = (try? FileManager.default.contentsOfDirectory(at: modesDir, includingPropertiesForKeys: nil)) ?? []
-        for file in files.filter({ $0.pathExtension == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard let data = try? Data(contentsOf: file), let mode = try? Self.decoder().decode(DictationMode.self, from: data) else { continue }
+        guard let store = try? DictateHistoryIO.openStore(root, create: false) else { return modes }
+        defer { _ = close(store) }
+        guard let modesFD = try? DictateHistoryIO.openModes(store, create: false) else { return modes }
+        defer { _ = close(modesFD) }
+        guard let names = DictateHistoryIO.childNames(modesFD) else { return modes }
+        for name in names.filter({ $0.hasSuffix(".json") }).sorted() {
+            let key = String(name.dropLast(".json".count))
+            guard DictationAssetID.admits(key), DictateHistoryIO.isRegularFile(modesFD, name: name) else { continue }
+            guard let data = DictateHistoryIO.readRegular(modesFD, name: name),
+                  let mode = try? Self.decoder().decode(DictationMode.self, from: data), mode.key == key else { continue }
             if let index = modes.firstIndex(where: { $0.key == mode.key }) { modes[index] = mode } else { modes.append(mode) }
         }
         return modes
     }
 
     public func save(_ mode: DictationMode) throws {
-        try FileManager.default.createDirectory(at: modesDir, withIntermediateDirectories: true)
-        try Self.encoder().encode(mode).write(to: modesDir.appendingPathComponent("\(mode.key).json"), options: .atomic)
+        guard DictationAssetID.admits(mode.key) else { throw DictationAssetRefusal.identity }
+        let store = try Self.publicFile(DictateHistoryIO.openStore(root, create: true))
+        defer { _ = close(store) }
+        let modesFD = try Self.publicFile(DictateHistoryIO.openModes(store, create: true))
+        defer { _ = close(modesFD) }
+        let encoded = try Self.encoder().encode(mode)
+        try Self.publicFile(DictateHistoryIO.writeReplacing(modesFD, name: "\(mode.key).json", data: encoded))
+    }
+
+    /// Removes one mode file inside `modes/`. A parent key or a symlink is left where it is.
+    public func deleteMode(key: String) {
+        guard DictationAssetID.admits(key) else { return }
+        guard let store = try? DictateHistoryIO.openStore(root, create: false) else { return }
+        defer { _ = close(store) }
+        guard let modesFD = try? DictateHistoryIO.openModes(store, create: false) else { return }
+        defer { _ = close(modesFD) }
+        let fileName = "\(key).json"
+        guard DictateHistoryIO.isRegularFile(modesFD, name: fileName) else { return }
+        _ = unlinkat(modesFD, fileName, 0)
     }
 
     public func vocabulary() -> Vocabulary {
-        guard let data = try? Data(contentsOf: vocabularyURL) else { return Vocabulary() }
+        guard let store = try? DictateHistoryIO.openStore(root, create: false) else { return Vocabulary() }
+        defer { _ = close(store) }
+        guard let data = DictateHistoryIO.readRegular(store, name: "vocabulary.json") else { return Vocabulary() }
         return (try? Self.decoder().decode(Vocabulary.self, from: data)) ?? Vocabulary()
     }
 
     public func save(_ vocabulary: Vocabulary) throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.encoder().encode(vocabulary).write(to: vocabularyURL, options: .atomic)
+        let store = try Self.publicFile(DictateHistoryIO.openStore(root, create: true))
+        defer { _ = close(store) }
+        let encoded = try Self.encoder().encode(vocabulary)
+        try Self.publicFile(DictateHistoryIO.writeReplacing(store, name: "vocabulary.json", data: encoded))
+    }
+}
+
+/// Opens `history/<id>`, `modes/`, and `vocabulary.json` from directory descriptors. `O_NOFOLLOW`
+/// refuses a symlink at the store folder, child folder, or target file, so a link cannot redirect bytes.
+private enum DictateHistoryIO {
+    enum Failure: Error {
+        case missing
+        case refused
+        case io(String, Int32)
+    }
+
+    enum Meta {
+        case absent
+        case link
+        case unreadable
+        case bytes(Data)
+    }
+
+    static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    static func openStore(_ root: URL, create: Bool) throws -> Int32 {
+        guard root.isFileURL, !root.path.isEmpty, !root.path.utf8.contains(0) else { throw Failure.refused }
+        var info = stat()
+        if lstat(root.path, &info) == 0 {
+            guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else { throw Failure.refused }
+        } else if create {
+            do { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+            catch { throw Failure.io("create the dictate store", EIO) }
+        }
+        let fd = open(root.path, directoryFlags)
+        guard fd >= 0 else {
+            if errno == ENOENT { throw Failure.missing }
+            if errno == ENOTDIR || errno == ELOOP { throw Failure.refused }
+            throw Failure.io("open the dictate store", errno)
+        }
+        return fd
+    }
+
+    static func openHistory(_ store: Int32, create: Bool) throws -> Int32 {
+        try openChild(store, name: "history", create: create, creating: "create the history folder", opening: "open the history folder")
+    }
+
+    static func openModes(_ store: Int32, create: Bool) throws -> Int32 {
+        try openChild(store, name: "modes", create: create, creating: "create the modes folder", opening: "open the modes folder")
+    }
+
+    static func openAsset(_ history: Int32, id: String, create: Bool) throws -> Int32 {
+        guard DictationAssetID.admits(id) else { throw Failure.refused }
+        return try openChild(history, name: id, create: create, creating: "create the dictate folder", opening: "open the dictate folder")
+    }
+
+    static func isRealDirectory(_ parent: Int32, name: String) -> Bool {
+        var info = stat()
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return false }
+        return (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+    }
+
+    static func isRegularFile(_ folder: Int32, name: String) -> Bool {
+        var info = stat()
+        guard fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return false }
+        return (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
+    }
+
+    static func meta(_ folder: Int32) -> Meta {
+        var info = stat()
+        guard fstatat(folder, "meta.json", &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+            return errno == ENOENT ? .absent : .unreadable
+        }
+        let kind = info.st_mode & mode_t(S_IFMT)
+        if kind == mode_t(S_IFLNK) { return .link }
+        guard kind == mode_t(S_IFREG) else { return .unreadable }
+        guard let data = readRegular(folder, name: "meta.json") else { return .unreadable }
+        return .bytes(data)
+    }
+
+    static func readRegular(_ folder: Int32, name: String) -> Data? {
+        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        defer { _ = close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else { return nil }
+        guard info.st_size >= 0 else { return nil }
+        var data = Data()
+        data.reserveCapacity(Int(info.st_size))
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        while true {
+            let amount = buffer.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                return readBytes(file, base, raw.count)
+            }
+            if amount < 0, errno == EINTR { continue }
+            guard amount >= 0 else { return nil }
+            if amount == 0 { break }
+            data.append(contentsOf: buffer.prefix(amount))
+        }
+        return data
+    }
+
+    static func writeReplacing(_ folder: Int32, name: String, data: Data) throws {
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != "..", !name.utf8.contains(0) else { throw Failure.refused }
+        try refuseNonRegularDestination(folder, name: name)
+        let temporary = ".dictate-\(UUID().uuidString).tmp"
+        let file = openat(folder, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard file >= 0 else { throw Failure.io("create the dictate file", errno) }
+        var opened = true
+        do {
+            try writeAll(file, data)
+            guard fsync(file) == 0 else { throw Failure.io("sync the dictate file", errno) }
+            guard close(file) == 0 else { opened = false; throw Failure.io("close the dictate file", errno) }
+            opened = false
+            try refuseNonRegularDestination(folder, name: name)
+            guard renameat(folder, temporary, folder, name) == 0 else { throw Failure.io("place the dictate file", errno) }
+            _ = fsync(folder)
+        } catch {
+            if opened { _ = close(file) }
+            _ = unlinkat(folder, temporary, 0)
+            throw error
+        }
+    }
+
+    private static func refuseNonRegularDestination(_ folder: Int32, name: String) throws {
+        var info = stat()
+        if fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else { throw Failure.refused }
+        } else if errno != ENOENT {
+            throw Failure.refused
+        }
+    }
+
+    /// Renames `meta.json` to a new `.corrupt` backup in the same folder and restricts it to the owner.
+    static func setAsideMeta(_ folder: Int32, now: Date) -> String? {
+        let stamp = Int(now.timeIntervalSince1970)
+        var name = "meta.json.\(stamp).corrupt"
+        var counter = 1
+        while entryExists(folder, name) {
+            name = "meta.json.\(stamp)-\(counter).corrupt"
+            counter += 1
+            if counter > 10_000 { return nil }
+        }
+        guard renameat(folder, "meta.json", folder, name) == 0 else { return nil }
+        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        if file >= 0 {
+            _ = fchmod(file, mode_t(0o600))
+            _ = close(file)
+        }
+        return name
+    }
+
+    static func childNames(_ folder: Int32) -> [String]? {
+        let scan = openat(folder, ".", directoryFlags)
+        guard scan >= 0 else { return nil }
+        guard let directory = fdopendir(scan) else {
+            _ = close(scan)
+            return nil
+        }
+        defer { _ = closedir(directory) }
+        var names: [String] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(directory) else {
+                if errno != 0 { return nil }
+                return names
+            }
+            var bytes = entry.pointee.d_name
+            let size = MemoryLayout.size(ofValue: bytes)
+            let name = withUnsafePointer(to: &bytes) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: size) { String(cString: $0) }
+            }
+            if name == "." || name == ".." || name.contains("/") || name.utf8.contains(0) { continue }
+            names.append(name)
+        }
+    }
+
+    static func removeContents(_ folder: Int32) {
+        guard let names = childNames(folder) else { return }
+        for name in names {
+            var info = stat()
+            guard fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+            if (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) {
+                let child = openat(folder, name, directoryFlags)
+                if child >= 0 {
+                    removeContents(child)
+                    _ = close(child)
+                    _ = unlinkat(folder, name, AT_REMOVEDIR)
+                } else if errno == ELOOP {
+                    _ = unlinkat(folder, name, 0)
+                }
+            } else {
+                _ = unlinkat(folder, name, 0)
+            }
+        }
+    }
+
+    private static func openChild(_ parent: Int32, name: String, create: Bool, creating: String, opening: String) throws -> Int32 {
+        if create, mkdirat(parent, name, mode_t(0o700)) != 0, errno != EEXIST {
+            throw Failure.io(creating, errno)
+        }
+        let fd = openat(parent, name, directoryFlags)
+        guard fd >= 0 else {
+            if errno == ENOENT { throw Failure.missing }
+            if errno == ELOOP || errno == ENOTDIR { throw Failure.refused }
+            throw Failure.io(opening, errno)
+        }
+        return fd
+    }
+
+    private static func entryExists(_ folder: Int32, _ name: String) -> Bool {
+        var info = stat()
+        return fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) == 0
+    }
+
+    private static func writeAll(_ file: Int32, _ data: Data) throws {
+        try data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var offset = 0
+            while offset < raw.count {
+                let amount = writeBytes(file, base.advanced(by: offset), raw.count - offset)
+                if amount < 0, errno == EINTR { continue }
+                guard amount > 0 else { throw Failure.io("write the dictate file", errno) }
+                offset += amount
+            }
+        }
+    }
+
+    private static func readBytes(_ file: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int {
+        #if canImport(Darwin)
+        Darwin.read(file, buffer, count)
+        #else
+        Glibc.read(file, buffer, count)
+        #endif
+    }
+
+    private static func writeBytes(_ file: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int {
+        #if canImport(Darwin)
+        Darwin.write(file, buffer, count)
+        #else
+        Glibc.write(file, buffer, count)
+        #endif
     }
 }
 

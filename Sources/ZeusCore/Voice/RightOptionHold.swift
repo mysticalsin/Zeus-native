@@ -4,6 +4,8 @@ import Foundation
 ///
 /// Right Option types accents, so a letter inside `listenConfirm` never opens the microphone. That window is
 /// `VoiceKey.secondKeyConfirm`. The bar does not wait for it. A hold that is still alone when the window ends listens.
+/// A letter that is down with the key, including one that was down on the first event, keeps the bar down
+/// until Right Option itself is up.
 public struct RightOptionHold: Equatable, Sendable {
     /// Carbon virtual key code for the right Option key.
     public static let rightKeyCode: UInt16 = 61
@@ -30,6 +32,8 @@ public struct RightOptionHold: Equatable, Sendable {
     }
 
     public private(set) var phase: Phase = .idle
+    /// Right Option is still down after a letter or another key joined. The bar stays down until that key is up.
+    private var barred = false
 
     public init() {}
 
@@ -38,15 +42,24 @@ public struct RightOptionHold: Equatable, Sendable {
     public mutating func observe(deviceKeys: Set<UInt16>, ordinaryKeys: Set<UInt16>, at time: TimeInterval,
                                  confirm: TimeInterval = listenConfirm) -> [Action] {
         let down = deviceKeys.contains(Self.rightKeyCode)
+        if barred {
+            guard !down else { return [] }
+            barred = false
+        }
         let alone = Self.isAlone(deviceKeys: deviceKeys, ordinaryKeys: ordinaryKeys)
         switch phase {
         case .idle:
-            guard down, alone else { return [] }
+            guard down else { return [] }
+            guard alone else {
+                barred = true
+                return []
+            }
             phase = .shown(since: time)
             return [.showBar]
         case .shown(let since):
             guard down, alone else {
                 phase = .idle
+                if down { barred = true }
                 return [.hideBar]
             }
             guard time + 0.001 >= since + confirm else { return [] }
@@ -55,6 +68,7 @@ public struct RightOptionHold: Equatable, Sendable {
         case .listening:
             guard down, alone else {
                 phase = .idle
+                if down { barred = true }
                 return [.stopListening]
             }
             return []
@@ -64,6 +78,7 @@ public struct RightOptionHold: Equatable, Sendable {
     /// Right Option is no longer the second talk key. A bar that was only shown comes down. A listen already
     /// opened belongs to the voice machine, which ends that turn when the key changes.
     public mutating func disarm() -> [Action] {
+        barred = false
         switch phase {
         case .idle, .listening:
             phase = .idle

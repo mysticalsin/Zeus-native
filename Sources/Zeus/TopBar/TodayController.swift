@@ -40,8 +40,13 @@ final class TodayController {
         self.summary = summary; vaultName = vault; scannedAt = .distantFuture
     }
 
-    func brief(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?) async -> String {
+    func brief(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?, useCelsius: Bool = true) async -> String {
         await refresh()
+        return briefText(events: events, weather: weather, useCelsius: useCelsius)
+    }
+
+    /// The brief from what is already loaded. The weather sentence uses the same degrees as the weather page.
+    func briefText(events: [TopBarModel.CalendarItem], weather: WeatherSnapshot?, useCelsius: Bool = true) -> String {
         let today = Calendar.current
         let formatter = DateFormatter()
         formatter.timeStyle = .short
@@ -49,7 +54,9 @@ final class TodayController {
             .map { (title: $0.title, time: $0.isAllDay ? "all day" : formatter.string(from: $0.start)) }
         let summary = summary ?? TodaySummary(day: TodoQuickAdd.dayString(Date()))
         let facts = DailyBrief.board(summary: summary, events: todays, zeusTodos: TodoController.shared.items)
-        let weatherLine = weather.map { "It's \(Int($0.temperature.rounded())) degrees, high of \(Int($0.high.rounded()))." }
+        let weatherLine = weather.flatMap {
+            DailyPagePickup.briefWeather(celsius: $0.temperature, high: $0.high, useCelsius: useCelsius)
+        }
         board = TodayBoardDraw.plan(events: TodayBoardDraw.eventLine(count: facts.eventCount, first: facts.firstEvent),
                                     todos: TodayBoardDraw.todoLine(count: facts.todoCount, overdue: facts.overdue, first: facts.firstTodo),
                                     meetings: TodayBoardDraw.meetingLine(count: facts.meetingCount, first: facts.firstMeeting),
@@ -90,7 +97,8 @@ enum LocalTurns {
             return "Done: \(item.title)."
         case .today, .brief:
             if let topBar { topBar.selectedTab = .today }
-            return await TodayController.shared.brief(events: topBar?.events ?? [], weather: topBar?.weather)
+            return await TodayController.shared.brief(events: topBar?.events ?? [], weather: topBar?.weather,
+                                                      useCelsius: topBar?.useCelsius ?? true)
         }
     }
 }
@@ -283,9 +291,33 @@ final class NotificationsController {
     /// The rasterised, cached app icon (nil when it cannot be drawn). See `AppIconCache`.
     func icon(_ bundleID: String) -> NSImage? { AppIconCache.shared.entry(for: bundleID).image }
 
-    func clear(_ id: Int64) { dismissed.insert(id) }
+    /// Open the source and hide this alert on the page and, when the notch is up, on the capsule.
+    func accept(_ id: Int64) {
+        if let controller = NotchControllerBridge.controller {
+            controller.settleNotification(.accept, id: String(id))
+            return
+        }
+        guard let item = visibleItems.first(where: { $0.id == id }) else { return }
+        openApp(item.app)
+        dismissed.insert(id)
+    }
+
+    func clear(_ id: Int64) {
+        if let controller = NotchControllerBridge.controller {
+            controller.settleNotification(.dismiss, id: String(id))
+            return
+        }
+        dismissed.insert(id)
+    }
+
+    /// The notch settlement hid this id. The page must drop the same row.
+    func noteDismissed(_ id: Int64) { dismissed.insert(id) }
 
     func clearAll() {
+        let showing = visibleItems.map { String($0.id) }
+        if let controller = NotchControllerBridge.controller {
+            for id in showing { controller.settleNotification(.dismiss, id: id, performOpen: false) }
+        }
         guard let newest = items.map(\.id).max() else { return }
         clearedThrough = max(clearedThrough, newest)
         dismissed = []

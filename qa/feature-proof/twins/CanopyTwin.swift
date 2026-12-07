@@ -93,6 +93,37 @@ func runCanopy() -> [CaseReport] {
         "blank dropped"
     )
 
+    var empty = CanopyNotchOffer()
+    let placeholder = EarbudsCueOccupant.earbuds(id: "shown", name: "", connected: true)
+    let emptyCurrent = CanopyNotchOffer.slot(visible: placeholder, remembered: .none)
+    let adopted = empty.offer(show(.levels, id: "shown"), visible: placeholder)
+    let occupantAfterRefuse = empty.occupant
+    let directAdopted = CanopySlot.offer(show(.levels, id: "shown"), over: emptyCurrent)
+    let blankRemembered = EarbudsCueOccupant.earbuds(id: " \n\u{3000}", name: "Quiet", connected: true)
+    let blankSession = CanopyNotchOffer.slot(visible: placeholder, remembered: blankRemembered)
+    let admittedConnect = empty.offer(show(.connected), visible: .none)
+    let directAdmitted = CanopySlot.offer(show(.connected), over: .none)
+    let returned = empty.offer(show(.levels), visible: .none)
+    let directReturned = CanopySlot.offer(show(.levels), over: directAdmitted.occupant)
+    let jumpedId = empty.offer(show(.levels, id: "bud-2"), visible: .none)
+    let directJumpedId = CanopySlot.offer(show(.levels, id: "bud-2"), over: directReturned.occupant)
+    let blankAfter = empty.offer(show(.levels, id: " \t"), visible: .none)
+    let directBlankAfter = CanopySlot.offer(show(.levels, id: " \t"), over: directReturned.occupant)
+    let emptyOK = emptyCurrent == .none && blankSession == .none
+        && adopted == directAdopted && adopted.shown == false && adopted.queued == 0
+        && adopted.occupant == .none && occupantAfterRefuse == .none
+        && admittedConnect == directAdmitted && admittedConnect.shown
+        && returned == directReturned && returned.shown && returned.duration == 4 && returned.queued == 0
+        && returned.occupant == EarbudsCueOccupant.earbuds(id: "bud-1", name: "Quiet", connected: true)
+        && jumpedId == directJumpedId && jumpedId.shown == false && jumpedId.occupant == returned.occupant
+        && blankAfter == directBlankAfter && blankAfter.shown == false && blankAfter.queued == 0
+        && empty.occupant == returned.occupant
+    record(
+        &cases, "canopy.empty-session-keeps-levels",
+        emptyOK,
+        "empty refused; clear notch kept the device"
+    )
+
     var keptGate = CanopyNotchOffer()
     let kept = keptGate.offer(show(.connected, id: "\u{200B}bud-1"), visible: .none)
     record(

@@ -161,4 +161,28 @@ import Testing
             try clock.setRate(4)
         }
     }
+
+    @Test func aDotDotOrLookalikeAssetIdDoesNotEnterTheScene() throws {
+        func image(_ assetId: String) -> String {
+            let head = #"{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"c","clock":"turnAudioMs","atMs":0,"durationMs":10,"ops":[{"op":"upsert","object":{"id":"pic","revision":1,"owner":"assistant","scope":"turn","kind":"image","assetId":""#
+            return head + assetId + "\"}}]}}"
+        }
+        #expect(throws: VoiceVisualFailure.unauthorizedAsset) {
+            try VoiceVisualDecoder.event(from: image("a..b"))
+        }
+        #expect(throws: VoiceVisualFailure.unauthorizedAsset) {
+            try VoiceVisualDecoder.event(from: image("asset."))
+        }
+        #expect(throws: VoiceVisualFailure.unauthorizedAsset) {
+            try VoiceVisualDecoder.event(from: image("a\u{FF0E}\u{FF0E}b"))
+        }
+        #expect(!VoiceVisualAssetId.admits("a..b"))
+        #expect(VoiceVisualAssetId.admits("asset.ok"))
+        let kept = try VoiceVisualDecoder.event(from: image("asset.ok"))
+        guard case .upsert(let object) = kept.cue?.ops.first else {
+            Issue.record("expected an upsert")
+            return
+        }
+        #expect(object.assetId == "asset.ok")
+    }
 }

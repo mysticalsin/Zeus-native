@@ -130,7 +130,8 @@ struct HomeWidgetCard: View {
             }
             Spacer()
             GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: size + 2, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                              steadySymbol: true) { topBar.musicCommand(.playPause) }
             Spacer()
             if shown.contains(.next) {
                 GlanceRoundButton(symbol: "forward.fill", size: size, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
@@ -178,7 +179,8 @@ struct HomeWidgetCard: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 28, filled: true,
-                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                                      label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                                      steadySymbol: true) { topBar.musicCommand(.playPause) }
                     if NowPlayingDisplay.visibleControls(for: playing).contains(.next) {
                         GlanceRoundButton(symbol: "forward.fill", size: 26, label: "Next track", identifier: "home.music.next") { topBar.musicCommand(.next) }
                     }
@@ -208,7 +210,8 @@ struct HomeWidgetCard: View {
         }
         .overlay(alignment: .topTrailing) {
             GlanceRoundButton(symbol: playing?.isPlaying == true ? "pause.fill" : "play.fill", size: 24, filled: true,
-                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause") { topBar.musicCommand(.playPause) }
+                              label: playing?.isPlaying == true ? "Pause" : "Play", identifier: "home.music.playPause",
+                              steadySymbol: true) { topBar.musicCommand(.playPause) }
         }
     }
 
@@ -1120,23 +1123,34 @@ struct AgendaList: View {
     var say: () -> Void = {}
 
     var body: some View {
+        let kept = WeatherAgendaBarLayout.keptTitleIndexes(events.map(\.title))
+        let shown = Array(kept.prefix(WeatherAgendaBarLayout.agendaRows))
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Agenda").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.70))
-                    Text(events.isEmpty ? "Nothing coming up" : "\(events.count) coming up").font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
+                    Text(WeatherAgendaBarLayout.agendaTitle).font(GlanceType.media).foregroundStyle(Color.white.opacity(0.92))
+                    Text(WeatherAgendaBarLayout.countLine(kept: kept.count)).font(GlanceType.title).foregroundStyle(Color.white.opacity(0.55))
                 }
                 Spacer()
+                if !TopBarStyle.isSnapshot {
+                    GlanceRoundButton(symbol: "speaker.wave.2", size: 24, label: "Hear the agenda",
+                                      identifier: "agenda.hear", action: say)
+                        .accessibilityHint("Speaks what is still coming up. Nothing is opened.")
+                }
                 GlanceRoundButton(symbol: "arrow.up.right", size: 24, filled: true, label: "Open Calendar", action: open)
             }
-            ForEach(events.prefix(AgendaCardAsk.shown)) { event in
+            ForEach(shown, id: \.self) { index in
+                let event = events[index]
                 HStack(spacing: 6) {
                     Capsule().fill(Color(hex: event.colorHex)).frame(width: 3, height: 16)
-                    Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                    Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 4)
                     Text(event.isAllDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
                         .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                        .frame(minWidth: WeatherAgendaBarLayout.agendaTimeWidth, alignment: .trailing)
                 }
+                .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 0)
         }

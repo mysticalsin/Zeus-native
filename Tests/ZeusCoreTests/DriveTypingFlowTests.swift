@@ -66,4 +66,33 @@ struct DriveTypingFlowTests {
         #expect(!DriveInputAttribution.isOwnEvent(userData: 0))
         #expect(!DriveInputAttribution.isOwnEvent(userData: 1))
     }
+
+    @Test func aNullLineBreakOrOversizedPieceIsNotTyped() async {
+        var effects: [String] = []
+        let broken = await DriveTypingFlow.run(
+            chunks: ["ok", "a\u{0000}b", "later"], replacing: false, mayEmit: { true }, sleep: { _ in },
+            selectAll: {}, delete: {}, type: { effects.append($0) }
+        )
+        #expect(broken == .interrupted(piecesTyped: 1))
+        #expect(effects == ["ok"])
+
+        effects = []
+        let line = await DriveTypingFlow.run(
+            chunks: ["\u{2028}line"], replacing: false, mayEmit: { true }, sleep: { _ in },
+            selectAll: {}, delete: {}, type: { effects.append($0) }
+        )
+        #expect(line == .interrupted(piecesTyped: 0))
+        #expect(effects.isEmpty)
+
+        let oversized = String(repeating: "a", count: TypePieceSafety.maxUnits + 1)
+        #expect(!TypePieceSafety.admits(oversized))
+        #expect(TypePieceSafety.admits(String(repeating: "a", count: TypePieceSafety.maxUnits)))
+        #expect(TypePieceSafety.pieces("hello\r\nworld") == [.text("hello"), .lineBreak, .text("world")])
+        #expect(TypePieceSafety.pieces("ab\u{0000}cd") == [.text("ab"), .text("\u{0000}")])
+        let split = TypePieceSafety.pieces(oversized)
+        #expect(split.allSatisfy { piece in
+            guard case .text(let text) = piece else { return false }
+            return TypePieceSafety.admits(text)
+        })
+    }
 }

@@ -197,6 +197,164 @@ import Testing
         #expect(kinds(in: framed).isSuperset(of: [.frame, .underline, .connector, .card]))
     }
 
+    @Test func aGrantedOCRWordSeatsTheExplainRingOnThatWord() throws {
+        let line = "how magnets don\u{2019}t"
+        let spans = VoiceVisualExplainRouter.wordSpans(in: line)
+        #expect(spans.map(\.text) == ["how", "magnets", "don\u{2019}t"])
+        #expect(spans[0].utf16Start == 0 && spans[0].utf16End == 3)
+        #expect(spans[1].utf16Start == 4 && spans[1].utf16End == 11)
+        #expect(spans[2].utf16Start == 12 && spans[2].utf16End == 17)
+        let magnets = try #require(spans.first { $0.text == "magnets" })
+        let slice = try #require(VoiceVisualExplainRouter.wordSlice(magnets, in: line, minX: 0, minY: 10, width: 170, height: 20))
+        #expect(abs(slice.minX - 40) < 0.001)
+        #expect(abs(slice.width - 70) < 0.001)
+        #expect(slice.minY == 10 && slice.height == 20)
+
+        let display = VoiceVisualDisplayBox(minX: 0, minY: 0, width: 1000, height: 500)
+        let boxes = [
+            VoiceVisualWordBox(text: "how magnets work", minX: 0, minY: 0, width: 800, height: 400),
+            VoiceVisualWordBox(text: "how", minX: 40, minY: 200, width: 40, height: 50),
+            VoiceVisualWordBox(text: "magnets", minX: 200, minY: 40, width: 100, height: 50),
+            VoiceVisualWordBox(text: "magnets", minX: 200, minY: 200, width: 100, height: 50),
+            VoiceVisualWordBox(text: "work", minX: 400, minY: 200, width: 80, height: 50),
+            VoiceVisualWordBox(text: "magnets", minX: 5000, minY: 200, width: 100, height: 50),
+            VoiceVisualWordBox(text: "change password", minX: 200, minY: 200, width: 120, height: 40),
+        ]
+        let seated = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain how magnets work",
+            grounding: VoiceVisualScreenHint(boxes: boxes, display: display)))
+        #expect(seated.phrases[0].text == "You asked about how magnets work. The ring is on that word.")
+        let ring = try #require(overlayRing(in: seated))
+        #expect(abs(ring.x - 320) < 0.001)
+        #expect(abs(ring.y - 396) < 0.001)
+        #expect(abs(ring.radius - 70) < 0.001)
+        let anchor = try #require(found(in: seated, id: "subject-ring"))
+        #expect(anchor.kind == .normalized)
+        #expect(abs((anchor.u ?? -1) - 0.25) < 0.001)
+        #expect(abs((anchor.v ?? -1) - 0.55) < 0.001)
+        let arrow = try #require(overlayArrow(in: seated))
+        #expect(abs(arrow.toX - 320) < 0.001)
+        #expect(abs(arrow.toY - 396) < 0.001)
+        let ink = try #require(overlayInk(in: seated))
+        #expect(abs(ink.y - 432) < 0.001)
+        #expect(abs(ink.left - 256) < 0.001)
+        #expect(abs(ink.right - 384) < 0.001)
+        let label = try #require(seated.overlay.marks.first { mark in
+            if case .card(_, let text) = mark.shape { return text == "how magnets work" }
+            return false
+        })
+        if case .card(let origin, _) = label.shape {
+            #expect(abs(origin.x - 320) < 0.001)
+            #expect(abs(origin.y - 331.2) < 0.001)
+        }
+
+        let lineOnly = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain how magnets work",
+            grounding: VoiceVisualScreenHint(boxes: [
+                VoiceVisualWordBox(text: "how magnets work", minX: 0, minY: 0, width: 200, height: 100),
+            ], display: display)))
+        let lineRing = try #require(overlayRing(in: lineOnly))
+        #expect(abs(lineRing.x - 128) < 0.001)
+        #expect(abs(lineRing.y - 648) < 0.001)
+        #expect(abs(lineRing.radius - 134) < 0.001)
+
+        let left = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain magnets",
+            grounding: VoiceVisualScreenHint(boxes: [
+                VoiceVisualWordBox(text: "magnets", minX: 600, minY: 300, width: 40, height: 20),
+                VoiceVisualWordBox(text: "magnets", minX: 100, minY: 300, width: 40, height: 20),
+            ], display: display)))
+        let leftRing = try #require(overlayRing(in: left))
+        #expect(abs(leftRing.x - 153.6) < 0.001)
+        #expect(abs(leftRing.y - 273.6) < 0.001)
+
+        let shifted = VoiceVisualDisplayBox(minX: -1920, minY: 0, width: 1920, height: 1080)
+        let shiftedWord = VoiceVisualWordBox(text: "magnets", minX: -1000, minY: 400, width: 100, height: 20)
+        let negative = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain magnets",
+            grounding: VoiceVisualScreenHint(boxes: [shiftedWord], display: shifted)))
+        let negativeRing = try #require(overlayRing(in: negative))
+        let centerX = shiftedWord.minX + shiftedWord.width / 2
+        let centerY = shiftedWord.minY + shiftedWord.height / 2
+        let u = (centerX - shifted.minX) / shifted.width
+        let v = ((shifted.minY + shifted.height) - centerY) / shifted.height
+        #expect(abs(negativeRing.x - u * 1280) < 0.001)
+        #expect(abs(negativeRing.y - v * 720) < 0.001)
+
+        let huge = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain magnets",
+            grounding: VoiceVisualScreenHint(boxes: [
+                VoiceVisualWordBox(text: "magnets", minX: 0, minY: 0, width: 1000, height: 500),
+            ], display: display)))
+        #expect(abs((overlayRing(in: huge)?.radius ?? 0) - TalkDraw.maxRingRadius) < 0.001)
+
+        let sketch = TalkDraw.Point(x: 0.34 * 1280, y: 0.46 * 720)
+        let wordsOnly = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain how magnets work",
+            grounding: VoiceVisualScreenHint(words: ["magnets"])))
+        #expect(wordsOnly.phrases[0].text.contains("A matching word is on the screen."))
+        #expect(!wordsOnly.phrases[0].text.contains("The ring is on that word."))
+        let wordsRing = try #require(overlayRing(in: wordsOnly))
+        #expect(abs(wordsRing.x - sketch.x) < 0.001)
+        #expect(abs(wordsRing.y - sketch.y) < 0.001)
+        #expect(abs(wordsRing.radius - 28) < 0.001)
+
+        for secret in ["explain api key", "explain card number", "explain the security code", "explain verification code"] {
+            let parts = secret.split(separator: " ").map(String.init).filter { !["explain", "the"].contains($0) }
+            var secretBoxes = parts.map { VoiceVisualWordBox(text: $0, minX: 200, minY: 200, width: 80, height: 40) }
+            secretBoxes.append(VoiceVisualWordBox(text: parts.joined(separator: " "), minX: 180, minY: 180, width: 240, height: 60))
+            let stayed = try #require(VoiceVisualExplainRouter.plan(
+                utterance: secret,
+                grounding: VoiceVisualScreenHint(boxes: secretBoxes, display: display)))
+            #expect(!stayed.phrases[0].text.contains("The ring is on that word."))
+            let stayedRing = try #require(overlayRing(in: stayed))
+            #expect(abs(stayedRing.x - sketch.x) < 0.001)
+            #expect(abs(stayedRing.y - sketch.y) < 0.001)
+            #expect(abs(stayedRing.radius - 28) < 0.001)
+        }
+
+        for hint in [
+            VoiceVisualScreenHint(boxes: boxes, display: nil),
+            VoiceVisualScreenHint(boxes: [], display: display),
+            VoiceVisualScreenHint(boxes: [
+                VoiceVisualWordBox(text: "change password", minX: 200, minY: 200, width: 100, height: 40),
+            ], display: display),
+            VoiceVisualScreenHint(boxes: [
+                VoiceVisualWordBox(text: "magnets", minX: 5000, minY: 200, width: 100, height: 40),
+            ], display: display),
+            VoiceVisualScreenHint(boxes: boxes, display: VoiceVisualDisplayBox(minX: 0, minY: 0, width: .nan, height: 500)),
+        ] {
+            let stayed = try #require(VoiceVisualExplainRouter.plan(utterance: "explain how magnets work", grounding: hint))
+            #expect(!stayed.phrases[0].text.contains("The ring is on that word."))
+            let stayedRing = try #require(overlayRing(in: stayed))
+            #expect(abs(stayedRing.x - sketch.x) < 0.001)
+            #expect(abs(stayedRing.y - sketch.y) < 0.001)
+            #expect(abs(stayedRing.radius - 28) < 0.001)
+        }
+
+        let draft = """
+        [{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":0,"type":"textSegment","payload":{"text":"Magnets align.","phraseId":"subject"}},{"v":1,"sessionId":"s1","turnId":"t1","generationId":"g1","seq":1,"type":"visualCue","payload":{"cueId":"subject","phraseId":"subject","clock":"turnAudioMs","atMs":0,"durationMs":300,"ops":[{"op":"upsert","object":{"id":"magnet-ring","revision":1,"owner":"assistant","scope":"turn","kind":"ring","anchor":{"kind":"target","targetId":"invented","captureRevision":999}}}]}}]
+        """
+        let drafted = try #require(VoiceVisualExplainRouter.plan(
+            utterance: "explain magnets",
+            grounding: VoiceVisualScreenHint(targetId: "message-composer", captureRevision: 4, boxes: [
+                VoiceVisualWordBox(text: "how magnets work", minX: 0, minY: 0, width: 800, height: 400),
+                VoiceVisualWordBox(text: "magnets", minX: 200, minY: 200, width: 100, height: 50),
+            ], display: display),
+            modelJSON: draft))
+        #expect(drafted.usedModelDraft)
+        #expect(drafted.phrases.contains { $0.text == "Magnets align." })
+        let bound = try #require(found(in: drafted, id: "magnet-ring"))
+        #expect(bound.kind == .normalized)
+        #expect(bound.targetId == nil)
+        #expect(abs((bound.u ?? -1) - 0.25) < 0.001)
+        #expect(abs((bound.v ?? -1) - 0.55) < 0.001)
+        let draftedRing = try #require(overlayRing(in: drafted))
+        #expect(abs(draftedRing.x - 320) < 0.001)
+        #expect(abs(draftedRing.y - 396) < 0.001)
+        #expect(abs(draftedRing.radius - 70) < 0.001)
+    }
+
     private func shapeName(_ mark: TalkDraw.Mark) -> String {
         switch mark.shape {
         case .ring: return "ring"
@@ -213,6 +371,31 @@ import Testing
                 return nil
             } ?? []
         })
+    }
+
+    private func overlayRing(in turn: VoiceVisualExplainTurn) -> (x: Double, y: Double, radius: Double)? {
+        for mark in turn.overlay.marks {
+            if case .ring(let center, let radius) = mark.shape {
+                return (center.x, center.y, radius)
+            }
+        }
+        return nil
+    }
+
+    private func overlayArrow(in turn: VoiceVisualExplainTurn) -> (toX: Double, toY: Double)? {
+        for mark in turn.overlay.marks {
+            if case .arrow(_, let to) = mark.shape { return (to.x, to.y) }
+        }
+        return nil
+    }
+
+    private func overlayInk(in turn: VoiceVisualExplainTurn) -> (left: Double, right: Double, y: Double)? {
+        for mark in turn.overlay.marks {
+            if case .ink(let points) = mark.shape, let first = points.first, let last = points.last {
+                return (first.x, last.x, first.y)
+            }
+        }
+        return nil
     }
 
     private func found(in turn: VoiceVisualExplainTurn, id: String) -> VoiceVisualAnchor? {

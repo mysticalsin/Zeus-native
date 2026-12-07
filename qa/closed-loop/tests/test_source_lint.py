@@ -211,6 +211,12 @@ class SourceLint(unittest.TestCase):
         self.assertIn("—", strip_trailing_comment('Text("see https://x.test — now") // ok'))
         self.assertNotIn("—", strip_trailing_comment('Text("ok") // https://x.test — note'))
 
+    def test_walkthrough_controller_does_not_advance_on_a_sleep(self):
+        path = ROOT / "Sources/Zeus/Mac/WalkthroughController.swift"
+        text = "\n".join(line for _, line in code_lines(path))
+        self.assertNotIn("Task.sleep", text)
+        self.assertNotIn("/ 15", text)
+
     def test_helper_is_nonisolated_and_covers_each_api(self):
         text = "\n".join(line for _, line in code_lines(HELPER))
         self.assertNotIn("@MainActor", text)
@@ -691,9 +697,13 @@ class Pass3SpeakerWiring(unittest.TestCase):
             self.assertIn("countsAsFailure()", line, line)
 
     def test_rendered_files_are_dropped_after_a_cancel(self):
+        helper = pass3_function_body(self.TEXT, "private func mayCommitAudio()")
+        self.assertIn("VoicePathSeam.ttsMayCommit", helper)
+        self.assertIn("SpeechAttemptPolicy.mayPlay", helper)
         for engine in ("speakKokoro", "speakChatterbox"):
             body = pass3_function_body(self.TEXT, f"private func {engine}(")
-            self.assertIn("SpeechAttemptPolicy.mayPlay", body, engine)
+            self.assertIn("mayCommitAudio()", body, engine)
+            self.assertIn("removeItem(at: url)", body, engine)
 
 
 class Pass3RaceRunWiring(unittest.TestCase):
@@ -1981,6 +1991,96 @@ class HeaderAndMonitorPreviewLint(unittest.TestCase):
         self.assertIn("RecordlyCaptureChrome.column(for:", page)
         self.assertIn("SurfaceAffordance.spoken", page)
         self.assertIn("SurfaceAffordance.fill", page)
+
+
+class HotkeyPermissionPassWiring(unittest.TestCase):
+    """The talk key uses the second-pass prompt seam, and a key grant does not release the recovered hold."""
+
+    def test_the_talk_press_asks_through_the_pass_and_finishes_on_the_answer(self):
+        delegate = pass3_source("Sources/Zeus/App/AppDelegate.swift")
+        self.assertIn("private var hotkeyPermissions = HotkeyPermissionPass()", delegate)
+        pressed = pass3_function_body(delegate, "private func talkKeyPressed(builtinCue: Bool = true) -> Bool")
+        self.assertIn("hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.access))", pressed)
+        self.assertNotIn("CommandHotkeyAccess.press", pressed)
+        finished = pass3_function_body(delegate, "private func finishTalkPrompt(_ access: VoiceAccess, builtinCue: Bool)")
+        self.assertIn("hotkeyPermissions.recover(voice: hotkeyVoice(access), keyStillDown: hotkey.shortcutIsDown())", finished)
+        held = pass3_function_body(delegate, "private func beginPermissionHold(recovered: Bool, builtinCue: Bool) -> Bool")
+        self.assertIn("hotkey.noteRecoveredHold()", held)
+        self.assertIn("hotkeyPermissions.cancelRecovered()", held)
+        self.assertIn("hotkey.cancelRecoveredHold()", held)
+
+    def test_a_key_grant_does_not_release_the_recovered_hold(self):
+        monitor = pass3_source("Sources/Zeus/Voice/HotkeyMonitor.swift")
+        listen = pass3_function_body(monitor, "private func performListen(_ effects: [KeyListenRecovery.Effect])")
+        self.assertIn("HotkeyPermissionPass.releasesRecoveredHold(.keyGrant)", listen)
+        self.assertNotIn("interrupt()", listen)
+        sleep = pass3_function_body(monitor, "func interrupt()")
+        self.assertIn("HotkeyPermissionPass.releasesRecoveredHold(.sleepOrWake)", sleep)
+
+
+# Touch ID approvals. LocalAuthentication stays in one file. The password policy and secret storage stay out.
+BIOMETRIC_LA = APP / "Biometric/LocalAuthenticationApproval.swift"
+BIOMETRIC_GATE = ROOT / "Sources/ZeusCore/BiometricApproval/BiometricApproval.swift"
+LA_MARKERS = re.compile(r"\b(?:import LocalAuthentication|LAContext|LAPolicy|evaluatePolicy|LAError)\b")
+PASSWORD_POLICY = re.compile(r"\.deviceOwnerAuthentication(?!WithBiometrics)")
+BIOMETRIC_SECRET = re.compile(r"\b(?:SecItem\w*|kSec\w*|Keychain|template|embedding|pngData|jpegData|loginPassword)\b")
+
+
+def biometric_la_offenders(files):
+    found = []
+    for path in files:
+        if path.resolve() == BIOMETRIC_LA.resolve():
+            continue
+        for number, line in enumerate(_read_text(path).splitlines(), 1):
+            code = strip_trailing_comment(line)
+            if code.strip().startswith("//") or not LA_MARKERS.search(code):
+                continue
+            found.append(f"{path.relative_to(ROOT)}:{number}")
+    return found
+
+
+def biometric_secret_offenders(text, label="sample"):
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        code = strip_trailing_comment(line)
+        if code.strip().startswith("//"):
+            continue
+        if BIOMETRIC_SECRET.search(code) or PASSWORD_POLICY.search(code):
+            found.append(f"{label}:{number}")
+    return found
+
+
+class BiometricApprovalLint(unittest.TestCase):
+    def test_local_authentication_stays_in_one_file(self):
+        self.assertTrue(BIOMETRIC_LA.is_file())
+        text = BIOMETRIC_LA.read_text(encoding="utf-8")
+        self.assertIn("deviceOwnerAuthenticationWithBiometricsOrWatch", text)
+        self.assertEqual(biometric_secret_offenders(text, "LocalAuthenticationApproval.swift"), [])
+        self.assertEqual(biometric_la_offenders(swift_files()), [])
+
+    def test_the_gate_keeps_no_secret_and_the_import_cannot_enable_it(self):
+        gate = BIOMETRIC_GATE.read_text(encoding="utf-8")
+        self.assertEqual(biometric_secret_offenders(gate, "BiometricApproval.swift"), [])
+        self.assertNotIn('statusWord = "Face ID"', gate)
+        self.assertIn("macOS has no Face ID.", gate)
+        card = (APP / "Settings/GSBiometricApprovalCard.swift").read_text(encoding="utf-8")
+        self.assertNotIn("withAnimation", card)
+        self.assertNotIn("scaleEffect", card)
+        store = (APP / "App/SettingsStore.swift").read_text(encoding="utf-8")
+        self.assertIn('"privacy.biometricApproval"', store)
+        catalog = (APP / "App/SettingsCatalog.swift").read_text(encoding="utf-8")
+        self.assertIn('id: "privacy.biometricApproval"', catalog)
+        self.assertIn('defaultValue: "false"', catalog[catalog.index("privacy.biometricApproval"):catalog.index("privacy.biometricApproval") + 400])
+
+    def test_biometric_lint_detects_its_failure_shapes(self):
+        self.assertEqual(biometric_secret_offenders('let context = LAContext()'), [])
+        self.assertEqual(biometric_secret_offenders("SecItemAdd(query)"), ["sample:1"])
+        self.assertEqual(biometric_secret_offenders("policy = .deviceOwnerAuthentication"), ["sample:1"])
+        self.assertEqual(biometric_secret_offenders("policy = .deviceOwnerAuthenticationWithBiometricsOrWatch"), [])
+        self.assertEqual(biometric_secret_offenders("// SecItemAdd(query)"), [])
+        sample = [ROOT / "Sources/Zeus/Biometric/BiometricApprovalSession.swift"]
+        self.assertEqual(biometric_la_offenders(sample), [])
+        self.assertTrue(LA_MARKERS.search("let context = LAContext()"))
 
 
 if __name__ == "__main__":

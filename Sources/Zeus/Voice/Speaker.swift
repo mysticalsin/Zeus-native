@@ -84,7 +84,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     /// Stop is the default. Duck keeps the player running at `SpeechBargeInDecision.duckFraction`.
     var bargeInChoice: BargeInPolicy = .stop
     private var spokenPhraseCount = 0
-    private var queue: [(text: String, onStart: (@MainActor () -> Void)?)] = []
+    private var queue: [(text: String, onStart: (@MainActor () -> Void)?, epoch: Int)] = []
     /// Fires when the line now being spoken starts to play; cleared after it fires, so it runs once per line.
     private var lineOnStart: (@MainActor () -> Void)?
     /// How many buffers the chain had been given when the line now being spoken began: its own audio plays after them.
@@ -97,6 +97,10 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     var attemptOverride: (@MainActor (String) async -> String?)?
     private var pump: Task<Void, Never>?
     private var pumpToken: UUID?
+    /// Bumped by `stop()`. A line captured under an older epoch must not schedule audio after it.
+    private var speakEpoch = 0
+    /// The epoch of the line now inside `speakLine`.
+    private var lineEpoch = 0
     private var directGeminiTask: Task<String?, Never>?
     private var systemRendering = false
     private var prewarmed: UltronEngine?
@@ -171,10 +175,12 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     /// `onStart` runs once, on the main actor, when this line's audio starts, before the next line begins.
     func speak(_ text: String, onStart: (@MainActor () -> Void)? = nil) {
+        let epoch = speakEpoch
+        guard case .proceed(let line) = VoicePathSeam.admitTTS(text: text, ownedEpoch: epoch, activeEpoch: epoch, cancelled: false) else { return }
         ExplanationAudioArbitration.yieldToNewCapture()
         // A muted self-test must not leave the live reply silent.
         chain.muted = false
-        queue.append((text, onStart))
+        queue.append((line, onStart, epoch))
         guard pump == nil else { return }
         let token = UUID()
         pumpToken = token
@@ -182,8 +188,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             while let self, !Task.isCancelled {
                 if ProviderSentencePump.canDequeue(queueEmpty: self.queue.isEmpty, providerPlaying: ProviderPlaybackGate.shared.isPlaying) {
                     let line = self.queue.removeFirst()
-                    let played = await self.speakLine(line.text, onStart: line.onStart)
-                    if played == nil { _ = self.speechCues.useStaticFallback() }
+                    guard VoicePathSeam.ttsMayCommit(ownedEpoch: line.epoch, activeEpoch: self.speakEpoch, cancelled: Task.isCancelled) else { continue }
+                    let played = await self.speakLine(line.text, epoch: line.epoch, onStart: line.onStart)
+                    if played == nil, self.mayCommitAudio() { _ = self.speechCues.useStaticFallback() }
                 } else if ProviderSentencePump.holds(chainPlaying: self.chain.isPlaying, systemRendering: self.systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying) {
                     try? await Task.sleep(for: .milliseconds(40))
                 } else {
@@ -206,14 +213,22 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let began = Date()
         var first: Played?
         var count = 0
-        for await sentence in sentenceStream {
-            if Task.isCancelled { break }
-            let text = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { continue }
-            while ProviderPlaybackGate.shared.isPlaying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
-            let played = await speakLine(text, began: count == 0 ? began : Date())
-            if first == nil { first = played }
-            count += 1
+        speakSentences: for await sentence in sentenceStream {
+            switch VoicePathSeam.admitTTS(text: sentence, ownedEpoch: speakEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+            case .proceed(let text):
+                let epoch = speakEpoch
+                while ProviderPlaybackGate.shared.isPlaying, VoicePathSeam.ttsMayCommit(ownedEpoch: epoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) {
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
+                guard VoicePathSeam.ttsMayCommit(ownedEpoch: epoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) else { break speakSentences }
+                let played = await speakLine(text, began: count == 0 ? began : Date(), epoch: epoch)
+                if first == nil { first = played }
+                count += 1
+            case .drop(.empty):
+                continue
+            case .drop:
+                break speakSentences
+            }
         }
         while ProviderSentencePump.holds(chainPlaying: chain.isPlaying, systemRendering: systemRendering, providerPlaying: ProviderPlaybackGate.shared.isPlaying), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
         return SpeakOutcome(engine: first?.engine.logName ?? "none", voice: first?.voice ?? "", reason: first?.reason ?? "nothing was spoken",
@@ -291,6 +306,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     private func haltAudio() {
+        speakEpoch += 1
         _ = speechCues.closeOpenChunk(atFrame: chain.cueFrameIndex, sampleRate: chain.outputSampleRate)
         queue.removeAll()
         // Cancel the in-flight provider utterance before the pump task resumes and plays it.
@@ -346,7 +362,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     // MARK: Choosing and playing
 
     /// Tries each engine in router order until one produces audio. Returns nil only when nothing could speak.
-    private func speakLine(_ text: String, began: Date = Date(), onStart: (@MainActor () -> Void)? = nil) async -> Played? {
+    private func speakLine(_ text: String, began: Date = Date(), epoch: Int? = nil, onStart: (@MainActor () -> Void)? = nil) async -> Played? {
+        lineEpoch = epoch ?? speakEpoch
+        guard mayCommitAudio() else { return nil }
         let settings = VoiceSettings.shared
         lineOnStart = onStart
         lineBase = chain.ledger.scheduled
@@ -361,7 +379,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         VoiceLog.log("speak", PersonaSpeakRoute.logLine(voiceID: personaVoice, steps: steps))
         var attemptedKokoroVoices: Set<String> = []
         for step in steps {
-            if Task.isCancelled { return nil }
+            if !mayCommitAudio() { return nil }
             audioReadyAt = nil
             switch step {
             case .synthetic:
@@ -373,7 +391,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                         return played(.kokoro, voice: personaVoice, reason: "zeus.synthetic local voice", began: began, settings: settings)
                     }
                     let hasDistinctKokoroFallback = steps.contains(.kokoro) && settings.kokoroVoice != voice
-                    if !hasDistinctKokoroFallback, Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    if !hasDistinctKokoroFallback, countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
                 } else if !steps.contains(.kokoro), let voiceName = await speakSystem(text) {
                     return played(.system, voice: personaVoice, reason: "zeus.synthetic local voice (\(voiceName))", began: began, settings: settings)
                 }
@@ -383,7 +401,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                       !attemptedKokoroVoices.contains(voice) else { continue }
                 attemptedKokoroVoices.insert(voice)
                 guard await speakKokoro(text, voice: voice, speed: settings.kokoroSpeed, began: began) else {
-                    if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+                    if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
                     continue
                 }
                 settings.clearProviderPause(.kokoro)
@@ -480,42 +498,42 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 settings.clearProviderPause(.elevenLabs)
                 return id
             }
-            if Self.countsAsFailure(), !settings.isProviderPaused(.elevenLabs) { settings.noteProviderFailure(.elevenLabs, reason: .other("no audio")) }
+            if countsAsFailure(), !settings.isProviderPaused(.elevenLabs) { settings.noteProviderFailure(.elevenLabs, reason: .other("no audio")) }
             return nil
         case .openAI:
             if let voice = await speakOpenAI(text, began: began) {
                 settings.clearProviderPause(.openAICompatible)
                 return voice
             }
-            if Self.countsAsFailure() { settings.noteProviderFailure(.openAICompatible, reason: .offline) }
+            if countsAsFailure() { settings.noteProviderFailure(.openAICompatible, reason: .offline) }
             return nil
         case .gemini:
             if let voice = await speakGemini(text, began: began) {
                 settings.clearProviderPause(.gemini)
                 return voice
             }
-            if Self.countsAsFailure(), !settings.isProviderPaused(.gemini) { settings.noteProviderFailure(.gemini, reason: .offline) }
+            if countsAsFailure(), !settings.isProviderPaused(.gemini) { settings.noteProviderFailure(.gemini, reason: .offline) }
             return nil
         case .googleCloud:
             if let voice = await speakGoogleCloud(text, began: began) {
                 settings.clearProviderPause(.googleCloud)
                 return voice
             }
-            if Self.countsAsFailure(), !settings.isProviderPaused(.googleCloud) { settings.noteProviderFailure(.googleCloud, reason: .offline) }
+            if countsAsFailure(), !settings.isProviderPaused(.googleCloud) { settings.noteProviderFailure(.googleCloud, reason: .offline) }
             return nil
         case .kokoro:
             if await speakKokoro(text, voice: settings.kokoroVoice, speed: settings.kokoroSpeed, began: began) {
                 settings.clearProviderPause(.kokoro)
                 return settings.kokoroVoice
             }
-            if Self.countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
+            if countsAsFailure() { settings.noteProviderFailure(.kokoro, reason: .missingModel) }
             return nil
         case .chatterbox:
             if await speakChatterbox(text, began: began) {
                 settings.clearProviderPause(.chatterbox)
                 return "reference"
             }
-            if Self.countsAsFailure() { settings.noteProviderFailure(.chatterbox, reason: .missingModel) }
+            if countsAsFailure() { settings.noteProviderFailure(.chatterbox, reason: .missingModel) }
             return nil
         case .system:
             return await speakSystem(text)
@@ -523,8 +541,13 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 
     /// A line that produced nothing counts against its engine only when nobody interrupted it.
-    private static func countsAsFailure() -> Bool {
-        SpeechAttemptPolicy.shouldRecordFailure(producedAudio: false, cancelled: Task.isCancelled)
+    private func countsAsFailure() -> Bool {
+        SpeechAttemptPolicy.shouldRecordFailure(producedAudio: false, cancelled: !mayCommitAudio())
+    }
+
+    /// Audio that finished rendering after stop, or for an older speak epoch, is not scheduled.
+    private func mayCommitAudio() -> Bool {
+        SpeechAttemptPolicy.mayPlay(cancelled: !VoicePathSeam.ttsMayCommit(ownedEpoch: lineEpoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled))
     }
 
     /// The line's start callback runs when its audio plays. Engines queue a line behind the earlier one (the
@@ -681,9 +704,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let request = route.request(for: text, model: model)
         let session = Self.elevenLabsSession
         let chunkBytes = Self.pcmChunkBytes
-        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { chunk in
+        let result = await Self.collectPCMStream(session: session, request: request, chunkBytes: chunkBytes, began: began, deadline: nil) { [weak self] chunk in
             await MainActor.run {
-                guard !Task.isCancelled else { feeder.discard(); return false }
+                guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                 feeder.push(chunk)
                 return true
             }
@@ -700,9 +723,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             feeder.discard()
             return nil
         }
-        if result.threw {
-            if Task.isCancelled { feeder.discard() } else { feeder.finish() }
-        } else if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+        if mayCommitAudio() {
             feeder.finish()
         } else {
             feeder.discard()
@@ -727,9 +748,9 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         let chunkBytes = Self.pcmChunkBytes
         let attempt = Task { () -> String? in
             if prepared.rawPCM {
-                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { chunk in
+                let result = await Self.collectPCMStream(session: session, request: prepared.request, chunkBytes: chunkBytes, began: nil, deadline: deadline) { [weak self] chunk in
                     await MainActor.run {
-                        guard !Task.isCancelled else { feeder.discard(); return false }
+                        guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                         feeder.push(chunk)
                         return true
                     }
@@ -738,7 +759,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                     feeder.discard()
                     return nil
                 }
-                if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+                if mayCommitAudio() {
                     feeder.finish()
                 } else {
                     feeder.discard()
@@ -748,7 +769,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             guard let body = await Self.fetchOpenAIAudio(session: session, request: prepared.request) else { return nil }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-openai-tts-\(UUID().uuidString).wav")
             guard (try? body.write(to: url)) != nil else { return nil }
-            guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return nil }
+            guard mayCommitAudio() else { try? FileManager.default.removeItem(at: url); return nil }
             guard chain.scheduleFile(url) else { return nil }
             markAudioReady()
             return prepared.voice
@@ -879,12 +900,16 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         model: GeminiTTSModel? = nil,
         factors: GeminiVoiceFactors? = nil
     ) async -> String? {
+        let epoch = speakEpoch
+        guard case .proceed(let line) = VoicePathSeam.admitTTS(text: text, ownedEpoch: epoch, activeEpoch: speakEpoch, cancelled: Task.isCancelled) else { return nil }
         directGeminiTask?.cancel()
         ExplanationAudioArbitration.yieldToNewCapture()
         chain.muted = false
         let task = Task<String?, Never> { @MainActor [weak self] in
             guard let self else { return nil }
-            return await self.speakGemini(text, began: Date(), voiceOverride: voice, modelOverride: model, factorsOverride: factors)
+            self.lineEpoch = epoch
+            guard self.mayCommitAudio() else { return nil }
+            return await self.speakGemini(line, began: Date(), voiceOverride: voice, modelOverride: model, factorsOverride: factors)
         }
         directGeminiTask = task
         let result = await task.value
@@ -912,20 +937,20 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         feeder.process = { [weak self] samples, rate in self?.speechOutput.process(samples, sampleRate: rate) ?? samples }
         let session = Self.urlSession === URLSession.shared ? Self.geminiSession : Self.urlSession
         let attempt = Task { () -> String? in
-            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { chunk in
+            let result = await Self.collectGeminiAudioStream(session: session, request: request, deadline: deadline) { [weak self] chunk in
                 await MainActor.run {
-                    guard !Task.isCancelled else { feeder.discard(); return false }
+                    guard let self, self.mayCommitAudio() else { feeder.discard(); return false }
                     feeder.push(chunk)
                     return true
                 }
             }
             if result.status == 401 || result.status == 403 {
-                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .http401) }
+                if countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .http401) }
                 feeder.discard()
                 return nil
             }
             if result.status == 429 {
-                if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .quota) }
+                if countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.gemini, reason: .quota) }
                 feeder.discard()
                 return nil
             }
@@ -934,14 +959,14 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 return nil
             }
             if result.threw || result.status != 200 {
-                if Task.isCancelled || !result.deliveredAny {
+                if !mayCommitAudio() || !result.deliveredAny {
                     feeder.discard()
                     return nil
                 }
                 feeder.finish()
                 return feeder.scheduledAny ? config.voice : nil
             }
-            if SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) {
+            if mayCommitAudio() {
                 feeder.finish()
             } else {
                 feeder.discard()
@@ -1000,14 +1025,14 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         timer.cancel()
         if outcome.status == 401 || outcome.status == 403 {
-            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .http401) }
+            if countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .http401) }
             return nil
         }
         if outcome.status == 429 {
-            if Self.countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .quota) }
+            if countsAsFailure() { VoiceSettings.shared.noteProviderFailure(.googleCloud, reason: .quota) }
             return nil
         }
-        guard let pcm = outcome.pcm, !pcm.isEmpty, SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else {
+        guard let pcm = outcome.pcm, !pcm.isEmpty, mayCommitAudio() else {
             return nil
         }
         let feeder = PCMStreamFeeder(chain: chain) { [weak self] in self?.markAudioReady() }
@@ -1020,7 +1045,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private func speakKokoro(_ text: String, voice: String, speed: Double, began: Date) async -> Bool {
         guard let url = await KokoroVoice.render(text, voice: voice, speed: speed) else { return false }
         // Rendering takes seconds: if the owner interrupted meanwhile, the finished line is thrown away, never played.
-        guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return false }
+        guard mayCommitAudio() else { try? FileManager.default.removeItem(at: url); return false }
         if Date().timeIntervalSince(began) > VoiceTTSChain.firstAudioTimeout + 30 {
             try? FileManager.default.removeItem(at: url)
             return false
@@ -1032,7 +1057,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
 
     private func speakChatterbox(_ text: String, began: Date) async -> Bool {
         guard let url = await ChatterboxVoice.render(text) else { return false }
-        guard SpeechAttemptPolicy.mayPlay(cancelled: Task.isCancelled) else { try? FileManager.default.removeItem(at: url); return false }
+        guard mayCommitAudio() else { try? FileManager.default.removeItem(at: url); return false }
         guard chain.scheduleFile(url) else { return false }
         markAudioReady()
         return true
@@ -1053,6 +1078,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             return item
         }
         guard chain.prepare() else {
+            guard mayCommitAudio() else { return nil }
             markAudioReady()
             synthesizer.speak(utterance())
             return name + " (no audio output for the effect)"
@@ -1067,7 +1093,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             if !gotAudio { continuation.finish() }
         }
         for await box in stream {
-            if Task.isCancelled { break }
+            if !mayCommitAudio() { break }
             if chain.schedule(box.buffer) {
                 if !gotAudio { markAudioReady() }
                 gotAudio = true
@@ -1075,7 +1101,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         }
         watchdog.cancel()
         systemRendering = false
-        if !gotAudio, !Task.isCancelled {
+        if !gotAudio, mayCommitAudio() {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.
             chain.releaseOutput()

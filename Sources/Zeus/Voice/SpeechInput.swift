@@ -170,6 +170,9 @@ final class SpeechInput: @unchecked Sendable {
     /// The recorder's phase (guarded by `lock`): recording, restarting after an early final or an error,
     /// or stopping. The restart decisions and the bound on error restarts live in `SpeechRecorder`.
     private var recorder = SpeechRecorder.State.idle
+    /// Bumped each time an Apple recognition task is created. A restart that loses to stop or to a
+    /// newer attempt must not store its task. Guarded by `lock`.
+    private var recognitionAttempt = 0
     /// No more audio is wanted for the current session. Read and written only while holding `lock`.
     private var stopRequested: Bool {
         get { recorder.isStopping }
@@ -534,93 +537,155 @@ final class SpeechInput: @unchecked Sendable {
     /// person released the key) or -- when they're still holding it and Apple just ended this
     /// utterance on its own -- folds the text into `finalizedText` and opens a fresh request/task
     /// so the rest of the hold still gets heard (see the stored properties' comment).
-    private func beginRecognition(request: SFSpeechAudioBufferRecognitionRequest, recognizer: SFSpeechRecognizer, turn: RecognitionTurn) {
+    ///
+    /// Apple can invoke the handler before `recognitionTask` returns. Those events wait until the
+    /// task is installed, so a synchronous final cannot replace the task this call then stores.
+    /// A stop or a newer attempt cancels the task instead of installing it. Recovery runs only
+    /// while Apple recognition is still the listener.
+    @discardableResult
+    private func beginRecognition(request: SFSpeechAudioBufferRecognitionRequest, recognizer: SFSpeechRecognizer, turn: RecognitionTurn) -> Bool {
+        let attempt: Int? = lock.withLock {
+            let next = recognitionAttempt + 1
+            guard AppleASRRecovery.mayInstall(
+                appleRecognition: recognizesFlag,
+                ownedSession: turn.sessionID,
+                activeSession: generation,
+                stopping: recorder.isStopping,
+                ownedAttempt: next,
+                activeAttempt: next
+            ) else { return nil }
+            recognitionAttempt = next
+            return next
+        }
+        guard let attempt else { return false }
+        let gate = RecognitionCallbackGate()
         let newTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            guard let self else { return }
-            // Every mutation below re-checks ownership inside its own critical section: a cancel
-            // or restart can advance `generation` at any point after an earlier check passed.
-            if let result {
-                let text = result.bestTranscription.formattedString
-                let combined = self.lock.withLock { () -> String? in
-                    guard self.generation == turn.sessionID else { return nil }
-                    let joined = self.finalizedText.isEmpty ? text : self.finalizedText + " " + text
-                    self.latest = joined
-                    self.recorder = SpeechRecorder.reduce(self.recorder, .resultArrived(session: turn.sessionID)).0
-                    return joined
-                }
-                guard let combined else { return }
-                let changed = self.lock.withLock { () -> Bool in
-                    guard combined != self.lastEmittedPartial else { return false }
-                    self.lastEmittedPartial = combined
-                    return true
-                }
-                if changed {
-                    if !combined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        self.markTrace(.firstPartial)
-                    }
-                    turn.emit(combined, legacy: self.onPartial, identified: self.onIdentifiedPartial)
-                }
-                if result.isFinal {
-                    let nextRequest = self.makeRequest(recognizer: recognizer)
-                    let effects = self.lock.withLock { () -> [SpeechRecorder.Effect] in
-                        let (next, effects) = SpeechRecorder.reduce(self.recorder, .utteranceEnded(session: turn.sessionID))
-                        self.recorder = next
-                        if effects.contains(.restart) {
-                            self.finalizedText = combined.trimmingCharacters(in: .whitespaces)
-                            self.request = nextRequest
-                        }
-                        return effects
-                    }
-                    if effects.contains(.finishTurn) {
-                        self.finish(ifSession: turn.sessionID, recognizerFinished: true, owner: self.armedGeneration)
-                    } else if effects.contains(.restart) {
-                        let stillOpen = self.lock.withLock { !self.stopRequested && self.generation == turn.sessionID }
-                        if stillOpen {
-                            self.beginRecognition(request: nextRequest, recognizer: recognizer, turn: turn.restarted())
-                        } else {
-                            self.finish(ifSession: turn.sessionID, recognizerFinished: true, owner: self.armedGeneration)
-                        }
-                    }
-                }
+            gate.deliver {
+                self?.handleRecognition(result: result, error: error, recognizer: recognizer, turn: turn, attempt: attempt)
             }
-            // An error while the key is still held (for example "no speech" during a long
-            // silence) must not end recognition for the rest of the hold: reopen a request,
-            // keeping the text so far. After a few errors in a row with no result between
-            // them, or once the person released, the turn ends instead of retrying forever.
-            if error != nil, result?.isFinal != true {
-                let nextRequest = self.makeRequest(recognizer: recognizer)
-                let effects = self.lock.withLock { () -> [SpeechRecorder.Effect] in
-                    let (next, effects) = SpeechRecorder.reduce(
-                        self.recorder, .recognitionFailed(session: turn.sessionID, maxRestarts: Self.maxErrorRestarts))
-                    self.recorder = next
+        }
+        let (installed, previous) = lock.withLock { () -> (Bool, SFSpeechRecognitionTask?) in
+            let claim = AppleASRRecovery.mayInstall(
+                appleRecognition: recognizesFlag,
+                ownedSession: turn.sessionID,
+                activeSession: generation,
+                stopping: recorder.isStopping,
+                ownedAttempt: attempt,
+                activeAttempt: recognitionAttempt)
+            guard claim else { return (false, nil) }
+            let previous = task
+            task = newTask
+            if case .restarting(let session, _) = recorder, session == turn.sessionID {
+                recorder = SpeechRecorder.reduce(recorder, .taskInstalled(session: turn.sessionID)).0
+            }
+            return (true, previous !== newTask ? previous : nil)
+        }
+        if installed {
+            previous?.cancel()
+            gate.open()
+        } else {
+            gate.close()
+            newTask.cancel()
+        }
+        return installed
+    }
+
+    /// One Apple callback for `attempt`, after that task was installed. A stale attempt returns
+    /// without opening another request; an already-installed attempt still delivers its final
+    /// result or error while `.stopping` so `stop(waitForFinal: true)` can finish cleanly.
+    private func handleRecognition(result: SFSpeechRecognitionResult?, error: Error?, recognizer: SFSpeechRecognizer, turn: RecognitionTurn, attempt: Int) {
+        let live = lock.withLock {
+            AppleASRRecovery.mayInstall(
+                appleRecognition: recognizesFlag,
+                ownedSession: turn.sessionID,
+                activeSession: generation,
+                stopping: false,
+                ownedAttempt: attempt,
+                activeAttempt: recognitionAttempt)
+        }
+        guard live else { return }
+        // Every mutation below re-checks ownership inside its own critical section: a cancel
+        // or restart can advance `generation` at any point after an earlier check passed.
+        if let result {
+            let text = result.bestTranscription.formattedString
+            let combined = lock.withLock { () -> String? in
+                guard generation == turn.sessionID, recognitionAttempt == attempt else { return nil }
+                let joined = finalizedText.isEmpty ? text : finalizedText + " " + text
+                latest = joined
+                recorder = SpeechRecorder.reduce(recorder, .resultArrived(session: turn.sessionID)).0
+                return joined
+            }
+            guard let combined else { return }
+            let changed = lock.withLock { () -> Bool in
+                guard recognitionAttempt == attempt, combined != lastEmittedPartial else { return false }
+                lastEmittedPartial = combined
+                return true
+            }
+            if changed {
+                if !combined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    markTrace(.firstPartial)
+                }
+                turn.emit(combined, legacy: onPartial, identified: onIdentifiedPartial)
+            }
+            if result.isFinal {
+                let nextRequest = makeRequest(recognizer: recognizer)
+                let effects = lock.withLock { () -> [SpeechRecorder.Effect] in
+                    let (next, effects) = SpeechRecorder.reduce(recorder, .utteranceEnded(session: turn.sessionID))
+                    recorder = next
                     if effects.contains(.restart) {
-                        self.finalizedText = self.latest.trimmingCharacters(in: .whitespaces)
-                        self.request = nextRequest
+                        finalizedText = combined.trimmingCharacters(in: .whitespaces)
+                        request = nextRequest
                     }
                     return effects
                 }
                 if effects.contains(.finishTurn) {
-                    let owner = self.lock.withLock { self.armedGeneration }
-                    self.finish(ifSession: turn.sessionID, recognizerFinished: false, owner: owner)
+                    let owner = lock.withLock { armedGeneration }
+                    finish(ifSession: turn.sessionID, recognizerFinished: true, owner: owner)
                 } else if effects.contains(.restart) {
-                    let stillOpen = self.lock.withLock { !self.stopRequested && self.generation == turn.sessionID }
-                    if stillOpen {
-                        self.beginRecognition(request: nextRequest, recognizer: recognizer, turn: turn.restarted())
-                    } else {
-                        self.finish(ifSession: turn.sessionID, recognizerFinished: false, owner: self.armedGeneration)
-                    }
+                    reopenAppleRecognition(request: nextRequest, recognizer: recognizer, turn: turn, recognizerFinished: true)
                 }
             }
         }
-        // Install the task only while this session still owns the recognizer; a task that lost
-        // ownership between creation and here is cancelled instead of replacing the new one.
-        let owned = lock.withLock { () -> Bool in
-            guard generation == turn.sessionID else { return false }
-            task = newTask
-            recorder = SpeechRecorder.reduce(recorder, .taskInstalled(session: turn.sessionID)).0
-            return true
+        // An error while the key is still held (for example "no speech" during a long
+        // silence) must not end recognition for the rest of the hold: reopen a request,
+        // keeping the text so far. After a few errors in a row with no result between
+        // them, or once the person released, the turn ends instead of retrying forever.
+        if error != nil, result?.isFinal != true {
+            let nextRequest = makeRequest(recognizer: recognizer)
+            let effects = lock.withLock { () -> [SpeechRecorder.Effect] in
+                let (next, effects) = SpeechRecorder.reduce(
+                    recorder, .recognitionFailed(session: turn.sessionID, maxRestarts: Self.maxErrorRestarts))
+                recorder = next
+                if effects.contains(.restart) {
+                    finalizedText = latest.trimmingCharacters(in: .whitespaces)
+                    request = nextRequest
+                }
+                return effects
+            }
+            if effects.contains(.finishTurn) {
+                let owner = lock.withLock { armedGeneration }
+                finish(ifSession: turn.sessionID, recognizerFinished: false, owner: owner)
+            } else if effects.contains(.restart) {
+                reopenAppleRecognition(request: nextRequest, recognizer: recognizer, turn: turn, recognizerFinished: false)
+            }
         }
-        if !owned { newTask.cancel() }
+    }
+
+    /// Opens the next Apple request only while this session still wants Apple recognition.
+    /// A local-model-only turn, a stop, or a newer session ends the turn instead.
+    private func reopenAppleRecognition(request: SFSpeechAudioBufferRecognitionRequest, recognizer: SFSpeechRecognizer, turn: RecognitionTurn, recognizerFinished: Bool) {
+        let reopen = lock.withLock {
+            AppleASRRecovery.mayReopen(
+                appleRecognition: recognizesFlag,
+                ownedSession: turn.sessionID,
+                activeSession: generation,
+                stopping: recorder.isStopping)
+        }
+        if reopen, beginRecognition(request: request, recognizer: recognizer, turn: turn.restarted()) {
+            return
+        }
+        let owner = lock.withLock { armedGeneration }
+        finish(ifSession: turn.sessionID, recognizerFinished: recognizerFinished, owner: owner)
     }
 
     private static let maxErrorRestarts = 8
@@ -768,43 +833,67 @@ final class SpeechInput: @unchecked Sendable {
         lock.withLock { samples = values }
     }
 
+    /// One stop that still owns the capture it took. A newer session is not a member.
+    private struct StopClaim {
+        var session: Int
+        var sttGeneration: Int
+        var capture: Capture
+        var owner: Int
+        var request: SFSpeechAudioBufferRecognitionRequest?
+    }
+
     /// Stops listening and returns the transcript.
     /// The wait after `endAudio` is `STTSessionPolicy.production.endpointToFinalMs`.
     /// A recognizer that never sends `isFinal` is cancelled then, and the latest partial is returned.
     /// Without Apple recognition it returns at once with an empty transcript.
     /// `waitForFinal: false` returns Apple's latest partial words at once (a local model makes the
     /// final text, so release must not wait for Apple's second pass).
-    func stop(waitForFinal: Bool = true) async -> String {
-        let (session, capture, owner, heardRequest, traceGeneration) = lock.withLock { () -> (Int, Capture, Int, SFSpeechAudioBufferRecognitionRequest?, Int) in
+    /// `ownedSession` is the session the caller started. When a newer start has already taken the
+    /// microphone, this stop returns without closing that capture or flushing its latency line.
+    /// Nil still stops whatever session is current, for a caller that has not been replaced.
+    func stop(ownedSession: Int? = nil, waitForFinal: Bool = true) async -> String {
+        let claim: StopClaim? = lock.withLock {
+            if let ownedSession, !VoicePathSeam.mayStopCapture(ownedSession: ownedSession, activeSession: generation) {
+                return nil
+            }
+            let stt = sttGeneration
             stopRequested = true
-            return (generation, takeCapture(), armedGeneration, request, sttGeneration)
+            return StopClaim(session: generation, sttGeneration: stt, capture: takeCapture(), owner: armedGeneration, request: request)
         }
-        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal, owning: traceGeneration) }
+        guard let claim else { return "" }
+        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal, owning: claim.sttGeneration) }
+        let session = claim.session
+        let capture = claim.capture
+        let owner = claim.owner
         beforeStopAudioForTesting?()
         markTrace(.endpointFired, owner: owner)
         release(capture)
         // A newer start already owns the microphone. End only the request this stop captured.
         guard lock.withLock({ generation == session }) else {
-            heardRequest?.endAudio()
+            claim.request?.endAudio()
             return ""
         }
         guard recognizes else {
             noteFinal(recognizerFinished: false, owner: owner)
             return ""
         }
+        claim.request?.endAudio()
         let (alreadyDone, text, stillOwned) = lock.withLock { () -> (Bool, String, Bool) in
             guard generation == session else { return (true, "", false) }
-            heardRequest?.endAudio()
             return (finished, latest, true)
         }
-        guard stillOwned else {
-            heardRequest?.endAudio()
-            return ""
-        }
+        guard stillOwned else { return "" }
         if alreadyDone || !waitForFinal {
             if !alreadyDone {
-                cancelRecognitionTask()
-                noteFinal(recognizerFinished: false, owner: owner)
+                let running = lock.withLock { () -> SFSpeechRecognitionTask? in
+                    guard generation == session else { return nil }
+                    defer { task = nil }
+                    return task
+                }
+                running?.cancel()
+                if lock.withLock({ generation == session }) {
+                    noteFinal(recognizerFinished: false, owner: owner)
+                }
             }
             return text
         }
@@ -850,8 +939,10 @@ final class SpeechInput: @unchecked Sendable {
     @discardableResult
     private func cancelTurn(ifSession only: Int?) -> Bool {
         let taken = lock.withLock { () -> (SFSpeechRecognitionTask?, Capture)? in
-            if let only, generation != only { return nil }
+            let owner = only ?? generation
+            if generation != owner { return nil }
             stopRequested = true
+            samples = DictateCaptureRelease.keptSamples(owner: owner, current: generation, samples: samples)
             delivery.cancel()
             traceCancelled = delivery.traceCancelled
             defer { task = nil }
@@ -1123,10 +1214,14 @@ final class SpeechInput: @unchecked Sendable {
 
     /// Writes `stt-latency` and `stt-failure` into voice.log before returning.
     /// One generation writes once. Generation zero writes nothing.
+    /// `owner` limits the write to the generation a stop claimed, so a newer turn is left alone.
     private func flushSTTLines(cancelled: Bool, externalTranscriber: Bool = false, owning owner: Int? = nil) {
         let lines: [STTVoiceLogLine]? = lock.withLock {
-            if let owner, sttGeneration != owner { return nil }
-            guard sttGeneration > 0, !sttFlushed else { return nil }
+            if let owner {
+                guard VoicePathSeam.mayFlushSTT(ownedGeneration: owner, activeGeneration: sttGeneration, alreadyFlushed: sttFlushed) else { return nil }
+            } else {
+                guard sttGeneration > 0, !sttFlushed else { return nil }
+            }
             sttFlushed = true
             let transcript = latest.trimmingCharacters(in: .whitespacesAndNewlines)
             let textLanded = !recognizesFlag || externalTranscriber || !transcript.isEmpty
@@ -1171,6 +1266,43 @@ final class SpeechInput: @unchecked Sendable {
         let text = latest
         lock.unlock()
         pending.forEach { $0.resume(returning: text) }
+    }
+}
+
+/// Holds Apple recognition callbacks that arrive before the task is installed, and drops them
+/// when the task loses the race. Apple may call the handler before `recognitionTask` returns.
+private final class RecognitionCallbackGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false
+    private var closed = false
+    private var pending: [() -> Void] = []
+
+    func deliver(_ work: @escaping () -> Void) {
+        let run: (() -> Void)? = lock.withLock {
+            if closed { return nil }
+            if opened { return work }
+            pending.append(work)
+            return nil
+        }
+        run?()
+    }
+
+    func open() {
+        let queued: [() -> Void] = lock.withLock {
+            if closed { return [] }
+            opened = true
+            let queued = pending
+            pending.removeAll()
+            return queued
+        }
+        queued.forEach { $0() }
+    }
+
+    func close() {
+        lock.withLock {
+            closed = true
+            pending.removeAll()
+        }
     }
 }
 

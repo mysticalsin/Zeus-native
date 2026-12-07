@@ -207,7 +207,7 @@ struct PrompterWindowView: View {
             model.blockFrames = frames
             model.contentHeight = Double(frames.values.map(\.maxY).max() ?? 0)
         }
-        .animation(.easeOut(duration: 0.25), value: current)
+        .animation(Motion.reduced ? nil : .easeOut(duration: 0.25), value: current)
     }
 
     private func readingLine(height: CGFloat) -> some View {

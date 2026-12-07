@@ -103,7 +103,7 @@ struct VoiceRingView: View {
                         .id(state)
                         .transition(.opacity)
                 }
-                .animation(.easeInOut(duration: 0.3), value: state)
+                .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : nil, value: state)
             } else {
                 // Display-synchronized (every refresh, 120 Hz on ProMotion): a 30 fps cap made the ring step.
                 DisplaySynchronizedView(paused: paused) { timeline in

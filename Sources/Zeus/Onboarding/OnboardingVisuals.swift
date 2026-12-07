@@ -368,6 +368,9 @@ struct DayIcons: View {
 /// Home and Music in miniature, drawn in the chosen finish (Glass, Liquid Glass or Physical).
 struct ThemePreview: View {
     let style: String
+    private var systemReduceMotion: Bool { Motion.reduced }
+    @Environment(\.onboardingReduceMotion) private var motionOverride
+    private var reduceMotion: Bool { OnboardingMotionPolicy.reduced(system: systemReduceMotion, override: motionOverride) }
 
     var body: some View {
         ZStack {
@@ -424,7 +427,7 @@ struct ThemePreview: View {
             .padding(.horizontal, 8)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .animation(.easeInOut(duration: 0.25), value: style)
+        .animation(reduceMotion ? .easeInOut(duration: Motion.crossfadeDuration) : .easeInOut(duration: 0.25), value: style)
     }
 
     static let art = LinearGradient(colors: [Color(rgb: 255, 214, 102), Color(rgb: 242, 112, 156), Color(rgb: 140, 92, 230)], startPoint: .topLeading, endPoint: .bottomTrailing)

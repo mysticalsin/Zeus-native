@@ -496,7 +496,7 @@ struct NotchView: View {
         }
         .animation(Motion.live(MotionTokens.peekContent), value: model.approval?.id)
         .animation(Motion.live(MotionTokens.panelResize), value: model.sessions.count)
-        .animation(Self.wingsSpring, value: topBar.map { ClosedWings.kind(of: $0) })
+        .animation(Self.wingsSpring, value: topBar.map { ClosedWings.kind(of: $0).springIdentity })
     }
 
     @ViewBuilder
@@ -767,6 +767,13 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if !approval.biometricLine.isEmpty {
+                Text(approval.biometricLine)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(Theme.cloudSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(approval.biometricLine)
+            }
             if ApprovalHiddenDetailCard.showsAcceptWithDeny(detailsHidden: MeetingState.hideDetails,
                                                            hasOwnActions: approval.detail?.hasOwnActions == true) {
                 // Rich question/plan text stays private; Accept and Deny still resolve in-app.

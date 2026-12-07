@@ -383,7 +383,7 @@ struct GSToggleStyle: ToggleStyle {
                 Capsule().fill(configuration.isOn ? OB.toggleOn : GS.toggleOff).frame(width: 44, height: 20)
                 Capsule().fill(configuration.isOn ? Color(rgb: 225, 235, 254) : GS.knob).frame(width: 27, height: 16).padding(.horizontal, 2)
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.85), value: configuration.isOn)
+            .modifier(MotionEffect(active: configuration.isOn, curve: .page))
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }

@@ -13,8 +13,9 @@ public struct CanopyNotchOffer {
 
     public init() {}
 
-    /// `visible` is the cue already on the notch. While that cue is earbuds, Canopy sees
-    /// the remembered device id. Any other visible cue is the occupant for this offer.
+    /// `visible` is the cue already on the notch. A protected or other cue stays in front.
+    /// A blank remembered id is an empty session and does not adopt a visible earbuds cue.
+    /// A clear notch keeps the remembered device.
     public mutating func offer(_ cue: EarbudsCueShow, visible: EarbudsCueOccupant) -> CanopySlot.Decision {
         let current = Self.slot(visible: visible, remembered: occupant)
         let decision = CanopySlot.offer(cue, over: current)
@@ -25,9 +26,6 @@ public struct CanopyNotchOffer {
     }
 
     public static func slot(visible: EarbudsCueOccupant, remembered: EarbudsCueOccupant) -> EarbudsCueOccupant {
-        if case .earbuds = visible, case .earbuds = remembered {
-            return remembered
-        }
-        return visible
+        EarbudsCuePolicy.sessionOccupant(visible: visible, remembered: remembered)
     }
 }
