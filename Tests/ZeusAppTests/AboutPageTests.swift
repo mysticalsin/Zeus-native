@@ -13,7 +13,7 @@ struct AboutPageTests {
         #expect(GSSection.about.title == "About")
         #expect(GSSection.about.group == .app)
         #expect(GSSection.matching("about") == .about)
-        #expect(GSSection.matching("about you") == .features)
+        #expect(GSSection.matching("about you") == .integrations)
     }
 
     @Test func githubLinkIsThePublicRepo() {
