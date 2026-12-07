@@ -24,14 +24,16 @@ public enum GlanceSettingsSnapshotMapping {
         case "todo", "to-do", "tasks", "zeus to-do", "zeus todo":
             return "features"
         case "memory", "about you":
-            return "features"
+            return "integrations"
         case "teleprompter", "prompter":
-            return "beamer"
+            return "features"
         case "agents", "ai", "connections":
             return "integrations"
         case "murmur", "murmure dictation":
             return "murmure"
-        case "stickies", "routines", "keepawake", "assistant", "intelligence", "interview", "utilities":
+        case "keepawake", "keep awake":
+            return "insomnia"
+        case "stickies", "routines", "assistant", "intelligence", "interview", "utilities":
             return "features"
         default:
             return titleMatch(key)

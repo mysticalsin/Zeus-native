@@ -135,6 +135,9 @@ public enum ZeusCLI {
       zeus todo done <n|words>             tick one off (number from the list, or words from it)
       zeus todo remove <n|words>           delete one
       zeus mcp                             run the stdio MCP server for Gemini CLI & MCP clients
+      zeus memory-mcp                      run the stdio Memory vault MCP server
+      zeus license <verify|activate|deactivate|device>  check or manage a Zeus license key
+      zeus stt-latency                     benchmark local STT latency
       zeus debug <subcommand>              internal test hooks (\(DebugSubcommandCatalog.list))
       zeus insomnia-guard [--verbose]      lid-closed backstop (launchd runs it): restores sleep if Zeus is gone
 

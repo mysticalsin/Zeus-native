@@ -241,10 +241,20 @@ extension CommandCenter {
             }
             let destination = URL(fileURLWithPath: validatedPath)
             try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let explicitProvider = f["provider"]?.lowercased()
+            let explicitProvider = f["provider"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let useGemini: Bool
             if let explicitProvider, !explicitProvider.isEmpty, explicitProvider != "auto" {
-                useGemini = explicitProvider == "gemini"
+                switch explicitProvider {
+                case "gemini":
+                    guard settings.geminiKeySaved else {
+                        return ZeusCommandReply(id: id, ok: false, text: "Gemini API key is not saved. Save it in Settings > Voice first.")
+                    }
+                    useGemini = true
+                case "local", "kokoro", "mac", "system":
+                    useGemini = false
+                default:
+                    return ZeusCommandReply(id: id, ok: false, text: "Unsupported render provider '\(explicitProvider)'. Use auto, gemini, or local.")
+                }
             } else {
                 useGemini = (!settings.engineAuto && settings.ttsProvider == .gemini)
                     || ["voice", "model", "tone", "pace", "accent", "style", "inline-tags", "inline_tags"].contains { f[$0] != nil }
@@ -638,7 +648,11 @@ extension CommandCenter {
                 return ZeusCommandReply(id: id, ok: true, text: "Keep Awake stopped.")
             } else {
                 InsomniaController.shared.start()
-                return ZeusCommandReply(id: id, ok: true, text: "Keep Awake started.")
+                if !InsomniaController.shared.isRunning, let failure = InsomniaController.shared.message, !failure.isEmpty {
+                    return ZeusCommandReply(id: id, ok: false, text: failure)
+                }
+                let note = InsomniaController.shared.message
+                return ZeusCommandReply(id: id, ok: true, text: (note?.isEmpty == false ? note! : "Keep Awake started."))
             }
         case "scratchpad":
             guard let topBar = onTopBar?() else { return ZeusCommandReply(id: id, ok: false, text: "Top bar not ready.") }
@@ -882,9 +896,9 @@ extension CommandCenter {
         let router = RouterSettings.shared
         let quickChoice = router.choices[.quickAnswer] ?? .auto
         let installedNames = RouterEngine.allCases.filter { router.installed[$0] != nil }.map(\.rawValue)
-        if case .engine(.gemini) = quickChoice {
-            let gemInstalled = router.installed[.gemini] != nil
-            return gemInstalled ? "gemini CLI (chosen for quick answers), installed" : "gemini CLI (chosen for quick answers), not installed"
+        if case .engine(let chosen) = quickChoice {
+            let isInstalled = router.installed[chosen] != nil
+            return "\(chosen.rawValue) CLI (chosen for quick answers), \(isInstalled ? "installed" : "not installed")"
         }
         if AnthropicAPIProvider.hasKey {
             return "anthropic API (Keychain), ready (CLIs: \(installedNames.joined(separator: ", ")))"

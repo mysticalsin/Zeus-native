@@ -34,6 +34,11 @@ function readHidden(prompt) {
   });
 }
 
+if (['help', '-h', '--help'].includes(command)) {
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
+  process.exit(0);
+}
+
 const { portal, secrets, config } = await openPortal();
 
 switch (command) {

@@ -212,11 +212,13 @@ public struct ZeusControlMCPServer {
                     ("provider", "provider"), ("voice", "voice"), ("voice_label", "voice-label"),
                     ("model", "model"), ("tone", "tone"), ("pace", "pace"),
                     ("accent", "accent"), ("style", "style"), ("live_model", "live-model"),
+                    ("live_provider", "live-provider"), ("live_voice", "live-voice"),
                 ] {
                     if let val = str(argKey) { fields[fieldKey] = val }
                 }
                 if let inline = flag("inline_tags") { fields["inline-tags"] = inline ? "on" : "off" }
                 if let auto = flag("auto") { fields["auto"] = auto ? "on" : "off" }
+                if let liveKokoro = flag("live_kokoro") { fields["live-kokoro"] = liveKokoro ? "on" : "off" }
                 guard !fields.isEmpty else { return nil }
                 return (ZeusCommand(op: .voice, text: ZeusSubcommandPayload(subcommand: "set", fields: fields).encode()), 15)
             case "render":
@@ -245,10 +247,27 @@ public struct ZeusControlMCPServer {
                   ["status", "start", "stop", "send"].contains(action) else { return nil }
             var fields: [String: String] = ["action": action]
             if let text = str("text") { fields["text"] = text }
+            if let provider = str("provider") { fields["provider"] = provider }
             if let model = str("model") { fields["model"] = model }
             if let voice = str("voice") { fields["voice"] = voice }
+            if let kokoro = flag("kokoro") { fields["kokoro"] = kokoro ? "on" : "off" }
             if let system = str("system_instruction") { fields["system"] = system }
             return (ZeusCommand(op: .voice, text: ZeusSubcommandPayload(subcommand: "live", fields: fields).encode()), 60)
+
+        case "zeus_settings":
+            let action = (str("action") ?? "list").lowercased()
+            switch action {
+            case "list":
+                return (ZeusCommand(op: .settings, text: "list"), 10)
+            case "get":
+                guard let key = str("key") else { return nil }
+                return (ZeusCommand(op: .settings, text: ZeusSubcommandPayload(subcommand: "get", fields: ["key": key]).encode()), 10)
+            case "set":
+                guard let key = str("key"), let value = str("value") else { return nil }
+                return (ZeusCommand(op: .settings, text: ZeusSubcommandPayload(subcommand: "set", fields: ["key": key, "value": value]).encode()), 15)
+            default:
+                return nil
+            }
 
         case "zeus_listen_stt":
             let rawSeconds = num("seconds") ?? 6
@@ -355,7 +374,7 @@ public struct ZeusControlMCPServer {
         ),
         tool(
             "zeus_voice_config",
-            "Read or update Zeus TTS configuration (provider, auto/manual, voice, Gemini 3.8 model & factors, Live model) or render TTS to a WAV file.",
+            "Read or update Zeus TTS configuration (provider, auto/manual, voice, OpenAI Live & Gemini 3.8 model/factors) or render TTS to a WAV file.",
             properties: [
                 "action": strProp("One of: status, set, render."),
                 "provider": strProp("auto, kokoro, chatterbox, elevenlabs, openai, gemini, google-cloud."),
@@ -368,7 +387,10 @@ public struct ZeusControlMCPServer {
                 "accent": strProp("Gemini 3.8 accent/dialect."),
                 "style": strProp("Gemini 3.8 custom delivery direction."),
                 "inline_tags": boolProp("Allow Gemini 3.8 inline vocal tags such as <sigh> or <short pause>."),
-                "live_model": strProp("Gemini Live model: live or live-thinking."),
+                "live_provider": strProp("Live voice provider: openai or gemini."),
+                "live_model": strProp("Live model: realtime-2.1, realtime-2.1-mini, realtime, live, or live-thinking."),
+                "live_voice": strProp("OpenAI Live voice name (e.g. ash, coral, ballad, verse, alloy)."),
+                "live_kokoro": boolProp("Route OpenAI Live replies through local Kokoro TTS."),
                 "text": strProp("For action=render: text to synthesize."),
                 "output_path": strProp("For action=render: destination .wav file path inside Zeus caches, $TMPDIR, or approved output dir."),
             ],
@@ -392,13 +414,25 @@ public struct ZeusControlMCPServer {
         ),
         tool(
             "zeus_voice_live",
-            "Start, stop, inspect, or send a text turn to Zeus's Gemini 3.8 Live bidirectional audio session.",
+            "Start, stop, inspect, or send a text turn to Zeus's OpenAI Live or Gemini 3.8 Live bidirectional audio session.",
             properties: [
                 "action": strProp("One of: status, start, stop, send."),
+                "provider": strProp("Optional live provider override: openai or gemini."),
                 "text": strProp("For action=send: text message to speak/ask in the live session."),
-                "model": strProp("Optional model override: live or live-thinking."),
-                "voice": strProp("Optional Gemini voice name."),
+                "model": strProp("Optional model override: realtime-2.1, realtime-2.1-mini, realtime, live, or live-thinking."),
+                "voice": strProp("Optional OpenAI Live or Gemini Live voice name."),
+                "kokoro": boolProp("For OpenAI Live: speak replies with local Kokoro TTS."),
                 "system_instruction": strProp("Optional system instruction when starting a live session."),
+            ],
+            required: ["action"], readOnly: false
+        ),
+        tool(
+            "zeus_settings",
+            "List, read, or update Zeus's non-privileged routing, voice, and dictation settings.",
+            properties: [
+                "action": strProp("One of: list, get, set."),
+                "key": strProp("For get/set: setting key (e.g. router.quickAnswer, voice.provider, dictation.engine)."),
+                "value": strProp("For set: new value for the setting."),
             ],
             required: ["action"], readOnly: false
         ),

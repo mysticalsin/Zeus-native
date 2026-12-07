@@ -43,3 +43,32 @@ test('app API: activate, revocations, public key need no session', async () => {
   const bad = await router.handle(req('/api/v1/activate', { method: 'POST', body: { key: 'ZEUS1.x.y', device } }));
   assert.equal(bad.status, 400);
 });
+
+test('POST /api/logout enforces CSRF header and local rate limiter ignores spoofed forwarded headers', async () => {
+  const { router } = await setup();
+  assert.equal((await router.handle(req('/api/setup', { method: 'POST', body: { passphrase: 'correct horse battery' }, headers: portalHeader }))).status, 200);
+  assert.equal((await router.handle(req('/api/logout', { method: 'POST' }))).status, 403);
+  assert.equal((await router.handle(req('/api/logout', { method: 'POST', headers: portalHeader }))).status, 200);
+
+  // 8 failed logins from same remoteIP with rotating spoofed X-Forwarded-For headers must still trigger 429 on attempt 9.
+  for (let i = 0; i < 8; i += 1) {
+    const res = await router.handle(
+      req('/api/login', {
+        method: 'POST',
+        body: { passphrase: 'wrong wrong wrong' },
+        headers: { ...portalHeader, 'x-forwarded-for': `203.0.113.${i + 1}`, 'cf-connecting-ip': `198.51.100.${i + 1}` },
+      }),
+      { remoteIP: '127.0.0.1' }
+    );
+    assert.equal(res.status, 401);
+  }
+  const blocked = await router.handle(
+    req('/api/login', {
+      method: 'POST',
+      body: { passphrase: 'wrong wrong wrong' },
+      headers: { ...portalHeader, 'x-forwarded-for': '203.0.113.99' },
+    }),
+    { remoteIP: '127.0.0.1' }
+  );
+  assert.equal(blocked.status, 429);
+});

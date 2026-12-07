@@ -382,7 +382,7 @@ final class RouterSettings {
     func brainEngineCandidates(task: RouterTask, hasAnthropicKey: Bool, claude: BrainProvider? = nil,
                                preferAppClaude: Bool = false)
         -> [(engine: BrainEngineID, id: String, provider: BrainProvider)] {
-        let openAI = Keychain.get("assistant.key.openai").map { !$0.isEmpty } ?? false
+        let openAI = Keychain.get(AssistantAccount.Provider.openAI.account).map { !$0.isEmpty } ?? false
         var ordered = BrainRoute.order(hasAnthropicKey: hasAnthropicKey, hasOpenAIKey: openAI,
                                        installed: Set(installed.keys), exhausted: Set(exhaustedEngines()))
         if claude != nil, !exhaustedEngines().contains(.claude), !ordered.contains(.claude) { ordered.append(.claude) }
@@ -411,7 +411,7 @@ final class RouterSettings {
         case .anthropicAPI:
             return ("anthropic-api", AnthropicAPIProvider())
         case .openAIAPI:
-            guard let key = Keychain.get("assistant.key.openai"), !key.isEmpty,
+            guard let key = Keychain.get(AssistantAccount.Provider.openAI.account), !key.isEmpty,
                   let model = ModelCap.httpModel(.openAI, tier: .fast) else { return nil }
             return ("openai", OpenAICompatProvider.openAI(model: model, key: key))
         case .codex, .gemini, .claude, .ollama, .grok, .cursorAgent:

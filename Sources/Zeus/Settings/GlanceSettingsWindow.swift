@@ -326,6 +326,7 @@ struct GSPanelHost: View {
 
     var body: some View {
         let page = GSPageView(section: navigation.section, navigation: navigation, context: context)
+            .environment(\.gsNavigation, navigation)
             .padding(.leading, GS.pagePadding)
             .padding(.trailing, 28)
             .padding(.top, 25)
@@ -367,20 +368,165 @@ struct GSPanelHost: View {
     }
 }
 
+private struct GSNavigationKey: EnvironmentKey {
+    static let defaultValue: GSNavigation? = nil
+}
+
+private extension EnvironmentValues {
+    var gsNavigation: GSNavigation? {
+        get { self[GSNavigationKey.self] }
+        set { self[GSNavigationKey.self] = newValue }
+    }
+}
+
 /// Page heading (Jakarta 29.5 title, subtitle, 24 pt glyph at the right) above the page's cards.
 struct GSPageHeading: View {
     let section: GSSection
     let subtitle: String
+    @Environment(\.gsNavigation) private var navigation
+    @State private var query = ""
+    @State private var justReset = false
+
+    private var catalogSection: SettingsNavigation.Section? {
+        switch section {
+        case .general: .general
+        case .appearance: .appearance
+        case .sounds: .sounds
+        case .notifications: .notifications
+        case .shortcuts: .shortcuts
+        case .insomnia: .keepAwake
+        case .integrations: .integrations
+        case .dictation, .murmure: .dictation
+        case .voice: .voice
+        case .features: .agents
+        case .tiling: .tiling
+        case .shelf: .shelf
+        case .permissions: .permissions
+        case .privacy: .privacy
+        case .diagnostics: .diagnostics
+        case .about: .about
+        case .license: .license
+        case .iPhone: .iPhone
+        case .polyglot, .engine, .beamer: nil
+        }
+    }
+
+    private var searchHits: [SettingOption] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return [] }
+        return Array(SettingsCatalog.search(needle).filter { targetSection(for: $0) != nil }.prefix(6))
+    }
+
+    private func targetSection(for option: SettingOption) -> GSSection? {
+        let target: String
+        if option.id.hasPrefix("privacy.") { target = "privacy" }
+        else if option.id.hasPrefix("beamer.") { target = "beamer" }
+        else if option.id.hasPrefix("about.") { target = "about" }
+        else if option.id == "fastPath.enabled" { target = "engine" }
+        else if option.id == "dictation.engine" { target = "murmure" }
+        else if option.id == "insomnia.lidClosed" { target = "insomnia" }
+        else if option.id == "keepAwake.whileMusic" { target = "general" }
+        else if option.group == "Utilities" || option.section == .agents || option.section == .teleprompter { target = "features" }
+        else { target = option.section.rawValue }
+        guard let resolved = GSSection.matching(target), resolved.isShown else { return nil }
+        return resolved
+    }
+
+    private func jump(to option: SettingOption) {
+        if let resolved = targetSection(for: option) {
+            navigation?.section = resolved
+        }
+        query = ""
+    }
+
     var body: some View {
         let _ = SnapshotPaneProbe.note(section.rawValue) // snapshot harness only; no-op outside snapshot mode
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(section.title).font(GS.pageTitle).tracking(-1.1).foregroundStyle(GS.text)
-                    .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(section.title).font(GS.pageTitle).tracking(-1.1).foregroundStyle(GS.text)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer()
+                if !TopBarStyle.isSnapshot {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 12))
+                                .foregroundStyle(GS.secondary)
+                                .accessibilityHidden(true)
+                            TextField("Search settings", text: $query)
+                                .textFieldStyle(.plain)
+                                .font(GS.rowText)
+                                .foregroundStyle(GS.text)
+                                .frame(width: 150)
+                                .accessibilityLabel("Search settings")
+                                .onSubmit {
+                                    if let first = searchHits.first { jump(to: first) }
+                                }
+                            if !query.isEmpty {
+                                Button { query = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(GS.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clear settings search")
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.card))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.cardStroke, lineWidth: 1))
+
+                        if let resetSection = catalogSection, SettingsStore.shared.resettable(resetSection) {
+                            Button(justReset ? "Reset" : "Reset section") {
+                                SettingsStore.shared.reset(resetSection)
+                                justReset = true
+                            }
+                            .buttonStyle(GSButtonStyle())
+                            .accessibilityLabel("Reset \(section.title) settings to defaults")
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                Image(systemName: section.symbol).font(.system(size: 24, weight: .regular)).foregroundStyle(GS.text)
+                    .padding(.top, 8).accessibilityHidden(true)
             }
-            Spacer()
-            Image(systemName: section.symbol).font(.system(size: 24, weight: .regular)).foregroundStyle(GS.text)
-                .padding(.top, 8).accessibilityHidden(true)
+            if !TopBarStyle.isSnapshot, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    if searchHits.isEmpty {
+                        Text("No matching settings for \u{201C}\(query)\u{201D}.")
+                            .font(GS.rowText)
+                            .foregroundStyle(GS.secondary)
+                            .padding(.vertical, 4)
+                    } else {
+                        ForEach(searchHits) { option in
+                            Button { jump(to: option) } label: {
+                                HStack(spacing: 8) {
+                                    Text(option.title)
+                                        .font(OB.font(12.5, .medium))
+                                        .foregroundStyle(GS.text)
+                                    Text((targetSection(for: option)?.title) ?? option.section.title)
+                                        .font(OB.font(11.5))
+                                        .foregroundStyle(GS.secondary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(GS.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.card))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(GS.window))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(GS.cardStroke, lineWidth: 1))
+            }
         }
         .padding(.trailing, 3)
         .padding(.bottom, 31)

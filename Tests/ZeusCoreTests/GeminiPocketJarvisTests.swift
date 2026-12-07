@@ -235,7 +235,7 @@ struct GeminiPocketJarvisTests {
         let names = Set(tools.compactMap { $0["name"]?.stringValue })
         let expected: Set<String> = [
             "zeus_status", "zeus_speak", "zeus_stop", "zeus_voice_config",
-            "zeus_voice_studio", "zeus_voice_live", "zeus_listen_stt",
+            "zeus_voice_studio", "zeus_voice_live", "zeus_settings", "zeus_listen_stt",
             "zeus_transcribe_file", "zeus_stt_config", "zeus_ask",
             "zeus_utility", "zeus_todo", "zeus_tasks", "zeus_research", "zeus_browse",
         ]
@@ -332,6 +332,61 @@ struct GeminiPocketJarvisTests {
         _ = server.handle(askReq)
         #expect(seen.last?.op == .ask)
         #expect(seen.last?.speak == false)
+
+        // 6. zeus_voice_config preserves OpenAI Live fields
+        let liveCfgReq = try jsonLine(.object([
+            "jsonrpc": .string("2.0"), "id": .number(15), "method": .string("tools/call"),
+            "params": .object([
+                "name": .string("zeus_voice_config"),
+                "arguments": .object([
+                    "action": .string("set"),
+                    "live_provider": .string("openai"),
+                    "live_voice": .string("ash"),
+                    "live_kokoro": .bool(true),
+                ]),
+            ]),
+        ]))
+        _ = server.handle(liveCfgReq)
+        #expect(seen.last?.op == .voice)
+        let liveCfgPayload = ZeusSubcommandPayload.decode(try #require(seen.last?.text))
+        #expect(liveCfgPayload.subcommand == "set")
+        #expect(liveCfgPayload.fields["live-provider"] == "openai")
+        #expect(liveCfgPayload.fields["live-voice"] == "ash")
+        #expect(liveCfgPayload.fields["live-kokoro"] == "on")
+
+        // 7. zeus_voice_live passes provider and kokoro
+        let liveStartReq = try jsonLine(.object([
+            "jsonrpc": .string("2.0"), "id": .number(16), "method": .string("tools/call"),
+            "params": .object([
+                "name": .string("zeus_voice_live"),
+                "arguments": .object([
+                    "action": .string("start"),
+                    "provider": .string("openai"),
+                    "kokoro": .bool(true),
+                ]),
+            ]),
+        ]))
+        _ = server.handle(liveStartReq)
+        #expect(seen.last?.op == .voice)
+        let liveStartPayload = ZeusSubcommandPayload.decode(try #require(seen.last?.text))
+        #expect(liveStartPayload.subcommand == "live")
+        #expect(liveStartPayload.fields["provider"] == "openai")
+        #expect(liveStartPayload.fields["kokoro"] == "on")
+
+        // 8. zeus_settings maps to .settings
+        let settingsReq = try jsonLine(.object([
+            "jsonrpc": .string("2.0"), "id": .number(17), "method": .string("tools/call"),
+            "params": .object([
+                "name": .string("zeus_settings"),
+                "arguments": .object(["action": .string("set"), "key": .string("dictation.engine"), "value": .string("whisperkit")]),
+            ]),
+        ]))
+        _ = server.handle(settingsReq)
+        #expect(seen.last?.op == .settings)
+        let settingsPayload = ZeusSubcommandPayload.decode(try #require(seen.last?.text))
+        #expect(settingsPayload.subcommand == "set")
+        #expect(settingsPayload.fields["key"] == "dictation.engine")
+        #expect(settingsPayload.fields["value"] == "whisperkit")
     }
 
     @Test func mcpServerBlocksRecursionDuringInternalZeusTurns() throws {

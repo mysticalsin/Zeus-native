@@ -149,6 +149,18 @@ final class CommandBarController {
                 let targetSection: String
                 if option.id.hasPrefix("privacy.") {
                     targetSection = "privacy"
+                } else if option.id.hasPrefix("beamer.") {
+                    targetSection = "beamer"
+                } else if option.id.hasPrefix("about.") {
+                    targetSection = "about"
+                } else if option.id == "fastPath.enabled" {
+                    targetSection = "engine"
+                } else if option.id == "dictation.engine" {
+                    targetSection = "murmure"
+                } else if option.id == "insomnia.lidClosed" {
+                    targetSection = "insomnia"
+                } else if option.id == "keepAwake.whileMusic" {
+                    targetSection = "general"
                 } else if option.group == "Utilities" || option.section == .agents || option.section == .teleprompter {
                     targetSection = "features"
                 } else {

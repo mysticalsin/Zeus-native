@@ -221,8 +221,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        // N2: menu bar status item is always visible so Zeus is reachable on displays without a notch.
-        statusItem.isVisible = true
+        // N2: menu bar status item defaults visible so Zeus is reachable on displays without a notch.
+        statusItem.isVisible = Preferences.shared.showMenuBarIcon
+        Preferences.shared.onMenuBarIconChange = { [weak self] visible in
+            self?.statusItem?.isVisible = visible
+        }
         // A second item: compact CPU, memory and battery. It opens its own panel. QA keeps only the icon above.
         if on(.menuBarMeters) {
             let meters = MenuBarMetersController()
@@ -400,7 +403,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentServer = AgentEventServer(notch: notch)
         }
         if on(.helperRefresh) {
-            if ClaudeHookInstaller.isInstalled() { try? ClaudeHookInstaller.refreshHelper() }
+            if ClaudeHookInstaller.isInstalled() || AgentHookConfig.Agent.allCases.contains(where: AgentHookInstaller.isInstalled) {
+                try? ClaudeHookInstaller.refreshHelper()
+            }
             if ChromeInstaller.isInstalled() {
                 try? HelperInstaller.refresh("zeus-bridge")
                 try? ChromeInstaller.refreshExtension()

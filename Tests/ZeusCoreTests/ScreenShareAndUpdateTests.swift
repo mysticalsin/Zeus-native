@@ -173,4 +173,14 @@ struct UpdateBadgeLogicTests {
         let v = try #require(ZeusVersion(parsing: "3.1.2"))
         #expect(UpdateBadgeLogic.rollLabel(from: nil, to: v) == "Update 3.1")
     }
+
+    @Test func versionParsingRejectsNonNumericAndAcceptsVPrefix() throws {
+        #expect(ZeusVersion(parsing: "v1.2.3") == ZeusVersion(major: 1, minor: 2, patch: 3))
+        #expect(ZeusVersion(parsing: "V2.4") == ZeusVersion(major: 2, minor: 4, patch: 0))
+        #expect(ZeusVersion(parsing: "abc") == nil)
+        #expect(ZeusVersion(parsing: "1.2.beta") == nil)
+        #expect(ZeusVersion(parsing: "1..3") == nil)
+        #expect(ZeusVersion(parsing: "1.2.3.4") == nil)
+        #expect(ZeusVersion(parsing: "") == nil)
+    }
 }

@@ -124,14 +124,20 @@ struct AIConnectionsPage: View {
                 connection(provider)
             }
             GSDivider()
+            let geminiMissing = !AgentHookInstaller.isAvailable(.gemini)
+                && model.step(.gemini, services: services) == .install
+                && !OtherAgentsState.shared.geminiMCPInstalled
             GSToggleRow(
                 symbol: "terminal",
                 title: "Manage Zeus from Gemini CLI (MCP)",
+                text: geminiMissing ? "Install Gemini CLI first to connect MCP." : nil,
                 isOn: Binding(
                     get: { OtherAgentsState.shared.geminiMCPInstalled },
                     set: { OtherAgentsState.shared.setGeminiMCP($0) }
                 )
             )
+            .disabled(geminiMissing)
+            .opacity(geminiMissing ? 0.55 : 1)
             if let problem = OtherAgentsState.shared.problem { GSInfo(text: problem) }
             if let message = services.connectMessage { GSInfo(text: message) }
         }
@@ -160,6 +166,7 @@ struct AIConnectionsPage: View {
         AnyLLMCard(services: services)
         DirectConnectionsCard()
         GSMemoryVaultCard()
+        GSAgentBehaviorCard()
         GSCard("Available apps") {
             let shown = AIProvider.allCases.filter { provider in
                 guard provider.supportsNewChats else { return false }
@@ -277,18 +284,21 @@ struct AIConnectionsPage: View {
                             Button(step.buttonTitle) { model.primary(provider, services: services) }
                                 .buttonStyle(GSButtonStyle(prominent: true))
                                 .accessibilityLabel("\(step.buttonTitle) \(provider.title)")
-                        } else if provider.kind == .app {
-                            Button("Open") { model.openApp(provider, services: services) }
-                                .buttonStyle(GSButtonStyle())
-                                .accessibilityLabel("Open \(provider.title)")
-                        } else if provider.kind == .hooked {
-                            Button("Repair") { Task { await model.connectAndCheck(provider, services: services) } }
-                                .buttonStyle(GSButtonStyle())
-                                .accessibilityLabel("Repair \(provider.title)")
-                        } else if model.canDisconnect(provider) {
-                            Button("Disconnect") { model.disconnect(provider, services: services) }
-                                .buttonStyle(GSButtonStyle())
-                                .accessibilityLabel("Disconnect \(provider.title)")
+                        } else {
+                            if provider.kind == .app {
+                                Button("Open") { model.openApp(provider, services: services) }
+                                    .buttonStyle(GSButtonStyle())
+                                    .accessibilityLabel("Open \(provider.title)")
+                            } else if provider.kind == .hooked {
+                                Button("Repair") { Task { await model.connectAndCheck(provider, services: services) } }
+                                    .buttonStyle(GSButtonStyle())
+                                    .accessibilityLabel("Repair \(provider.title)")
+                            }
+                            if model.canDisconnect(provider) {
+                                Button("Disconnect") { model.disconnect(provider, services: services) }
+                                    .buttonStyle(GSButtonStyle())
+                                    .accessibilityLabel("Disconnect \(provider.title)")
+                            }
                         }
                         Button("Check again") {
                             context.refresh()

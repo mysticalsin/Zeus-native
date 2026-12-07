@@ -213,8 +213,17 @@ final class VoiceProvidersController {
         else { sessionSelect(.provider(id)) }
     }
 
+    private var activeProviderID: String? {
+        if let configuringID, configuringID != VoiceProviderChoice.localID { return configuringID }
+        if let selected = model.rows.first(where: { $0.isSelected })?.id, selected != VoiceProviderChoice.localID {
+            return selected
+        }
+        return nil
+    }
+
     func validate() {
-        guard let id = configuringID else { return }
+        guard let id = activeProviderID else { return }
+        configuringID = id
         let key = keyDraft
         keyDraft = ""
         busy = true
@@ -228,7 +237,8 @@ final class VoiceProvidersController {
     }
 
     func chooseVoice(_ voiceID: String) {
-        guard let id = configuringID else { return }
+        guard let id = activeProviderID else { return }
+        configuringID = id
         Task {
             await session.select(.provider(id))
             await session.chooseVoice(providerID: id, voiceID: voiceID)

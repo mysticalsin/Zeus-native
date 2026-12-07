@@ -20,7 +20,7 @@ enum LicenseCommand {
             server = URL(string: rest[index + 1])
             rest.removeSubrange(index...(index + 1))
         }
-        guard let sub = rest.first else { print(usage); return 0 }
+        guard let sub = rest.first, sub != "--help", sub != "-h", sub != "help" else { print(usage); return 0 }
         let device = LicenseKeys.thisMacDeviceID()
         if sub == "device" { print(device); return 0 }
         guard rest.count >= 2 else { return fail("zeus license \(sub): give a key, or - to read it from stdin.\n\n\(usage)", 2) }

@@ -247,6 +247,12 @@ private struct GeneralPage: View {
             GSToggleRow(symbol: "shared.with.you", title: "Show in screen sharing", text: "Off keeps Zeus windows out of screen shares and recordings.", isOn: bool("general.showInScreenSharing"))
             GSDivider()
             GSToggleRow(symbol: "hand.wave", title: "Welcome back recap", text: "After 10 minutes away, the notch shows what your agents finished.", detail: "It also shows what they are waiting on.", isOn: bool("general.welcomeBack"))
+            GSDivider()
+            GSToggleRow(symbol: "captions.bubble", title: "Show captions next to bolt", text: "Shows spoken answers next to the Zeus icon on screen.", isOn: Binding(get: { Preferences.shared.showCaptions }, set: { Preferences.shared.showCaptions = $0 }))
+            GSDivider()
+            GSToggleRow(symbol: "menubar.rectangle", title: "Show menu bar icon", text: "Hiding the icon leaves Zeus reachable from Spotlight or the notch.", isOn: Binding(get: { Preferences.shared.showMenuBarIcon }, set: { Preferences.shared.showMenuBarIcon = $0 }))
+            GSDivider()
+            GSToggleRow(symbol: "calendar", title: "Follow system calendar", text: "Uses your Mac\u{2019}s calendar format for dates and events.", isOn: Binding(get: { Preferences.shared.followSystemCalendar }, set: { Preferences.shared.followSystemCalendar = $0 }))
         }
         GSSetupCard(openGuide: openGuide)
         GSCard("Keep awake") {
@@ -255,6 +261,24 @@ private struct GeneralPage: View {
                     get: { KeepAwakeLength.label(keepAwake.homeMinutes) },
                     set: { if let minutes = KeepAwakeLength.minutes(fromLabel: $0) { keepAwake.homeMinutes = minutes } }
                 ), options: KeepAwakeLength.all.map(KeepAwakeLength.label)).popupLabel("Keep awake session length")
+            }
+            GSDivider()
+            GSToggleRow(symbol: "display", title: "Keep the display awake", text: "Holds the display awake too during an active Keep awake session.", isOn: Binding(
+                get: { keepAwake.keepDisplay },
+                set: { keepAwake.keepDisplay = $0 }
+            ))
+            if keepAwake.isActive {
+                GSDivider()
+                GSRow(symbol: "bolt.fill", title: "Active session", text: keepAwake.label) {
+                    HStack(spacing: 8) {
+                        if !keepAwake.isOpenEnded {
+                            Button("+15 min") { keepAwake.add(minutes: 15) }
+                                .buttonStyle(GSButtonStyle(prominent: true))
+                        }
+                        Button("End now") { keepAwake.endSpoken() }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                }
             }
             GSDivider()
             GSRow(symbol: "battery.25percent", title: "Battery floor", text: "Ends a session below this charge on battery.", detail: "A notice comes first at 20%.") {
@@ -1223,6 +1247,13 @@ private struct ShortcutsPage: View {
                                            set: { value in ExtraPreferences.shared.openNotch = ShortcutPreset.allCases.first { $0.title == value } ?? .optionCommandZ }),
                         options: ShortcutPreset.allCases.map(\.title),
                         label: "Open the agent picker")
+            }
+            GSDivider()
+            GSRow(symbol: "checklist", title: "Quick to-do") {
+                GSPopup(selection: Binding(get: { ExtraPreferences.shared.quickTodo.title },
+                                           set: { value in ExtraPreferences.shared.quickTodo = ShortcutPreset.allCases.first { $0.title == value } ?? .optionCommandT }),
+                        options: ShortcutPreset.allCases.map(\.title),
+                        label: "Quick to-do shortcut")
             }
         }
         GSCard("Answer from the keyboard") {

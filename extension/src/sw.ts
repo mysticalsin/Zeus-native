@@ -452,7 +452,7 @@ function loaded(tabId: number): Promise<void> {
     chrome.tabs.onUpdated.addListener(listener);
     void chrome.tabs.get(tabId).then((tab) => {
       if (tab.status === "complete") done();
-    });
+    }).catch(done);
   });
 }
 
@@ -512,7 +512,11 @@ chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendR
       ? { connected: true, detail: `Bridge ${hostInfo.version ?? ""} is running.` }
       : { connected: false, detail: lastError ? `Chrome says: ${lastError}` : undefined }
   );
-  if (message.type === "reconnect" && !port) {
+  if (message.type === "reconnect" && (!port || !hostInfo)) {
+    if (port && !hostInfo) {
+      try { port.disconnect(); } catch { /* ignore */ }
+      port = null;
+    }
     connect();
     setTimeout(reply, 800);
     return true;

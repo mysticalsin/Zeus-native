@@ -134,6 +134,7 @@ final class WakeWordController {
         gate.speechAllowed = SFSpeechRecognizer.authorizationStatus() == .authorized
         gate.screenLocked = screenLocked
         gate.talkKeyActive = talkKeyHeld || (voice?.isListening ?? false)
+            || OpenAILiveController.shared.isRunning || GeminiLiveController.shared.isRunning
         gate.dictating = (topBar?.isDictating ?? false) || TodoController.shared.listening
             || (topBar.map { $0.prompterActive && $0.roll.voiceFollow } ?? false)
         gate.speaking = voice?.isSpeaking ?? false

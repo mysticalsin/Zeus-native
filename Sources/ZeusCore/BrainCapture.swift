@@ -6,7 +6,7 @@ public enum BrainCapture {
         case unavailableDestination
 
         public var errorDescription: String? {
-            "The selected vault inbox is unavailable or read-only. Check Settings › Memory."
+            "The selected vault inbox is unavailable or read-only. Check Settings › Integrations."
         }
     }
 

@@ -67,6 +67,7 @@ zeus_visual_stamp() {
           crates/zeus-visual/Cargo.toml \
           crates/zeus-visual/Cargo.lock \
           crates/zeus-utils/Cargo.toml \
+          crates/zeus-utils/Cargo.lock \
           scripts/build-visual-lib.sh \
           tools/hide-visual-personality.sh \
           tools/rename-personality-object.py

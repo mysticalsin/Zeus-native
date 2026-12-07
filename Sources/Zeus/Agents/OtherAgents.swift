@@ -14,7 +14,18 @@ enum AgentHookInstaller {
         return FileManager.default.homeDirectoryForCurrentUser
     }
 
-    static func url(_ agent: AgentHookConfig.Agent) -> URL { home.appendingPathComponent(agent.relativePath) }
+    static func url(_ agent: AgentHookConfig.Agent) -> URL {
+        if agent == .codex,
+           (ProcessInfo.processInfo.environment["ZEUS_AGENT_CONFIG_HOME"] ?? "").isEmpty,
+           let rawCodexHome = ProcessInfo.processInfo.environment["CODEX_HOME"] {
+            let codexHome = rawCodexHome.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !codexHome.isEmpty {
+                return URL(fileURLWithPath: (codexHome as NSString).expandingTildeInPath, isDirectory: true)
+                    .appendingPathComponent("hooks.json")
+            }
+        }
+        return home.appendingPathComponent(agent.relativePath)
+    }
 
     /// Whether the agent's CLI looks present (its config folder exists).
     static func isAvailable(_ agent: AgentHookConfig.Agent) -> Bool {

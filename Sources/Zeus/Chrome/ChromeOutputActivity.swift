@@ -161,6 +161,7 @@ final class ChromeOutputActivity: @unchecked Sendable {
     private func defaultOutputChanged() {
         let answer: Bool? = lock.withLock {
             guard started else { return nil }
+            detachDevice()
             syncListeners()
             return computeLocked()
         }

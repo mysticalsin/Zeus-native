@@ -149,6 +149,11 @@ final class SettingsStore {
             defaults.set(value, forKey: Self.key(id))
             if id == PhysicalPointerSettings.defaultsKey {
                 defaults.set(value == "true", forKey: PhysicalPointerSettings.defaultsKey)
+            } else if defaults === UserDefaults.standard, id == "dictation.behavior" {
+                let mapped: DictationBehavior = DictationBehavior.allCases.first { $0.title == value || $0.rawValue == value } ?? .holdToSpeak
+                DictationSettings.shared.behavior = mapped
+            } else if defaults === UserDefaults.standard, id == "dictation.language" {
+                DictationSettings.shared.language = DictationLanguage(persistedValue: value)
             }
         }
         onChange?(id)
@@ -215,6 +220,11 @@ final class SettingsStore {
             set(ChimeSettingsKey.openPath, "", origin: .reset)
             ChimeSettingsPersistence.clearChosenFiles(defaults: defaults)
         }
+        if section == .dictation, defaults === UserDefaults.standard {
+            DictationSettings.shared.behavior = .holdToSpeak
+            DictationSettings.shared.language = .automatic
+            DictationSettings.shared.restoreClipboard = true
+        }
         if let keys = Self.extraKeys[section] { ExtraPreferences.shared.reset(keys) }
     }
 
@@ -263,12 +273,18 @@ final class SettingsStore {
 
     private static let boolKeys = [
         "notify.approvals", "notify.agentDone", "notify.reminders", "notify.focus", "notify.quietSharing",
+        "notifications.mirror",
         "sound.on", "sound.approval", "sound.done", "sound.todo", "sound.voiceStart", "sound.voiceStop", "sound.voiceDone", "sound.voiceError",
         "interview.hide", "avatar.alwaysInNotch", "showCaptions", "showMenuBarIcon",
         "topBar.cues", "topBar.musicWings", "topBar.celsius",
         "dictation.enabled", "dictation.autoSwitch", "dictation.pauseMedia", "dictation.restoreClipboard", "dictation.sounds",
         "dictation.preview", "dictation.engineForVoice", "dictation.alwaysType",
-        "prompter.voice",
+        "prompter.voice", "prompter.followPresentation", "prompter.followAdvances",
+        "prompterWindow.private", "prompterWindow.mirror", "prompterWindow.countdown",
+        "insomnia.lidClosed",
+        "agents.completionCards", "agents.completionSound", "agents.quietFullScreen", "agents.voiceStop",
+        "todo.reminders", "todo.learning",
+        "proactive.brief", "proactive.nudges",
     ]
 
     // Left out of an export on purpose: `dictation.typedApps` (a list, and the apps differ per Mac),
@@ -366,7 +382,13 @@ final class SettingsStore {
         return map
     }()
     private static var neverEnabledAppKeys: Set<String> {
-        [WakeWordController.defaultsKey, "dictation.engineForVoice", "dictation.enabled", "dictation.autoSwitch", "prompter.voice"]
+        [
+            WakeWordController.defaultsKey,
+            "dictation.engineForVoice", "dictation.enabled", "dictation.autoSwitch",
+            "prompter.voice", "prompter.followPresentation", "prompter.followAdvances",
+            "notifications.mirror", "insomnia.lidClosed", "agents.voiceStop",
+            "todo.reminders", "proactive.brief", "proactive.nudges",
+        ]
     }
     /// A cloud transcription engine or a non-local voice provider is only ever chosen on this Mac, by hand.
     static func importWouldSelectCloud(key: String, value: Any) -> Bool {
@@ -587,7 +609,9 @@ enum SettingStatus {
             return status == .authorizedAlways ? (true, "Allowed") : (false, status == .denied ? "Denied" : "Optional")
         case "perm.calendar": return eventKit(.event)
         case "perm.reminders": return eventKit(.reminder)
-        case "perm.notifications": return (false, "Not used yet")
+        case "perm.notifications":
+            let active = SettingsStore.shared.bool("notify.system")
+            return active ? (true, "Enabled") : (false, "Optional · off")
         case "perm.fullDisk":
             let probe = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
             return FileHandle(forReadingAtPath: probe.path) != nil ? (true, "Allowed") : (false, "Not needed yet")

@@ -48,10 +48,18 @@ async function readJSON(request) {
  * secrets: { get(name) -> Promise<string|null>, set?(name, value), writable: boolean }
  * Accounts used: admin.passphrase (hash only), session.key, webhook.<provider>.
  */
-export function createRouter({ portal, secrets, config, serveStatic = null, publicBase = '' }) {
+export function createRouter({ portal, secrets, config, serveStatic = null, publicBase = '', trustProxy = false }) {
   const loginLimiter = new Limiter(8, 300);
   const publicLimiter = new Limiter(60, 60);
-  const ip = (request) => request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? 'local';
+  const ip = (request, remoteIP) => {
+    if (trustProxy) {
+      const cf = request.headers.get('cf-connecting-ip')?.trim();
+      if (cf) return cf;
+      const xff = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+      if (xff) return xff;
+    }
+    return remoteIP || 'local';
+  };
 
   async function sessionKey() {
     let key = await secrets.get('session.key');
@@ -130,7 +138,7 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
     return fail('not_found', 'No such route.', 404);
   }
 
-  async function handle(request) {
+  async function handle(request, { remoteIP } = {}) {
     const url = new URL(request.url);
     const parts = url.pathname.split('/');
     try {
@@ -138,7 +146,7 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
 
       // App-facing API (no admin session).
       if (url.pathname.startsWith('/api/v1/')) {
-        if (!publicLimiter.allow(ip(request))) return fail('rate_limited', 'Slow down.', 429);
+        if (!publicLimiter.allow(ip(request, remoteIP))) return fail('rate_limited', 'Slow down.', 429);
         if (url.pathname === '/api/v1/activate' && request.method === 'POST') {
           const body = await readJSON(request);
           return json({ ok: true, ...(await portal.activate({ key: body.key, device: body.device, name: body.name })) });
@@ -174,7 +182,7 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
       }
       if (url.pathname === '/api/login' && request.method === 'POST') {
         if (request.headers.get('x-zeus-portal') !== '1') return fail('csrf', 'Missing portal header.', 403);
-        if (!loginLimiter.allow(ip(request))) return fail('rate_limited', 'Too many tries. Wait five minutes.', 429);
+        if (!loginLimiter.allow(ip(request, remoteIP))) return fail('rate_limited', 'Too many tries. Wait five minutes.', 429);
         const { passphrase } = await readJSON(request);
         const stored = await secrets.get('admin.passphrase');
         if (!stored || !(await checkPassphrase(passphrase, stored))) {
@@ -186,6 +194,7 @@ export function createRouter({ portal, secrets, config, serveStatic = null, publ
         return json({ ok: true }, 200, { 'set-cookie': sessionCookie(request, token, SESSION_TTL) });
       }
       if (url.pathname === '/api/logout' && request.method === 'POST') {
+        if (request.headers.get('x-zeus-portal') !== '1') return fail('csrf', 'Missing portal header.', 403);
         return json({ ok: true }, 200, { 'set-cookie': sessionCookie(request, '', 0) });
       }
       if (parts[1] === 'api') return await admin(request, url, parts);

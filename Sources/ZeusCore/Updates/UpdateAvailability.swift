@@ -13,10 +13,21 @@ public struct ZeusVersion: Equatable, Sendable, Comparable {
     }
 
     public init?(parsing string: String) {
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false).prefix(3)
-        guard !parts.isEmpty else { return nil }
-        let nums = parts.map { Int($0) ?? 0 }
+        var trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("v") || trimmed.hasPrefix("V") {
+            trimmed.removeFirst()
+        }
+        guard !trimmed.isEmpty else { return nil }
+        let rawParts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+        guard !rawParts.isEmpty, rawParts.count <= 3 else { return nil }
+        var nums: [Int] = []
+        nums.reserveCapacity(rawParts.count)
+        for part in rawParts {
+            guard !part.isEmpty, part.allSatisfy(\.isASCII), part.allSatisfy(\.isNumber), let n = Int(part) else {
+                return nil
+            }
+            nums.append(n)
+        }
         self.major = nums[safe: 0] ?? 0
         self.minor = nums[safe: 1] ?? 0
         self.patch = nums[safe: 2] ?? 0

@@ -10,7 +10,7 @@ struct AboutSectionMappingTests {
     }
 
     @Test func aboutYouStaysOnMemory() {
-        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("about you") == "features")
-        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("memory") == "features")
+        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("about you") == "integrations")
+        #expect(GlanceSettingsSnapshotMapping.resolveSectionID("memory") == "integrations")
     }
 }

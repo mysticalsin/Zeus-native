@@ -74,17 +74,20 @@ struct DirectConnectionsCard: View {
     private var model: DirectConnectionsModel { .shared }
 
     var body: some View {
-        GSCard("AI Connections") {
-            ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { GSDivider() }
-                connection(row)
+        let activeRows = model.rows.filter { !$0.plugs.isEmpty }
+        if !activeRows.isEmpty {
+            GSCard("AI Connections") {
+                ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 { GSDivider() }
+                    connection(row)
+                }
+                if let notice = model.notice, !notice.isEmpty { GSInfo(text: notice) }
+                GSInfo(text: "Nothing is sent from this page. A saved key stays in the Keychain.")
             }
-            if let notice = model.notice, !notice.isEmpty { GSInfo(text: notice) }
-            GSInfo(text: "Nothing is sent from this page. A saved key stays in the Keychain.")
+            .onAppear { publishDirectButtons() }
+            .onDisappear { DirectButtonVoice.close() }
+            .onChange(of: directToken) { publishDirectButtons() }
         }
-        .onAppear { publishDirectButtons() }
-        .onDisappear { DirectButtonVoice.close() }
-        .onChange(of: directToken) { publishDirectButtons() }
     }
 
     /// Save key follows an empty field. Remove follows a saved key. Reading this does not save or remove it.

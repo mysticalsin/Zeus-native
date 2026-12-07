@@ -102,7 +102,7 @@ struct BrainCaptureView: View {
                     Button("Done", action: close).keyboardShortcut(.defaultAction)
                 }
             } else if model.vault == nil {
-                Text("Choose a vault in Settings › Memory, or set one up with Teach Zeus About You.")
+                Text("Choose a vault in Settings › Integrations, or set one up with Teach Zeus About You.")
                     .font(TopBarStyle.label(12.5)).foregroundStyle(Theme.cloudSecondary)
                 HStack {
                     Spacer()
@@ -131,7 +131,7 @@ struct BrainCaptureView: View {
                     Text(problem).font(TopBarStyle.label(11.5)).foregroundStyle(Theme.danger)
                 }
                 if model.target == nil {
-                    Text("This vault is read-only or its inbox is unavailable. Check Settings › Memory.")
+                    Text("This vault is read-only or its inbox is unavailable. Check Settings › Integrations.")
                         .font(TopBarStyle.label(11.5)).foregroundStyle(Theme.danger)
                 }
                 HStack {

@@ -167,7 +167,7 @@ final class WikiMCPExportModel: Identifiable {
     }
 
     private func beginScope(connection: BrainConnection?) throws {
-        guard let connection else { throw WikiExportError.destination("Choose a vault in Settings › Memory first.") }
+        guard let connection else { throw WikiExportError.destination("Choose a vault in Settings › Integrations first.") }
         if let scopedURL {
             guard scopedURL.resolvingSymlinksInPath().standardizedFileURL.path == connection.source.url.resolvingSymlinksInPath().standardizedFileURL.path else { throw WikiExportError.staleDraft }
             return
@@ -176,7 +176,7 @@ final class WikiMCPExportModel: Identifiable {
         var stale = false
         let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], bookmarkDataIsStale: &stale)
         guard !stale, url.resolvingSymlinksInPath().standardizedFileURL.path == connection.source.url.resolvingSymlinksInPath().standardizedFileURL.path else {
-            throw WikiExportError.destination("Choose the vault again in Settings › Memory to renew its saved access.")
+            throw WikiExportError.destination("Choose the vault again in Settings › Integrations to renew its saved access.")
         }
         // Unsandboxed builds may return false even when the explicitly chosen folder is accessible.
         if url.startAccessingSecurityScopedResource() { scopedURL = url }

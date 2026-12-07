@@ -11,8 +11,9 @@ struct R24AppTests {
         }
         #expect(GSSection.matching("topBar") == .appearance)
         #expect(GSSection.matching("todo") == .features)
-        #expect(GSSection.matching("memory") == .features)
-        #expect(GSSection.matching("teleprompter") == .beamer)
+        #expect(GSSection.matching("memory") == .integrations)
+        #expect(GSSection.matching("teleprompter") == .features)
+        #expect(GSSection.matching("keepawake") == .insomnia)
         #expect(GSSection.matching("no such page") == nil)
     }
 }
