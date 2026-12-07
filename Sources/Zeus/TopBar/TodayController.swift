@@ -284,8 +284,7 @@ final class NotificationsController {
         refreshInFlight = true
         let mutedSetting = SettingsStore.shared.string("notify.mutedApps")
         let mutedApps = NotificationPeekRules.mutedSet(mutedSetting)
-        var sqlMuted = mutedApps
-        sqlMuted.insert((Bundle.main.bundleIdentifier ?? "app.zeus.mac").lowercased())
+        let sqlMuted = mutedApps.union([(Bundle.main.bundleIdentifier ?? "app.zeus.mac").lowercased()])
         let previousStamp = (failure == nil && lastMutedSetting == mutedSetting) ? lastChangeStamp : nil
         Task { [weak self] in
             let outcome = await Task.detached(priority: .utility) { () -> (stamp: Date?, result: Result<[MirroredNotification], NotificationMirror.Failure>?) in
