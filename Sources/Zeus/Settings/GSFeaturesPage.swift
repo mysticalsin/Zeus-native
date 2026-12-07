@@ -54,6 +54,8 @@ struct FeaturesSettingsPage: View {
     @AppStorage("prompterWindow.mirror") private var mirror = false
     @AppStorage("prompterWindow.countdown") private var countdown = true
     @State private var heyClickyRevision = 0
+    @State private var browserWorkflowRevision = 0
+    @State private var browserWorkflowNote: String?
     @State private var installedVoices: [(id: String, label: String)] = []
     @State private var explanationVoiceID = UserDefaults.standard.string(forKey: ExplanationSystemVoices.preferenceKey) ?? ""
 
@@ -81,13 +83,25 @@ struct FeaturesSettingsPage: View {
             GSToggleRow(symbol: "globe", title: "Let Zeus work in Chrome", text: "Web tasks you ask for, step by step, with a card you can stop. Passwords and card fields are always left to you.",
                         isOn: store.boolBinding("browserAgent.enabled"))
             GSDivider()
-            GSRow(symbol: "list.number", title: "Most steps per task", text: "It stops and tells you when it runs out.") {
+            GSRow(symbol: "slider.horizontal.3", title: "Mode", text: "Auto uses read-only Ask mode for questions and Act mode for actions. Prefix a goal with /ask, /act, /dev or /plan to override one run.") {
+                GSPopup(selection: store.stringBinding("browserAgent.mode"), options: FeatureSettings.browserModeChoices, label: "Browser agent mode")
+            }
+            GSDivider()
+            GSToggleRow(symbol: "checklist", title: "Plan before acting", text: "Drafts a short step plan and waits for your approval card before clicking or typing.",
+                        isOn: store.boolBinding("browserAgent.planBeforeAct"))
+            GSDivider()
+            GSRow(symbol: "list.number", title: "Most steps per task", text: "It stops and tells you when it runs out. Say \u{201C}continue\u{201D} or run zeus browse --continue to keep going.") {
                 GSPopup(selection: store.stringBinding("browserAgent.maxSteps"), options: FeatureSettings.browserStepChoices.map(String.init), label: "Most steps per task")
             }
             GSDivider()
             GSRow(symbol: "hand.raised", title: "Always ask before", text: "Words on a button or link, separated by commas. Buying, sending, deleting and posting always ask already.") {
                 GSTextInput(text: store.stringBinding("browserAgent.alwaysAsk"), placeholder: "e.g. apply, invite", label: "Always ask before")
             }
+            GSDivider()
+            browserWorkflowsRow
+            GSDivider()
+            GSToggleRow(symbol: "bell.badge", title: "Scheduled page watches", text: "Opt-in HTTPS checks on saved pages, alerting in the notch when a condition matches. Off by default and never turned on by import.",
+                        isOn: store.boolBinding("browserAgent.watchesEnabled"))
             GSDivider()
             GSRow(symbol: "macwindow", title: "Browser for the agent", text: "Your Chrome uses the Zeus extension and your own logins. A separate browser has its own profile and never touches your Chrome.") {
                 HStack(spacing: 8) {
@@ -149,6 +163,46 @@ struct FeaturesSettingsPage: View {
             GSTodoSettingsCard()
             GSStickiesQuickCard()
             GSUtilitiesCards()
+        }
+    }
+
+    private var browserWorkflowsRow: some View {
+        let _ = browserWorkflowRevision
+        let workflows: [BrowserAgentWorkflow] = TopBarStyle.isSnapshot ? [] : BrowserAgentRunner.shared.workflowStore.load()
+        let hasLastRun = !TopBarStyle.isSnapshot && BrowserAgentRunner.shared.lastCompletedRun != nil
+        let subtitle: String = {
+            if let note = browserWorkflowNote, !note.isEmpty { return note }
+            if workflows.isEmpty {
+                return "No saved workflows yet. Run a task with --save-workflow <name>, or save the last run as a value-free template."
+            }
+            let preview = workflows.prefix(3).map(\.name).joined(separator: ", ")
+            let suffix = workflows.count > 3 ? " +\(workflows.count - 3) more" : ""
+            return "\(workflows.count) saved (\(preview)\(suffix)). Typed inputs are scrubbed to placeholders."
+        }()
+        return GSRow(symbol: "arrow.triangle.2.circlepath", title: "Saved workflows", text: subtitle) {
+            HStack(spacing: 8) {
+                Button("Save last run") {
+                    guard let last = BrowserAgentRunner.shared.lastCompletedRun else { return }
+                    let defaultName = String(last.goal.prefix(40))
+                    switch BrowserAgentRunner.shared.saveLastRunAsWorkflow(name: defaultName) {
+                    case .success(let saved):
+                        browserWorkflowNote = "Saved “\(saved.name)” (\(saved.steps.count) scrubbed steps)."
+                    case .failure(let error):
+                        browserWorkflowNote = error.localizedDescription
+                    }
+                    browserWorkflowRevision += 1
+                }
+                .buttonStyle(GSButtonStyle())
+                .disabled(!hasLastRun)
+                if !workflows.isEmpty {
+                    Button("Clear") {
+                        try? BrowserAgentRunner.shared.workflowStore.clear()
+                        browserWorkflowNote = "Cleared saved workflows."
+                        browserWorkflowRevision += 1
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
         }
     }
 

@@ -338,7 +338,7 @@ final class SettingsStore {
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
         "pointing.memory.enabled", "annotate.enabled",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
-        "browserAgent.enabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",
+        "browserAgent.enabled", "browserAgent.watchesEnabled", "explanation.enabled", "insomnia.lidClosed", "beamer.autoStart",
         "lockScreen.enabled", "lockScreen.showTrackDetails", "lockScreen.lyrics",
         // It reads other apps' window frames and moves their windows.
         "tiling.enabled",

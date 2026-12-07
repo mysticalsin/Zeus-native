@@ -263,10 +263,30 @@ final class CommandCenter {
                 }
             }
         case .browse:
-            guard !text.isEmpty else { return ZeusCommandReply(id: command.id, ok: false, text: "Give the browser agent a goal.") }
+            let continueRun = command.browseContinue == true
+            let workflow = command.browseWorkflow
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .flatMap { $0.isEmpty ? nil : $0 }
+            guard !text.isEmpty || continueRun || workflow != nil else {
+                return ZeusCommandReply(id: command.id, ok: false, text: "Give the browser agent a goal, --continue, or --workflow <name>.")
+            }
             let speak = command.speak, separate = command.separate == true
-            return await track(command, label: "browse: \(text)") { _, _ in
-                guard let outcome = await BrowserAgentRunner.shared.start(goal: text, speak: speak, separate: separate) else {
+            let modeOverride = command.browseMode.flatMap(BrowserAgentMode.parse)
+            let planOverride: Bool? = command.browsePlan == true ? true : nil
+            let saveWorkflow = command.browseSaveWorkflow
+            let label = continueRun ? "browse: continue" : (workflow.map { "browse workflow: \($0)" } ?? "browse: \(text)")
+            return await track(command, label: label) { _, _ in
+                let outcome: BrowserAgentOutcome?
+                if continueRun {
+                    outcome = await BrowserAgentRunner.shared.continueLastRun(speak: speak, separate: separate)
+                } else {
+                    outcome = await BrowserAgentRunner.shared.start(
+                        goal: text, speak: speak, separate: separate,
+                        modeOverride: modeOverride, planOverride: planOverride,
+                        workflowName: workflow, saveWorkflowName: saveWorkflow
+                    )
+                }
+                guard let outcome else {
                     return TurnResult(error: "The browser agent is already working on something. Stop it first (Esc).")
                 }
                 var result = TurnResult(spoken: outcome.spokenText, actions: ["browser agent: \(outcome.label)"])

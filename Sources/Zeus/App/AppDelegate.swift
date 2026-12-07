@@ -168,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SleepBluetoothController.shared.stop()
         DockUtilityController.shared.stop()
         MouseUtilityController.shared.stop()
+        BrowserPageWatchController.shared.stop()
         KeyboardUtilityController.shared.stop()
         WindowUtilitiesController.shared.stop()
         AppWindowSwitcherController.shared.close()
@@ -2248,6 +2249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  SystemTelemetryAlerts.tempThresholdSettingID,
                  SystemTelemetryAlerts.diskLowGBSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
+            case "browserAgent.watchesEnabled":
+                BrowserPageWatchController.shared.syncFromSettings()
             case ClipboardAutoClearPolicy.enabledSettingID,
                  ClipboardAutoClearPolicy.durationSettingID,
                  ClipboardAutoClearPolicy.persistHistorySettingID:
@@ -2559,6 +2562,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BrowserAgentRunner.shared.say = { [weak self] text in self?.voice.browserSaid(text) }
         BrowserAgentRunner.shared.showSpark = { [weak self] text in self?.buddy.showCaption(text) }
         BrowserAgentRunner.shared.hideSpark = { [weak self] in self?.buddy.hideCaption() }
+        BrowserPageWatchController.shared.notch = notch
+        BrowserPageWatchController.shared.syncFromSettings()
         CodeActions.shared.notch = notch
         CodeActions.shared.say = { [weak self] text in self?.voice.say(text) }
         ResearchRunner.shared.notch = notch

@@ -870,6 +870,13 @@ final class VoiceTurnController {
             return TurnResult(spoken: "")
         }
 
+        // "continue" / "keep going" resumes a browser agent that hit its step limit, no model call.
+        if BrowserAgentRunner.shared.handleContinue(transcript: transcript) {
+            buddy.idle()
+            buddy.hideCaptionNow()
+            return TurnResult(spoken: "")
+        }
+
         // "next", "back", "stop" steer a running walkthrough, no model call.
         if WalkthroughController.shared.handle(transcript: transcript) {
             buddy.idle()

@@ -27,9 +27,21 @@ public struct ZeusCommand: Codable, Equatable, Sendable {
     /// `browse` only: use the separate browser-use browser instead of Tony's Chrome (`--separate`).
     /// nil, not false, when off, so an older app reads the same line.
     public let separate: Bool?
+    /// `browse` only: explicit execution mode (`ask`, `act`, `dev`), nil when omitted.
+    public let browseMode: String?
+    /// `browse` only: require a plan approval before acting (`--plan`). nil when off.
+    public let browsePlan: Bool?
+    /// `browse` only: resume the last run that stopped at the step limit (`--continue`). nil when off.
+    public let browseContinue: Bool?
+    /// `browse` only: run a saved value-free workflow by name (`--workflow <name>`).
+    public let browseWorkflow: String?
+    /// `browse` only: save the completed run as a value-free workflow (`--save-workflow <name>`).
+    public let browseSaveWorkflow: String?
 
     public init(id: String = UUID().uuidString, op: Op, text: String? = nil, deep: Bool = false,
-                speak: Bool = true, seconds: Double? = nil, project: String? = nil, tool: String? = nil, separate: Bool = false) {
+                speak: Bool = true, seconds: Double? = nil, project: String? = nil, tool: String? = nil, separate: Bool = false,
+                browseMode: String? = nil, browsePlan: Bool = false, browseContinue: Bool = false,
+                browseWorkflow: String? = nil, browseSaveWorkflow: String? = nil) {
         self.id = id
         self.op = op
         self.text = text
@@ -39,6 +51,11 @@ public struct ZeusCommand: Codable, Equatable, Sendable {
         self.project = project
         self.tool = tool
         self.separate = separate ? true : nil
+        self.browseMode = browseMode
+        self.browsePlan = browsePlan ? true : nil
+        self.browseContinue = browseContinue ? true : nil
+        self.browseWorkflow = browseWorkflow
+        self.browseSaveWorkflow = browseSaveWorkflow
     }
 
     /// True when a socket line is a CLI command rather than an agent hook event.
@@ -107,7 +124,8 @@ public enum ZeusCLI {
 
       zeus "open my zeus repo in Finder"   ask ZEUS to do something (same brain and actions as voice)
       zeus ask "<request>"                 the same, for requests that start with a command word
-      zeus browse "<goal>" [--separate]    work through a website on its own in your Chrome, step by step
+      zeus browse "<goal>" [--separate] [--mode ask|act|dev] [--plan] [--continue] [--workflow <name>] [--save-workflow <name>]
+                                           work through a website on its own in your Chrome, step by step
                                            (--separate: in the separate browser-use browser instead)
       zeus code "<task>" [--in <project>] [--tool gemini]  start a coding agent in a terminal, in that project
       zeus research "<question>" [--deep]  search the web, speak a short answer, save the full report
@@ -152,17 +170,43 @@ public enum ZeusCLI {
 
     public static func parse(_ arguments: [String], id: String = UUID().uuidString) throws -> ZeusCLIInvocation {
         var json = false, deep = false, quiet = false, separate = false
+        var browsePlan = false, browseContinue = false
+        var browseMode: String?, browseWorkflow: String?, browseSaveWorkflow: String?
         var seconds: Double?
         var project: String?, tool: String?
         var words: [String] = []
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
+            let isPassthrough = (words.first.map { passthroughFlagOps.contains($0) } ?? false)
+                || (arguments.first.map { passthroughFlagOps.contains($0) } ?? false)
             switch argument {
             case "--json": json = true
             case "--deep": deep = true
             case "--quiet", "-q": quiet = true
             case "--separate": separate = true
+            case "--plan" where !isPassthrough: browsePlan = true
+            case "--continue" where !isPassthrough: browseContinue = true
+            case "--mode" where !isPassthrough:
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("--") else {
+                    throw ZeusCLIError.usage("--mode takes ask, act, or dev")
+                }
+                let rawMode = arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard ["ask", "act", "dev"].contains(rawMode) else {
+                    throw ZeusCLIError.usage("--mode takes ask, act, or dev")
+                }
+                browseMode = rawMode
+                index += 1
+            case "--workflow" where !isPassthrough, "--save-workflow" where !isPassthrough:
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("--") else {
+                    throw ZeusCLIError.usage("\(argument) needs a workflow name")
+                }
+                let name = arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else {
+                    throw ZeusCLIError.usage("\(argument) needs a workflow name")
+                }
+                if argument == "--workflow" { browseWorkflow = name } else { browseSaveWorkflow = name }
+                index += 1
             case "--seconds":
                 guard index + 1 < arguments.count, let value = Double(arguments[index + 1]),
                       value > 0, value.isFinite, value <= maxListenSeconds else {
@@ -214,7 +258,9 @@ public enum ZeusCLI {
         case .ask, .say:
             if text.isEmpty { throw ZeusCLIError.usage("\(op.rawValue) needs some text") }
         case .browse:
-            if text.isEmpty { throw ZeusCLIError.usage("browse needs a goal, e.g. zeus browse \"find the cheapest USB-C cable on amazon.fr\"") }
+            if text.isEmpty && !browseContinue && browseWorkflow == nil {
+                throw ZeusCLIError.usage("browse needs a goal, --continue, or --workflow <name>, e.g. zeus browse \"find the cheapest USB-C cable on amazon.fr\"")
+            }
         case .code:
             if text.isEmpty { throw ZeusCLIError.usage("code needs a task, e.g. zeus code \"fix the failing tests\" --in zeus") }
             if let tool, CodingTool.named(tool) == nil {
@@ -260,6 +306,9 @@ public enum ZeusCLI {
             if !text.isEmpty { throw ZeusCLIError.usage("\(op.rawValue) takes no text") }
         }
         if separate, op != .browse { throw ZeusCLIError.usage("--separate only goes with browse") }
+        if (browseMode != nil || browsePlan || browseContinue || browseWorkflow != nil || browseSaveWorkflow != nil), op != .browse {
+            throw ZeusCLIError.usage("--mode, --plan, --continue, --workflow and --save-workflow only go with browse")
+        }
         let timeout: TimeInterval = switch op {
         case .ask: deep ? 300 : 150
         // Up to 25 steps, each a short brain call, plus time for Tony to approve risky steps.
@@ -289,7 +338,9 @@ public enum ZeusCLI {
         }()
         let command = ZeusCommand(id: id, op: op, text: op == .term ? nil : normalizedText, deep: deep,
                                   speak: !quiet, seconds: seconds, project: project,
-                                  tool: tool.flatMap(CodingTool.named)?.rawValue, separate: separate)
+                                  tool: tool.flatMap(CodingTool.named)?.rawValue, separate: separate,
+                                  browseMode: browseMode, browsePlan: browsePlan, browseContinue: browseContinue,
+                                  browseWorkflow: browseWorkflow, browseSaveWorkflow: browseSaveWorkflow)
         return ZeusCLIInvocation(command: command, json: json, timeout: timeout)
     }
 

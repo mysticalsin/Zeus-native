@@ -17,7 +17,7 @@ function browser() {
   for (const id of [1, 2]) {
     const url = `https://site${id}.example/form`;
     const page = { id, url, documentId: `document-${id}`, title: `Site ${id}` };
-    page.context = vm.createContext({ location: { href: url }, effects: state.writes });
+    page.context = vm.createContext({ location: { href: url }, effects: state.writes, URL });
     vm.runInContext(`
       class HTMLElement {
         getBoundingClientRect() { return { width: 100, height: 30 }; }
@@ -54,7 +54,7 @@ function browser() {
   const tab = id => {
     const page = pages.get(id);
     if (!page) throw new Error("No tab");
-    return { id, url: page.url, title: page.title, active: state.active === id, status: "complete" };
+    return { id, url: page.url, title: page.title, active: state.active === id, status: "complete", incognito: !!page.incognito };
   };
   const port = {
     onMessage: { addListener: listener => { receive = listener; } },
@@ -199,3 +199,107 @@ test("closing a tab after its URL changes is rejected", async () => {
   assert.equal(response.error.code, "stale_target");
   assert.deepEqual(b.state.removed, []);
 });
+
+test("page.inspect returns read-only structure, forms, tables, links, and diagnostics without reading input values", async () => {
+  const b = browser();
+  const page = b.pages.get(1);
+  // Equip the fixture document with rich read-only inspection elements and a password input that throws if .value is read!
+  vm.runInContext(`
+    const makeEl = (tag, attrs = {}, text = "", children = []) => ({
+      tagName: tag.toUpperCase(),
+      textContent: text,
+      innerText: text,
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+      hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+      closest() { return null; },
+      querySelector(sel) {
+        if (sel === "caption") return children.find(c => c.tagName === "CAPTION") ?? null;
+        return null;
+      },
+      querySelectorAll(sel) {
+        if (sel.includes("input")) return children.filter(c => ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(c.tagName));
+        if (sel.includes("th")) return children.filter(c => c.tagName === "TH");
+        if (sel.includes("tr")) return children.filter(c => c.tagName === "TR");
+        if (sel.includes("td")) return children.filter(c => c.tagName === "TD" || c.tagName === "TH");
+        return children;
+      },
+    });
+    const secretPasswordInput = makeEl("input", { type: "password", name: "pwd", autocomplete: "current-password", required: "" });
+    Object.defineProperty(secretPasswordInput, "value", {
+      get() { throw new Error("inspectPage must NEVER read input.value"); },
+    });
+    const emailInput = makeEl("input", { type: "email", name: "email", placeholder: "Email" });
+    Object.defineProperty(emailInput, "value", {
+      get() { throw new Error("inspectPage must NEVER read input.value"); },
+    });
+    const formEl = makeEl("form", { method: "post", action: "/login" }, "", [emailInput, secretPasswordInput]);
+    const h1 = makeEl("h1", {}, "Checkout");
+    const nav = makeEl("nav", { "aria-label": "Main" });
+    const row1 = makeEl("tr", {}, "", [makeEl("td", {}, "Cable"), makeEl("td", {}, "4.99")]);
+    const tableEl = makeEl("table", {}, "", [makeEl("caption", {}, "Prices"), makeEl("th", {}, "Item"), makeEl("th", {}, "Price"), row1]);
+    const linkEl = makeEl("a", { href: "https://external.example/docs" }, "Docs");
+    const brokenImg = Object.assign(makeEl("img", { src: "/x.png" }), { complete: true, naturalWidth: 0 });
+    const canonicalEl = makeEl("link", { rel: "canonical", href: "https://site1.example/form" });
+    const metaDescEl = makeEl("meta", { name: "description", content: "Fixture description" });
+    globalThis.innerWidth = 1280;
+    globalThis.innerHeight = 800;
+    document.readyState = "complete";
+    document.documentElement = { scrollHeight: 1600, getAttribute: (k) => (k === "lang" ? "en" : null) };
+    document.querySelector = (sel) => {
+      if (sel === "link[rel=canonical]") return canonicalEl;
+      if (sel === "meta[name=description]") return metaDescEl;
+      return null;
+    };
+    document.querySelectorAll = (sel) => {
+      if (sel === "form") return [formEl];
+      if (sel === "table") return [tableEl];
+      if (sel === "a[href]") return [linkEl];
+      if (sel === "img") return [brokenImg];
+      if (sel === "iframe") return [];
+      if (sel === "*") return [h1, nav, formEl, tableEl, linkEl, brokenImg];
+      if (sel.startsWith("h1")) return [h1];
+      if (sel.startsWith("header")) return [nav];
+      if (sel.startsWith("button")) return [button];
+      return [];
+    };
+  `, page.context);
+
+  const pageTarget = await b.target();
+  for (const [topic, expectedNeedle] of [
+    ["structure", "Checkout"],
+    ["forms", "[sensitive]"],
+    ["tables", "Prices"],
+    ["links", "external.example/docs"],
+    ["diagnostics", "brokenImages=1"],
+  ]) {
+    const res = await b.request("page.inspect", { topic, pageTarget });
+    assert.equal(res.ok, true, topic);
+    assert.equal(res.result.topic, topic);
+    assert.ok(res.result.summary.includes(expectedNeedle), `${topic} summary missing ${expectedNeedle}: ${res.result.summary}`);
+  }
+  assert.deepEqual(b.state.writes, []);
+});
+
+test("page.inspect refuses private (incognito) tabs and stale targets", async () => {
+  const b = browser();
+  const pageTarget = await b.target();
+  b.pages.get(1).url = "https://other.example/navigated";
+  const stale = await b.request("page.inspect", { topic: "structure", pageTarget });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.error.code, "stale_target");
+
+  const privateTarget = await b.target({ tabId: 2 });
+  b.pages.get(2).incognito = true;
+  const injectionsBefore = b.state.injections.length;
+  const incognitoWithTarget = await b.request("page.inspect", { topic: "forms", pageTarget: privateTarget });
+  assert.equal(incognitoWithTarget.ok, false);
+  assert.equal(incognitoWithTarget.error.code, "stale_target");
+  assert.equal(b.state.injections.length, injectionsBefore, "must not inject any script into an incognito tab");
+
+  b.state.active = 2;
+  const incognitoActive = await b.request("page.inspect", { topic: "structure" });
+  assert.equal(incognitoActive.ok, false);
+  assert.equal(incognitoActive.error.code, "stale_target");
+  assert.equal(b.state.injections.length, injectionsBefore, "must not inject any script into an active incognito tab");
+});
+

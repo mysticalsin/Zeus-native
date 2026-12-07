@@ -27,23 +27,63 @@ final class BrowserAgentRunner {
     var hideSpark: () -> Void = {}
 
     private(set) var isRunning = false
+    /// Continuation captured when a run hits `.stepLimit`, cleared on next start or completion.
+    private(set) var lastContinuation: BrowserAgentContinuation?
+    /// Last finished run snapshot, available to save as a scrubbed value-free workflow.
+    private(set) var lastCompletedRun: (goal: String, mode: BrowserAgentMode, history: [BrowserAgentRecord])?
+    let workflowStore = BrowserAgentWorkflowStore()
+
     private let stopFlag = StopFlag()
-    private var loopTask: Task<BrowserAgentOutcome, Never>?
+    private var loopTask: Task<(BrowserAgentOutcome, BrowserAgentLoop), Never>?
     private var escMonitors: [Any] = []
     private var lastPage: BrowserAgentPage?
     private var lastChromeTarget: ChromeBridge.ActionTarget?
     private var approvedNext = false
     private var goal = ""
 
-    /// Runs one goal to the end. nil when another run is already going.
+    /// Runs one goal (or saved workflow / step-limit continuation) to the end. nil when another run is already going.
     func start(goal rawGoal: String, speak: Bool, maxSteps: Int = BrowserAgentLoop.configuredMaxSteps,
-               separate: Bool = false) async -> BrowserAgentOutcome? {
+               separate: Bool = false, modeOverride: BrowserAgentMode? = nil,
+               planOverride: Bool? = nil, continuation: BrowserAgentContinuation? = nil,
+               workflowName: String? = nil, saveWorkflowName: String? = nil) async -> BrowserAgentOutcome? {
         guard !isRunning else { return nil }
         guard FeatureSettings.browserAgentEnabled() else {
             return finish(.failed("the browser agent is off. Turn it on in Settings, Features."), speak: speak)
         }
-        let goal = rawGoal.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !goal.isEmpty else { return finish(.failed("there was no goal."), speak: speak) }
+
+        let effectiveGoal: String
+        let effectiveMode: BrowserAgentMode
+        let effectivePlanBeforeAct: Bool
+        let initialLoop: BrowserAgentLoop
+
+        if let continuation {
+            guard let resumed = BrowserAgentLoop.resume(from: continuation, additionalSteps: maxSteps) else {
+                return finish(.failed("I've already reached the \(BrowserAgentContinuation.maxTotalSteps)-step limit for this task."), speak: speak)
+            }
+            effectiveGoal = resumed.goal
+            effectiveMode = resumed.mode
+            effectivePlanBeforeAct = false
+            initialLoop = resumed
+        } else if let wfName = workflowName?.trimmingCharacters(in: .whitespacesAndNewlines), !wfName.isEmpty {
+            guard let workflow = workflowStore.find(named: wfName) else {
+                return finish(.failed("I couldn't find a saved browser workflow called \"\(wfName)\"."), speak: speak)
+            }
+            let extra = rawGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+            let baseGoal = workflow.renderGoal()
+            effectiveGoal = extra.isEmpty ? baseGoal : "\(baseGoal)\nAdditional context: \(extra)"
+            effectiveMode = modeOverride ?? workflow.mode
+            effectivePlanBeforeAct = planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()
+            initialLoop = BrowserAgentLoop(goal: effectiveGoal, maxSteps: maxSteps, mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
+        } else {
+            let directive = BrowserAgentDirective.parse(rawGoal)
+            let cleanGoal = directive.goal.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanGoal.isEmpty else { return finish(.failed("there was no goal."), speak: speak) }
+            effectiveGoal = cleanGoal
+            effectiveMode = modeOverride ?? directive.modeOverride ?? FeatureSettings.browserAgentMode().resolve(goal: cleanGoal)
+            effectivePlanBeforeAct = (planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()) || directive.forcePlan
+            initialLoop = BrowserAgentLoop(goal: effectiveGoal, maxSteps: maxSteps, mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
+        }
+
         let kind = Self.backendKind(forceSeparate: separate)
         guard let chrome, notch != nil else { return finish(.failed("Zeus isn't ready yet."), speak: speak) }
         if kind == .chrome {
@@ -59,19 +99,20 @@ final class BrowserAgentRunner {
         }
         // A free auth-status check per CLI, once per launch, so a signed-out engine is skipped.
         if AIConnections.shared.signedIn.isEmpty { await AIConnections.shared.checkAllSignIns() }
-        let brains = Self.brains(for: goal)
+        let brains = Self.brains(for: effectiveGoal)
         guard !brains.isEmpty else {
             return finish(.failed("no AI is connected. Connect one in Settings, Integrations."), speak: speak)
         }
 
         isRunning = true
         stopFlag.set(false)
-        self.goal = goal
+        self.goal = effectiveGoal
         lastPage = nil
         lastChromeTarget = nil
         approvedNext = false
-        log("start: \(goal) via \(brains.map(\.name).joined(separator: " → ")) in \(kind == .chrome ? "Chrome" : "the separate browser"), max \(maxSteps) steps")
-        showCard(step: 0, maxSteps: maxSteps, action: kind == .chrome ? "Starting" : "Starting the separate browser")
+        let totalStepCap = initialLoop.maxSteps
+        log("start [\(effectiveMode.title)\(effectivePlanBeforeAct ? "+plan" : "")]: \(effectiveGoal) via \(brains.map(\.name).joined(separator: " → ")) in \(kind == .chrome ? "Chrome" : "the separate browser"), max \(totalStepCap) steps")
+        showCard(step: initialLoop.step, maxSteps: totalStepCap, action: kind == .chrome ? "Starting" : "Starting the separate browser")
         startEscWatch()
 
         var launched: BrowserUseBackend?
@@ -98,6 +139,7 @@ final class BrowserAgentRunner {
         let ports = BrowserAgentPorts(
             think: { prompt in try await chain.think(prompt) },
             observe: { @MainActor [weak self] in
+                self?.approvedNext = false
                 let page: BrowserAgentPage
                 if let separateBackend {
                     page = try await separateBackend.observe()
@@ -122,18 +164,70 @@ final class BrowserAgentRunner {
                 self?.narrate(progress, speak: speak)
             }
         )
-        let task = Task { () -> BrowserAgentOutcome in
-            var loop = BrowserAgentLoop(goal: goal, maxSteps: maxSteps)
-            return await loop.run(ports)
+        let startingLoop = initialLoop
+        let task = Task { () -> (BrowserAgentOutcome, BrowserAgentLoop) in
+            var loop = startingLoop
+            let outcome = await loop.run(ports)
+            return (outcome, loop)
         }
         loopTask = task
-        let outcome = await task.value
+        let (outcome, finishedLoop) = await task.value
         loopTask = nil
         await separateBackend?.close()
         stopEscWatch()
         isRunning = false
+
+        if case .stepLimit = outcome {
+            let snapshot = finishedLoop.continuation()
+            lastContinuation = snapshot.canContinue ? snapshot : nil
+        } else {
+            lastContinuation = nil
+        }
+        if !finishedLoop.history.isEmpty {
+            lastCompletedRun = (goal: finishedLoop.goal, mode: finishedLoop.mode, history: finishedLoop.history)
+        }
+        if outcome.succeeded, let saveName = saveWorkflowName?.trimmingCharacters(in: .whitespacesAndNewlines), !saveName.isEmpty {
+            switch saveLastRunAsWorkflow(name: saveName) {
+            case .success(let saved):
+                log("saved value-free workflow \"\(saved.name)\" (\(saved.steps.count) steps)")
+            case .failure(let error):
+                log("workflow save refused: \(error.localizedDescription)")
+            }
+        }
+
         log("end: \(outcome.label) via \(await chain.currentName)")
         return finish(outcome, speak: speak)
+    }
+
+    /// Resumes the previous run that stopped at `.stepLimit`.
+    func continueLastRun(speak: Bool, extraSteps: Int = BrowserAgentLoop.configuredMaxSteps,
+                         separate: Bool = false) async -> BrowserAgentOutcome? {
+        guard !isRunning else { return nil }
+        guard let continuation = lastContinuation, continuation.canContinue else {
+            return finish(.failed("there's no paused browser task to continue."), speak: speak)
+        }
+        return await start(goal: continuation.goal, speak: speak, maxSteps: extraSteps,
+                           separate: separate, continuation: continuation)
+    }
+
+    /// Saves the last completed run as a value-free workflow (typed text scrubbed to placeholders).
+    @discardableResult
+    func saveLastRunAsWorkflow(name: String) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
+        guard let run = lastCompletedRun else { return .failure(.emptyGoal) }
+        let scrubbed = BrowserAgentWorkflow.scrub(name: name, goal: run.goal, mode: run.mode, history: run.history)
+        switch scrubbed {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let workflow):
+            do {
+                _ = try workflowStore.save(workflow)
+                return .success(workflow)
+            } catch let error as BrowserAgentWorkflowError {
+                return .failure(error)
+            } catch {
+                return .failure(.invalidImport(error.localizedDescription))
+            }
+        }
     }
 
     /// `zeus browse --separate` wins, otherwise the Settings choice.
@@ -159,6 +253,16 @@ final class BrowserAgentRunner {
         return true
     }
 
+    /// "continue" / "keep going" right after a run stopped at its step limit.
+    func handleContinue(transcript: String, speak: Bool = true) -> Bool {
+        guard !isRunning, lastContinuation?.canContinue == true else { return false }
+        let words = transcript.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        let resumes = ["continue", "keep going", "carry on", "go on", "continue browsing", "resume browsing", "resume"]
+        guard resumes.contains(words) else { return false }
+        Task { @MainActor in _ = await self.continueLastRun(speak: speak) }
+        return true
+    }
+
     // MARK: Steps
 
     private func perform(_ action: BrowserAgentAction, chrome: ChromeActions) async throws -> String? {
@@ -174,6 +278,15 @@ final class BrowserAgentRunner {
             }
             try? await Task.sleep(for: .milliseconds(900)) // capped: the next look waits for elements again
             return nil
+        case .inspect(let topic):
+            var params: [String: JSONValue] = ["topic": .string(topic)]
+            if let target = lastChromeTarget { params["pageTarget"] = target.value }
+            do {
+                let value = try await ChromeBridge.call("page.inspect", params)
+                return value?["summary"]?.stringValue ?? ""
+            } catch let failure as ChromeBridge.BridgeFailure {
+                throw BridgeError(code: failure.code, message: failure.errorDescription)
+            }
         case .command(let command):
             let label = command.elementIndex.flatMap { lastPage?.element($0)?.text }
             let text = try await chrome.agentExecute(command, label: label, approved: approved, observedTarget: lastChromeTarget)
@@ -208,8 +321,9 @@ final class BrowserAgentRunner {
                                                   command: "\(approval.summary) (\(approval.reason))", risk: .high,
                                                   timeout: .seconds(90), onTimeout: .deny)
         updateSession(status: .working)
-        approvedNext = verdict == .allow
-        return approvedNext
+        let allowed = verdict == .allow
+        approvedNext = allowed && approval.reason != BrowserAgentLoop.planApprovalReason
+        return allowed
     }
 
     // MARK: Card and voice
