@@ -2,10 +2,11 @@ import Foundation
 import Observation
 import ZeusCore
 
-/// The decision engine for commands: local rules, then Jev in the cloud (needs a key and a monthly
-/// cap, inside the local estimate cap), then Ollama last when it is already running. Provider billing remains authoritative.
-/// Every answer is kept in a short history tagged with
-/// the engine that made it, so Settings > Intelligence can show it and offer "Try with Jev".
+/// The decision engine for commands: local rules, then optional Kev (local or self-hosted, free),
+/// then Jev in the cloud (needs a key and a monthly cap, inside the local estimate cap), then Ollama
+/// last when it is already running. Provider billing remains authoritative.
+/// Every answer is kept in a short history tagged with the engine that made it, so Settings > Engine
+/// can show it and offer "Try with Kev" and "Try with Jev".
 @MainActor
 @Observable
 final class IntelligenceCenter {
@@ -26,18 +27,31 @@ final class IntelligenceCenter {
     private(set) var localCount = 0
     /// The last Jev key or reconcile failure, shown on the Engine page.
     private(set) var jevMessage: String?
+    /// Stored Kev settings (disabled by default; never starts or probes at launch).
+    private(set) var kevConfig: KevConfig
+    /// Whether an optional Kev bearer key is saved in the Keychain.
+    private(set) var hasKevKey = false
+    /// The last Kev endpoint or key validation failure, shown on the Engine page.
+    private(set) var kevMessage: String?
     var onDecided: ((String, String) -> Void)?
 
     private let budgetStore: JevBudgetStore
     private let testMode: Bool
     private var jev: JevGuard
+    private var kevAPIKey: String?
+    private let kevSidecar: KevSidecarController?
 
     private init() {
         let store = JevBudgetStore()
         budgetStore = store
         testMode = false
-        // A retired engine choice saved by an older build now means Jev, the only engine.
+        // A retired engine choice saved by an older build now means Jev, the cloud engine.
         IntelligenceEngine.migrateStoredChoice(in: .standard)
+        kevConfig = KevConfig.load(from: .standard)
+        let loadedKevKey = KevKey.load(from: Keychain.store)
+        kevAPIKey = loadedKevKey
+        hasKevKey = loadedKevKey != nil
+        kevSidecar = KevSidecarController.shared
         let key = JevKey.load(from: Keychain.store)
         jev = JevGuard(key: key, store: store)
         hasJevKey = key != nil
@@ -46,7 +60,7 @@ final class IntelligenceCenter {
 
     #if DEBUG
     /// A synthetic profile for exercising the production Engine page. It has no credentials,
-    /// provider clients, shared preferences, or on-disk ledger.
+    /// provider clients, shared preferences, sidecar, or on-disk ledger.
     static func isolatedSettingsTestCenter() -> IntelligenceCenter {
         let store = JevBudgetStore.inMemoryForTesting()
         precondition(store.seedReconciliationFixtureForTesting(), "The Jev test fixture requires a volatile-only store")
@@ -56,6 +70,10 @@ final class IntelligenceCenter {
     private init(testStore: JevBudgetStore) {
         budgetStore = testStore
         testMode = true
+        kevConfig = .default
+        hasKevKey = false
+        kevAPIKey = nil
+        kevSidecar = nil
         jev = JevGuard(key: nil, store: testStore)
         Task { await refreshBudget() }
     }
@@ -68,6 +86,7 @@ final class IntelligenceCenter {
     nonisolated static func name(_ source: Decision.Source) -> String {
         switch source {
         case .rules: "Rules"
+        case .kev: "Kev"
         case .jev: "Jev"
         case .ollama: "Ollama"
         case .mock: "Mock"
@@ -92,17 +111,27 @@ final class IntelligenceCenter {
         let rules: @Sendable (SystemOneRequest) -> Decision? = { request in
             FastIntent.parse(request.state["utterance"] ?? "").map(\.decision)
         }
-        var router = DecisionRouter(rules: rules, jev: jev, ollama: testMode ? nil : OllamaDecision())
+        let kevProvider: DecisionProvider? = {
+            guard !testMode, kevConfig.enabled, let baseURL = kevConfig.resolvedBaseURL else { return nil }
+            return KevDecision(baseURL: baseURL, key: kevAPIKey)
+        }()
+        var router = DecisionRouter(
+            rules: rules,
+            kev: kevProvider,
+            kevIsLocal: kevConfig.isLocalEndpoint,
+            jev: jev,
+            ollama: testMode ? nil : OllamaDecision()
+        )
         router.constrained = testMode || PowerState.current.constrained
         return router
     }
 
-    /// Runs the chain (rules → Jev within the cap → Ollama) on one command. The fast path
+    /// Runs the chain (rules -> Kev -> Jev within the cap -> Ollama) on one command. The fast path
     /// passes `announce: false` and shows the badge itself once it knows what it will do.
     @discardableResult
-    func decide(_ utterance: String, forceJev: Bool = false, announce: Bool = true) async -> Record {
+    func decide(_ utterance: String, forceJev: Bool = false, forceKev: Bool = false, announce: Bool = true) async -> Record {
         var record = Record(utterance: utterance, at: Date())
-        record.decision = await router().decide(Self.request(for: utterance), forceJev: forceJev)
+        record.decision = await router().decide(Self.request(for: utterance), forceJev: forceJev, forceKev: forceKev)
         if record.decision != nil { remember(record) }
         if announce { onDecided?(record.engineName, record.intent) }
         await refreshBudget()
@@ -122,11 +151,149 @@ final class IntelligenceCenter {
         if history.count > 50 { history.removeLast(history.count - 50) }
     }
 
-    /// The notch badge for an understood command ("Rules", "Jev") with a readable summary.
+    /// The notch badge for an understood command ("Rules", "Kev", "Jev") with a readable summary.
     func announce(engine: String, summary: String) { onDecided?(engine, summary) }
 
     /// The "Try with Jev" re-run on any earlier command.
     func tryWithJev(_ record: Record) async { await decide(record.utterance, forceJev: true) }
+
+    /// The "Try with Kev" re-run on any earlier command.
+    func tryWithKev(_ record: Record) async { await decide(record.utterance, forceKev: true) }
+
+    // MARK: Kev
+
+    var kevReadiness: KevReadiness {
+        guard !testMode else { return .disabled }
+        guard kevConfig.enabled else { return .disabled }
+        guard kevConfig.resolvedBaseURL != nil else { return .invalidEndpoint }
+        guard let current = kevSidecar?.readiness, current != .disabled else {
+            return kevConfig.isLocalEndpoint
+                ? .stopped
+                : .unreachable("Not verified yet. Click Test to check this remote Kev server.")
+        }
+        return current
+    }
+
+    var kevStatusMessage: String? { kevMessage ?? kevSidecar?.lastLogLine }
+
+    var kevAvailable: Bool {
+        !testMode && kevConfig.enabled && kevConfig.resolvedBaseURL != nil && kevReadiness.isReady
+    }
+
+    var kevInstalled: Bool {
+        !testMode && (kevSidecar?.isLocallyInstalled ?? false)
+    }
+
+    var kevManagedRunning: Bool {
+        !testMode && (kevSidecar?.isRunningManagedProcess ?? false)
+    }
+
+    func setKevEnabled(_ enabled: Bool) {
+        guard !testMode else { return }
+        kevConfig.enabled = enabled
+        kevConfig.save(to: .standard)
+        kevMessage = nil
+        if enabled {
+            kevSidecar?.refreshStatus(config: kevConfig, apiKey: kevAPIKey, probeNetwork: true)
+        } else {
+            kevSidecar?.stop(config: kevConfig, apiKey: kevAPIKey)
+        }
+    }
+
+    @discardableResult
+    func saveKevEndpoint(_ raw: String) -> Bool {
+        guard !testMode else { return false }
+        guard let normalized = KevEndpointPolicy.normalizeBaseURL(raw) else {
+            kevMessage = "Use http://127.0.0.1:8009 for local Kev, or https:// for a remote server."
+            return false
+        }
+        kevMessage = nil
+        let changed = kevConfig.endpoint != normalized.absoluteString
+        kevConfig.endpoint = normalized.absoluteString
+        kevConfig.save(to: .standard)
+        let activeLaunch = kevSidecar?.isRunningManagedProcess == true || kevSidecar?.readiness == .starting
+        if changed && activeLaunch {
+            kevSidecar?.stop(config: kevConfig, apiKey: kevAPIKey)
+        }
+        if kevConfig.enabled {
+            kevSidecar?.refreshStatus(config: kevConfig, apiKey: kevAPIKey, probeNetwork: true)
+        }
+        return true
+    }
+
+    func setKevModel(_ model: KevModelChoice) {
+        guard !testMode else { return }
+        guard kevConfig.model != model else { return }
+        kevConfig.model = model
+        kevConfig.save(to: .standard)
+        kevMessage = nil
+        let activeLaunch = kevSidecar?.isRunningManagedProcess == true || kevSidecar?.readiness == .starting
+        if kevConfig.enabled && kevConfig.isLocalEndpoint && activeLaunch {
+            kevSidecar?.start(config: kevConfig, apiKey: kevAPIKey, supersedeStarting: true)
+        }
+    }
+
+    @discardableResult
+    func saveKevKey(_ key: String) -> Bool {
+        guard !testMode else { return false }
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            guard Keychain.remove(KevKey.account) else {
+                kevMessage = "Couldn't remove the Kev key. Check Keychain access and try again."
+                return false
+            }
+        } else {
+            guard Keychain.set(trimmed, for: KevKey.account) else {
+                kevMessage = "Couldn't save the Kev key to your Keychain. It is still in the field."
+                return false
+            }
+        }
+        kevMessage = nil
+        let saved = KevKey.load(from: Keychain.store)
+        let changed = kevAPIKey != saved
+        kevAPIKey = saved
+        hasKevKey = saved != nil
+        if changed && kevConfig.enabled {
+            let activeLaunch = kevSidecar?.isRunningManagedProcess == true || kevSidecar?.readiness == .starting
+            if kevConfig.isLocalEndpoint && activeLaunch {
+                kevSidecar?.start(config: kevConfig, apiKey: kevAPIKey, supersedeStarting: true)
+            } else {
+                kevSidecar?.refreshStatus(config: kevConfig, apiKey: kevAPIKey, probeNetwork: true)
+            }
+        }
+        return true
+    }
+
+    func refreshKevStatus(probeNetwork: Bool = false) {
+        guard !testMode, kevConfig.enabled else { return }
+        kevSidecar?.refreshStatus(config: kevConfig, apiKey: kevAPIKey, probeNetwork: probeNetwork)
+    }
+
+    func probeKev() {
+        guard !testMode else { return }
+        kevMessage = nil
+        kevSidecar?.probeNow(config: kevConfig, apiKey: kevAPIKey)
+    }
+
+    func setUpKev() {
+        guard !testMode else { return }
+        kevMessage = nil
+        kevSidecar?.install(config: kevConfig)
+    }
+
+    func startKev() {
+        guard !testMode else { return }
+        kevMessage = nil
+        kevSidecar?.start(config: kevConfig, apiKey: kevAPIKey)
+    }
+
+    func stopKev() {
+        guard !testMode else { return }
+        kevMessage = nil
+        kevSidecar?.stop(config: kevConfig, apiKey: kevAPIKey)
+    }
+
+    // MARK: Jev
 
     func refreshBudget() async {
         let status = await jev.reservationStatus

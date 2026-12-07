@@ -2,10 +2,11 @@ import Foundation
 import os
 import ZeusCore
 
-/// Understanding a command quickly: local rules (`FastIntent`, < 2 ms), then Jev (TypeSafe System One,
-/// only with a Keychain key and a monthly limit, inside a 600 ms budget), and only then the LLM brain.
-/// Whichever stage understood it, `FastActions` carries it out. Jev is never called on a partial
-/// transcript. Jev errors and timeouts fail open to the LLM; a low-confidence answer never acts.
+/// Understanding a command quickly: local rules (`FastIntent`, < 2 ms), then optional local/self-hosted
+/// Kev (free, calibrated System One probabilities), then paid Jev (only with a Keychain key and a monthly
+/// limit, inside a 600 ms budget), and only then the LLM brain. Whichever stage understood it, `FastActions`
+/// carries it out. Neither Kev nor Jev is called on a partial transcript. Errors and timeouts fail open to
+/// the LLM; a low-confidence answer never acts.
 @MainActor
 final class FastPath {
     static let shared = FastPath()
@@ -19,7 +20,7 @@ final class FastPath {
     let actions: FastActions
     /// Engine answers below this confidence don't act; the LLM takes the request (and can ask).
     var minimumConfidence = 0.7
-    /// How long a voice turn waits for Jev before going to the LLM (the router enforces 600 ms itself).
+    /// How long a voice turn waits for Kev or Jev before going to the LLM (the router enforces 600 ms itself).
     var engineBudget: Duration = .milliseconds(650)
 
     static let log = OSLog(subsystem: "app.zeus.mac", category: "fast")
@@ -52,7 +53,7 @@ final class FastPath {
         }
     }
 
-    // MARK: Stage 2: Jev
+    // MARK: Stage 2: Kev / Jev
 
     func engine(_ transcript: String) async -> Result {
         guard FeatureSettings.fastPathEnabled() else { return .miss }

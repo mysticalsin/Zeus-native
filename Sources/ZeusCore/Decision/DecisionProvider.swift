@@ -1,8 +1,11 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// One answer set plus where it came from and what it cost.
 public struct Decision: Equatable, Sendable {
-    public enum Source: String, Sendable { case rules, jev, ollama, mock }
+    public enum Source: String, Sendable { case rules, kev, jev, ollama, mock }
     public var source: Source
     public var answers: [String: SystemOneAnswer]
     public var inputTokens: Int
@@ -31,7 +34,7 @@ public protocol DecisionProvider: Sendable {
     func decide(_ request: SystemOneRequest) async throws -> Decision
 }
 
-/// A server with the System One shape: paid Jev (api.typesafe.ai).
+/// A server with the System One shape: local or self-hosted Kev, or paid Jev (api.typesafe.ai).
 public struct SystemOneClient: DecisionProvider {
     public let source: Decision.Source
     let endpoint: URL
@@ -166,45 +169,68 @@ public enum JevReadiness: Equatable, Sendable {
     }
 }
 
-/// Local rules, then paid Jev (needs a key and a monthly cap; `JevGuard` refuses otherwise), then Ollama
-/// only if it is already answering on this Mac (never launched). Everything after the rules shares one
-/// time budget; when it runs out the caller gets nil and the LLM brain takes the request. The late call
-/// is never cancelled: a cancelled Jev request would leave its billing reservation uncertain.
-/// `constrained` (Low Power Mode or a hot Mac) skips Ollama so the Mac stays cool.
+/// Local rules, then optional Kev (local or self-hosted System One server, free), then paid Jev
+/// (needs a key and a monthly cap; `JevGuard` refuses otherwise), then Ollama only if it is already
+/// answering on this Mac (never launched). Everything after the rules shares one time budget; when it
+/// runs out the caller gets nil and the LLM brain takes the request. The late call is never cancelled:
+/// a cancelled Jev request would leave its billing reservation uncertain.
+/// `constrained` (Low Power Mode or a hot Mac) skips local models (local Kev and Ollama) so the Mac
+/// stays cool, while allowing a remote HTTPS Kev endpoint and cloud Jev.
 public struct DecisionRouter: Sendable {
     public var rules: (@Sendable (SystemOneRequest) -> Decision?)?
+    public var kev: DecisionProvider?
+    public var kevIsLocal = true
     public var jev: DecisionProvider?
     public var ollama: DecisionProvider?
     public var constrained = false
     /// Longest an instant command may delay the voice turn.
     public var budget: Duration = .milliseconds(600)
 
-    public init(rules: (@Sendable (SystemOneRequest) -> Decision?)? = nil, jev: DecisionProvider? = nil,
-                ollama: DecisionProvider? = nil, budget: Duration = .milliseconds(600)) {
-        self.rules = rules; self.jev = jev; self.ollama = ollama; self.budget = budget
+    public init(rules: (@Sendable (SystemOneRequest) -> Decision?)? = nil,
+                kev: DecisionProvider? = nil,
+                kevIsLocal: Bool = true,
+                jev: DecisionProvider? = nil,
+                ollama: DecisionProvider? = nil,
+                budget: Duration = .milliseconds(600)) {
+        self.rules = rules; self.kev = kev; self.kevIsLocal = kevIsLocal; self.jev = jev; self.ollama = ollama; self.budget = budget
     }
 
-    /// `forceJev` is the "Try with Jev" re-run: skip rules, still inside the local estimate cap.
-    public func decide(_ request: SystemOneRequest, forceJev: Bool = false) async -> Decision? {
+    /// `forceJev` is the "Try with Jev" re-run: skip rules and Kev, still inside the local estimate cap.
+    /// `forceKev` is the "Try with Kev" re-run: skip rules and target Kev directly.
+    public func decide(_ request: SystemOneRequest, forceJev: Bool = false, forceKev: Bool = false) async -> Decision? {
         if forceJev { return try? await jev?.decide(request) }
+        if forceKev { return try? await kev?.decide(request) }
         if let hit = rules?(request) { return hit }
-        let jev = jev, ollama = constrained ? nil : ollama
+        let kev = (constrained && kevIsLocal) ? nil : kev
+        let jev = jev
+        let ollama = constrained ? nil : ollama
+        let expired = DecisionExpired()
         let task = Task<Decision?, Never> {
+            if let kev, let local = try? await kev.decide(request) { return local }
+            guard !expired.isExpired else { return nil }
             if let paid = try? await jev?.decide(request) { return paid }
+            guard !expired.isExpired else { return nil }
             if let ollama, let fallback = try? await ollama.decide(request) { return fallback }
             return nil
         }
-        return await DecisionRace.first(task, within: budget)
+        return await DecisionRace.first(task, within: budget, onTimeout: { expired.mark() })
     }
 }
 
 /// Lets exactly one of the task result and the timer through; the task keeps running after a timeout.
 enum DecisionRace {
-    static func first<T: Sendable>(_ task: Task<T?, Never>, within limit: Duration) async -> T? {
+    static func first<T: Sendable>(_ task: Task<T?, Never>, within limit: Duration,
+                                   onTimeout: (@Sendable () -> Void)? = nil) async -> T? {
         await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
             let gate = DecisionOnce()
             Task { let value = await task.value; if gate.open() { continuation.resume(returning: value) } }
-            Task { try? await Task.sleep(for: limit); if gate.open() { continuation.resume(returning: nil) } }
+            Task {
+                try? await Task.sleep(for: limit)
+                if gate.open() {
+                    onTimeout?()
+                    continuation.resume(returning: nil)
+                }
+            }
         }
     }
 }
@@ -213,6 +239,13 @@ private final class DecisionOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     func open() -> Bool { lock.withLock { if done { return false }; done = true; return true } }
+}
+
+private final class DecisionExpired: @unchecked Sendable {
+    private let lock = NSLock()
+    private var expired = false
+    var isExpired: Bool { lock.withLock { expired } }
+    func mark() { lock.withLock { expired = true } }
 }
 
 public enum JevKey {
