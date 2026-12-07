@@ -869,7 +869,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_every_ci_app_compilation_has_a_diagnostic_barrier_before_upload(self):
         workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/build.yml").read_text()
         app = workflow.split("  app:\n", 1)[1].split("\n  extension:", 1)[0]
-        build = app.index('swift build; }')
+        build = app.index('swift build --build-tests --jobs 4; }')
         build_check = app.index('gate.py compiler-log --path "$RUNNER_TEMP/zeus-results/app/build.log"')
         tests = app.index("python3 qa/closed-loop/ci_motion_profile.py")
         bundle = app.index("scripts/bundle.sh")

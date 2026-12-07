@@ -206,7 +206,8 @@ final class FlingPairSession {
     func tick(_ now: Date) {
         guard !finished else { return }
         // A connection that never says hello is closed after the handshake time, whatever else is going on.
-        if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(now: now, handshaken: false) {
+        if !channel.handshaken, FlingTimeoutPolicy(connectedAt: channel.connectedAt, lastActivity: channel.lastActivity).shouldClose(
+            now: now, handshaken: false, handshakeTimeout: endpoint.hooks.handshakeTimeoutSeconds ?? FlingLimits.handshakeTimeout) {
             return abort()
         }
         guard var m = machine else { return }

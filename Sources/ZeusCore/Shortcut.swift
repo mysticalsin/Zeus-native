@@ -17,7 +17,30 @@ public struct ShortcutModifiers: OptionSet, Codable, Hashable, Sendable {
 
     /// The modifier a key code belongs to, if it is a modifier key.
     static func modifier(forKeyCode code: UInt16) -> ShortcutModifiers? {
-        keyCodes.first { $0.left == code || $0.right == code }?.0
+        switch code {
+        case 59, 62: .control
+        case 58, 61: .option
+        case 56, 60: .shift
+        case 55, 54: .command
+        case 63: .function
+        default: nil
+        }
+    }
+
+    /// The other physical key code of the same modifier (63 for Fn, matching `keyCodes`).
+    static func sibling(forKeyCode code: UInt16) -> UInt16? {
+        switch code {
+        case 59: 62
+        case 62: 59
+        case 58: 61
+        case 61: 58
+        case 56: 60
+        case 60: 56
+        case 55: 54
+        case 54: 55
+        case 63: 63
+        default: nil
+        }
     }
 
     var count: Int { rawValue.nonzeroBitCount }
@@ -308,6 +331,110 @@ public enum ShortcutEvent: Equatable, Sendable {
     case keyUp(keyCode: UInt16)
 }
 
+/// Stack-only lossless bitset for macOS keycodes 0..<128, with canonical nil-when-empty overflow for >= 128.
+struct KeyCodeBitSet: Equatable, Hashable, Sendable {
+    var lo: UInt64 = 0
+    var hi: UInt64 = 0
+    var extra: Set<UInt16>? = nil
+
+    var isEmpty: Bool { lo == 0 && hi == 0 && extra == nil }
+
+    func contains(_ code: UInt16) -> Bool {
+        if code < 64 { return lo & (UInt64(1) &<< code) != 0 }
+        if code < 128 { return hi & (UInt64(1) &<< (code &- 64)) != 0 }
+        return extra?.contains(code) ?? false
+    }
+
+    mutating func insert(_ code: UInt16) {
+        if code < 64 {
+            lo |= UInt64(1) &<< code
+        } else if code < 128 {
+            hi |= UInt64(1) &<< (code &- 64)
+        } else if extra == nil {
+            extra = [code]
+        } else {
+            extra!.insert(code)
+        }
+    }
+
+    @discardableResult
+    mutating func remove(_ code: UInt16) -> Bool {
+        if code < 64 {
+            let bit = UInt64(1) &<< code
+            if lo & bit == 0 { return false }
+            lo &= ~bit
+            return true
+        }
+        if code < 128 {
+            let bit = UInt64(1) &<< (code &- 64)
+            if hi & bit == 0 { return false }
+            hi &= ~bit
+            return true
+        }
+        guard extra != nil, extra!.remove(code) != nil else { return false }
+        if extra!.isEmpty { extra = nil }
+        return true
+    }
+
+    mutating func removeAll() {
+        lo = 0
+        hi = 0
+        extra = nil
+    }
+
+    mutating func formIntersection(_ live: Set<UInt16>) {
+        if isEmpty { return }
+        if live.isEmpty { removeAll(); return }
+        var maskLo: UInt64 = 0
+        var maskHi: UInt64 = 0
+        var hasExtra = false
+        for code in live {
+            if code < 64 { maskLo |= UInt64(1) &<< code }
+            else if code < 128 { maskHi |= UInt64(1) &<< (code &- 64) }
+            else { hasExtra = true }
+        }
+        lo &= maskLo
+        hi &= maskHi
+        if extra != nil {
+            if hasExtra {
+                extra!.formIntersection(live)
+                if extra!.isEmpty { extra = nil }
+            } else {
+                extra = nil
+            }
+        }
+    }
+
+    func hasOther(besides code: UInt16) -> Bool {
+        if code < 64 { return (lo & ~(UInt64(1) &<< code)) != 0 || hi != 0 || extra != nil }
+        if code < 128 { return lo != 0 || (hi & ~(UInt64(1) &<< (code &- 64))) != 0 || extra != nil }
+        if lo != 0 || hi != 0 { return true }
+        guard let extra else { return false }
+        return extra.count > (extra.contains(code) ? 1 : 0)
+    }
+
+    func hasOther(besides code: UInt16?) -> Bool {
+        if let code { return hasOther(besides: code) }
+        return !isEmpty
+    }
+
+    var asSet: Set<UInt16> {
+        if lo == 0 && hi == 0 { return extra ?? [] }
+        var out: Set<UInt16> = extra ?? []
+        var bits = lo
+        while bits != 0 {
+            out.insert(UInt16(bits.trailingZeroBitCount))
+            bits &= bits &- 1
+        }
+        bits = hi
+        while bits != 0 {
+            out.insert(UInt16(bits.trailingZeroBitCount) &+ 64)
+            bits &= bits &- 1
+        }
+        return out
+    }
+}
+
 /// Tracks which keys are down from the event stream (no polling) and says whether a shortcut is held.
 public struct ShortcutState: Sendable, Equatable, Hashable {
     public private(set) var modifiers: ShortcutModifiers = []
@@ -315,12 +442,15 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
     /// and the Command of a pasted shortcut change nothing here; `modifiers` (which a key-down overwrites) stays as it
     /// is for `isHeld`. `KeyFacts` reads this one.
     public private(set) var flagModifiers: ShortcutModifiers = []
-    public private(set) var deviceKeys: Set<UInt16> = []
-    public private(set) var keysDown: Set<UInt16> = []
+    var deviceKeyBits = KeyCodeBitSet()
+    var keysDownBits = KeyCodeBitSet()
+    var spoilerBits = KeyCodeBitSet()
+    public var deviceKeys: Set<UInt16> { deviceKeyBits.asSet }
+    public var keysDown: Set<UInt16> { keysDownBits.asSet }
     /// The codes of the normal keys pressed while modifiers were down; cleared when every modifier is up. The chord is
     /// not "alone" until then.
-    public private(set) var spoilers: Set<UInt16> = []
-    public var spoiled: Bool { !spoilers.isEmpty }
+    public var spoilers: Set<UInt16> { spoilerBits.asSet }
+    public var spoiled: Bool { !spoilerBits.isEmpty }
 
     public init() {}
 
@@ -328,8 +458,19 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
         switch event {
         case .flags(let code, let mods): flagsChanged(keyCode: code, modifiers: mods)
         case .keyDown(let code, let mods): keyDown(keyCode: code, modifiers: mods)
-        case .keyUp(let code): keysDown.remove(code)
+        case .keyUp(let code): keysDownBits.remove(code)
         }
+    }
+
+    private static func clearUnheldModifierBits(_ bits: inout KeyCodeBitSet, keeping mods: ShortcutModifiers) {
+        guard bits.lo != 0 else { return }
+        var clearMask: UInt64 = 0
+        if !mods.contains(.control)  { clearMask |= (UInt64(1) &<< 59) | (UInt64(1) &<< 62) }
+        if !mods.contains(.option)   { clearMask |= (UInt64(1) &<< 58) | (UInt64(1) &<< 61) }
+        if !mods.contains(.shift)    { clearMask |= (UInt64(1) &<< 56) | (UInt64(1) &<< 60) }
+        if !mods.contains(.command)  { clearMask |= (UInt64(1) &<< 55) | (UInt64(1) &<< 54) }
+        if !mods.contains(.function) { clearMask |= (UInt64(1) &<< 63) }
+        bits.lo &= ~clearMask
     }
 
     private mutating func flagsChanged(keyCode: UInt16, modifiers mods: ShortcutModifiers) {
@@ -347,22 +488,20 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
         // whether a sibling is also tracked down: only then does a repeat mean "this one let
         // go"; alone, a repeat is just a resend and must not clear the hold.
         if let flag = ShortcutModifiers.modifier(forKeyCode: keyCode), mods.contains(flag) {
-            let sibling = ShortcutModifiers.keyCodes.first { $0.0 == flag }.map { $0.left == keyCode ? $0.right : $0.left }
-            if deviceKeys.contains(keyCode), let sibling, deviceKeys.contains(sibling) {
-                deviceKeys.remove(keyCode)
+            if deviceKeyBits.contains(keyCode), let sibling = ShortcutModifiers.sibling(forKeyCode: keyCode),
+               deviceKeyBits.contains(sibling) {
+                deviceKeyBits.remove(keyCode)
             } else {
-                deviceKeys.insert(keyCode)
+                deviceKeyBits.insert(keyCode)
             }
         }
         // Keys of a modifier that is no longer down are up, whatever events were missed.
-        for (flag, left, right) in ShortcutModifiers.keyCodes where !mods.contains(flag) {
-            deviceKeys.remove(left); deviceKeys.remove(right)
-        }
-        if mods.isEmpty { spoilers = [] }
+        Self.clearUnheldModifierBits(&deviceKeyBits, keeping: mods)
+        if mods.isEmpty { spoilerBits.removeAll() }
     }
 
     private mutating func keyDown(keyCode: UInt16, modifiers mods: ShortcutModifiers) {
-        keysDown.insert(keyCode)
+        keysDownBits.insert(keyCode)
         modifiers = mods
         // Regression (QA7 P0 item J, real E2E): "spoiled" is meant for a normal key joining a
         // chord *we* are tracking as held (`aKeyPressedDuringTheChordSpoilsIt`) -- it must not
@@ -376,7 +515,7 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
         // auto-insert paste "spoiled" every dictation key-down after it). `deviceKeys` is only
         // ever populated by real flagsChanged holds, so its emptiness is the right signal for
         // "nothing we're tracking is actually down right now".
-        if !mods.isEmpty, !deviceKeys.isEmpty { spoilers.insert(keyCode) }
+        if !mods.isEmpty, !deviceKeyBits.isEmpty { spoilerBits.insert(keyCode) }
     }
 
     public mutating func reset() { self = ShortcutState() }
@@ -387,7 +526,7 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
     /// still held stays held, so a key that was let go and pressed again is a new press, not a continuation.
     public mutating func resync(to live: ShortcutModifiers) {
         adopt(modifiers: live)
-        keysDown.removeAll()
+        keysDownBits.removeAll()
     }
 
     /// Takes the modifiers the system reports now and leaves the ordinary keys as they are: what a flags event that is
@@ -395,17 +534,15 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
     public mutating func adopt(modifiers live: ShortcutModifiers) {
         modifiers = live
         flagModifiers = live
-        for (flag, left, right) in ShortcutModifiers.keyCodes where !live.contains(flag) {
-            deviceKeys.remove(left); deviceKeys.remove(right)
-        }
-        if live.isEmpty { spoilers = [] }
+        Self.clearUnheldModifierBits(&deviceKeyBits, keeping: live)
+        if live.isEmpty { spoilerBits.removeAll() }
     }
 
     /// Forgets the ordinary keys the system no longer reports down: a key-up that no monitor saw (Tab out of a username
     /// field into a password field turns secure input on before Tab comes up). `keysDown` is otherwise cleared only by a
     /// key-up, so one such key would read as a foreign key for every voice key until it was pressed and let go again.
     /// Modifiers are left alone: `resync` takes them from the system.
-    public mutating func prune(keysDown live: Set<UInt16>) { keysDown.formIntersection(live) }
+    public mutating func prune(keysDown live: Set<UInt16>) { keysDownBits.formIntersection(live) }
 
     /// `exact`: nothing else may be down (the normal case). Otherwise extra modifiers are allowed,
     /// which the shared hold-to-dictate / double-tap-to-talk key needs.
@@ -417,10 +554,10 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
         let wanted = shortcut.modifiers
         let modsMatch = exact ? held == wanted : held.isSuperset(of: wanted)
         guard modsMatch else { return false }
-        if let code = shortcut.keyCode { return keysDown.contains(code) }
-        if exact, spoiled || !keysDown.isEmpty { return false }
+        if let code = shortcut.keyCode { return keysDownBits.contains(code) }
+        if exact, spoiled || !keysDownBits.isEmpty { return false }
         guard shortcut.side != .any, let entry = ShortcutModifiers.keyCodes.first(where: { $0.0 == wanted }) else { return true }
-        return deviceKeys.contains(shortcut.side == .right ? entry.right : entry.left)
+        return deviceKeyBits.contains(shortcut.side == .right ? entry.right : entry.left)
     }
 }
 

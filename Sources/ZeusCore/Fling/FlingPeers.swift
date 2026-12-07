@@ -55,9 +55,9 @@ public struct FlingTimeoutPolicy: Sendable {
     public var lastActivity: Date
     public init(connectedAt: Date, lastActivity: Date) { self.connectedAt = connectedAt; self.lastActivity = lastActivity }
     /// 10 s to finish the handshake, then 30 s without traffic.
-    public func shouldClose(now: Date, handshaken: Bool) -> Bool {
+    public func shouldClose(now: Date, handshaken: Bool, handshakeTimeout: TimeInterval = FlingLimits.handshakeTimeout) -> Bool {
         handshaken ? now.timeIntervalSince(lastActivity) >= FlingLimits.idleTimeout
-                   : now.timeIntervalSince(connectedAt) >= FlingLimits.handshakeTimeout
+                   : now.timeIntervalSince(connectedAt) >= handshakeTimeout
     }
 }
 

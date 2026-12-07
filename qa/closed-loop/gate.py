@@ -328,9 +328,11 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
     native = native_evidence_module()
     native_definitions = [row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS]
     compiled = None
+    native_file_cache = {}
     if native_jobs is not None:
         compiled = native.validate_discovery_receipt(result.get("native_discovery"), root, result["source_snapshot_sha256"],
-                                                     native_definitions, result.get("repository"), result.get("output_directory"), repo=repo)
+                                                     native_definitions, result.get("repository"), result.get("output_directory"),
+                                                     repo=repo, _file_cache=native_file_cache)
     elif "native_discovery" in result:
         raise ValueError("native discovery is only valid with a verified full macOS build")
     if type(result.get("release_ready")) is not bool:
@@ -370,7 +372,7 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
         if definition["kind"] in native.NATIVE_KINDS:
             validate_native_command(check["command"], definition, native_jobs, result["output_directory"], ident, result["repository"])
             metrics = native.validate_run_receipt(check, root, compiled, [definition], native_jobs,
-                                                  result["repository"], result["output_directory"], repo=repo)
+                                                  result["repository"], result["output_directory"], repo=repo, _file_cache=native_file_cache)
             count += metrics["tests"]
             continue
         count += tests

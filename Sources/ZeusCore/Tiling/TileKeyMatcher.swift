@@ -79,7 +79,7 @@ extension TileAction {
 /// codes of presses already taken, so each one can be paired with its key-up.
 public struct TileKeyMatcher: Sendable {
     /// Key codes whose key-down was consumed and whose key-up has not come yet.
-    private var consumed: Set<UInt16> = []
+    private var consumed = KeyCodeBitSet()
 
     public init() {}
 
@@ -93,7 +93,7 @@ public struct TileKeyMatcher: Sendable {
         switch event.phase {
         case .up:
             // The key-up of a press we took goes with it, whatever the gate says now.
-            return consumed.remove(event.keyCode) != nil ? .consume(nil) : .passThrough
+            return consumed.remove(event.keyCode) ? .consume(nil) : .passThrough
 
         case .down where event.isRepeat:
             // A repeat belongs to a press we took, or it is the app's. A chord is never started by a repeat.

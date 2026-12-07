@@ -1,5 +1,6 @@
 """Qualified Swift Testing wire-v0 evidence; compilation or totals never imply execution."""
 from collections import Counter
+import functools
 import json
 from pathlib import Path
 import re
@@ -9,6 +10,15 @@ from contracts import (ROOT, Invalid, digest, fields, require, runnable_function
                        load, source_snapshot, validate_native_build)
 
 NATIVE_KINDS = {"native-fixture", "native-module"}
+
+_FILE_ID_RE = re.compile(r"Zeus(?:Core|App)Tests/[A-Za-z_0-9.-]+\.swift")
+_FUNC_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+_TEST_DECL_RE = re.compile(r"(?m)^[ \t]*(?:@MainActor[ \t]+)?@Test\b(?:(?!\bfunc\b)[\s\S])*?\bfunc\s+([A-Za-z_][A-Za-z_0-9]*)\s*\(")
+
+
+@functools.lru_cache(maxsize=512)
+def _compiled_selector(pattern):
+    return re.compile(pattern)
 
 
 def partitions(definitions):
@@ -45,7 +55,7 @@ def selector(definitions):
 
 
 def selected(test_id, definitions):
-    return any(re.match(selector([definition]), test_id) for definition in definitions)
+    return any(_compiled_selector(selector([definition])).match(test_id) is not None for definition in definitions)
 
 
 def stream(path):
@@ -70,31 +80,47 @@ def stream(path):
     return rows
 
 
-def descriptor(payload, repo, recorded_root, *, require_cases=True):
+def _source_metadata(path, file_key, file_cache):
+    cached = file_cache.get(file_key) if file_cache is not None else None
+    if cached is not None:
+        return cached
+    require(path.is_file() and not path.is_symlink(), "compiled test source is absent or redirected")
+    source = path.read_text()
+    runnable_list = runnable_functions(source)
+    runnable_set = set(runnable_list)
+    line_count = len(source.splitlines())
+    match_counts = Counter()
+    last_pos = 0
+    last_line = 1
+    for declaration in _TEST_DECL_RE.finditer(source):
+        offset = declaration.start() + declaration.group().index("@Test") + 1
+        last_line += source.count("\n", last_pos, offset)
+        last_pos = offset
+        match_counts[(declaration.group(1), last_line, offset - source.rfind("\n", 0, offset))] += 1
+    cached = (runnable_list, runnable_set, line_count, match_counts)
+    if file_cache is not None:
+        file_cache[file_key] = cached
+    return cached
+
+
+def descriptor(payload, repo, recorded_root, *, require_cases=True, _file_cache=None):
     require(payload.get("kind") == "function", "expected compiled function")
     ident, name, location = payload.get("id"), payload.get("name"), payload.get("sourceLocation")
     require(type(ident) is str and type(name) is str and type(location) is dict, "compiled test identity missing")
     file_id = location.get("fileID")
-    require(type(file_id) is str and re.fullmatch(r"Zeus(?:Core|App)Tests/[A-Za-z_0-9.-]+\.swift", file_id), "unexpected compiled test fileID")
+    require(type(file_id) is str and _FILE_ID_RE.fullmatch(file_id), "unexpected compiled test fileID")
     file = "Tests/" + file_id
     path = repo / file
-    require(path.is_file() and not path.is_symlink(), "compiled test source is absent or redirected")
     line, column = location.get("line"), location.get("column")
     require(type(line) is int and line > 0 and type(column) is int and column > 0, "compiled test source location invalid")
     require(type(location.get("_filePath")) is str and Path(location["_filePath"]) == Path(recorded_root) / file,
             "compiled file path does not match the recorded checkout and fileID")
     function = name.split("(", 1)[0]
-    require(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", function) and "(" in name, "compiled test function name invalid")
-    source = path.read_text()
-    require(function in runnable_functions(source), "compiled function is not an actual current @Test declaration")
-    require(line <= len(source.splitlines()), "compiled source location is outside the current file")
-    declarations = re.finditer(r"(?m)^[ \t]*(?:@MainActor[ \t]+)?@Test\b(?:(?!\bfunc\b)[\s\S])*?\bfunc\s+([A-Za-z_][A-Za-z_0-9]*)\s*\(", source)
-    matches = []
-    for declaration in declarations:
-        offset = declaration.start() + declaration.group().index("@Test") + 1
-        matches.append((declaration.group(1), source.count("\n", 0, offset) + 1,
-                        offset - source.rfind("\n", 0, offset)))
-    require(matches.count((function, line, column)) == 1, "compiled test location does not identify its exact current @Test attribute")
+    require(_FUNC_NAME_RE.fullmatch(function) and "(" in name, "compiled test function name invalid")
+    _, runnable_set, line_count, match_counts = _source_metadata(path, file, _file_cache)
+    require(function in runnable_set, "compiled function is not an actual current @Test declaration")
+    require(line <= line_count, "compiled source location is outside the current file")
+    require(match_counts[(function, line, column)] == 1, "compiled test location does not identify its exact current @Test attribute")
     module = file_id.split("/")[0]
     require((ident.startswith(module + ".") or ident.startswith(module + "/"))
             and ident.endswith("/" + path.name + f":{line}:{column}")
@@ -115,9 +141,12 @@ def descriptor(payload, repo, recorded_root, *, require_cases=True):
             "parameterized": parameterized, "parameter_cases": sorted(ids)}
 
 
-def discovery(path, definitions, repo=ROOT, recorded_root=None):
+def discovery(path, definitions, repo=ROOT, recorded_root=None, *, _file_cache=None):
     recorded_root = str(repo) if recorded_root is None else recorded_root
     require(Path(recorded_root).is_absolute(), "discovery checkout must be absolute")
+    all_matcher = _compiled_selector(selector(definitions))
+    def_matchers = [_compiled_selector(selector([definition])) for definition in definitions]
+    file_cache = {} if _file_cache is None else _file_cache
     functions, suites = {}, set()
     for row in stream(path):
         require(row["kind"] == "test", "discovery must contain declarations only")
@@ -129,12 +158,12 @@ def discovery(path, definitions, repo=ROOT, recorded_root=None):
             suites.add(ident)
         else:
             require(payload.get("kind") == "function", "unknown discovery declaration")
-            if selected(ident, definitions):
+            if all_matcher.match(ident) is not None:
                 require(ident not in functions, "duplicate compiled test ID")
-                functions[ident] = descriptor(payload, repo, recorded_root, require_cases=False)
+                functions[ident] = descriptor(payload, repo, recorded_root, require_cases=False, _file_cache=file_cache)
     require(functions, "selection has no compiled tests")
-    for definition in definitions:
-        require(any(selected(ident, [definition]) for ident in functions), "mapped native selection has no compiled tests")
+    for matcher in def_matchers:
+        require(any(matcher.match(ident) is not None for ident in functions), "mapped native selection has no compiled tests")
     # `list` omits implicit structs without @Suite, even though execution emits
     # their suite lifecycle. Authorize only containers already named by selected
     # compiler-discovered functions, including enclosing nested containers.
@@ -144,18 +173,24 @@ def discovery(path, definitions, repo=ROOT, recorded_root=None):
     if any(row["kind"] == "native-module" for row in definitions):
         # The current source inventory is a completeness check, never an executed
         # count. Conditional/unsupported declarations fail closed for review.
-        expected = Counter((str(path.relative_to(repo)), name)
-                           for path in (repo / "Tests/ZeusCoreTests").glob("*.swift")
-                           for name in runnable_functions(path.read_text()))
+        expected = Counter()
+        for source_path in (repo / "Tests/ZeusCoreTests").glob("*.swift"):
+            rel = str(source_path.relative_to(repo))
+            cached = file_cache.get(rel)
+            names = cached[0] if cached is not None else runnable_functions(source_path.read_text())
+            for name in names:
+                expected[(rel, name)] += 1
         actual = Counter((row["file"], row["function"]) for row in functions.values()
                          if row["file"].startswith("Tests/ZeusCoreTests/"))
         require(expected and actual == expected, "compiled Core discovery omitted or invented current @Test declarations")
     return {"functions": functions, "suites": suites}
 
 
-def execution(path, compiled, definitions, repo=ROOT, recorded_root=None):
+def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _file_cache=None):
     recorded_root = str(repo) if recorded_root is None else recorded_root
-    expected = {ident: row for ident, row in compiled["functions"].items() if selected(ident, definitions)}
+    all_matcher = _compiled_selector(selector(definitions))
+    file_cache = {} if _file_cache is None else _file_cache
+    expected = {ident: row for ident, row in compiled["functions"].items() if all_matcher.match(ident) is not None}
     require(expected, "native execution has no selected discovery identities")
     allowed_suites = {suite for suite in compiled["suites"]
                       if any(ident.startswith(suite + "/") or ident.startswith(suite + ".") for ident in expected)}
@@ -170,7 +205,7 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None):
             if payload.get("kind") == "suite":
                 require(payload.get("id") in compiled["suites"], "execution invented a suite")
             else:
-                item = descriptor(payload, repo, recorded_root)
+                item = descriptor(payload, repo, recorded_root, _file_cache=file_cache)
                 require(item["id"] in expected, "execution declaration is not a selected compiled identity")
                 discovered = expected[item["id"]]
                 require({k: v for k, v in item.items() if k != "parameter_cases"}
@@ -278,7 +313,7 @@ def run_command(definitions, jobs, output_directory, ident, recorded_repo=ROOT):
             "--event-stream-version", "0"]
 
 
-def validate_discovery_receipt(receipt, root, source_hash, definitions, recorded_repo, recorded_output, repo=ROOT):
+def validate_discovery_receipt(receipt, root, source_hash, definitions, recorded_repo, recorded_output, repo=ROOT, *, _file_cache=None):
     fields(receipt, {"status", "command", "exit_code", "source_snapshot_sha256", "artifacts", "duration_seconds"}, {"reason"})
     require(receipt["status"] == "passed" and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0,
             "native discovery did not succeed")
@@ -289,10 +324,10 @@ def validate_discovery_receipt(receipt, root, source_hash, definitions, recorded
     files = {item.get("path"): artifact(root, item) for item in receipt["artifacts"]}
     require(len(files) == len(receipt["artifacts"]) == 2
             and set(files) == {"native-discovery/test.log", "native-discovery/events.jsonl"}, "discovery artifact set differs")
-    return discovery(files["native-discovery/events.jsonl"], definitions, repo, recorded_repo)
+    return discovery(files["native-discovery/events.jsonl"], definitions, repo, recorded_repo, _file_cache=_file_cache)
 
 
-def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, recorded_output, repo=ROOT):
+def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, recorded_output, repo=ROOT, *, _file_cache=None):
     require(row.get("status") == "passed" and type(row.get("exit_code")) is int and row["exit_code"] == 0,
             "native execution did not succeed")
     ident = row["id"]
@@ -305,7 +340,7 @@ def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, 
             "native artifact is outside its checker")
     if native_app_host.selected(definitions):
         native_app_host.validate_artifacts(files, ident)
-    metrics = execution(files[ident + "/events.jsonl"], compiled, definitions, repo, recorded_repo)
+    metrics = execution(files[ident + "/events.jsonl"], compiled, definitions, repo, recorded_repo, _file_cache=_file_cache)
     count, suites, _ = swift_summary(files[ident + "/test.log"].read_text(), 0)
     require((count, suites) == (metrics["tests"], metrics["suites"]), "native summary differs from qualified execution")
     for key in ("tests", "suites", "parameter_cases", "passed_cases"):
@@ -316,16 +351,17 @@ def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, 
     return metrics
 
 
-def validate_partition_receipts(rows, root, compiled, definitions, jobs, recorded_repo, recorded_output, repo=ROOT):
+def validate_partition_receipts(rows, root, compiled, definitions, jobs, recorded_repo, recorded_output, repo=ROOT, *, _file_cache=None):
     ordered = partitions(definitions)
     require(type(rows) is list and len(rows) == len(ordered), "native partition receipts are missing or duplicated")
     require([row.get("id") if type(row) is dict else None for row in rows] == [row["id"] for row in ordered],
             "native partition order or selection changed")
+    file_cache = {} if _file_cache is None else _file_cache
     passed = {}
     totals = {"tests": 0, "suites": 0, "parameter_cases": 0}
     for row, definition in zip(rows, ordered):
         require(row.get("kind") == definition["kind"], "native partition kind changed")
-        metrics = validate_run_receipt(row, root, compiled, [definition], jobs, recorded_repo, recorded_output, repo)
+        metrics = validate_run_receipt(row, root, compiled, [definition], jobs, recorded_repo, recorded_output, repo, _file_cache=file_cache)
         for case in metrics["passed_cases"]:
             require(case["id"] not in passed, "native partitions executed a test more than once")
             passed[case["id"]] = case
@@ -356,20 +392,22 @@ def validate_receipt(root, expected_sha, head_sha, definitions, repo=ROOT):
     require(manifest == source_snapshot(repo, root) and result["source_snapshot_sha256"] == manifest.get("sha256"),
             "native source snapshot differs from current checkout")
     validate_native_build(result["native_build"], root, result["source_snapshot_sha256"])
+    file_cache = {}
     compiled = validate_discovery_receipt(result["native_discovery"], root, result["source_snapshot_sha256"],
-                                           definitions, result["repository"], result["output_directory"], repo)
+                                           definitions, result["repository"], result["output_directory"], repo, _file_cache=file_cache)
     metrics = validate_partition_receipts(result["native_runs"], root, compiled, definitions,
-                                          result["native_build"]["command"][4], result["repository"], result["output_directory"], repo)
+                                          result["native_build"]["command"][4], result["repository"], result["output_directory"], repo, _file_cache=file_cache)
     fields(result["native_summary"], {"tests", "suites", "parameter_cases", "passed_cases"})
     require(all(type(result["native_summary"][key]) is int for key in ("tests", "suites", "parameter_cases"))
             and result["native_summary"] == metrics, "native summary differs from the verified partition union")
     native_ids = {definition["id"] for definition in definitions}
+    passed_index = case_index(metrics["passed_cases"])
     for feature in load(repo / "qa/feature-map.json")["features"]:
         for obligation in feature["obligations"]:
             if obligation["check"] in native_ids:
                 for case in obligation["cases"]:
-                    case_passed(case, metrics["passed_cases"])
+                    case_passed(case, metrics["passed_cases"], _index=passed_index)
     for regression in load(repo / "qa/regressions.json")["regressions"]:
         if regression["check"] in native_ids:
-            case_passed(regression["guard"], metrics["passed_cases"])
+            case_passed(regression["guard"], metrics["passed_cases"], _index=passed_index)
     return metrics

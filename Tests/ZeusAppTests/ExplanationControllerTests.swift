@@ -92,7 +92,8 @@ struct ExplanationControllerTests {
         let provider = Provider()
         let controller: ExplanationController
         init(store: ExplanationHistoryStore? = nil, storeFactory: (() throws -> ExplanationHistoryStore)? = nil,
-             speech: (any SpeechOutputProvider)? = nil, player suppliedPlayer: ExplanationAudioPlayer? = nil) {
+             speech: (any SpeechOutputProvider)? = nil, player suppliedPlayer: ExplanationAudioPlayer? = nil,
+             saveDebounce: Duration = .milliseconds(250)) {
             let calls = calls, provider = provider, diagnosticClock = diagnosticClock
             let context = ExplanationScreenContext(services: .init(
                 hasPermission: { calls.screens += 1; return false },
@@ -105,7 +106,7 @@ struct ExplanationControllerTests {
             controller = ExplanationController(provider: provider, speechProvider: speech ?? Output(calls), player: player,
                 microphone: microphone, screenContext: context, store: store, storeFactory: storeFactory,
                 acquireAudio: { calls.acquired += 1 }, releaseAudio: { calls.released += 1 },
-                diagnosticsClock: { diagnosticClock.read() },
+                diagnosticsClock: { diagnosticClock.read() }, saveDebounce: saveDebounce,
                 processSample: { (1, 1_024) })
         }
         func open(captions: Bool = true, id: UUID = UUID()) async {
@@ -580,7 +581,7 @@ struct ExplanationControllerTests {
             .appendingPathComponent("zeus-controller-retained-capacity-" + UUID().uuidString)
         let fault = CommitFault()
         let store = try ExplanationHistoryStore(root: root, faultHook: { try fault.check($0) })
-        let fixture = Fixture(store: store), controller = fixture.controller
+        let fixture = Fixture(store: store, saveDebounce: .milliseconds(5)), controller = fixture.controller
         let first = UUID()
         try await withOwnedHistoryFixture(fixture, root: root) {
             var retained: ExplanationHistory?

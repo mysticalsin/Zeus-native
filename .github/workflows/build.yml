@@ -75,6 +75,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             crates/zeus-visual/target
+            crates/zeus-utils/target
             Sources/CZeusVisual/lib
           key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
           restore-keys: |
@@ -93,9 +94,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
           restore-keys: |
-            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-
             zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
           save-always: true
       - name: Cache Chrome extension build layer
@@ -121,7 +123,7 @@ jobs:
       - name: Native build
         id: build
         run: |
-          { xcodebuild -version && swift --version && swift build; } 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/build.log"
+          { xcodebuild -version && swift --version && swift build --build-tests --jobs 4; } 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/build.log"
           python3 qa/closed-loop/gate.py compiler-log --path "$RUNNER_TEMP/zeus-results/app/build.log"
       - name: All Core tests and reviewed app fixtures (no consent requests or capture)
         id: test
@@ -199,7 +201,7 @@ jobs:
       - name: Bundle local preview (ad-hoc only; no credentials)
         id: bundle
         run: |
-          CONFIG=debug SIGN_IDENTITY=- RELEASE=0 scripts/bundle.sh 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/bundle.log"
+          CONFIG=debug SIGN_IDENTITY=- RELEASE=0 ZEUS_BUNDLE_BUILD_TESTS=1 scripts/bundle.sh 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/bundle.log"
           python3 qa/closed-loop/gate.py compiler-log --path "$RUNNER_TEMP/zeus-results/app/bundle.log"
       - name: Preserve preview bundle metadata
         id: archive
@@ -281,6 +283,7 @@ jobs:
       - name: Select Xcode 26.3
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
       - name: Cache Rust visual staticlib layer
+        if: env.ZEUS_FEATURE_MODE == 'full'
         uses: actions/cache@v4
         with:
           path: |
@@ -288,6 +291,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             crates/zeus-visual/target
+            crates/zeus-utils/target
             Sources/CZeusVisual/lib
           key: zeus-visual-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/zeus-visual/Cargo.lock') }}-${{ hashFiles('crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'tools/hide-visual-personality.sh', 'tools/rename-personality-object.py', 'scripts/build-visual-lib.sh') }}
           restore-keys: |
@@ -295,8 +299,10 @@ jobs:
             zeus-visual-${{ runner.os }}-${{ runner.arch }}-
           save-always: true
       - name: Visual math library
+        if: env.ZEUS_FEATURE_MODE == 'full'
         run: bash scripts/build-visual-lib.sh
       - name: Cache SwiftPM package downloads
+        if: env.ZEUS_FEATURE_MODE == 'full'
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/org.swift.swiftpm
@@ -305,29 +311,21 @@ jobs:
             zeus-spm-pkgs-${{ runner.os }}-${{ runner.arch }}-
           save-always: true
       - name: Cache SwiftPM incremental build layer
+        if: env.ZEUS_FEATURE_MODE == 'full'
         uses: actions/cache@v4
         with:
           path: .build
-          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
+          key: zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-${{ hashFiles('Tests/**') }}
           restore-keys: |
-            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-${{ hashFiles('Sources/**', '!Sources/CZeusVisual/lib/**', 'qa/native-app-host/**', 'qa/fling-peer/**') }}-
+            zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ hashFiles('Sources/ZeusCore/**', 'Sources/ZeusFling/**', 'Sources/ZeusObjCGuard/**', 'Sources/ZeusWhisperKit/**', 'crates/zeus-visual/Cargo.lock', 'crates/zeus-visual/Cargo.toml', 'crates/zeus-visual/src/**', 'crates/zeus-utils/Cargo.toml', 'crates/zeus-utils/src/**') }}-
             zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
-          save-always: true
-      - name: Cache portable-core SwiftPM scratch layers
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/zeus-portable-scratch
-          key: zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-${{ hashFiles('Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**', 'Sources/zeus-bridge/main.swift', 'Sources/Zeus/Wiki/WikiMCPExport.swift', 'Sources/Zeus/BrowserAgent/MCPStdioClient.swift', 'Sources/Zeus/BrowserAgent/MCPPipeIO.swift', 'Tests/ZeusAppTests/MemoryMCPTransportTests.swift') }}
-          restore-keys: |
-            zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py') }}-
-            zeus-portable-xcode26.3-${{ runner.os }}-${{ runner.arch }}-
           save-always: true
       - name: Run current-source feature map
         id: map
         env:
           # Full mode uses the same explicit synthetic-fixture interpreter.
           ZEUS_TEST_PYTHON_EXECUTABLE: /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3
-          ZEUS_PORTABLE_SCRATCH_ROOT: ~/Library/Caches/zeus-portable-scratch
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
           # The film suite applies the disposable hosted normal-motion profile inside run.py and restores it.

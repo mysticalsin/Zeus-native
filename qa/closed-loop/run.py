@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run fresh, source-bound Zeus checks. Full mode fails every unproved obligation."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -12,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import ci_motion_profile
 import native_evidence as native
@@ -130,11 +132,13 @@ def cleanup_owned_command(process, stream):
         signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
 
 
-def execute(command, log, timeout, environment=None):
+def execute(command, log, timeout, environment=None, *, _cancel_event=None):
     started = time.monotonic()
     with log.open("w") as stream:
         process = None
         try:
+            if _cancel_event is not None and _cancel_event.is_set():
+                raise KeyboardInterrupt("check execution cancelled")
             # Auto-reaping or a custom SIGCHLD handler can lose the actual exit
             # status before Popen polls it. Do not launch under that ambiguity.
             if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
@@ -146,6 +150,8 @@ def execute(command, log, timeout, environment=None):
             # is outside the deadline. A blocked OS spawn is not a bounded claim.
             deadline = time.monotonic() + timeout
             while True:
+                if _cancel_event is not None and _cancel_event.is_set():
+                    raise KeyboardInterrupt("check execution cancelled")
                 code = process.poll()
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -238,13 +244,72 @@ def compile_native(args, output, source_hash):
 
 def run_checks(definitions, args, output, portable, result):
     native_definitions = [row for row in definitions if row["kind"] in native.NATIVE_KINDS]
+    if args.mode == "development" and args.jobs > 1:
+        runnable_kinds = {"selftests", "release-mocks", "portable"}
+        runnable = [i for i, d in enumerate(definitions) if d["kind"] in runnable_kinds]
+        if len(runnable) > 1:
+            workers = min(args.jobs, 3, len(runnable))
+            portable_jobs = max(1, (args.jobs + workers - 1) // workers)
+            rows = [None] * len(definitions)
+            # Launch longer Python suites first so they overlap with portable Swift groups.
+            priority = {"selftests": 0, "release-mocks": 1, "portable": 2}
+            ordered = sorted(runnable, key=lambda idx: (priority[definitions[idx]["kind"]], idx))
+            cancel_event = threading.Event()
+            pool = ThreadPoolExecutor(max_workers=workers)
+            try:
+                futures = {pool.submit(run_check, definitions[i], args, output, portable,
+                                       _portable_jobs=portable_jobs, _cancel_event=cancel_event): i for i in ordered}
+                for i, definition in enumerate(definitions):
+                    if definition["kind"] not in runnable_kinds:
+                        rows[i] = run_check(definition, args, output, portable, None, None, native_definitions)
+                for future, idx in futures.items():
+                    rows[idx] = future.result()
+            except BaseException:
+                cancel_event.set()
+                pool.shutdown(wait=True, cancel_futures=True)
+                raise
+            else:
+                pool.shutdown(wait=True)
+            result["checks"].extend(rows)
+            return
+    prevalidated_compiled = None
+    verified_source_hash = None
+    file_cache = None
+    host_runtime = None
+    host_provenance = None
     for definition in definitions:
         if definition["kind"] in native.NATIVE_KINDS and args.mode == "full" and platform.system() == "Darwin" and "native_build" not in result:
             result["native_build"] = compile_native(args, output, result["source_snapshot_sha256"])
             if result["native_build"]["status"] == "passed":
                 result["native_discovery"] = discover_native(args, output, result["source_snapshot_sha256"], native_definitions)
-        result["checks"].append(run_check(definition, args, output, portable, result.get("native_build"),
-                                          result.get("native_discovery"), native_definitions))
+                if result["native_discovery"]["status"] == "passed":
+                    try:
+                        validate_native_build(result["native_build"], output, result["source_snapshot_sha256"], args.jobs)
+                        file_cache = {}
+                        prevalidated_compiled = native.validate_discovery_receipt(
+                            result["native_discovery"], output, result["source_snapshot_sha256"],
+                            native_definitions, str(ROOT), str(output), _file_cache=file_cache)
+                        verified_source_hash = result["source_snapshot_sha256"]
+                    except (Invalid, OSError, ValueError):
+                        prevalidated_compiled = None
+                        verified_source_hash = None
+                        file_cache = None
+        if prevalidated_compiled is not None and definition["kind"] in native.NATIVE_KINDS:
+            if host_runtime is None and native.native_app_host.selected([definition]):
+                try:
+                    host_runtime = native.native_app_host.runtime_configuration()
+                    host_provenance = native.native_app_host.input_provenance(ROOT, host_runtime)
+                except (Invalid, OSError, ValueError, subprocess.SubprocessError):
+                    host_runtime = None
+                    host_provenance = None
+            result["checks"].append(run_check(
+                definition, args, output, portable, result.get("native_build"),
+                result.get("native_discovery"), native_definitions,
+                verified_source_hash=verified_source_hash, compiled=prevalidated_compiled,
+                host_runtime=host_runtime, host_provenance=host_provenance, _file_cache=file_cache))
+        else:
+            result["checks"].append(run_check(definition, args, output, portable, result.get("native_build"),
+                                              result.get("native_discovery"), native_definitions))
 
 
 def discover_native(args, output, source_hash, definitions):
@@ -271,7 +336,8 @@ def discover_native(args, output, source_hash, definitions):
     return row
 
 
-def run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions, selection=None):
+def run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions, selection=None,
+                     *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None, _file_cache=None):
     selection = selection or [definition]
     row = {"id": definition["id"], "kind": definition["kind"], "tier": "native-integration", "scope": definition["scope"],
            "status": "not-run", "command": [], "exit_code": None, "tests": 0, "suites": 0,
@@ -282,19 +348,20 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
     if platform.system() != "Darwin":
         row.update(status="blocked", reason="Actual production native targets require macOS and Apple SDKs.")
         return row
-    try:
-        require(native_build is not None, "Native compiler barrier is missing")
-        source_hash = snapshot(output)["sha256"]
-        validate_native_build(native_build, output, source_hash, args.jobs)
-    except (Invalid, OSError, ValueError) as error:
-        row.update(status="blocked", blocker="native-build", reason=str(error))
-        return row
-    try:
-        require(discovery_receipt is not None, "Native compiled discovery is missing")
-        compiled = native.validate_discovery_receipt(discovery_receipt, output, source_hash, all_definitions, str(ROOT), str(output))
-    except (Invalid, OSError, ValueError) as error:
-        row.update(status="blocked", blocker="native-discovery", reason=str(error))
-        return row
+    if verified_source_hash is None or compiled is None:
+        try:
+            require(native_build is not None, "Native compiler barrier is missing")
+            source_hash = snapshot(output)["sha256"]
+            validate_native_build(native_build, output, source_hash, args.jobs)
+        except (Invalid, OSError, ValueError) as error:
+            row.update(status="blocked", blocker="native-build", reason=str(error))
+            return row
+        try:
+            require(discovery_receipt is not None, "Native compiled discovery is missing")
+            compiled = native.validate_discovery_receipt(discovery_receipt, output, source_hash, all_definitions, str(ROOT), str(output))
+        except (Invalid, OSError, ValueError) as error:
+            row.update(status="blocked", blocker="native-discovery", reason=str(error))
+            return row
     folder = output / definition["id"]
     folder.mkdir()
     log, events = folder / "test.log", folder / "events.jsonl"
@@ -302,14 +369,21 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         row["command"] = native.run_command(selection, args.jobs, str(output), definition["id"], ROOT)
         environment = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
         if native.native_app_host.selected(selection):
-            environment.update(native.native_app_host.prepare(output, definition["id"]))
+            if host_runtime is not None:
+                environment.update(native.native_app_host.prepare(output, definition["id"],
+                                                                  runtime=host_runtime, provenance=host_provenance))
+            else:
+                environment.update(native.native_app_host.prepare(output, definition["id"]))
         # The hosted image leaves Reduce Motion on. This suite requires real playback,
         # so it reuses the app job's disposable profile and restores it before the next suite.
         with ci_motion_profile.hosted_normal_motion(definition["id"]):
             code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
         count, suites, _ = swift_summary(log.read_text(), code)
-        metrics = native.execution(events, compiled, selection)
+        if _file_cache is not None:
+            metrics = native.execution(events, compiled, selection, _file_cache=_file_cache)
+        else:
+            metrics = native.execution(events, compiled, selection)
         require((count, suites) == (metrics["tests"], metrics["suites"]), "native text summary differs from qualified execution")
         row.update(metrics, passed_functions=sorted({case["function"] for case in metrics["passed_cases"]}), status="passed")
     except (Invalid, OSError, ValueError, subprocess.SubprocessError) as error:
@@ -339,9 +413,15 @@ def consume_trusted_receipt(row, ident, receipt, output):
         row.update(status="blocked", reason=f"trusted Mac receipt rejected: {error}")
 
 
-def run_check(definition, args, output, portable, native_build=None, discovery_receipt=None, all_definitions=None):
+def run_check(definition, args, output, portable, native_build=None, discovery_receipt=None, all_definitions=None,
+              *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None, _file_cache=None,
+              _portable_jobs=None, _cancel_event=None):
     ident, kind = definition["id"], definition["kind"]
     if kind in native.NATIVE_KINDS:
+        if compiled is not None:
+            return run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions or [definition],
+                                    verified_source_hash=verified_source_hash, compiled=compiled,
+                                    host_runtime=host_runtime, host_provenance=host_provenance, _file_cache=_file_cache)
         return run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions or [definition])
     row = {"id": ident, "kind": kind, "tier": definition.get("tier", "contract"),
            "scope": definition["scope"], "status": "not-run", "command": [], "exit_code": None,
@@ -360,6 +440,8 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
             if receipt is not None:
                 consume_trusted_receipt(row, ident, Path(receipt), output)
         return row
+    if _cancel_event is not None and _cancel_event.is_set():
+        raise KeyboardInterrupt("check execution cancelled")
     folder = output / ident
     folder.mkdir()
     log = folder / "test.log"
@@ -368,7 +450,8 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
             package = portable.prepare(folder, definition["group"])
             row["package"] = str(package.relative_to(output))
             xunit = folder / "results.xml"
-            command = ["swift", "test", "--package-path", str(package), "--jobs", str(args.jobs),
+            swift_jobs = args.jobs if _portable_jobs is None else _portable_jobs
+            command = ["swift", "test", "--package-path", str(package), "--jobs", str(swift_jobs),
                        "--xunit-output", str(xunit)]
             scratch_root = os.environ.get("ZEUS_PORTABLE_SCRATCH_ROOT", "").strip()
             if scratch_root:
@@ -393,8 +476,11 @@ def run_check(definition, args, output, portable, native_build=None, discovery_r
         row["command"] = command
         attempt = 1
         while True:
-            code, seconds = execute(command, log, args.timeout,
-                                    {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")})
+            exec_env = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
+            if _cancel_event is not None:
+                code, seconds = execute(command, log, args.timeout, exec_env, _cancel_event=_cancel_event)
+            else:
+                code, seconds = execute(command, log, args.timeout, exec_env)
             if kind != "portable":
                 break
             log_text = log.read_text()
@@ -476,7 +562,7 @@ def finish(args, output, result):
     save(output / "regression-candidates.json", {"schema_version": 1, "failures": candidates})
     lines = [f"Zeus {args.mode}: {result['status']}", "", f"Tested SHA: {result.get('tested_sha', 'unknown')}",
              f"Source snapshot: {result.get('source_snapshot_sha256', 'unavailable')}",
-             f"Fully accepted checklist items: {sum(f['status'] == 'passed' for f in result.get('features', []))}/19",
+             f"Fully accepted checklist items: {sum(f['status'] == 'passed' for f in result.get('features', []))}/{len(result.get('features', []))}",
              f"Release ready: {str(result.get('release_ready', False)).lower()}", "",
              "Development success establishes only its executed guards. Native fixtures are not device proof.", ""]
     if "native_build" in result:

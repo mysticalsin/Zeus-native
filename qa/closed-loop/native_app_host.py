@@ -69,7 +69,7 @@ def input_provenance(repo, runtime):
             "selected_platform": runtime["platform"]}
 
 
-def prepare(output_directory, ident, repo=ROOT):
+def prepare(output_directory, ident, repo=ROOT, *, runtime=None, provenance=None):
     repo = Path(repo)
     built = repo / ".build/debug/zeus-native-test-host"
     tests = bundle_binary(repo)
@@ -83,8 +83,11 @@ def prepare(output_directory, ident, repo=ROOT):
     (target.parent.parent / "Info.plist").write_bytes(plistlib.dumps(INFO))
     # Prefer the selected macOS platform runtime paths to ambient overrides.
     # The host imports no Testing library; the test bundle loads its own.
-    runtime = runtime_configuration()
-    inputs_path(output_directory, ident).write_text(json.dumps(input_provenance(repo, runtime), indent=2) + "\n")
+    if runtime is None:
+        runtime = runtime_configuration()
+    if provenance is None:
+        provenance = input_provenance(repo, runtime)
+    inputs_path(output_directory, ident).write_text(json.dumps(provenance, indent=2) + "\n")
     return runtime["environment"]
 
 

@@ -25,10 +25,23 @@ Layers are ordered from slowest-changing to fastest-changing so small Swift edit
    - Caches `~/Library/Caches/org.swift.swiftpm` keyed on `Package.resolved` with OS/arch prefix fallback.
 3. **SwiftPM incremental `.build` layer** (`app` and `feature-map` jobs):
    - Caches `.build` separately. The primary key is `Package.swift`, `Package.resolved`, the source and test hashes used by the app job, and the Xcode 26.3 / OS / arch prefix. `restore-keys` fall back to the same package manifest, then to that prefix, so a source edit can reuse a previous compile of unchanged files.
-4. **Portable-core incremental scratch layer** (`feature-map` job):
-   - Caches `~/Library/Caches/zeus-portable-scratch` keyed on `qa/portable-core/prepare.py` + `github.sha` with `prepare.py`-hash fallback.
-   - `qa/closed-loop/run.py` honors `ZEUS_PORTABLE_SCRATCH_ROOT` only when the resolved group scratch path neither sits inside nor encloses `ROOT` or `output`, passing `--scratch-path <scratch>/<group>` to `swift test --package-path <package>`. The generated portable package tree and `validation-manifest.json` remain untouched and strictly verified.
-   - Full-mode feature-map passes `--native-timeout 3600` and `--jobs 4`. Portable checks keep the 1800s `--timeout`. The feature-map job limit is 180 minutes. Hosted `native-ZeusCoreTests` ran for 2159.899s on `fb698abf`, so the 1800s default records `CHECK TIMEOUT` for that suite once the compiler barrier links. Unimplemented device obligations still fail the gate.
+4. **Portable-core incremental scratch layer (`feature-map` job)**:
+   - On PRs (`ZEUS_FEATURE_MODE == 'development'`), `feature-map` skips the Rust, visual-lib, SwiftPM package, and `.build` caches (`if: env.ZEUS_FEATURE_MODE == 'full'`). Previously restoring/saving `.build` untouched on PRs wasted ~134 s and poisoned the shared exact-key `.build` cache before the `app` job finished.
+   - The `zeus-portable-scratch` cache had 0/39 hits on fresh temporary directories while costing ~128 s in tar/untar; `run.py` retains `ZEUS_PORTABLE_SCRATCH_ROOT` support for local runs, while `development` mode now runs independent portable/Python checks concurrently (`ThreadPoolExecutor`, up to 3 workers) preserving exact map order.
+   - Full-mode `feature-map` passes `--native-timeout 3600` and `--jobs 4` and builds the visual staticlib + native caches before running `run.py`.
+5. **Unified `--build-tests` flag across `app` build / test / preview bundle**:
+   - `app`'s `Native build` step runs `swift build --build-tests --jobs 4` (verified by `gate.py compiler-log`), matching `native.py`'s `compile_native()` invocation so `compile_native` is an incremental no-op instead of recompiling 347 `FluidAudio` files.
+   - `Bundle local preview` passes `ZEUS_BUNDLE_BUILD_TESTS=1` (honored by `scripts/bundle.sh` ONLY when `CONFIG=debug` and `RELEASE=0`), preventing a third dependency recompile while `bundle.sh` continues excluding `*Tests.bundle` from `Zeus.app`.
+   - `Cache SwiftPM incremental build layer` splits `restore-keys` into `Package.resolved` -> `Sources/ZeusCore/** + ZeusFling + ZeusObjCGuard + ZeusWhisperKit + Rust` -> `Sources/**` -> `Tests/**`, and caches `crates/zeus-utils/target` alongside `crates/zeus-visual/target`.
+
+## Wave 1 Profiling Breakdown (Hosted `macos-15` Run `47739377491`, 88.1 min `app` baseline)
+
+| Component | Baseline | Root Cause Fixed |
+|---|---:|---|
+| `VoiceKeyWalkTests` (8.02M states / 105.9M moves) | 1,808.9 s (30.1 m) | Replaced heap `Set<UInt16>` in `ShortcutState` & `TileKeyMatcher` with stack-only `KeyCodeBitSet`; zero-alloc `KeyFacts`/`VoiceKeyMachine`/`TalkKeyPair`; stack-only `WakeSet`, packed SplitMix64 `FastStateHasher`, concrete `IntHashSet`, empty-wait fast-forward in `restCheck`, reused `[Move]` buffer, 8 s warmup + `.default` QoS. |
+| Redundant Python validation in `native.py`/`run.py`/`native_app_host.py` | 795.4 s (13.3 m) | Pre-validated `native_build`, `native_discovery`, and AppKit host provenance once before the 119-partition loop; cached compiled selector regexes and scoped per-call file `@Test` parses; used O(1) `case_index()` in `native.py` & `native_evidence.py`. |
+| Triple SwiftPM build + `feature-map` cache poisoning | ~15–20 m across `app` + `feature-map` | Unified `--build-tests --jobs 4`, gated `feature-map` native caches on `full` mode, removed 0%-hit portable scratch cache, parallelized `development` mode checks. |
+| 3 long `ZeusAppTests` sleeps (`FlingSecurityTests`, `ExplanationControllerTests`, `MascotMotionTests`) | ~45 s | Test-only `FlingTestHooks.handshakeTimeoutSeconds`, injectable `ExplanationController` `saveDebounce`, and same-duration probe expiry in `MascotMotionTests`. |
 
 ## SwiftPM Module-Boundary Rules
 
@@ -38,7 +51,7 @@ Layers are ordered from slowest-changing to fastest-changing so small Swift edit
 
 ## Invariants That Must Never Be Weakened for Speed
 
-- **Never stat-cache mutable source hashes**: `contracts.source_snapshot()` hashes real file bytes on every call. `contracts.declared_tests()` keeps `path` in its bounded LRU version key for writable files (preserving `DeclaredTestCacheTests`) and only shares cross-path inode entries for strictly read-only files (`st_mode & 0o222 == 0`). In `test_source_lint.py`, `_read_text()` and `code_lines()` cache only immutable repository paths under `ROOT` and always read temp directories directly from disk.
+- **Never stat-cache mutable source hashes**: `contracts.source_snapshot()` hashes real file bytes on every call. `contracts.declared_tests()` keeps `path` in its bounded LRU version key for writable files (preserving `DeclaredTestCacheTests`) and only shares cross-path inode entries for strictly read-only files (`st_mode & 0o222 == 0`). In `test_source_lint.py`, `_read_text()` and `code_lines()` cache only immutable repository paths under `ROOT` and always read temp directories directly from disk. In `native_evidence.py`, `_file_cache` is strictly scoped to a single validation call and never persisted across calls.
 - **Hardlinked test fixtures must be read-only (`0o444`)**: In `test_gate.py`, shared pre-prepared portable packages are `chmod 0o444` so any test mutating a manifest or source file must unlink/replace its own copy and can never corrupt the class-level template.
-- **Lossless state keys in `VoiceKeyWalkTests.swift`**: `KeyBitSet` (`lo`/`hi: UInt64` for keycodes `< 128` + `extra: Set<UInt16>?` overflow) and `WakeBitSet` (64-bit mask for unique wake deltas `-1...62` + `pastCount: UInt8` for clamped `-2` multiplicity + `extra: [Int]?` overflow) eliminate per-transition heap allocations while remaining 100% isomorphic to the original `Set<UInt16>` and `[Int]` state keys.
+- **Lossless state keys in `VoiceKeyWalkTests.swift` and `ShortcutState`**: `KeyCodeBitSet` (`lo`/`hi: UInt64` for keycodes `< 128` + canonical nil-when-empty `extra: Set<UInt16>?`), `WakeSet` (inline 4-slot set + canonical nil-when-empty overflow), `FastStateHasher` (lossless SplitMix64 encoding of every field of the search key), and `IntHashSet` (lossless `hasZero` handling) eliminate per-move heap allocations while remaining 100% isomorphic to the original state graph and preserving all 8,022,974 states and 105,896,554 moves.
 - **Keep `qa/portable-core/prepare.py` in sync with `*Box.swift` splits**: Whenever a `ZeusCore` file extracts a `*Box.swift` helper, add the `*Box.swift` file to every `prepare.py` group (`GROUPS` and `DARWIN_GROUPS`) that includes the caller.

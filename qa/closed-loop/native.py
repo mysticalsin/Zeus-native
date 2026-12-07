@@ -9,16 +9,31 @@ import sys
 
 import native_evidence as native
 import run as runner
-from contracts import ROOT, Invalid, digest, load, require, validate_map, validate_registry
+from contracts import ROOT, Invalid, digest, load, require, validate_map, validate_native_build, validate_registry
 
 
-def run_partitions(args, output, result, selection):
+def run_partitions(args, output, result, selection, *, verified_source_hash=None, compiled=None):
     """Keep process-global app state isolated, and collect later failures too."""
     result["native_runs"] = []
+    file_cache = {} if compiled is not None else None
+    host_runtime = None
+    host_provenance = None
     for definition in native.partitions(selection):
         try:
+            extra = {}
+            if compiled is not None:
+                if host_runtime is None and native.native_app_host.selected([definition]):
+                    try:
+                        host_runtime = native.native_app_host.runtime_configuration()
+                        host_provenance = native.native_app_host.input_provenance(ROOT, host_runtime)
+                    except (Invalid, OSError, ValueError, subprocess.SubprocessError):
+                        host_runtime = None
+                        host_provenance = None
+                extra = {"verified_source_hash": verified_source_hash, "compiled": compiled,
+                         "host_runtime": host_runtime, "host_provenance": host_provenance,
+                         "_file_cache": file_cache}
             row = runner.run_native_check(definition, args, output, result["native_build"],
-                                          result.get("native_discovery"), selection)
+                                          result.get("native_discovery"), selection, **extra)
         except (Invalid, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             row = {"id": definition["id"], "kind": definition["kind"], "tier": "native-integration",
                    "scope": definition["scope"], "status": "failed", "command": [], "exit_code": None,
@@ -56,24 +71,36 @@ def main(argv=None):
         result["registry_sha256"] = digest((ROOT / "qa/regressions.json").read_bytes())
         selection = [row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS]
         result["native_build"] = runner.compile_native(args, output, before["sha256"])
+        prevalidated_compiled = None
         if result["native_build"]["status"] == "passed":
             result["native_discovery"] = runner.discover_native(args, output, before["sha256"], selection)
-        run_partitions(args, output, result, selection)
+            if result["native_discovery"]["status"] == "passed":
+                try:
+                    validate_native_build(result["native_build"], output, before["sha256"], args.jobs)
+                    prevalidated_compiled = native.validate_discovery_receipt(
+                        result["native_discovery"], output, before["sha256"], selection, str(ROOT), str(output))
+                except (Invalid, OSError, ValueError):
+                    prevalidated_compiled = None
+        run_partitions(args, output, result, selection,
+                       verified_source_hash=before["sha256"] if prevalidated_compiled is not None else None,
+                       compiled=prevalidated_compiled)
         failures = [row["id"] + ": " + row.get("reason", row["status"])
                     for row in result["native_runs"] if row["status"] != "passed"]
         require(not failures, "; ".join(failures))
+        verify_cache = {}
         compiled = native.validate_discovery_receipt(result["native_discovery"], output, before["sha256"],
-                                                     selection, str(ROOT), str(output))
+                                                     selection, str(ROOT), str(output), _file_cache=verify_cache)
         result["native_summary"] = native.validate_partition_receipts(
-            result["native_runs"], output, compiled, selection, args.jobs, str(ROOT), str(output))
+            result["native_runs"], output, compiled, selection, args.jobs, str(ROOT), str(output), _file_cache=verify_cache)
+        passed_index = native.case_index(result["native_summary"]["passed_cases"])
         for row in registry:
             if row["check"] in definitions and definitions[row["check"]]["kind"] in native.NATIVE_KINDS:
-                native.case_passed(row["guard"], result["native_summary"]["passed_cases"])
+                native.case_passed(row["guard"], result["native_summary"]["passed_cases"], _index=passed_index)
         for feature in feature_map["features"]:
             for obligation in feature["obligations"]:
                 if definitions[obligation["check"]]["kind"] in native.NATIVE_KINDS:
                     for case in obligation["cases"]:
-                        native.case_passed(case, result["native_summary"]["passed_cases"])
+                        native.case_passed(case, result["native_summary"]["passed_cases"], _index=passed_index)
         require(runner.snapshot(output) == before, "native source changed during execution")
         require(runner.git("rev-parse", "HEAD") == result["tested_sha"], "native checkout changed during execution")
         result["status"] = "passed"

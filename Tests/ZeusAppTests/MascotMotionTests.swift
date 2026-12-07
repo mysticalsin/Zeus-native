@@ -237,12 +237,21 @@ struct MascotMotionTests {
 
     @MainActor @Test func aLaterPreviewReplacesAnEarlierOneRatherThanBothExpiring() async throws {
         let status = AvatarStatus()
+        let probe = AvatarStatus()
         status.previewPose(.working, for: 0.01)
         status.previewPose(.celebrate, for: 1000) // far outlasts this test; isolates the token guard
-        for _ in 0..<100 {
-            try await Task.sleep(for: .seconds(0.05))
+        probe.previewPose(.carrying, for: 0.01)
+        var probeCleared = false
+        for _ in 0..<200 where !probeCleared {
+            try await Task.sleep(for: .seconds(0.03))
+            probeCleared = probe.posePreview == nil
             // The first preview's own delayed clear must see its token is stale and no-op --
             // never clear the second, still-active preview underneath it.
+            #expect(status.posePreview == .celebrate)
+        }
+        #expect(probeCleared)
+        for _ in 0..<4 {
+            try await Task.sleep(for: .seconds(0.03))
             #expect(status.posePreview == .celebrate)
         }
     }
