@@ -420,6 +420,9 @@ final class VoiceTurnController {
     @discardableResult
 
     func press(builtinCue: Bool = true) -> Bool {
+        if seams.warmsOnPress, !listening {
+            _ = speech.configure(localeIdentifier: DictationSettings.shared.language.localeIdentifier)
+        }
         speechGeneration = speech.noteKeyDown(path: .talkHold)
         // A press during a live turn (a hands-free or wake turn) cuts in and restarts the capture.
         // Keep an existing whiteboard drawing visible so follow-ups can sketch right on top of it.
@@ -454,9 +457,16 @@ final class VoiceTurnController {
         buddy.model.captionVisible = false
         liveWords.clear()
 
-        turnEngine = DictationHub.shared.controller?.voiceEngine
+        let dictationController = DictationHub.shared.controller
+        turnEngine = dictationController?.voiceEngine
+        if seams.warmsOnPress {
+            dictationController?.warmVoiceEngine(turnEngine)
+        }
         speech.recordsSamples = turnEngine != nil
-        speech.contextualStrings = DictationVocabularyPrompt.terms(DictationHub.shared.controller?.vocabulary ?? Vocabulary())
+        // When a ready local engine handles the turn, Apple Speech is optional (live captions only);
+        // disabling recognition when Apple Speech is unavailable lets WhisperKit/Parakeet run on mic alone.
+        speech.recognizes = turnEngine == nil ? true : (VoicePermissions.speech == .authorized && speech.supportsOnDevice)
+        speech.contextualStrings = DictationVocabularyPrompt.terms(dictationController?.vocabulary ?? Vocabulary())
         Self.applyChosenMicrophone(to: speech)
         captureFailures.reset()
         spokenApprovalCardID = nil
@@ -475,7 +485,8 @@ final class VoiceTurnController {
             speech.noteDelivered(generation: speechGeneration)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "can't start listening (mic \(VoicePermissions.mic), speech \(VoicePermissions.speech)): ")
             ZeusSound.play(.voiceError)
-            if let cue = VoicePermissions.access.deniedCue, let pane = VoicePermissions.access.deniedPane {
+            let effectiveAccess = turnEngine != nil ? VoicePermissions.microphoneOnlyAccess : VoicePermissions.access
+            if let cue = effectiveAccess.deniedCue, let pane = effectiveAccess.deniedPane {
                 VoicePermissions.notifyDenied(cue, pane)
             } else {
                 let notice = "I can't hear you yet. Check that Zeus has microphone and speech recognition access."
@@ -584,7 +595,16 @@ final class VoiceTurnController {
     /// Writes the gold bars only when the drawn level changes. A closed listen forces them off.
     private func publishMicLevel(_ raw: Double?) {
         if listening, let raw, raw.isFinite {
-            lastRawMicLevel = min(1, max(0, raw))
+            let clamped = min(1, max(0, raw))
+            lastRawMicLevel = clamped
+            if turnEngine != nil, !speech.recognizes, clamped > 0.04,
+               SpeechEchoGate.acceptsListen(outputActive: speaker.isSpeaking, inputLevel: clamped, outputLevel: speaker.outputLevel) {
+                liveSpeechAccepted = true
+                if clamped > 0.08 {
+                    heardSomething = true
+                    lastPartialAt = .now
+                }
+            }
         }
         _ = micIndicator.sample(listening: listening, level: raw)
         let shown = micIndicator.level
@@ -597,6 +617,7 @@ final class VoiceTurnController {
         guard listening else { return false }
         listening = false
         speech.onCaptureFailure = nil
+        speech.preferImmediateStop = false
         talkSession = nil
         spokenApprovalCardID = nil
         handsFreeTask?.cancel()
@@ -746,7 +767,9 @@ final class VoiceTurnController {
     private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
         let engine = turnEngine
+        speech.preferImmediateStop = (engine != nil)
         let live = await seams.speechStop(speech, session).trimmingCharacters(in: .whitespacesAndNewlines)
+        speech.preferImmediateStop = false
         guard stillCurrent(generation: generation, run: run) else {
             return dropFinishedTurn(generation: generation)
         }

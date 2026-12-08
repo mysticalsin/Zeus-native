@@ -2,6 +2,7 @@ import Accelerate
 import AVFoundation
 import Speech
 import ZeusCore
+import ZeusObjCGuard
 
 /// The audio side of "Hey Zeus". The microphone tap only measures loudness (one vDSP call per
 /// ~85 ms buffer); Apple's on-device recogniser (`requiresOnDeviceRecognition`, nothing leaves the
@@ -56,23 +57,53 @@ final class WakeWordListener: @unchecked Sendable {
     var stats: (audio: Double, recognizing: Double) { lock.withLock { (audioSeconds, recognizingSeconds) } }
 
     func start() throws {
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { throw SpeechInput.InputError.recognizerUnavailable }
-        lock.withLock { fired = false; vad = VoiceActivity(); preroll = []; prerollSeconds = 0 }
-        input.removeTap(onBus: 0)
-        // ~85 ms per buffer at 48 kHz: few wake-ups, still quick to react.
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            self?.feed(buffer)
+        var invalidFormat = false
+        let setupException = ZeusCatchObjCException {
+            let input = self.engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                invalidFormat = true
+                return
+            }
+            self.lock.withLock { self.fired = false; self.vad = VoiceActivity(); self.preroll = []; self.prerollSeconds = 0 }
+            input.removeTap(onBus: 0)
+            // ~85 ms per buffer at 48 kHz: few wake-ups, still quick to react.
+            let directException = ZeusCatchObjCException {
+                input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+                    self?.feed(buffer)
+                }
+            }
+            if let directException {
+                VoiceLog.log("audio", "wake installTap raised ObjC exception (\(directException)); retrying with live format")
+                input.removeTap(onBus: 0)
+                input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
+                    self?.feed(buffer)
+                }
+            }
+            self.engine.prepare()
         }
-        engine.prepare()
-        try engine.start()
+        if invalidFormat { throw SpeechInput.InputError.recognizerUnavailable }
+        if let setupException {
+            VoiceLog.log("audio", "wake start setup raised ObjC exception: \(setupException)")
+            throw SpeechInput.InputError.inputUnavailable
+        }
+        var swiftError: Error?
+        let startException = ZeusCatchObjCException {
+            do { try self.engine.start() } catch { swiftError = error }
+        }
+        if let swiftError { throw swiftError }
+        if let startException {
+            VoiceLog.log("audio", "wake engine.start raised ObjC exception: \(startException)")
+            throw SpeechInput.InputError.inputUnavailable
+        }
     }
 
     func stop() {
-        if engine.isRunning {
-            engine.stop()
-            engine.inputNode.removeTap(onBus: 0)
+        _ = ZeusCatchObjCException {
+            if self.engine.isRunning {
+                self.engine.stop()
+                self.engine.inputNode.removeTap(onBus: 0)
+            }
         }
         let (request, task) = lock.withLock { () -> (SFSpeechAudioBufferRecognitionRequest?, SFSpeechRecognitionTask?) in
             defer { endWindowLocked() }
@@ -86,9 +117,19 @@ final class WakeWordListener: @unchecked Sendable {
 
     /// One buffer of microphone audio (or of a WAV file, for the offline self-test).
     func feed(_ buffer: AVAudioPCMBuffer) {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+        guard let channelData = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+        let frames = vDSP_Length(buffer.frameLength)
+        let channels = max(1, Int(buffer.format.channelCount))
         var rms: Float = 0
-        vDSP_rmsqv(samples, 1, &rms, vDSP_Length(buffer.frameLength))
+        if buffer.format.isInterleaved {
+            vDSP_rmsqv(channelData[0], 1, &rms, frames * vDSP_Length(channels))
+        } else {
+            for ch in 0..<channels {
+                var chRMS: Float = 0
+                vDSP_rmsqv(channelData[ch], 1, &chRMS, frames)
+                if chRMS.isFinite, chRMS > rms { rms = chRMS }
+            }
+        }
         let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
         var toCancel: (SFSpeechAudioBufferRecognitionRequest?, SFSpeechRecognitionTask?) = (nil, nil)
         var wake: String?

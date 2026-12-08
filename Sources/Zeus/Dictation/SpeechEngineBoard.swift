@@ -37,11 +37,23 @@ final class SpeechEngineBoard {
         }
     }
 
-    /// Picker label: an engine that is not ready yet says so, so choosing it is never a silent dead end.
+    /// Picker label: an engine that is not ready yet says so, even if currently selected,
+    /// so an undownloaded default is never a silent dead end.
     func pickerTitle(_ kind: TranscriptionEngineKind) -> String {
-        if kind == DictationSettings.shared.engine { return kind.title }
-        if case .ready = availability(kind) { return kind.title }
-        return "\(kind.title) (set up first)"
+        switch availability(kind) {
+        case .ready:
+            return kind.title
+        case .notDownloaded:
+            return "\(kind.title) (not downloaded)"
+        case .needsKey:
+            return "\(kind.title) (needs key)"
+        case .downloading:
+            return "\(kind.title) (downloading)"
+        case .needsNewerMacOS:
+            return "\(kind.title) (macOS 26+)"
+        case .unavailable:
+            return "\(kind.title) (unavailable)"
+        }
     }
 
     /// Applies a picker choice. An engine that is not ready is not selected; the reason shows in `message`.

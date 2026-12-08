@@ -1,6 +1,7 @@
 import AVFoundation
 import Speech
 import ZeusCore
+import ZeusObjCGuard
 
 /// Microphone → Apple speech recognition (on-device when the language supports it).
 /// Free, no API key. Deepgram / AssemblyAI streaming can slot in later behind the same calls.
@@ -102,6 +103,16 @@ final class SpeechInput: @unchecked Sendable {
     var allowServerRecognition: Bool {
         get { lock.withLock { serverAllowed } }
         set { lock.withLock { serverAllowed = newValue } }
+    }
+    /// Set true when an external/local engine owns the final transcript so `stop()` returns
+    /// Apple's latest partial immediately instead of waiting for Apple's final pass.
+    private var preferImmediateStopFlag = false
+    /// Session currently running its bounded 80 ms CoreAudio tail drain so overlapping `stop()`
+    /// calls never double-drain or race against `cancel()`.
+    private var drainingStopSession: Int?
+    var preferImmediateStop: Bool {
+        get { lock.withLock { preferImmediateStopFlag } }
+        set { lock.withLock { preferImmediateStopFlag = newValue } }
     }
     /// Core Audio UID of the microphone to use; nil follows the system input.
     var deviceUID: String?
@@ -215,8 +226,36 @@ final class SpeechInput: @unchecked Sendable {
         }
     }
 
+    private var captureStartedUptime: TimeInterval = 0
+    private var lastAudioDeliveryUptime: TimeInterval?
+    private var digitalSilenceBeganUptime: TimeInterval?
+    private var captureHasNonZeroAudio = false
+    private var stallRestarts = 0
+    private var digitalSilenceRestarts = 0
+    private var stallWatchdogTask: Task<Void, Never>?
+
     init(locale: Locale = .current) {
-        recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        recognizer = Self.resolveAutomaticRecognizer(preferredLocale: locale)
+    }
+
+    /// Resolves an automatic locale to the first available on-device recognizer for that language
+    /// before falling back to en-US (fixes international region hybrids such as en_FR or en_BR).
+    static func resolveAutomaticRecognizer(preferredLocale: Locale = .current) -> SFSpeechRecognizer? {
+        let candidates = STTLocaleFallback.automaticCandidates(
+            currentIdentifier: preferredLocale.identifier,
+            preferredLanguages: Locale.preferredLanguages
+        )
+        var firstAvailable: SFSpeechRecognizer?
+        for identifier in candidates {
+            guard let candidate = SFSpeechRecognizer(locale: Locale(identifier: identifier)) else { continue }
+            if candidate.isAvailable && candidate.supportsOnDeviceRecognition {
+                return candidate
+            }
+            if firstAvailable == nil && candidate.isAvailable {
+                firstAvailable = candidate
+            }
+        }
+        return firstAvailable ?? SFSpeechRecognizer(locale: preferredLocale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     }
 
     /// Loads the on-device speech model once after the person has already granted Speech permission.
@@ -241,11 +280,11 @@ final class SpeechInput: @unchecked Sendable {
         let targetLocale = localeIdentifier.map(Locale.init(identifier:)) ?? .current
         let cacheKey = localeIdentifier ?? "__system__:\(targetLocale.identifier)"
         let (reused, needsCancel): (SFSpeechRecognizer?, Bool) = lock.withLock {
-            let active = (task != nil || request != nil || recorder != .idle)
+            let active = (task != nil || request != nil || (recorder != .idle && !recorder.isStopping))
             if configuredLocaleKey == cacheKey, let existing = recognizer, !active {
                 return (existing, false)
             }
-            return (recognizerCache[cacheKey], active || configuredLocaleKey != cacheKey)
+            return (recognizerCache[cacheKey], active)
         }
         if needsCancel { cancel() }
         if let reused {
@@ -255,10 +294,12 @@ final class SpeechInput: @unchecked Sendable {
             }
             return reused.isAvailable
         }
-        let preferred = SFSpeechRecognizer(locale: targetLocale)
-        let configured = localeIdentifier == nil
-            ? (preferred ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")))
-            : preferred
+        let configured: SFSpeechRecognizer?
+        if localeIdentifier == nil {
+            configured = Self.resolveAutomaticRecognizer(preferredLocale: targetLocale)
+        } else {
+            configured = SFSpeechRecognizer(locale: targetLocale)
+        }
         lock.withLock {
             recognizer = configured
             configuredLocaleKey = cacheKey
@@ -295,6 +336,7 @@ final class SpeechInput: @unchecked Sendable {
               Self.validInputFormat(sampleRate: format.sampleRate, channels: format.channelCount)
         else { throw InputError.inputUnavailable }
         let deviceName = Self.inputDeviceName(uid: deviceUID)
+        let startedAt = ProcessInfo.processInfo.systemUptime
         lock.lock()
         // The engine changes hands in the same critical section as the generation: a stop that already
         // took the old engine closes that one, and one that comes later finds this one with its session.
@@ -307,6 +349,12 @@ final class SpeechInput: @unchecked Sendable {
         latestSegments = []
         finalizedText = ""
         finished = false
+        captureStartedUptime = startedAt
+        lastAudioDeliveryUptime = nil
+        digitalSilenceBeganUptime = nil
+        captureHasNonZeroAudio = false
+        stallRestarts = 0
+        digitalSilenceRestarts = 0
         Self.resetLiveTapSuppression(suppress: &suppressLiveTap)
         generation += 1
         armSTTFlushHoldingLock()
@@ -320,16 +368,15 @@ final class SpeechInput: @unchecked Sendable {
         let turnResampler = resampler // A stale tap must never mutate a replacement turn's converter.
         lock.unlock()
         abandoned.forEach { $0.resume(returning: "") }
-        let startedAt = ProcessInfo.processInfo.systemUptime
 
         // Bluetooth headsets re-negotiate their profile when capture opens, which stops the engine and can
         // change the input format. Without `cancelOnConfigurationChange` the turn recovers in place.
-        nonisolated(unsafe) let observedCapture = capture
+        let boxedCapture = CaptureEngineBox(engine: capture)
         let observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: capture.notificationObject, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            self.handleConfigurationChange(engine: observedCapture, session: current, origin: controllerGeneration,
+            self.handleConfigurationChange(engine: boxedCapture.engine, session: current, origin: controllerGeneration,
                                            policy: capturePolicy, startedAt: startedAt)
         }
         beforeObserverStoreForTesting?()
@@ -354,14 +401,81 @@ final class SpeechInput: @unchecked Sendable {
         capture.prepare()
         do { try capture.start() } catch {
             // Only this turn's own engine: a newer turn that replaced it keeps its engine and observer.
-            if !cancelTurn(ifSession: current) { release((capture, nil)) }
+            if !cancelTurn(ifSession: current) { release((capture, nil, nil)) }
             throw error
+        }
+        if capture is AVCaptureEngine, !capturePolicy.cancelOnConfigurationChange {
+            armStallWatchdog(engine: boxedCapture, session: current, origin: controllerGeneration,
+                             policy: capturePolicy, startedAt: startedAt)
         }
         if !traceArmed { noteKeyDown(path: .talkHold) }
         markTrace(.captureStart)
         markSTTCapture()
         closeCaptureIfNotOwned(capture, session: current)
         return current
+    }
+
+    /// Watches a live AVAudioEngine session for a dead capture graph (no frames arriving, or only
+    /// exact digital zeros) and rebuilds it through the existing configuration-change recovery path.
+    private func armStallWatchdog(engine boxedCapture: CaptureEngineBox, session current: Int, origin: UInt64,
+                                  policy: CapturePolicy, startedAt: TimeInterval) {
+        let watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled else { break }
+                let now = ProcessInfo.processInfo.systemUptime
+                let action: String? = self.lock.withLock {
+                    guard self.generation == current, !self.stopRequested else { return "stop" }
+                    let sinceStart = now - self.captureStartedUptime
+                    let sinceDelivery = self.lastAudioDeliveryUptime.map { now - $0 }
+                    if STTCaptureStallPolicy.shouldRestartForStall(
+                        secondsSinceSessionStart: sinceStart,
+                        secondsSinceLastDelivery: sinceDelivery,
+                        stallRestartsSoFar: self.stallRestarts
+                    ) {
+                        self.stallRestarts += 1
+                        self.captureStartedUptime = now
+                        self.digitalSilenceBeganUptime = nil
+                        return "stall"
+                    }
+                    let sinceSilence = self.digitalSilenceBeganUptime.map { now - $0 }
+                    if STTCaptureStallPolicy.shouldRestartForDigitalSilence(
+                        secondsSinceSessionStart: sinceStart,
+                        secondsSinceLastDelivery: sinceDelivery,
+                        secondsSinceDigitalSilenceBegan: sinceSilence,
+                        captureHasNonZeroAudio: self.captureHasNonZeroAudio,
+                        stallRestartsSoFar: self.stallRestarts,
+                        digitalSilenceRestartsSoFar: self.digitalSilenceRestarts
+                    ) {
+                        self.stallRestarts += 1
+                        self.digitalSilenceRestarts += 1
+                        self.captureStartedUptime = now
+                        self.digitalSilenceBeganUptime = nil
+                        return "digital_silence"
+                    }
+                    return nil
+                }
+                if action == "stop" { break }
+                if let reason = action {
+                    VoiceLog.log("listen", "capture watchdog triggered (\(reason)): rebuilding input graph")
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.ownsCapture(current) else { return }
+                        if boxedCapture.engine.isRunning { boxedCapture.engine.stop() }
+                        self.handleConfigurationChange(engine: boxedCapture.engine, session: current, origin: origin,
+                                                       policy: policy, startedAt: startedAt)
+                    }
+                }
+            }
+        }
+        let previous: Task<Void, Never>? = lock.withLock {
+            guard generation == current, !stopRequested else {
+                watchdog.cancel()
+                return nil
+            }
+            defer { stallWatchdogTask = watchdog }
+            return stallWatchdogTask
+        }
+        previous?.cancel()
     }
 
     /// Installs the microphone tap for one session. Called at the start of a turn and again after a
@@ -372,9 +486,18 @@ final class SpeechInput: @unchecked Sendable {
         input.removeInputTap()
         input.installInputTap(format: format) { [weak self] buffer, _ in
             guard let self else { return }
+            let (rms, hasNonZero) = Self.measureBufferLevel(buffer)
+            let deliveryUptime = ProcessInfo.processInfo.systemUptime
             let active = self.lock.withLock { () -> Bool in
                 guard self.generation == current else { return false }
                 self.captureDiagnostics.frames += Int(buffer.frameLength)
+                self.lastAudioDeliveryUptime = deliveryUptime
+                if hasNonZero {
+                    self.captureHasNonZeroAudio = true
+                    self.digitalSilenceBeganUptime = nil
+                } else if self.digitalSilenceBeganUptime == nil {
+                    self.digitalSilenceBeganUptime = deliveryUptime
+                }
                 return !self.stopRequested
             }
             guard active else { return }
@@ -419,10 +542,7 @@ final class SpeechInput: @unchecked Sendable {
                 guard admitted else { return }
                 if !converted.isEmpty { self.onSamples?(converted) }
             }
-            if let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 {
-                var sum: Float = 0
-                for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-                let rms = sqrt(sum / Float(buffer.frameLength))
+            if buffer.frameLength > 0 {
                 let live = self.lock.withLock { self.generation }
                 let effect = STTBufferGate.effect(bufferSession: current, currentSession: live)
                 if effect.applyLoudness {
@@ -433,6 +553,112 @@ final class SpeechInput: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Computes peak-channel RMS and whether any channel carried non-zero finite audio, so mics
+    /// plugged into channel 2+ on multi-channel interfaces still drive the meter and VAD.
+    /// Handles both non-interleaved and interleaved Float32/Int16/Int32 hardware formats safely.
+    private static func measureBufferLevel(_ buffer: AVAudioPCMBuffer) -> (rms: Float, hasNonZero: Bool) {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0 else { return (0, false) }
+        let count = max(1, Int(buffer.format.channelCount))
+        let interleaved = buffer.format.isInterleaved
+
+        if let channels = buffer.floatChannelData {
+            if interleaved {
+                let ptr = channels[0]
+                let total = frames * count
+                var sum: Float = 0
+                var anyNonZero = false
+                for idx in 0..<total {
+                    let s = ptr[idx]
+                    if s.isFinite {
+                        if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                        sum += s * s
+                    }
+                }
+                return (sqrt(sum / Float(total)), anyNonZero)
+            }
+            var bestRMS: Float = 0
+            var anyNonZero = false
+            for ch in 0..<count {
+                let ptr = channels[ch]
+                var sum: Float = 0
+                for idx in 0..<frames {
+                    let s = ptr[idx]
+                    if s.isFinite {
+                        if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                        sum += s * s
+                    }
+                }
+                let chRMS = sqrt(sum / Float(frames))
+                if chRMS > bestRMS { bestRMS = chRMS }
+            }
+            return (bestRMS, anyNonZero)
+        }
+
+        if let channels = buffer.int16ChannelData {
+            let scale: Float = 1.0 / 32768.0
+            if interleaved {
+                let ptr = channels[0]
+                let total = frames * count
+                var sum: Float = 0
+                var anyNonZero = false
+                for idx in 0..<total {
+                    let s = Float(ptr[idx]) * scale
+                    if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                    sum += s * s
+                }
+                return (sqrt(sum / Float(total)), anyNonZero)
+            }
+            var bestRMS: Float = 0
+            var anyNonZero = false
+            for ch in 0..<count {
+                let ptr = channels[ch]
+                var sum: Float = 0
+                for idx in 0..<frames {
+                    let s = Float(ptr[idx]) * scale
+                    if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                    sum += s * s
+                }
+                let chRMS = sqrt(sum / Float(frames))
+                if chRMS > bestRMS { bestRMS = chRMS }
+            }
+            return (bestRMS, anyNonZero)
+        }
+
+        if let channels = buffer.int32ChannelData {
+            let scale: Float = 1.0 / Float(Int32.max)
+            if interleaved {
+                let ptr = channels[0]
+                let total = frames * count
+                var sum: Float = 0
+                var anyNonZero = false
+                for idx in 0..<total {
+                    let s = Float(ptr[idx]) * scale
+                    if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                    sum += s * s
+                }
+                return (sqrt(sum / Float(total)), anyNonZero)
+            }
+            var bestRMS: Float = 0
+            var anyNonZero = false
+            for ch in 0..<count {
+                let ptr = channels[ch]
+                var sum: Float = 0
+                for idx in 0..<frames {
+                    let s = Float(ptr[idx]) * scale
+                    if abs(s) > STTAudioPreparation.minimumUsableAmplitude { anyNonZero = true }
+                    sum += s * s
+                }
+                let chRMS = sqrt(sum / Float(frames))
+                if chRMS > bestRMS { bestRMS = chRMS }
+            }
+            return (bestRMS, anyNonZero)
+        }
+
+        // Unrecognized non-PCM layout: avoid triggering spurious digital-silence restarts.
+        return (0, true)
     }
 
     /// The audio hardware changed under a running capture (a headset switching profile, a device
@@ -668,9 +894,23 @@ final class SpeechInput: @unchecked Sendable {
             }
             let combined = lock.withLock { () -> String? in
                 guard generation == turn.sessionID, recognitionAttempt == attempt else { return nil }
-                let joined = finalizedText.isEmpty ? text : finalizedText + " " + text
-                latest = joined
-                latestSegments = segments
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let joined: String
+                if trimmed.isEmpty {
+                    // Apple occasionally delivers a trailing empty isFinal right after endAudio();
+                    // never erase already-heard words with an empty string.
+                    if !finalizedText.isEmpty {
+                        joined = finalizedText
+                    } else if !latest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        joined = latest
+                    } else {
+                        joined = ""
+                    }
+                } else {
+                    joined = finalizedText.isEmpty ? text : finalizedText + " " + text
+                    latest = joined
+                    latestSegments = segments
+                }
                 recorder = SpeechRecorder.reduce(recorder, .resultArrived(session: turn.sessionID)).0
                 return joined
             }
@@ -901,6 +1141,14 @@ final class SpeechInput: @unchecked Sendable {
         var capture: Capture
         var owner: Int
         var request: SFSpeechAudioBufferRecognitionRequest?
+        var immediate: Bool
+    }
+
+    private enum StopDrainDecision {
+        case stale
+        case alreadyDraining
+        case drain(Int)
+        case proceed
     }
 
     /// Stops listening and returns the transcript.
@@ -913,22 +1161,65 @@ final class SpeechInput: @unchecked Sendable {
     /// microphone, this stop returns without closing that capture or flushing its latency line.
     /// Nil still stops whatever session is current, for a caller that has not been replaced.
     func stop(ownedSession: Int? = nil, waitForFinal: Bool = true) async -> String {
+        // Brief tail drain (80 ms) for real hardware capture so the final syllable still in
+        // CoreAudio's ring buffer lands before teardown. Fake engines and test-hooked races skip it.
+        let drainDecision: StopDrainDecision = lock.withLock {
+            if let ownedSession, !VoicePathSeam.mayStopCapture(ownedSession: ownedSession, activeSession: generation) {
+                return .stale
+            }
+            if drainingStopSession == generation {
+                return .alreadyDraining
+            }
+            guard !stopRequested, beforeStopAudioForTesting == nil,
+                  engine is AVCaptureEngine, engine.isRunning else { return .proceed }
+            drainingStopSession = generation
+            return .drain(generation)
+        }
+        switch drainDecision {
+        case .stale, .alreadyDraining:
+            return ""
+        case .drain(let drainSession):
+            try? await Task.sleep(for: .milliseconds(80))
+            let stillValid = lock.withLock { () -> Bool in
+                if drainingStopSession == drainSession { drainingStopSession = nil }
+                return generation == drainSession && !stopRequested
+            }
+            guard stillValid else { return "" }
+        case .proceed:
+            break
+        }
         let claim: StopClaim? = lock.withLock {
             if let ownedSession, !VoicePathSeam.mayStopCapture(ownedSession: ownedSession, activeSession: generation) {
                 return nil
             }
             let stt = sttGeneration
+            let immediate = preferImmediateStopFlag
+            preferImmediateStopFlag = false
             stopRequested = true
-            return StopClaim(session: generation, sttGeneration: stt, capture: takeCapture(), owner: armedGeneration, request: request)
+            let currentRequest = request
+            request = nil
+            return StopClaim(session: generation, sttGeneration: stt, capture: takeCapture(),
+                             owner: armedGeneration, request: currentRequest, immediate: immediate)
         }
         guard let claim else { return "" }
-        defer { flushSTTLines(cancelled: false, externalTranscriber: !waitForFinal, owning: claim.sttGeneration) }
+        let effectiveWaitForFinal = waitForFinal && !claim.immediate
+        defer { flushSTTLines(cancelled: false, externalTranscriber: !effectiveWaitForFinal, owning: claim.sttGeneration) }
         let session = claim.session
         let capture = claim.capture
         let owner = claim.owner
         beforeStopAudioForTesting?()
         markTrace(.endpointFired, owner: owner)
         release(capture)
+        // Flush any remaining FIR resampler tail samples once the tap is removed.
+        let activeResampler = lock.withLock { generation == session ? resampler : nil }
+        if let tail = activeResampler?.flush(), !tail.isEmpty {
+            let forward = lock.withLock { () -> (@Sendable ([Float]) -> Void)? in
+                guard generation == session else { return nil }
+                samples += tail
+                return samplesHandler
+            }
+            forward?(tail)
+        }
         // A newer start already owns the microphone. End only the request this stop captured.
         guard lock.withLock({ generation == session }) else {
             claim.request?.endAudio()
@@ -944,7 +1235,7 @@ final class SpeechInput: @unchecked Sendable {
             return (finished, latest, true)
         }
         guard stillOwned else { return "" }
-        if alreadyDone || !waitForFinal {
+        if alreadyDone || !effectiveWaitForFinal {
             if !alreadyDone {
                 let running = lock.withLock { () -> SFSpeechRecognitionTask? in
                     guard generation == session else { return nil }
@@ -985,7 +1276,10 @@ final class SpeechInput: @unchecked Sendable {
     private func resetCaptureForNewStart() {
         let (oldTask, capture) = lock.withLock { () -> (SFSpeechRecognitionTask?, Capture) in
             stopRequested = true
+            drainingStopSession = nil
+            preferImmediateStopFlag = false
             latestSegments = []
+            request = nil
             defer { task = nil }
             return (task, takeCapture())
         }
@@ -1004,7 +1298,10 @@ final class SpeechInput: @unchecked Sendable {
             let owner = only ?? generation
             if generation != owner { return nil }
             stopRequested = true
+            if drainingStopSession == owner { drainingStopSession = nil }
+            preferImmediateStopFlag = false
             latestSegments = []
+            request = nil
             samples = DictateCaptureRelease.keptSamples(owner: owner, current: generation, samples: samples)
             delivery.cancel()
             traceCancelled = delivery.traceCancelled
@@ -1046,14 +1343,18 @@ final class SpeechInput: @unchecked Sendable {
     /// After `engine.start()` returns, a stop or a newer turn may have landed during the start.
     /// It closes the mic again: a stopped turn must never leave capture running.
     func closeCaptureIfNotOwned(_ engine: any CaptureEngine, session: Int) {
-        let (owned, observer) = lock.withLock { () -> (Bool, (any NSObjectProtocol)?) in
-            if generation == session && !stopRequested { return (true, nil) }
+        let (owned, observer, watchdog) = lock.withLock { () -> (Bool, (any NSObjectProtocol)?, Task<Void, Never>?) in
+            if generation == session && !stopRequested { return (true, nil, nil) }
             // The observer slot is this turn's only while its generation is still current.
-            guard generation == session else { return (false, nil) }
-            defer { configurationObserver = nil }
-            return (false, configurationObserver)
+            guard generation == session else { return (false, nil, nil) }
+            defer {
+                configurationObserver = nil
+                stallWatchdogTask = nil
+            }
+            return (false, configurationObserver, stallWatchdogTask)
         }
         guard !owned else { return }
+        watchdog?.cancel()
         if let observer { NotificationCenter.default.removeObserver(observer) }
         if engine.isRunning { engine.stop() }
         engine.removeInputTap()
@@ -1081,17 +1382,21 @@ final class SpeechInput: @unchecked Sendable {
         return status == .error || output.frameLength == 0 ? nil : output
     }
 
-    /// The engine and configuration observer of the turn being stopped.
-    private typealias Capture = (engine: any CaptureEngine, observer: (any NSObjectProtocol)?)
+    /// The engine, configuration observer and stall watchdog of the turn being stopped.
+    private typealias Capture = (engine: any CaptureEngine, observer: (any NSObjectProtocol)?, watchdog: Task<Void, Never>?)
 
-    /// Takes the current turn's engine and observer. Holds `lock` at the call site, in the same critical section as
+    /// Takes the current turn's engine, observer and watchdog. Holds `lock` at the call site, in the same critical section as
     /// the stop request, so a `start` that swaps in the next engine afterwards is never torn down by this stop.
     private func takeCapture() -> Capture {
-        defer { configurationObserver = nil }
-        return (engine, configurationObserver)
+        defer {
+            configurationObserver = nil
+            stallWatchdogTask = nil
+        }
+        return (engine, configurationObserver, stallWatchdogTask)
     }
 
     private func release(_ capture: Capture) {
+        capture.watchdog?.cancel()
         if let observer = capture.observer { NotificationCenter.default.removeObserver(observer) }
         if capture.engine.isRunning { capture.engine.stop() }
         capture.engine.removeInputTap()
@@ -1389,19 +1694,87 @@ extension CaptureEngine {
     var notificationObject: AnyObject? { nil }
 }
 
-/// The real engine.
+/// Transfers a capture engine handle into observers and the per-session stall watchdog safely.
+private struct CaptureEngineBox: @unchecked Sendable {
+    let engine: any CaptureEngine
+}
+
+/// The real engine, guarded against Objective-C NSExceptions raised by AVFAudio on route/format shifts.
 final class AVCaptureEngine: CaptureEngine {
     private let engine: AVAudioEngine
+    private let lock = NSLock()
+    private var tapException: String?
     var avEngine: AVAudioEngine { engine }
     var notificationObject: AnyObject? { engine }
     init(_ engine: AVAudioEngine) { self.engine = engine }
     var isRunning: Bool { engine.isRunning }
-    func inputFormat() -> AVAudioFormat? { engine.inputNode.outputFormat(forBus: 0) }
-    func installInputTap(format: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) {
-        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format, block: block)
+
+    func inputFormat() -> AVAudioFormat? {
+        var format: AVAudioFormat?
+        let exception = ZeusCatchObjCException {
+            format = self.engine.inputNode.outputFormat(forBus: 0)
+        }
+        if let exception {
+            VoiceLog.log("audio", "inputFormat raised ObjC exception: \(exception)")
+            return nil
+        }
+        return format
     }
-    func removeInputTap() { engine.inputNode.removeTap(onBus: 0) }
-    func prepare() { engine.prepare() }
-    func start() throws { try engine.start() }
-    func stop() { engine.stop() }
+
+    func installInputTap(format: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) {
+        lock.withLock { tapException = nil }
+        let firstError = ZeusCatchObjCException {
+            self.engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format, block: block)
+        }
+        guard let firstError else { return }
+        VoiceLog.log("audio", "installTap raised ObjC exception (\(firstError)); retrying with live hardware format")
+        // A Bluetooth profile switch can change hardware format between inputFormat() and installTap().
+        // Retry once with nil format so AVAudioEngine binds the live bus format directly.
+        let retryError = ZeusCatchObjCException {
+            self.engine.inputNode.removeTap(onBus: 0)
+            self.engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil, block: block)
+        }
+        if let retryError {
+            VoiceLog.log("audio", "installTap retry raised ObjC exception: \(retryError)")
+            lock.withLock { tapException = retryError }
+        }
+    }
+
+    func removeInputTap() {
+        _ = ZeusCatchObjCException {
+            self.engine.inputNode.removeTap(onBus: 0)
+        }
+    }
+
+    func prepare() {
+        if let exception = ZeusCatchObjCException({ self.engine.prepare() }) {
+            VoiceLog.log("audio", "AVAudioEngine.prepare raised ObjC exception: \(exception)")
+        }
+    }
+
+    func start() throws {
+        if let failure = lock.withLock({ tapException }) {
+            VoiceLog.log("audio", "refusing to start capture after tap failure: \(failure)")
+            throw SpeechInput.InputError.inputUnavailable
+        }
+        var swiftError: Error?
+        let exception = ZeusCatchObjCException {
+            do {
+                try self.engine.start()
+            } catch {
+                swiftError = error
+            }
+        }
+        if let swiftError { throw swiftError }
+        if let exception {
+            VoiceLog.log("audio", "AVAudioEngine.start raised ObjC exception: \(exception)")
+            throw SpeechInput.InputError.inputUnavailable
+        }
+    }
+
+    func stop() {
+        _ = ZeusCatchObjCException {
+            self.engine.stop()
+        }
+    }
 }

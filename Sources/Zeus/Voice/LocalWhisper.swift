@@ -71,20 +71,28 @@ final class WhisperCppEngine: TranscriptionEngine, @unchecked Sendable {
     func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard let binary = Self.binary, Self.isDownloaded(Self.selectedModel) else { throw TranscriptionError.notReady(.whisper) }
+        let prepared = STTAudioPreparation.prepare(samples, minimumSampleCount: 0)
+        guard prepared.hasUsableSignal else { throw TranscriptionError.noSpeech }
         let model = Self.modelURL(Self.selectedModel).path
-        let wav = try TemporaryWAV.write(samples)
+        let wav = try TemporaryWAV.write(prepared.samples)
         defer { try? FileManager.default.removeItem(at: wav) }
         let english = Self.selectedModel.id.hasSuffix(".en")
         let languageCode = DictationLanguage.engineLanguageCode(for: language)
         guard !english || languageCode == nil || languageCode == "en" else {
-            throw TranscriptionError.notReady(.whisper)
+            throw ZeusMessageError("The selected whisper.cpp model (\(Self.selectedModel.title)) only supports English. Choose a multilingual Whisper model in Settings.")
         }
         let arguments = ["-m", model, "-f", wav.path, "-nt", "-np", "-l", english ? "en" : (languageCode ?? "auto")]
         let prompt = DictationVocabularyPrompt.whisperPrompt(terms: hints)
         return try await WhisperPromptRecovery.transcribe(sentPrompt: prompt) { attempt in
             let args = arguments + (attempt.prompt.isEmpty ? [] : ["--prompt", attempt.prompt])
             let result = await Task.detached { LocalPython.run(binary, args, timeout: 120) }.value
-            guard result.status == 0 else { throw TranscriptionError.notReady(.whisper) }
+            guard result.status == 0 else {
+                let detail = result.error.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !detail.isEmpty {
+                    throw ZeusMessageError("whisper.cpp failed: \(detail.prefix(160))")
+                }
+                throw TranscriptionError.notReady(.whisper)
+            }
             return Self.clean(result.output)
         }
     }

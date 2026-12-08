@@ -46,13 +46,36 @@ enum TextInserter {
                 frontmost: { NSWorkspace.shared.frontmostApplication.map { identity(of: $0) } },
                 focused: {
                     guard AXIsProcessTrusted() else { return nil }
+                    let frontmostApp = NSWorkspace.shared.frontmostApplication
                     var focused: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-                          let element = focused else { return nil }
+                    var resolvedViaFrontmostApp = false
+                    if AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) != .success
+                        || focused == nil {
+                        if let frontmostApp {
+                            let axApp = AXUIElementCreateApplication(frontmostApp.processIdentifier)
+                            AXUIElementSetMessagingTimeout(axApp, 0.15)
+                            if AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+                               focused != nil {
+                                resolvedViaFrontmostApp = true
+                            }
+                        }
+                    }
+                    guard let element = focused, CFGetTypeID(element) == AXUIElementGetTypeID() else { return nil }
                     var pid: pid_t = 0
                     // swiftlint:disable:next force_cast
                     guard AXUIElementGetPid(element as! AXUIElement, &pid) == .success else { return nil }
-                    return .init(pid: pid, bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
+                    let ownerBundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+                    if let frontmostApp {
+                        if pid == frontmostApp.processIdentifier || resolvedViaFrontmostApp {
+                            return identity(of: frontmostApp)
+                        }
+                        if let frontBundle = frontmostApp.bundleIdentifier,
+                           let ownerBundleID,
+                           ownerBundleID.hasPrefix(frontBundle + ".") {
+                            return identity(of: frontmostApp)
+                        }
+                    }
+                    return .init(pid: pid, bundleID: ownerBundleID)
                 })
         }
     }
@@ -240,8 +263,15 @@ enum TextInserter {
     private static func focusedElement() -> AXUIElement? {
         guard AXIsProcessTrusted() else { return nil }
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let element = focused else { return nil }
+        if AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) != .success
+            || focused == nil {
+            if let frontmost = NSWorkspace.shared.frontmostApplication {
+                let axApp = AXUIElementCreateApplication(frontmost.processIdentifier)
+                AXUIElementSetMessagingTimeout(axApp, 0.15)
+                _ = AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute as CFString, &focused)
+            }
+        }
+        guard let element = focused, CFGetTypeID(element) == AXUIElementGetTypeID() else { return nil }
         // swiftlint:disable:next force_cast
         let ax = element as! AXUIElement
         AXUIElementSetMessagingTimeout(ax, 0.15)
@@ -326,8 +356,10 @@ enum TextInserter {
 
     private static func press(key: CGKeyCode, flags: CGEventFlags) {
         // Posting keys untrusted makes macOS prompt mid-use; dictation falls back to the clipboard.
+        // Use .privateState so physically-held hotkey modifiers (Option/Control/Shift) never combine
+        // into synthetic Cmd+V and break paste delivery.
         guard AXIsProcessTrusted() else { return }
-        let source = CGEventSource(stateID: .combinedSessionState)
+        let source = CGEventSource(stateID: .privateState)
         let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
         let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
         down?.flags = flags

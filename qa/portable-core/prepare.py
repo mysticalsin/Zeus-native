@@ -155,7 +155,7 @@ GROUPS = {
              "Voice/PartialPause.swift", "Voice/LatestValueSlot.swift",
              "Voice/UltronEngineRouter.swift", "Voice/OpenAISpeechRetirement.swift", "Voice/VoiceCatalog.swift",
              "Voice/GeminiTTSRequest.swift", "Voice/GeminiAudioStudio.swift", "Voice/OpenAILiveProtocol.swift", "Voice/VoicePipelineSeam.swift",
-             "Dictation/CloudTranscription.swift",
+             "Dictation/CloudTranscription.swift", "Dictation/STTReliability.swift",
              "Recordly/RecordlyCaptureTimeline.swift", "Mac/DriveTypingFlow.swift"),
         tests("DictationExplicitCorrectionTests", "DictationQAFixTests", "SpeechEngineCatalogTests",
               "PartialActionQualityTests", "ListeningModeTests", "EarbudsCuePolicyTests",
@@ -163,7 +163,7 @@ GROUPS = {
               "UltronVoiceSignalTests", "RecordlyCaptureTimelineTests", "DriveTypingFlowTests", "WhisperPromptRecoveryTests",
               "ThinkingOrbMathTests", "STTLatencyTests", "STTFlushLinesTests", "CommandDictatePathTests",
               "LatencyLeanTests", "Gemini38AudioTests", "OpenAILiveProtocolTests", "VoicePipelineSeamTests",
-              "DictationPushToTalkReturnTests"),
+              "DictationPushToTalkReturnTests", "STTReliabilityTests"),
     ),
     "scribe": (
         core("MeetingCopilot.swift", "TopBar/RecordingMotion.swift", "TopBar/RecordingFeedback.swift",

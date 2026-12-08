@@ -2,6 +2,7 @@ import AVFoundation
 import CoreAudio
 import Observation
 import ZeusCore
+import ZeusObjCGuard
 
 /// Audio inputs from Core Audio, and how to point an audio engine at one.
 enum Microphones {
@@ -46,7 +47,16 @@ enum Microphones {
     @discardableResult
     static func use(uid: String?, on engine: AVAudioEngine) -> Bool {
         let found = uid.map { uid in deviceIDs().first { string($0, kAudioDevicePropertyDeviceUID) == uid } } ?? defaultInputID()
-        guard let id = found, id != 0, let unit = engine.inputNode.audioUnit else { return false }
+        guard let id = found, id != 0 else { return false }
+        var audioUnit: AudioUnit?
+        let exception = ZeusCatchObjCException {
+            audioUnit = engine.inputNode.audioUnit
+        }
+        if let exception {
+            VoiceLog.log("mic", "inputNode lookup raised ObjC exception: \(exception)")
+            return false
+        }
+        guard let unit = audioUnit else { return false }
         var device = id
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                           &device, UInt32(MemoryLayout<AudioDeviceID>.size))

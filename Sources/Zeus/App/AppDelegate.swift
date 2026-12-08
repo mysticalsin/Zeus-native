@@ -1549,11 +1549,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
+    private var effectiveTalkVoiceAccess: VoiceAccess {
+        dictation?.voiceEngine != nil ? VoicePermissions.microphoneOnlyAccess : VoicePermissions.access
+    }
+
     /// Whether a turn opened: false tells the key machine nothing is listening, so no release or cancel is owed.
     /// A press that has to ask returns false. A second press while that prompt is up joins it instead of asking again.
     private func talkKeyPressed(builtinCue: Bool = true) -> Bool {
         guard on(.talkHotkey), voice != nil else { return false }
-        switch hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.access)) {
+        let localEngineReady = dictation?.voiceEngine != nil
+        let decision = localEngineReady
+            ? hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.microphoneOnlyAccess))
+            : hotkeyPermissions.press(voice: hotkeyVoice(VoicePermissions.access))
+        switch decision {
         case .start(let recovered):
             return beginPermissionHold(recovered: recovered, builtinCue: builtinCue)
         case .ask:
@@ -1561,10 +1569,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ExplanationAudioArbitration.yieldToNewCapture()
             WakeWordController.shared.talkKeyHeld = true
             buddy.call()
-            VoiceLog.log("key", "talk shortcut pressed (access \(VoicePermissions.access))")
+            VoiceLog.log("key", "talk shortcut pressed (access \(effectiveTalkVoiceAccess))")
             NotificationCenter.default.post(name: Speaker.talkKeyPressed, object: nil)
             Task { @MainActor in
-                let access = await VoicePermissions.ensure(explicit: true)
+                let access = localEngineReady
+                    ? await VoicePermissions.ensureMicrophoneOnly()
+                    : await VoicePermissions.ensure(explicit: true)
                 self.finishTalkPrompt(access, builtinCue: builtinCue)
             }
             return false
@@ -1573,7 +1583,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         case .degrade:
             WakeWordController.shared.talkKeyHeld = false
-            Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
+            Task { @MainActor in
+                _ = localEngineReady
+                    ? await VoicePermissions.ensureMicrophoneOnly()
+                    : await VoicePermissions.ensure(explicit: true)
+            }
             return false
         case .wait:
             WakeWordController.shared.talkKeyHeld = false
