@@ -154,6 +154,7 @@ struct AudioSamplesConversionTests {
         let flushed = resampler.flush()
         let total = streamChunk + flushed
         #expect(abs(total.count - 1_600) <= 6)
-        #expect(total.allSatisfy(\.isFinite))
+        let allFinite = total.allSatisfy(\.isFinite)
+        #expect(allFinite)
     }
 }

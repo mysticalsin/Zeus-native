@@ -13,7 +13,8 @@ struct STTReliabilityTests {
         #expect(prepared.wasAttenuated)
         #expect(prepared.hasUsableSignal)
         #expect(prepared.samples.count == raw.count)
-        #expect(prepared.samples.allSatisfy(\.isFinite))
+        let allFinite = prepared.samples.allSatisfy(\.isFinite)
+        #expect(allFinite)
         #expect(prepared.samples[0] == 0)
         #expect(prepared.samples[1] == 0)
         #expect(prepared.samples[2] == 0)
@@ -60,7 +61,8 @@ struct STTReliabilityTests {
         let window = try #require(STTAudioPreparation.extractVoicedWindow(from: samples))
         #expect(window.count < samples.count)
         #expect(window.count >= 8_000)
-        #expect(window.contains { abs($0) > 0.1 })
+        let hasVoicedPeak = window.contains { abs($0) > 0.1 }
+        #expect(hasVoicedPeak)
     }
 
     @Test func extractVoicedWindowReturnsNilWhenClipIsAlreadyMostlyVoiced() {
