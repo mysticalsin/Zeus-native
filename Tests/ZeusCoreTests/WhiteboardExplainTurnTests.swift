@@ -38,7 +38,8 @@ struct WhiteboardExplainTurnTests {
         #expect(afterLine2[0].marks.first?.kind == .arrow)
         #expect(afterLine2[0].marks.first?.pulse == true)
 
-        let plan = try #require(parser.finish())
+        let finished = parser.finish()
+        let plan = try #require(finished)
         #expect(plan.title == "How Airplanes Fly")
         #expect(plan.beats.count == 2)
         #expect(plan.spokenText.contains("airfoil"))
