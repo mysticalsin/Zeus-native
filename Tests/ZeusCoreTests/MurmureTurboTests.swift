@@ -11,12 +11,16 @@ struct MurmureTurboTests {
         #expect(WhisperHallucinationFilter.clean("Thanks for watching!") == "")
         #expect(WhisperHallucinationFilter.clean("[applause] Hello team") == "Hello team")
         #expect(WhisperHallucinationFilter.clean("Thank you for watching the demo today.") == "Thank you for watching the demo today.")
+        #expect(WhisperHallucinationFilter.clean("You?") == "You?")
     }
 
-    @Test func midSentenceFillerRemovalKeepsRealWordsIntact() {
+    @Test func midSentenceFillerRemovalKeepsMultilingualWordsIntact() {
         #expect(TranscriptPolish.removeMidSentenceFillers("I think, um, we should ship today") == "I think we should ship today")
         #expect(TranscriptPolish.removeMidSentenceFillers("Let us uh check the logs") == "Let us check the logs")
         #expect(TranscriptPolish.removeMidSentenceFillers("It works well actually") == "It works well actually")
+        // Portuguese and German use "um" as a frequent real word and must stay untouched.
+        #expect(TranscriptPolish.removeMidSentenceFillers("Eu quero um café") == "Eu quero um café")
+        #expect(TranscriptPolish.removeMidSentenceFillers("Ich komme um acht Uhr") == "Ich komme um acht Uhr")
     }
 
     @Test func stutterDeduplicationCollapsesRepeatsButPreservesValidDoubles() {
@@ -26,14 +30,18 @@ struct MurmureTurboTests {
         #expect(TranscriptPolish.deduplicateStutters("it is very very fast") == "it is very very fast")
     }
 
-    @Test func sentenceAutoCapitalizationHandlesPunctuationAndNewlines() {
+    @Test func sentenceAutoCapitalizationPreservesURLsFilenamesAndBareParagraphs() {
         #expect(TranscriptPolish.capitalizeSentences("hello world. how are you? great! next") == "hello world. How are you? Great! Next")
-        #expect(TranscriptPolish.capitalizeSentences("first line\nsecond line") == "first line\nSecond line")
+        #expect(TranscriptPolish.capitalizeSentences("Open example.com and edit main.swift for user@zeus.app") == "Open example.com and edit main.swift for user@zeus.app")
+        #expect(TranscriptPolish.capitalizeSentences("Note\n\nnext") == "Note\n\nnext")
+        #expect(TranscriptPolish.capitalizeSentences("Ship it!\ncheck the logs") == "Ship it!\nCheck the logs")
     }
 
     @Test func prepareForInsertRunsFullLocalCleanupPipeline() {
         let spoken = "um, I I think, uh, we should ship exclamation mark new line check the logs"
         #expect(TranscriptPolish.prepareForInsert(spoken) == "I think we should ship!\nCheck the logs")
+        #expect(TranscriptPolish.prepareForInsert("note new paragraph next") == "Note\n\nnext")
+        #expect(TranscriptPolish.prepareForInsert("check example.com and main.swift") == "Check example.com and main.swift")
     }
 
     @Test func spokenDictationMarkupHandlesExclamationSemicolonAndBullets() {
@@ -54,6 +62,8 @@ struct MurmureTurboTests {
         let code = DictationMode.builtIns.first { $0.key == "code" }
         #expect(code?.activationApps.contains("com.microsoft.VSCode") == true)
         #expect(code?.usesAI == true)
+        #expect(DictationModeAsk.known(mode: "Edit selection", apps: "On"))
+        #expect(DictationModeAsk.known(mode: "Code", apps: "Off"))
     }
 
     @Test func buildPromptIncludesWindowTitleAndBrowserURLWhenProvided() {

@@ -1969,6 +1969,13 @@ final class VoiceTurnController {
                     )
                 }
             }
+            if speaksNow {
+                WhiteboardExplainPresenter.shared.scheduleFallbackReveal(
+                    beats: plan.beats,
+                    generation: gen,
+                    speaker: speaker
+                )
+            }
             let spoken = plan.spokenText
             VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count)")
             buddy.showCaption(Self.captionTail(spoken))

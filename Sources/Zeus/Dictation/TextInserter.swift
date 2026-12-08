@@ -46,10 +46,8 @@ enum TextInserter {
                 frontmost: { NSWorkspace.shared.frontmostApplication.map { identity(of: $0) } },
                 focused: {
                     guard AXIsProcessTrusted() else { return nil }
-                    let system = AXUIElementCreateSystemWide()
-                    AXUIElementSetMessagingTimeout(system, 0.15)
                     var focused: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+                    guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
                           let element = focused else { return nil }
                     var pid: pid_t = 0
                     // swiftlint:disable:next force_cast
@@ -237,10 +235,8 @@ enum TextInserter {
 
     private static func focusedElement() -> AXUIElement? {
         guard AXIsProcessTrusted() else { return nil }
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.15)
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let element = focused else { return nil }
         // swiftlint:disable:next force_cast
         let ax = element as! AXUIElement
@@ -272,27 +268,56 @@ enum TextInserter {
 
     /// The selected text in the focused field, when the app exposes it (for "Selected text" context).
     static func selectedText() -> String? {
-        guard let ax = focusedElement() else { return nil }
+        guard let ax = focusedElement(), !AXFinder.isSecure(ax) else { return nil }
         let text = axString(ax, attribute: kAXSelectedTextAttribute)
         return text?.isEmpty == false ? text : nil
     }
 
-    /// Reads selected text via AX first, falling back to a fast transient ⌘C probe for Chrome/Electron/VS Code.
+    /// Reads selected text via AX first, falling back to an isolated transient ⌘C probe for
+    /// Chrome/Electron apps when explicitly running Edit Selection mode. Never runs on secure fields,
+    /// preserves the true original clipboard (even across pending paste restores), and guarantees
+    /// cleanup even if the caller's task is cancelled mid-probe.
     static func selectedTextWithFallback() async -> String? {
         if let direct = selectedText() { return direct }
         guard AXIsProcessTrusted() else { return nil }
+        if let ax = focusedElement(), AXFinder.isSecure(ax) { return nil }
+        // Wait briefly if another modifier key is physically held so synthetic Cmd+C never merges into Opt+Cmd+C.
+        let nonCommand = NSEvent.modifierFlags.intersection([.option, .control, .shift])
+        guard nonCommand.isEmpty else { return nil }
         let board = NSPasteboard.general
-        let saved = snapshot(board)
+        let saved = resolveSnapshot(boardChangeCount: board.changeCount, pending: pendingOriginal,
+                                    read: { snapshot(board) })
         let beforeCount = board.changeCount
-        press(key: 8, flags: .maskCommand) // C
-        for _ in 0..<7 {
-            try? await Task.sleep(for: .milliseconds(10))
-            if board.changeCount != beforeCount { break }
+        pressIsolated(key: 8, flags: .maskCommand) // C on privateState
+        // Run the wait and restore in an uncancelled task so task cancellation after posting Cmd+C
+        // can never leak the probed selection onto the user's clipboard.
+        let probe = Task { @MainActor () -> String? in
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(10))
+                if board.changeCount != beforeCount { break }
+            }
+            guard board.changeCount != beforeCount else { return nil }
+            let copied = board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let saved {
+                restore(saved, to: board)
+            } else {
+                board.clearContents()
+            }
+            pendingOriginal = nil
+            return copied?.isEmpty == false ? copied : nil
         }
-        guard board.changeCount != beforeCount else { return nil }
-        let copied = board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let saved { restore(saved, to: board) }
-        return copied?.isEmpty == false ? copied : nil
+        return await probe.value
+    }
+
+    private static func pressIsolated(key: CGKeyCode, flags: CGEventFlags) {
+        guard AXIsProcessTrusted() else { return }
+        let source = CGEventSource(stateID: .privateState)
+        let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+        down?.flags = flags
+        up?.flags = flags
+        down?.post(tap: .cghidEventTap)
+        up?.post(tap: .cghidEventTap)
     }
 
     private static func press(key: CGKeyCode, flags: CGEventFlags) {

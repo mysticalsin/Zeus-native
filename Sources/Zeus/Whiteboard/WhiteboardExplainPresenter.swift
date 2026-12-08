@@ -15,6 +15,7 @@ final class WhiteboardExplainPresenter {
     private var activeGeneration: UInt64 = 0
     private var activeDisplay: WhiteboardDisplayFrame?
     private var silentTask: Task<Void, Never>?
+    private var fallbackTask: Task<Void, Never>?
     private var nextZ = 10
     private var revealedBeats: Set<Int> = []
     private var isActive = false
@@ -47,7 +48,7 @@ final class WhiteboardExplainPresenter {
         _ beat: WhiteboardExplainProtocol.Beat,
         beatIndex: Int,
         generation: UInt64,
-        speaker: Speaker,
+        speaker: any LineSpeaking,
         buddy: BuddyController,
         speak: Bool
     ) {
@@ -90,6 +91,28 @@ final class WhiteboardExplainPresenter {
         }
     }
 
+    /// Watches `speaker.isSpeaking` after streaming ends: once speech finishes (or if TTS fails
+    /// silently without firing `onStart`), reveals any unrevealed beats so the full diagram appears.
+    func scheduleFallbackReveal(
+        beats: [WhiteboardExplainProtocol.Beat],
+        generation: UInt64,
+        speaker: any LineSpeaking
+    ) {
+        guard generation == activeGeneration, isActive, beats.count > revealedBeats.count else { return }
+        fallbackTask?.cancel()
+        fallbackTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            for _ in 0..<240 {
+                guard let self, !Task.isCancelled, generation == self.activeGeneration, self.isActive else { return }
+                if self.revealedBeats.count >= beats.count { return }
+                if !speaker.isSpeaking { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard let self, !Task.isCancelled, generation == self.activeGeneration, self.isActive else { return }
+            self.ensureAllRevealed(beats: beats, generation: generation)
+        }
+    }
+
     /// Ensures any beat whose `onStart` never fired (for example, TTS fallback) is still drawn cleanly.
     func ensureAllRevealed(
         beats: [WhiteboardExplainProtocol.Beat],
@@ -113,6 +136,8 @@ final class WhiteboardExplainPresenter {
         activeGeneration &+= 1
         silentTask?.cancel()
         silentTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
         revealedBeats.removeAll()
         if isActive {
             isActive = false

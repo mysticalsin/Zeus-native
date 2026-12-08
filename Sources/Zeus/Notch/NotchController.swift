@@ -173,7 +173,7 @@ final class NotchController {
                 }
             }))
         }
-        if !TopBarStyle.isSnapshot {
+        if !TopBarStyle.isSnapshot, LidMonitor.readClamshell() != nil {
             let lid = LidMonitor()
             lid.onChange = { [weak self] closed in
                 guard !closed else { return }

@@ -205,9 +205,14 @@ struct RecorderPillView: View {
                         HStack(spacing: 3) {
                             Image(systemName: topBar.dictationModeSymbol)
                                 .font(.system(size: 8.5, weight: .bold))
-                            Text(topBar.dictationHasSelection ? "Edit" : topBar.dictationModeName)
+                            Text(topBar.dictationModeName)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .lineLimit(1)
+                            if topBar.dictationHasSelection {
+                                Circle()
+                                    .fill(Color.black.opacity(0.75))
+                                    .frame(width: 4, height: 4)
+                            }
                         }
                         .foregroundStyle(topBar.dictationHasSelection ? Color.black : Color.white.opacity(0.88))
                         .padding(.horizontal, 6)
@@ -215,8 +220,8 @@ struct RecorderPillView: View {
                         .background(Capsule().fill(topBar.dictationHasSelection ? Theme.leaf : Color.white.opacity(0.14)))
                     }
                     .buttonStyle(.plain)
-                    .help("Click to switch dictation mode")
-                    .accessibilityLabel("Dictation mode: \(topBar.dictationModeName)")
+                    .help(topBar.dictationHasSelection ? "Editing selected text. Click to switch mode." : "Click to switch dictation mode")
+                    .accessibilityLabel("Dictation mode: \(topBar.dictationModeName)\(topBar.dictationHasSelection ? ", editing selection" : "")")
 
                     if let words = DictationWingText.line(listening: true, partial: topBar.dictationPartial) {
                         Text(words)

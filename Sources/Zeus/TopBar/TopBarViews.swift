@@ -3338,35 +3338,42 @@ struct ClosedWings: View {
 private struct FacePresenceCueGlyph: View {
     let symbol: String
     let recognized: Bool
-    @State private var active = false
+    @State private var pulsing = false
+    @State private var confirmed = false
 
     var body: some View {
         let color = recognized ? Theme.leaf : Theme.sky
         let shownSymbol = recognized ? "checkmark.circle.fill" : symbol
+        let ringScale: CGFloat = Motion.reduced ? 0.96 : (recognized ? (confirmed ? 1.15 : 0.92) : (pulsing ? 1.06 : 0.92))
+        let ringOpacity: Double = Motion.reduced ? 0.25 : ((recognized ? confirmed : pulsing) ? 0.55 : 0.2)
         ZStack {
             Circle()
-                .stroke(color.opacity(active && !Motion.reduced ? 0.55 : 0.2), lineWidth: 1.2)
+                .stroke(color.opacity(ringOpacity), lineWidth: 1.2)
                 .frame(width: 18, height: 18)
-                .scaleEffect(active && !Motion.reduced ? (recognized ? 1.15 : 1.06) : 0.92)
+                .scaleEffect(ringScale)
             Image(systemName: shownSymbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(color)
-                .scaleEffect(recognized && active && !Motion.reduced ? 1.08 : 1.0)
+                .scaleEffect(recognized && confirmed && !Motion.reduced ? 1.08 : 1.0)
                 .shadow(color: color.opacity(0.75), radius: 4)
         }
         .onAppear {
             guard !Motion.reduced else { return }
             if recognized {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { active = true }
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { confirmed = true }
             } else {
-                withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { active = true }
+                withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { pulsing = true }
             }
         }
         .onChange(of: recognized) { _, isMatch in
             guard !Motion.reduced else { return }
-            active = false
-            withAnimation(isMatch ? .spring(response: 0.34, dampingFraction: 0.65) : .easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
-                active = true
+            if isMatch {
+                withAnimation(.linear(duration: 0.01)) { pulsing = false }
+                confirmed = false
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { confirmed = true }
+            } else {
+                confirmed = false
+                withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { pulsing = true }
             }
         }
         .accessibilityHidden(true)

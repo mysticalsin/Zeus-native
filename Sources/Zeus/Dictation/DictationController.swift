@@ -295,6 +295,7 @@ final class DictationController {
     private let ownership = DictationTurnOwnership()
     private let hotkey = HotkeyMonitor()
     private let store: DictationStore
+    private let persistenceQueue = DispatchQueue(label: "app.zeus.dictation.store", qos: .utility)
     private var escapeMonitor: Any?
     private var localEscapeMonitor: Any?
     private var startedAt = Date()
@@ -531,8 +532,9 @@ final class DictationController {
     @discardableResult
     func reloadModesAndHistory() -> Bool {
         cachedVocabulary = nil
+        let store = self.store
         topBar.dictationModes = store.modes()
-        let load = store.loadHistory(limit: 500)
+        let load = persistenceQueue.sync { store.loadHistory(limit: 500) }
         topBar.dictationHistory = load.records
         guard !load.isClean else { return true }
         let count = load.problems.count
@@ -750,11 +752,12 @@ final class DictationController {
         topBar.dictationHasSelection = (selection != nil)
         topBar.dictationPartial = ""
         apply(.micOpened(turn: turnGeneration))
-        // If this mode uses selected text and AX didn't expose it (Chrome, Electron, VS Code),
-        // probe via a fast transient Cmd+C while the person speaks so key-down stays instant.
+        // Only in Edit Selection mode: if AX didn't expose the selection (Chrome, Electron, VS Code),
+        // probe via a guarded transient Cmd+C while the person speaks. Code and Agent Prompt modes
+        // use read-only AX selection only so VS Code never copies unselected lines and Terminal never beeps.
         selectionProbeTask?.cancel()
         selectionProbeTask = nil
-        if mode.useSelectedText, selection == nil, seams.access == nil {
+        if mode.key == "edit", mode.useSelectedText, selection == nil, seams.access == nil {
             selectionProbeTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 let probed = await TextInserter.selectedTextWithFallback()
@@ -1049,13 +1052,14 @@ final class DictationController {
                 let written = deliveryMessage ?? (outcome == .pasted ? "\(record.wordCount) words written" : "Copied. Press ⌘V to paste.")
                 let base = heard.note.map { "\($0) \(written)." } ?? written
                 topBar.show(.dictation(base))
-                // Persist meta.json, audio.wav, and periodic prune off the MainActor critical path so back-to-back dictation stays instant.
+                // Persist meta.json, audio.wav, and periodic prune on a serial queue off MainActor
+                // so back-to-back dictation stays instant and save/delete/playback never race.
                 let store = self.store
                 let samples = heard.samples
                 let shouldPrune = Date() >= nextAudioPrune
                 if shouldPrune { nextAudioPrune = Date().addingTimeInterval(Self.audioPruneInterval) }
                 let keepDays = settings.keepDays
-                Task.detached(priority: .utility) { [weak self] in
+                persistenceQueue.async { [weak self] in
                     var saveFailed = false
                     do { try store.save(record) } catch { saveFailed = true }
                     if !samples.isEmpty {
@@ -1063,7 +1067,7 @@ final class DictationController {
                     }
                     if shouldPrune { store.prune(olderThanDays: keepDays) }
                     if saveFailed {
-                        await MainActor.run { [weak self] in
+                        Task { @MainActor [weak self] in
                             self?.topBar.show(.dictation("\(base) Couldn't save to history."))
                         }
                     }
@@ -1088,7 +1092,7 @@ final class DictationController {
         nextAudioPrune = now.addingTimeInterval(Self.audioPruneInterval)
         let store = self.store
         let keepDays = settings.keepDays
-        Task.detached(priority: .utility) { store.prune(olderThanDays: keepDays) }
+        persistenceQueue.async { store.prune(olderThanDays: keepDays) }
     }
     /// Set when the last preview card timed out, so the toast says the text was copied.
     private var reviewTimedOut = false
@@ -1428,7 +1432,8 @@ final class DictationController {
     /// was kept. The history entry is replaced; nothing is pasted.
     @discardableResult
     func reprocess(_ id: String, modeKey: String, engine: TranscriptionEngineKind?) async -> DictationRecord? {
-        guard let record = topBar.dictationHistory.first(where: { $0.id == id }) ?? store.load(id: id),
+        let store = self.store
+        guard let record = topBar.dictationHistory.first(where: { $0.id == id }) ?? persistenceQueue.sync(execute: { store.load(id: id) }),
               let newMode = topBar.dictationModes.first(where: { $0.key == modeKey }) else { return nil }
         // A live dictation owns the phase: never start or reset anything beside it.
         guard !topBar.isDictating else {
@@ -1441,7 +1446,7 @@ final class DictationController {
         let turn = ownership.beginTurn()
         var enteredRewriting = false
         var raw: String?
-        if let engine, let samples = store.audio(for: id) {
+        if let engine, let samples = persistenceQueue.sync(execute: { store.audio(for: id) }) {
             raw = try? await router.transcribe(samples: samples, preferred: engine, hints: hints, language: settings.language.localeIdentifier).text
         }
         let isStillCurrent = { [ownership, topBar] in ownership.owns(generation: turn) && !topBar.isDictating }
@@ -1474,17 +1479,25 @@ final class DictationController {
         topBar.vocabularyDraft = merged.editableText
     }
 
-    func hasAudio(_ id: String) -> Bool { store.hasAudio(for: id) }
+    func hasAudio(_ id: String) -> Bool {
+        let store = self.store
+        return persistenceQueue.sync { store.hasAudio(for: id) }
+    }
 
-    func audioData(for id: String) -> Data? { store.readAudio(id: id) }
+    func audioData(for id: String) -> Data? {
+        let store = self.store
+        return persistenceQueue.sync { store.readAudio(id: id) }
+    }
 
     func deleteRecord(_ id: String) {
-        store.delete(id)
         topBar.dictationHistory.removeAll { $0.id == id }
+        let store = self.store
+        persistenceQueue.async { store.delete(id) }
     }
 
     private func replace(_ record: DictationRecord) {
-        do { try store.save(record) } catch {
+        let store = self.store
+        do { try persistenceQueue.sync { try store.save(record) } } catch {
             topBar.show(.dictation("Couldn't save the change to history"))
         }
         if let index = topBar.dictationHistory.firstIndex(where: { $0.id == record.id }) {
@@ -1513,8 +1526,14 @@ final class DictationController {
         if flow.isListening {
             mode = next
             turnContext?.mode = next
+            if next.useSelectedText, selection == nil {
+                let grabbed = TextInserter.selectedText()
+                selection = grabbed
+                turnContext?.selection = grabbed
+            }
             topBar.dictationModeName = next.name
             topBar.dictationModeSymbol = next.symbol
+            topBar.dictationHasSelection = next.useSelectedText && ((turnContext?.selection ?? selection)?.isEmpty == false)
             if next.usesAI { ClaudeRewriter.prewarmIfNeeded() }
         }
     }
@@ -1579,7 +1598,8 @@ final class DictationController {
                                          modeKey: "file", modeName: url.lastPathComponent, rawResult: text, result: fixed,
                                          source: "file", engine: engine.kind.rawValue)
             var saved = true
-            do { try store.save(record) } catch { saved = false }
+            let store = self.store
+            do { try persistenceQueue.sync { try store.save(record) } } catch { saved = false }
             topBar.dictationHistory.insert(record, at: 0)
             topBar.copyText(fixed)
             apply(.succeeded(turn: turn))
@@ -1618,7 +1638,8 @@ final class DictationController {
                                          modeKey: "file", modeName: url.lastPathComponent, rawResult: text, result: fixed,
                                          source: "file", engine: TranscriptionEngineKind.apple.rawValue)
             var saved = true
-            do { try self.store.save(record) } catch { saved = false }
+            let store = self.store
+            do { try self.persistenceQueue.sync { try store.save(record) } } catch { saved = false }
             self.topBar.dictationHistory.insert(record, at: 0)
             self.topBar.copyText(fixed)
             self.apply(.succeeded(turn: turn))

@@ -241,7 +241,7 @@ final class SpeechInput: @unchecked Sendable {
         let targetLocale = localeIdentifier.map(Locale.init(identifier:)) ?? .current
         let cacheKey = localeIdentifier ?? "__system__:\(targetLocale.identifier)"
         let (reused, needsCancel): (SFSpeechRecognizer?, Bool) = lock.withLock {
-            let active = (task != nil || request != nil)
+            let active = (task != nil || request != nil || recorder != .idle)
             if configuredLocaleKey == cacheKey, let existing = recognizer, !active {
                 return (existing, false)
             }

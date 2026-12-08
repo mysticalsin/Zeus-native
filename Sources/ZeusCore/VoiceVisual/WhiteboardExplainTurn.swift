@@ -234,7 +234,9 @@ public enum WhiteboardExplainProtocol {
             if spec.kind.isTextBox && spec.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 continue
             }
-            if spec.kind == .connector && (spec.fromID == nil || spec.toID == nil) {
+            let cleanFromID = spec.fromID.map { sanitizeID($0, fallback: "") }.flatMap { $0.isEmpty ? nil : $0 }
+            let cleanToID = spec.toID.map { sanitizeID($0, fallback: "") }.flatMap { $0.isEmpty ? nil : $0 }
+            if spec.kind == .connector && (cleanFromID == nil || cleanToID == nil) {
                 continue
             }
 
@@ -252,8 +254,8 @@ public enum WhiteboardExplainProtocol {
                 points: points,
                 radius: radius,
                 text: String(spec.text.prefix(maxTextLength)),
-                fromID: spec.fromID.map { sanitizeID($0, fallback: "") }.flatMap { $0.isEmpty ? nil : $0 },
-                toID: spec.toID.map { sanitizeID($0, fallback: "") }.flatMap { $0.isEmpty ? nil : $0 },
+                fromID: cleanFromID,
+                toID: cleanToID,
                 style: style,
                 z: startingZ + offset,
                 seed: seed,

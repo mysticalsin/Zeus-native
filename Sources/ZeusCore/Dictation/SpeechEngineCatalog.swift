@@ -152,7 +152,6 @@ public enum WhisperHallucinationFilter {
         "see you in the next video",
         "subtitles by the amara.org community",
         "transcribed by https://otter.ai",
-        "you",
     ]
 
     public static func clean(_ text: String) -> String {
@@ -180,8 +179,10 @@ public enum TranscriptPolish {
     private static let leadingFiller = try! NSRegularExpression(
         pattern: #"^(?:um+|uh+|erm|ah+|hmm+)[,\s]+"#,
         options: .caseInsensitive)
+    // Only strip unambiguous hesitations ("uh", "erm", "umm", or comma-bracketed ", um, ") so
+    // Portuguese ("um café") and German ("um acht Uhr") are never altered.
     private static let midSentenceFiller = try! NSRegularExpression(
-        pattern: #"(?i)(?:,\s*|\s+)(?:um+|uh+|erm|uhh+)(?:,\s*|\s+)"#)
+        pattern: #"(?i)(?:,\s*um,\s*|(?:,\s*|\s+)(?:umm+|uh+|erm|uhh+)(?:,\s*|\s+))"#)
     private static let consecutiveWord = try! NSRegularExpression(
         pattern: #"(?i)\b([\p{L}']{1,24})(?:,\s*|\s+)\1\b"#)
     private static let preservedDoubles: Set<String> = [
@@ -196,7 +197,8 @@ public enum TranscriptPolish {
         return first.uppercased() + result.dropFirst()
     }
 
-    /// Removes unambiguous mid-sentence vocal hesitations ("um", "uh", "erm") while leaving real words alone.
+    /// Removes unambiguous mid-sentence vocal hesitations (", um, ", "uh", "erm", "umm") while
+    /// preserving real words across English, Portuguese, German, and French.
     public static func removeMidSentenceFillers(_ text: String) -> String {
         var result = text
         while true {
@@ -232,32 +234,46 @@ public enum TranscriptPolish {
         return result
     }
 
-    /// Capitalizes the first letter after sentence-ending punctuation (". ", "! ", "? ") and newlines.
+    /// Capitalizes the first letter after sentence-ending punctuation (".", "!", "?") followed by
+    /// whitespace or newline. Leaves URLs ("example.com"), filenames ("main.swift"), emails, and
+    /// bare paragraph breaks without punctuation ("Note\n\nnext") untouched.
     public static func capitalizeSentences(_ text: String) -> String {
         guard !text.isEmpty else { return text }
         var out = ""
         out.reserveCapacity(text.count)
+        var sawTerminator = false
         var capitalizeNext = false
         for ch in text {
             if capitalizeNext {
                 if ch.isLetter {
                     out.append(ch.isLowercase ? ch.uppercased() : String(ch))
                     capitalizeNext = false
+                    sawTerminator = false
                     continue
                 }
-                if ch == " " || ch == "\t" || ch == "\"" || ch == "(" {
-                    out.append(ch)
-                    continue
-                }
-                if ch == "\n" || ch == "\r" {
+                if ch == " " || ch == "\t" || ch == "\n" || ch == "\r" || ch == "\"" || ch == "(" || ch == "“" || ch == "-" {
                     out.append(ch)
                     continue
                 }
                 capitalizeNext = false
             }
+            if sawTerminator {
+                if ch == " " || ch == "\t" || ch == "\n" || ch == "\r" {
+                    sawTerminator = false
+                    capitalizeNext = true
+                    out.append(ch)
+                    continue
+                }
+                if ch == "\"" || ch == ")" || ch == "”" || ch == "'" {
+                    out.append(ch)
+                    continue
+                }
+                // Dot followed immediately by a letter/digit (e.g. "example.com", "main.swift", "3.14").
+                sawTerminator = false
+            }
             out.append(ch)
-            if ch == "." || ch == "!" || ch == "?" || ch == "\n" {
-                capitalizeNext = true
+            if ch == "." || ch == "!" || ch == "?" {
+                sawTerminator = true
             }
         }
         return out

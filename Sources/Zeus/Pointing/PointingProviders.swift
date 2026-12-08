@@ -499,12 +499,15 @@ final class PointingSpeechRouter: SpeechOutputProvider {
     private let elevenLabs: any SpeechOutputProvider
     private let openAI: any SpeechOutputProvider
     private let localOnly: () -> Bool
+    private let hasElevenLabsKey: () -> Bool
 
     init(system: any SpeechOutputProvider = SystemExplanationSpeechOutput(),
          elevenLabs: any SpeechOutputProvider = PointingElevenLabsSpeech(),
          openAI: any SpeechOutputProvider = PointingOpenAISpeech(),
-         localOnly: @escaping () -> Bool = { false }) {
-        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI; self.localOnly = localOnly
+         localOnly: @escaping () -> Bool = { false },
+         hasElevenLabsKey: @escaping () -> Bool = { PointingCredentials.elevenLabsKey != nil }) {
+        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI
+        self.localOnly = localOnly; self.hasElevenLabsKey = hasElevenLabsKey
     }
 
     func render(_ request: ExplanationSpeechRequest) async throws -> ExplanationPreparedAudio {
@@ -513,7 +516,7 @@ final class PointingSpeechRouter: SpeechOutputProvider {
         }
         let vendor: (any SpeechOutputProvider)?
         switch path {
-        case .anthropicElevenLabs: vendor = PointingCredentials.elevenLabsKey != nil ? elevenLabs : nil
+        case .anthropicElevenLabs: vendor = hasElevenLabsKey() ? elevenLabs : nil
         case .openAI: vendor = openAI
         case .zeusSetup: vendor = nil
         }

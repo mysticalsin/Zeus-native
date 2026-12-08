@@ -138,6 +138,10 @@ enum ClaudeRewriter {
                     do {
                         let collected = try RewriterStream.collect(stdout: output, stderr: errors, timeout: timeout) {
                             try process.run()
+                            if running.isCancelled {
+                                if process.isRunning { process.terminate() }
+                                throw CancellationError()
+                            }
                             input.fileHandleForWriting.write(Data(prompt.utf8))
                             try? input.fileHandleForWriting.close()
                             do {
@@ -149,7 +153,9 @@ enum ClaudeRewriter {
                             }
                         }
                         guard once.claim() else { return }
-                        if process.terminationStatus == 0 {
+                        if running.isCancelled {
+                            continuation.resume(throwing: CancellationError())
+                        } else if process.terminationStatus == 0 {
                             let text = String(decoding: collected.stdout, as: UTF8.self)
                             continuation.resume(returning: text.trimmingCharacters(in: .whitespacesAndNewlines))
                         } else {
@@ -158,7 +164,7 @@ enum ClaudeRewriter {
                         }
                     } catch {
                         guard once.claim() else { return }
-                        continuation.resume(throwing: error)
+                        continuation.resume(throwing: running.isCancelled ? CancellationError() : error)
                     }
                 }
             }
@@ -172,6 +178,8 @@ private final class RunningProcessBox: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
 
     func store(_ proc: Process) -> Bool {
         lock.withLock {

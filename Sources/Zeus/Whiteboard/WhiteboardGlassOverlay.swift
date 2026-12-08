@@ -34,6 +34,7 @@ final class WhiteboardGlassOverlay {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var keyMonitor: Any?
+    private var globalKeyMonitor: Any?
     private var visible = WhiteboardRect(x: 0, y: 0, width: 1, height: 1)
     private var lastSample = Date()
     private var restoredPersistent = false
@@ -300,6 +301,21 @@ final class WhiteboardGlassOverlay {
             let handled = MainActor.assumeIsolated { self?.handleLocalKey(event) ?? false }
             return handled ? nil : event
         }
+        if AccessibilityGate.trusted {
+            globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.keyCode == 53 else { return }
+                let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+                guard mods.isEmpty else { return }
+                MainActor.assumeIsolated {
+                    guard let self, self.isVisible, self.model.explanationTitle != nil else { return }
+                    if WhiteboardExplainPresenter.shared.hasActiveSession {
+                        WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+                    } else {
+                        self.hide()
+                    }
+                }
+            }
+        }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -312,9 +328,11 @@ final class WhiteboardGlassOverlay {
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         localMonitor = nil
         globalMonitor = nil
         keyMonitor = nil
+        globalKeyMonitor = nil
     }
 
     private func handleLocalKey(_ event: NSEvent) -> Bool {
@@ -327,7 +345,11 @@ final class WhiteboardGlassOverlay {
                 self.session = session
                 refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
             } else {
-                hide()
+                if WhiteboardExplainPresenter.shared.hasActiveSession {
+                    WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+                } else {
+                    hide()
+                }
             }
             return true
         }
@@ -650,7 +672,7 @@ private struct WhiteboardGlassRoot: View {
             if let bannerTitle, !bannerTitle.isEmpty {
                 let text = "\(bannerTitle)  \u{00B7}  Esc to clear"
                 let pillWidth = min(max(Double(text.count) * 7.6 + 28, 180), max(220, Double(size.width) * 0.45))
-                let pillRect = CGRect(x: (size.width - pillWidth) / 2, y: 54, width: pillWidth, height: 30)
+                let pillRect = CGRect(x: (Double(size.width) - pillWidth) / 2, y: 54, width: pillWidth, height: 30)
                 let pill = Path(roundedRect: pillRect, cornerRadius: 15)
                 context.fill(pill, with: .color(Color.black.opacity(0.74)))
                 context.stroke(pill, with: .color(Color.white.opacity(0.18)), lineWidth: 1)

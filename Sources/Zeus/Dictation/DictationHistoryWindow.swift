@@ -117,8 +117,8 @@ final class DictationHistoryState {
         }
         audioPlayer = player
         playingRecordID = recordID
+        let wait = max(0.2, player.duration + 0.15)
         playbackWatch = Task { @MainActor [weak self] in
-            let wait = max(0.2, player.duration + 0.15)
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self, self.playingRecordID == recordID else { return }
             if self.audioPlayer?.isPlaying != true { self.stopAudio() }
