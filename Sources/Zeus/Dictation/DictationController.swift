@@ -163,6 +163,7 @@ struct DictationTurnContext {
     let insertionField: DictationInsertionTracker.Field?
     var windowTitle: String? = nil
     var browserURL: String? = nil
+    var recordedSamples: Bool = true
 }
 
 /// What happens after release, with ownership checked after every await. A cancelled or
@@ -181,12 +182,16 @@ struct DictationFinishFlow {
         var samples: [Float]
         /// Said with the result when the chosen engine failed and Apple took over.
         var note: String?
+        /// Actionable diagnosis when `text` is empty (starved mic, muted input, timeout, engine error).
+        var diagnosis: STTEmptyTranscriptDiagnosis?
 
-        init(text: String, engine: TranscriptionEngineKind, samples: [Float], note: String? = nil) {
+        init(text: String, engine: TranscriptionEngineKind, samples: [Float],
+             note: String? = nil, diagnosis: STTEmptyTranscriptDiagnosis? = nil) {
             self.text = text
             self.engine = engine
             self.samples = samples
             self.note = note
+            self.diagnosis = diagnosis
         }
     }
 
@@ -426,6 +431,11 @@ final class DictationController {
             guard let self, self.flow.isListening else { return }
             self.cancel()
         }
+        hotkey.onListenAccessMissing = { [weak self] in
+            if let cue = KeyAccessNotice.cue(granted: false) {
+                self?.topBar.show(.permission(cue.text, pane: cue.pane))
+            }
+        }
         hotkey.start()
         DictationCuePlayer.prepare()
         MurmurHoldPlayer.shared.preload()
@@ -455,7 +465,7 @@ final class DictationController {
 
     /// Whether the press took: a begin that left the flow listening did, and so did a finish.
     private func handleDictationKeyPress() -> Bool {
-        switch effectiveBehavior.actionOnPress(isDictating: topBar.isDictating) {
+        switch effectiveBehavior.actionOnPress(isDictating: flow.isListening) {
         case .begin:
             begin(pageCue: MurmurHoldCue.playsPageCue(effectiveBehavior))
             if !flow.isListening { endClassicHold() }
@@ -676,17 +686,50 @@ final class DictationController {
         // closed (or is skipped when a local engine listens) instead of reaching Apple's servers.
         let appleOnDevice = speechAllowed && languageAvailable && (real?.onDevice ?? speech.supportsOnDevice)
         guard microphoneAllowed, appleOnDevice || local else {
-            let reason = !speechAllowed
-                ? "Allow Microphone and Speech Recognition in Zeus setup first."
-                : languageAvailable
-                    ? "On-device speech recognition isn't available for this language. Nothing was recorded. Choose another language or a local engine."
-                    : "Apple Speech is unavailable for the selected language on this Mac."
+            let reason: String
+            if !microphoneAllowed {
+                reason = local
+                    ? "Allow Microphone access in System Settings > Privacy & Security > Microphone first."
+                    : "Allow Microphone and Speech Recognition in Zeus setup first."
+            } else if !speechAllowed {
+                reason = "Allow Microphone and Speech Recognition in Zeus setup first."
+            } else if languageAvailable {
+                reason = "On-device speech recognition isn't available for this language. Nothing was recorded. Choose another language or a local engine."
+            } else {
+                reason = "Apple Speech is unavailable for the selected language on this Mac."
+            }
             apply(.startFailed(reason: reason))
             endClassicHold()
+            if seams.access == nil {
+                if local {
+                    let micAccess = VoicePermissions.microphoneOnlyAccess
+                    if micAccess == .needsPrompt {
+                        topBar.show(.dictation("Allow microphone access to dictate"))
+                        Task { @MainActor in _ = await VoicePermissions.ensureMicrophoneOnly() }
+                        return
+                    }
+                    if let cue = micAccess.deniedCue, let pane = micAccess.deniedPane {
+                        topBar.show(.permission(cue, pane: pane))
+                        return
+                    }
+                } else if !microphoneAllowed || !speechAllowed {
+                    let voiceAccess = VoicePermissions.access
+                    if voiceAccess == .needsPrompt {
+                        topBar.show(.dictation("Allow microphone and speech access to dictate"))
+                        Task { @MainActor in _ = await VoicePermissions.ensure(explicit: true) }
+                        return
+                    }
+                    if let cue = voiceAccess.deniedCue, let pane = voiceAccess.deniedPane {
+                        topBar.show(.permission(cue, pane: pane))
+                        return
+                    }
+                }
+            }
             topBar.show(.dictation(microphoneAllowed ? "Speech recognition is unavailable" : "Dictation needs the microphone"))
             return
         }
         if seams.readyEngine == nil, settings.engine == .parakeet, !parakeet.isDownloaded { prepareModel(explicit: false) }
+        if appleOnDevice, seams.access == nil { speech.prewarmIfAuthorized() }
         // Apple runs alongside a local model for the live words in the notch. The audio is
         // always kept so the dictation can be reprocessed later with another engine.
         speech.recognizes = appleOnDevice
@@ -820,7 +863,8 @@ final class DictationController {
         // The file path must keep this generation. Zero never flushes stt-latency or stt-failure.
         speechTraceGeneration = DictateFileTrace.keep(speech.noteKeyDown(path: .murmurTap))
         let context = DictationTurnContext(generation: turnGeneration, mode: mode, targetApp: targetApp,
-                                           selection: selection, useLocal: false, engine: nil, insertionField: insertionField)
+                                           selection: selection, useLocal: false, engine: nil,
+                                           insertionField: insertionField, recordedSamples: false)
         let sessionID: Int
         do {
             sessionID = try speech.startInjectOnly(controllerGeneration: turnGeneration)
@@ -957,7 +1001,8 @@ final class DictationController {
         removeEscape()
         apply(.finishRequested)
         endClassicHold()
-        let audioMs = Int(Date().timeIntervalSince(startedAt) * 1000)
+        let wallSeconds = Date().timeIntervalSince(startedAt)
+        let audioMs = Int(wallSeconds * 1000)
         let released = Date()
         let generation = context.generation
         let speechSession = ownership.speechSession(for: generation)
@@ -966,6 +1011,7 @@ final class DictationController {
         // These values belong to this finish flow, never to a later controller turn.
         var correctionRequested = false
         var deliveryMessage: String?
+        var emptyDiagnosis: STTEmptyTranscriptDiagnosis?
         var transcribeMs = 0
         // The speed log: release until the words are on their way into the app (ZeusCore.DictationLatency).
         let engineName = context.engine?.kind.rawValue ?? TranscriptionEngineKind.apple.rawValue
@@ -991,7 +1037,14 @@ final class DictationController {
         let flow = DictationFinishFlow(
             isCurrent: isCurrent,
             transcribe: { [self] in
-                let heard = await transcribeTurn(context: context, stream: stream, traceGeneration: traceGeneration, speechSession: speechSession)
+                let heard = await transcribeTurn(
+                    context: context,
+                    stream: stream,
+                    traceGeneration: traceGeneration,
+                    speechSession: speechSession,
+                    wallSeconds: wallSeconds
+                )
+                emptyDiagnosis = heard.diagnosis
                 transcribeMs = DictationLatency.milliseconds(from: released, to: Date())
                 return heard
             },
@@ -1023,9 +1076,10 @@ final class DictationController {
                                      pressReturn: pressReturn, onTextReady: logTextReady)
             },
             onEmpty: { [self] in
-                VoiceLog.log("dictation", "transcript empty")
-                apply(.failed(turn: generation, reason: "No speech was heard."))
-                topBar.show(.dictation("No speech heard"))
+                let diagnosis = emptyDiagnosis ?? .noSpeech
+                VoiceLog.log("dictation", "transcript empty (\(diagnosis))")
+                apply(.failed(turn: generation, reason: diagnosis.userMessage))
+                topBar.show(.dictation(diagnosis.shortNotchMessage))
                 pruneStoredAudioIfDue()
             },
             onDiscarded: { [self] in
@@ -1049,7 +1103,15 @@ final class DictationController {
                 }
                 topBar.dictationHistory.insert(record, at: 0)
                 apply(.succeeded(turn: generation))
-                let written = deliveryMessage ?? (outcome == .pasted ? "\(record.wordCount) words written" : "Copied. Press ⌘V to paste.")
+                let trusted = AccessibilityGate.trusted
+                if trusted {
+                    UserDefaults.standard.set(true, forKey: STTAccessibilityTrustPolicy.previouslyGrantedDefaultsKey)
+                }
+                let copiedMessage = STTAccessibilityTrustPolicy.copiedOnlyMessage(
+                    accessibilityTrusted: trusted,
+                    previouslyGranted: UserDefaults.standard.bool(forKey: STTAccessibilityTrustPolicy.previouslyGrantedDefaultsKey)
+                )
+                let written = deliveryMessage ?? (outcome == .pasted ? "\(record.wordCount) words written" : copiedMessage)
                 let base = heard.note.map { "\($0) \(written)." } ?? written
                 topBar.show(.dictation(base))
                 // Persist meta.json, audio.wav, and periodic prune on a serial queue off MainActor
@@ -1129,12 +1191,14 @@ final class DictationController {
     }
 
     /// The chosen engine's text when it is in use, else Apple's live transcript. An engine error
-    /// never loses the dictation: Apple's words are already there, and the notch says so.
+    /// never loses the dictation: ready local engines or Apple rescue the turn, and empty turns
+    /// report the true microphone or engine diagnosis.
     /// Runs for `context`'s turn only: once cancelled or replaced it touches no shared state.
     private func transcribeTurn(context: DictationTurnContext,
                                 stream: (any TranscriptionStream)?,
                                 traceGeneration: Int,
-                                speechSession: Int?) async -> DictationFinishFlow.Heard {
+                                speechSession: Int?,
+                                wallSeconds: TimeInterval = 0) async -> DictationFinishFlow.Heard {
         let isCurrent: () -> Bool = { [ownership] in ownership.owns(generation: context.generation) }
         // A ready local engine makes the final text, so release does not wait for Apple's second pass.
         // `speechSession` is the capture this finish opened. A newer dictation keeps its microphone.
@@ -1147,28 +1211,68 @@ final class DictationController {
         let samples = ownership.speechSession(for: context.generation).map { speech.takeSamples(owning: $0) } ?? []
         speech.onSamples = nil
         turnStream = nil
+
+        let signal = STTAudioSignalReport.analyze(samples: samples)
+        let integrity: STTCaptureIntegrity = context.recordedSamples
+            ? STTCaptureIntegrityPolicy.assess(wallSeconds: wallSeconds, capturedSeconds: signal.durationSeconds)
+            : .intact
+        let truncatedNote: String? = if case .truncated = integrity { "Audio cut out partway through." } else { nil }
+        let trimmedLive = live.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // When capture recorded audio and starved or delivered only digital silence, report the
+        // microphone diagnosis directly instead of wasting decode time on zeros.
+        if context.recordedSamples, trimmedLive.isEmpty {
+            if case .starved = integrity {
+                stream?.cancel()
+                speech.noteDelivered(generation: traceGeneration)
+                return .init(text: "", engine: context.engine?.kind ?? .apple, samples: samples, diagnosis: .starvedCapture)
+            }
+            if signal.isDigitalSilence && signal.durationSeconds >= 0.2 {
+                stream?.cancel()
+                speech.noteDelivered(generation: traceGeneration)
+                return .init(text: "", engine: context.engine?.kind ?? .apple, samples: samples, diagnosis: .digitalSilence)
+            }
+        }
+
         guard context.useLocal, let engine = context.engine, !samples.isEmpty else {
             stream?.cancel()
-            let note = !context.useLocal && settings.engine.isCloud
+            let cloudNote = !context.useLocal && settings.engine.isCloud
                 ? "\(settings.engine.title) needs its key, Apple took over." : nil
+            let combinedNote = [cloudNote, truncatedNote].compactMap { $0 }.joined(separator: " ")
+            let diagnosis: STTEmptyTranscriptDiagnosis? = trimmedLive.isEmpty && context.recordedSamples
+                ? STTEmptyTranscriptDiagnosis.diagnose(integrity: integrity, signal: signal, engineError: nil)
+                : nil
             speech.noteDelivered(generation: traceGeneration)
-            return .init(text: live, engine: .apple, samples: samples, note: note)
+            return .init(text: live, engine: .apple, samples: samples,
+                         note: combinedNote.isEmpty ? nil : combinedNote, diagnosis: diagnosis)
         }
-        let (text, kind, note) = await resolve(engine: engine, stream: stream, samples: samples, live: live,
-                                               sourceText: context.mode.useSelectedText ? context.selection : nil,
-                                               isCurrent: isCurrent)
+        let (text, kind, engineNote, engineError) = await resolve(
+            engine: engine,
+            stream: stream,
+            samples: samples,
+            live: live,
+            sourceText: context.mode.useSelectedText ? context.selection : nil,
+            isCurrent: isCurrent
+        )
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let combinedNote = [engineNote, truncatedNote].compactMap { $0 }.joined(separator: " ")
+        let diagnosis: STTEmptyTranscriptDiagnosis? = trimmedText.isEmpty
+            ? STTEmptyTranscriptDiagnosis.diagnose(integrity: integrity, signal: signal, engineError: engineError)
+            : nil
         speech.noteDelivered(generation: traceGeneration)
-        return .init(text: text, engine: kind, samples: samples, note: note)
+        return .init(text: text, engine: kind, samples: samples,
+                     note: combinedNote.isEmpty ? nil : combinedNote, diagnosis: diagnosis)
     }
 
     /// Runs the chosen engine (or finishes its live stream), then applies the fallback decision.
-    /// Returns the text, the engine that produced it and the note to show when Apple took over.
+    /// Returns the text, the engine that produced it, a takeover note, and any primary engine error.
     /// `isCurrent` is false once a dictation turn was cancelled or replaced: no stale toast then.
     private func resolve(engine: any TranscriptionEngine, stream: (any TranscriptionStream)?, samples: [Float],
                          live: String, sourceText: String? = nil,
-                         isCurrent: () -> Bool = { true }) async -> (String, TranscriptionEngineKind, String?) {
+                         isCurrent: () -> Bool = { true }) async -> (String, TranscriptionEngineKind, String?, String?) {
         let language = settings.language.localeIdentifier
         let outcome: DictationFallback.Outcome
+        var primaryError: String?
         do {
             let text: String
             if let stream {
@@ -1181,21 +1285,45 @@ final class DictationController {
             }
             outcome = .text(text)
         } catch {
+            primaryError = error.localizedDescription
             outcome = .failed(error.localizedDescription)
             if isCurrent() { SpeechEngineBoard.shared.message = "\(engine.kind.title): \(error.localizedDescription)" }
         }
         switch DictationFallback.decide(chosen: engine.kind, outcome: outcome, live: live) {
         case .keep(let text):
-            return (text, engine.kind, nil)
+            return (text, engine.kind, nil, nil)
         case .useLive(let text, let toast):
             if let toast, isCurrent() { topBar.show(.dictation(toast)) }
-            return (text, .apple, toast.map { _ in "\(engine.kind.title) failed, Apple took over." })
+            return (text, .apple, toast.map { _ in "\(engine.kind.title) failed, Apple took over." }, nil)
         case .retranscribe(let toast):
-            if isCurrent() { topBar.show(.dictation(toast)) }
-            let fallback = try? await router.transcribe(samples: samples, preferred: .apple, hints: hints, language: language)
-            return (fallback?.text ?? "", fallback?.engine ?? .apple, "\(engine.kind.title) failed, Apple took over.")
+            let readyLocals = Set(TranscriptionEngineKind.allCases.filter { !$0.isCloud && $0 != .apple && isReadyNow($0) })
+            let appleAvailable = VoicePermissions.speech == .authorized && speech.supportsOnDevice
+            let candidates = STTRecoveryFallbackPolicy.fallbackCandidates(
+                after: engine.kind,
+                readyLocalEngines: readyLocals,
+                appleOnDeviceAvailable: appleAvailable
+            )
+            if !candidates.isEmpty, isCurrent() {
+                let first = candidates[0]
+                let recoveryToast = first == .apple ? toast : "\(engine.kind.title) failed, trying \(first.title)"
+                topBar.show(.dictation(recoveryToast))
+            }
+            for candidate in candidates {
+                guard isCurrent() else { return ("", engine.kind, nil, primaryError) }
+                do {
+                    let fallbackText = try await self.engine(candidate).transcribe(samples: samples, hints: hints, language: language)
+                    let trimmed = fallbackText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        let taker = candidate == .apple ? "Apple" : candidate.title
+                        return (trimmed, candidate, "\(engine.kind.title) failed, \(taker) took over.", nil)
+                    }
+                } catch {
+                    VoiceLog.log("dictation", "fallback \(candidate.rawValue) failed: \(error.localizedDescription)")
+                }
+            }
+            return ("", engine.kind, nil, primaryError)
         case .nothing:
-            return ("", engine.kind, nil)
+            return ("", engine.kind, nil, primaryError)
         }
     }
 
@@ -1205,10 +1333,16 @@ final class DictationController {
         settings.engineForVoice ? readyEngine : nil
     }
 
-    /// A voice turn's recording through `engine`, falling back to Apple's live words.
+    /// Warms an already-downloaded local model on talk key-down so weights are ready on release.
+    func warmVoiceEngine(_ engine: (any TranscriptionEngine)?) {
+        (engine as? ParakeetEngine)?.prewarm()
+        (engine as? WhisperKitEngine)?.prewarm()
+    }
+
+    /// A voice turn's recording through `engine`, falling back to another ready engine or Apple's live words.
     func transcribeVoice(samples: [Float], live: String, with engine: any TranscriptionEngine) async -> String {
         guard !samples.isEmpty else { return live }
-        let (text, _, _) = await resolve(engine: engine, stream: nil, samples: samples, live: live)
+        let (text, _, _, _) = await resolve(engine: engine, stream: nil, samples: samples, live: live)
         return fullVocabulary.apply(to: TranscriptPolish.tidy(text))
     }
 
@@ -1609,8 +1743,12 @@ final class DictationController {
 
     /// Also the fallback when the local engine heard nothing: it keeps the same `turn`.
     private func transcribeWithApple(file url: URL, turn: UInt64) {
-        let locale = settings.language.localeIdentifier.map(Locale.init(identifier:)) ?? .current
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+        let recognizer: SFSpeechRecognizer? = if let id = settings.language.localeIdentifier {
+            SFSpeechRecognizer(locale: Locale(identifier: id))
+        } else {
+            SpeechInput.resolveAutomaticRecognizer()
+        }
+        guard let recognizer, recognizer.isAvailable else {
             apply(.failed(turn: turn, reason: "Speech recognition is unavailable for the selected language."))
             topBar.show(.dictation("Speech recognition is unavailable for the selected language"))
             return
@@ -1820,10 +1958,14 @@ final class DictationController {
         }
 
         // Apple on-device recognizer via a temporary WAV file (avoids clipboard/auto-paste side effects).
+        let prepared = STTAudioPreparation.prepare(samples)
+        guard prepared.hasUsableSignal else {
+            return .failure(ZeusMessageError("No speech detected (audio was silent)."))
+        }
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-stt-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: tempURL) }
         do {
-            try PCM16.wav(samples).write(to: tempURL)
+            try PCM16.wav(prepared.samples).write(to: tempURL)
         } catch {
             return .failure(ZeusMessageError("Could not stage temporary WAV for Apple on-device STT: \(error.localizedDescription)"))
         }
@@ -1873,12 +2015,17 @@ final class DictationController {
         guard VoicePermissions.speech == .authorized else {
             return .failure(ZeusMessageError("Speech Recognition access is required for Apple on-device STT. Enable it in System Settings > Privacy & Security > Speech Recognition, or download a local model with 'zeus stt download whisperkit'."))
         }
-        let locale = language.map(Locale.init(identifier:)) ?? .current
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
-            return .failure(ZeusMessageError("Apple speech recognition is unavailable for \(locale.identifier)."))
+        let recognizer: SFSpeechRecognizer? = if let id = language {
+            SFSpeechRecognizer(locale: Locale(identifier: id))
+        } else {
+            SpeechInput.resolveAutomaticRecognizer()
+        }
+        let localeName = recognizer?.locale.identifier ?? language ?? Locale.current.identifier
+        guard let recognizer, recognizer.isAvailable else {
+            return .failure(ZeusMessageError("Apple speech recognition is unavailable for \(localeName)."))
         }
         guard recognizer.supportsOnDeviceRecognition else {
-            return .failure(ZeusMessageError("Apple on-device speech recognition is unavailable for \(locale.identifier)."))
+            return .failure(ZeusMessageError("Apple on-device speech recognition is unavailable for \(localeName)."))
         }
         let request = SFSpeechURLRecognitionRequest(url: url)
         request.addsPunctuation = true

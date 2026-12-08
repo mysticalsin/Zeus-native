@@ -14,7 +14,8 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     private var loading: Task<PipeBox, Error>?
     private var loadingID: UInt64 = 0
     private var preparedPipe: PipeBox?
-    private var decoding = false
+    private var activeDecodeToken: UInt64?
+    private var nextDecodeToken: UInt64 = 0
     private let keepAlive = ModelKeepAlivePolicy()
     private var lastUse: Date?
     private var idleTask: Task<Void, Never>?
@@ -39,6 +40,18 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         guard store.isDownloaded else { return }
         markUse()
         Task { [self] in _ = try? await loadedPipe() }
+    }
+
+    /// Releases the loaded pipeline so a wedged CoreML / ANE prediction cannot block future turns.
+    public func unload() {
+        let stale: Task<PipeBox, Error>? = lock.withLock {
+            loadingID &+= 1
+            preparedPipe = nil
+            activeDecodeToken = nil
+            defer { loading = nil }
+            return loading
+        }
+        stale?.cancel()
     }
 
     /// Downloads the model (progress 0...0.9), then loads and prewarms it (to 1) so the first
@@ -74,17 +87,36 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     public func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard store.isDownloaded else { throw TranscriptionError.notReady(kind) }
-        let pipe = try await loadedPipe().pipe
+        let prepared = STTAudioPreparation.prepare(samples, minimumSampleCount: 0)
+        guard prepared.hasUsableSignal else { throw TranscriptionError.noSpeech }
+        let box = try await loadedPipe()
         try Task.checkCancellation()
-        try claimInference()
-        defer {
-            lock.withLock {
-                decoding = false
-                lastUse = Date()
-            }
-            scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
+        let token = try claimInference()
+        defer { releaseInference(token: token) }
+        let preparedSamples = prepared.samples
+        let duration = Double(preparedSamples.count) / Double(STTAudioPreparation.sampleRate)
+        let timeout = STTDecodeDeadline.budget(forAudioDuration: duration)
+        let primary = try await STTDecodeDeadline.run(
+            timeout: timeout,
+            engineName: kind.title,
+            onTimeout: { [weak self] in self?.unload() }
+        ) { [self] in
+            try await self.decode(samples: preparedSamples, hints: hints, language: language, pipe: box.pipe)
         }
-        return try await decode(samples: samples, hints: hints, language: language, pipe: pipe)
+        if !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return primary
+        }
+        guard let voicedWindow = STTAudioPreparation.extractVoicedWindow(from: preparedSamples) else {
+            return primary
+        }
+        let windowBudget = STTDecodeDeadline.budget(forAudioDuration: Double(voicedWindow.count) / Double(STTAudioPreparation.sampleRate))
+        return try await STTDecodeDeadline.run(
+            timeout: windowBudget,
+            engineName: kind.title,
+            onTimeout: { [weak self] in self?.unload() }
+        ) { [self] in
+            try await self.decode(samples: voicedWindow, hints: hints, language: language, pipe: box.pipe)
+        }
     }
 
     /// Files on disk are not sufficient: Argmax 1.1.1 may fetch a missing/invalid
@@ -97,31 +129,51 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     public func transcribeWithoutLoading(samples: [Float], hints: [String], language: String?) async throws -> String {
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
-        let ready = try lock.withLock { () throws -> PipeBox in
+        guard lock.withLock({ preparedPipe != nil }) else { throw TranscriptionError.notReady(kind) }
+        let prepared = STTAudioPreparation.prepare(samples, minimumSampleCount: 0)
+        guard prepared.hasUsableSignal else { throw TranscriptionError.noSpeech }
+        let (ready, token) = try lock.withLock { () throws -> (PipeBox, UInt64) in
             guard let preparedPipe else { throw TranscriptionError.notReady(kind) }
-            guard !decoding else { throw WhisperKitEngineError.busy }
-            decoding = true
-            return preparedPipe
+            guard activeDecodeToken == nil else { throw WhisperKitEngineError.busy }
+            nextDecodeToken &+= 1
+            let nextToken = nextDecodeToken
+            activeDecodeToken = nextToken
+            lastUse = Date()
+            return (preparedPipe, nextToken)
         }
-        defer {
-            lock.withLock {
-                decoding = false
-                lastUse = Date()
-            }
-            scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
-        }
+        defer { releaseInference(token: token) }
         guard ready.pipe.modelState == .loaded, ready.pipe.tokenizer != nil else {
             throw TranscriptionError.notReady(kind)
         }
-        return try await decode(samples: samples, hints: hints, language: language, pipe: ready.pipe)
+        let preparedSamples = prepared.samples
+        let duration = Double(preparedSamples.count) / Double(STTAudioPreparation.sampleRate)
+        let timeout = STTDecodeDeadline.budget(forAudioDuration: duration)
+        return try await STTDecodeDeadline.run(
+            timeout: timeout,
+            engineName: kind.title,
+            onTimeout: { [weak self] in self?.unload() }
+        ) { [self] in
+            try await self.decode(samples: preparedSamples, hints: hints, language: language, pipe: ready.pipe)
+        }
     }
 
-    private func claimInference() throws {
+    private func claimInference() throws -> UInt64 {
         try lock.withLock {
-            guard !decoding else { throw WhisperKitEngineError.busy }
-            decoding = true
+            guard activeDecodeToken == nil else { throw WhisperKitEngineError.busy }
+            nextDecodeToken &+= 1
+            let token = nextDecodeToken
+            activeDecodeToken = token
+            lastUse = Date()
+            return token
+        }
+    }
+
+    private func releaseInference(token: UInt64) {
+        lock.withLock {
+            if activeDecodeToken == token { activeDecodeToken = nil }
             lastUse = Date()
         }
+        scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
     }
 
     private func markUse() {
@@ -143,14 +195,14 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
 
     private func idleCheck() {
         let action = lock.withLock {
-            keepAlive.evaluate(lastUse: lastUse, activeUses: decoding ? 1 : 0, now: Date())
+            keepAlive.evaluate(lastUse: lastUse, activeUses: activeDecodeToken != nil ? 1 : 0, now: Date())
         }
         switch action {
         case .checkAgain(let seconds):
             scheduleIdleCheck(after: seconds)
         case .unload:
             let released = lock.withLock { () -> Bool in
-                guard !decoding, preparedPipe != nil || loading != nil else { return false }
+                guard activeDecodeToken == nil, preparedPipe != nil || loading != nil else { return false }
                 preparedPipe = nil
                 loading = nil
                 loadingID &+= 1
@@ -186,9 +238,10 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         return WhisperHallucinationFilter.clean(raw)
     }
 
-    /// Loads and prewarms once; concurrent callers share the one load. A failed load is retried next time.
+    /// Loads and prewarms once; concurrent callers share the one load. A failed or incomplete load is retried next time.
     private func loadedPipe() async throws -> PipeBox {
         let (task, id): (Task<PipeBox, Error>, UInt64) = lock.withLock {
+            if let preparedPipe { return (Task { preparedPipe }, loadingID) }
             if let loading { return (loading, loadingID) }
             loadingID &+= 1
             let nextID = loadingID
@@ -203,12 +256,17 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         }
         do {
             let result = try await task.value
-            if result.pipe.modelState == .loaded, result.pipe.tokenizer != nil {
+            guard result.pipe.modelState == .loaded, result.pipe.tokenizer != nil else {
                 lock.withLock {
-                    if loadingID == id {
-                        preparedPipe = result
-                        lastUse = Date()
-                    }
+                    if loadingID == id { loading = nil }
+                }
+                throw WhisperKitEngineError.loadFailed("WhisperKit finished loading without a ready tokenizer. Re-download the model while online.")
+            }
+            lock.withLock {
+                if loadingID == id {
+                    preparedPipe = result
+                    loading = nil
+                    lastUse = Date()
                 }
             }
             return result
@@ -226,10 +284,12 @@ private struct PipeBox: @unchecked Sendable { let pipe: WhisperKit }
 
 public enum WhisperKitEngineError: LocalizedError {
     case download(String)
+    case loadFailed(String)
     case busy
     public var errorDescription: String? {
         switch self {
         case .download(let message): "The WhisperKit download did not finish: \(message)"
+        case .loadFailed(let message): message
         case .busy: "WhisperKit is already transcribing. Wait for the current transcription to finish."
         }
     }

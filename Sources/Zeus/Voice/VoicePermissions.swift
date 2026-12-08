@@ -29,6 +29,7 @@ enum VoicePermissions {
         }
     }
     static var access: VoiceAccess { VoiceAccess.decide(mic: mic, speech: speech) }
+    static var microphoneOnlyAccess: VoiceAccess { VoiceAccess.decide(mic: mic, speech: .authorized) }
 
     /// Asks (when allowed for this occasion), then reports. A refusal raises the notch cue, at
     /// most once every 20 s so a held key doesn't spam it.
@@ -40,6 +41,20 @@ enum VoicePermissions {
             // or returning before there is one.
             await PermissionPrompts.shared.run("voice") { await VoicePermissions.askForVoice() }
             current = access
+        }
+        if let cue = current.deniedCue, let pane = current.deniedPane { notifyDenied(cue, pane) }
+        return current
+    }
+
+    /// Asks for microphone access only (for ready local speech engines that do not need Apple Speech).
+    @discardableResult
+    static func ensureMicrophoneOnly() async -> VoiceAccess {
+        var current = microphoneOnlyAccess
+        if current == .needsPrompt {
+            await PermissionPrompts.shared.run("voice") {
+                if mic == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+            }
+            current = microphoneOnlyAccess
         }
         if let cue = current.deniedCue, let pane = current.deniedPane { notifyDenied(cue, pane) }
         return current

@@ -113,4 +113,61 @@ struct AudioSamplesConversionTests {
         let recovered = try resampler.convertChecked(source, final: true)
         #expect(!recovered.isEmpty && recovered.allSatisfy(\.isFinite))
     }
+
+    @Test func multiChannelResamplerPreservesActiveChannelOnStereoAndFourChannelInterfaces() throws {
+        for channelCount in [2, 4] {
+            let rate = 48_000.0
+            let frames = 4_800
+            let format: AVAudioFormat
+            if channelCount <= 2 {
+                format = try #require(AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32,
+                    sampleRate: rate,
+                    channels: AVAudioChannelCount(channelCount),
+                    interleaved: false
+                ))
+            } else {
+                let layout = try #require(AVAudioChannelLayout(
+                    layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channelCount)
+                ))
+                format = AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32,
+                    sampleRate: rate,
+                    interleaved: false,
+                    channelLayout: layout
+                )
+            }
+            let pcm = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            pcm.frameLength = AVAudioFrameCount(frames)
+            let channels = try #require(pcm.floatChannelData)
+            // Keep channel 0 completely silent and put speech-like tone on the last channel
+            // (mirrors a mono XLR mic plugged into input 2/4 on a USB audio interface).
+            for ch in 0..<channelCount {
+                for i in 0..<frames { channels[ch][i] = 0 }
+            }
+            let activeChannel = channelCount - 1
+            for i in 0..<frames {
+                channels[activeChannel][i] = Float(sin(2 * Double.pi * 440 * Double(i) / rate) * 0.4)
+            }
+            let resampler = AudioSamples.Resampler(from: format)
+            #expect(resampler.canConvert)
+            let samples = try resampler.convertChecked(pcm, final: true)
+            #expect(abs(samples.count - 1_600) <= 4)
+            let peak = samples.map { abs($0) }.max() ?? 0
+            #expect(peak > 0.30, "Active channel \(activeChannel) on \(channelCount)ch interface must not be attenuated or lost")
+        }
+    }
+
+    @Test func flushDrainsTailAndResetsConverterCleanly() throws {
+        let rate = 48_000.0
+        let values = (0..<4_800).map { Float(sin(2 * Double.pi * 440 * Double($0) / rate) * 0.35) }
+        let pcm = try buffer(values, rate: rate)
+        let resampler = AudioSamples.Resampler(from: pcm.format)
+        let streamChunk = resampler.convert(pcm, final: false)
+        let flushed = resampler.flush()
+        let total = streamChunk + flushed
+        #expect(abs(total.count - 1_600) <= 6)
+        let allFinite = total.allSatisfy(\.isFinite)
+        #expect(allFinite)
+    }
 }

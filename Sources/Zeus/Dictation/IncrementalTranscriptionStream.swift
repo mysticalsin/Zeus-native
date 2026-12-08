@@ -61,18 +61,20 @@ final class IncrementalTranscriptionStream: TranscriptionStream, @unchecked Send
             }
         }
         if lock.withLock({ cancelled }) || Task.isCancelled { throw CancellationError() }
+        let joined = ChunkTranscriptJoiner.join(parts)
+        let shouldRetryWhole = !everything.isEmpty && (failed || (chunksBeforeTail > 0 && joined.isEmpty))
         let text: String
-        if failed, !everything.isEmpty {
-            // One chunk failed: the whole recording goes through once, so nothing is lost.
+        if shouldRetryWhole {
+            // One chunk failed or split boundaries yielded nothing: run the whole recording once so nothing is lost.
             text = try await engine.transcribe(samples: everything, hints: hints, language: language)
         } else {
-            text = ChunkTranscriptJoiner.join(parts)
+            text = joined
         }
         let tailSeconds: Double
         if case .transcribeTail(let range) = decision { tailSeconds = Double(range.count) / 16_000 } else { tailSeconds = 0 }
         NSLog("[ZEUS] dictation: finalize %d ms (chunks before release %d, tail %.1f s, %@)",
               DictationLatency.milliseconds(from: started, to: Date()), chunksBeforeTail, tailSeconds,
-              failed ? "retried whole recording" : "tail only")
+              shouldRetryWhole ? "retried whole recording" : "tail only")
         return text
     }
 
