@@ -21,9 +21,10 @@ enum PointingCredentials {
     nonisolated static var elevenLabsKey: String? { first(["elevenlabs.api-key", "assistant.key.elevenLabs", "cloud.key.elevenlabs"]) }
 
     /// Presence only. The Zeus setup path counts when the Any LLM endpoint is fully configured.
+    /// Anthropic reasoning works with ElevenLabs when present, or falls back to local system speech.
     static func available(anyLLMComplete: Bool) -> Set<PointingProviderPath> {
         var paths: Set<PointingProviderPath> = []
-        if anthropicKey != nil, elevenLabsKey != nil { paths.insert(.anthropicElevenLabs) }
+        if anthropicKey != nil { paths.insert(.anthropicElevenLabs) }
         if openAIKey != nil { paths.insert(.openAI) }
         if anyLLMComplete { paths.insert(.zeusSetup) }
         return paths
@@ -512,7 +513,7 @@ final class PointingSpeechRouter: SpeechOutputProvider {
         }
         let vendor: (any SpeechOutputProvider)?
         switch path {
-        case .anthropicElevenLabs: vendor = elevenLabs
+        case .anthropicElevenLabs: vendor = PointingCredentials.elevenLabsKey != nil ? elevenLabs : nil
         case .openAI: vendor = openAI
         case .zeusSetup: vendor = nil
         }

@@ -85,6 +85,57 @@ final class WhiteboardGlassOverlay {
         refresh(pointer: nil)
     }
 
+    var currentPlayheadMs: Double { session?.playheadMs ?? 0 }
+
+    /// Opens the transparent glass whiteboard for an animated LLM explanation, clearing prior
+    /// turn-scoped marks while keeping user-owned persistent marks untouched.
+    @discardableResult
+    func beginExplanation(title: String) -> WhiteboardDisplayFrame? {
+        show()
+        guard var session else { return nil }
+        _ = session.clear(scope: .turn)
+        session.setPlayhead(ms: 0)
+        session.setReduceMotion(Motion.reduced)
+        session.play()
+        self.session = session
+        model.explanationTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+        return session.display
+    }
+
+    /// Updates the subtle floating explanation title banner once the model emits its topic title.
+    func updateExplanationTitle(_ title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        model.explanationTitle = trimmed
+    }
+
+    /// Adopts one beat's assistant marks and reveal cues onto the live running whiteboard clock.
+    @discardableResult
+    func revealExplanationMarks(_ marks: [WhiteboardMark], cues: [WhiteboardCue]) -> WhiteboardAdoptResult {
+        guard !marks.isEmpty else { return WhiteboardAdoptResult(applied: [], conflicts: []) }
+        if session == nil || !isVisible { show() }
+        guard var session else { return WhiteboardAdoptResult(applied: [], conflicts: marks.map(\.id)) }
+        let result = session.adopt(marks)
+        for cue in cues {
+            _ = session.addCue(cue)
+        }
+        session.setReduceMotion(Motion.reduced)
+        session.play()
+        self.session = session
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
+        return result
+    }
+
+    /// Clears explanation turn marks and banner without erasing user persistent strokes.
+    func endExplanation(hideIfEmpty: Bool = false) {
+        model.explanationTitle = nil
+        clearTurnMarks()
+        if hideIfEmpty, let session, session.marks.isEmpty {
+            hide()
+        }
+    }
+
     /// Clears assistant/turn-scoped marks (for example on barge-in or turn end) while preserving user persistent marks.
     func clearTurnMarks() {
         guard var session else { return }
@@ -148,6 +199,7 @@ final class WhiteboardGlassOverlay {
         tracker = nil
         session?.disarm()
         session?.pause()
+        model.explanationTitle = nil
         let retiring = panel
         panel = nil
         model.snapshot = nil
@@ -581,6 +633,7 @@ private final class WhiteboardGlassPanel: NSPanel {
 @MainActor @Observable
 private final class WhiteboardGlassModel {
     var snapshot: WhiteboardOverlaySnapshot?
+    var explanationTitle: String?
 }
 
 private struct WhiteboardGlassRoot: View {
@@ -588,10 +641,23 @@ private struct WhiteboardGlassRoot: View {
 
     var body: some View {
         let snapshot = model.snapshot
-        Canvas { context, _ in
+        let bannerTitle = model.explanationTitle
+        Canvas { context, size in
             guard let snapshot else { return }
             for mark in snapshot.marks {
                 Self.draw(mark, in: &context)
+            }
+            if let bannerTitle, !bannerTitle.isEmpty {
+                let text = "\(bannerTitle)  \u{00B7}  Esc to clear"
+                let pillWidth = min(max(Double(text.count) * 7.6 + 28, 180), max(220, Double(size.width) * 0.45))
+                let pillRect = CGRect(x: (size.width - pillWidth) / 2, y: 54, width: pillWidth, height: 30)
+                let pill = Path(roundedRect: pillRect, cornerRadius: 15)
+                context.fill(pill, with: .color(Color.black.opacity(0.74)))
+                context.stroke(pill, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+                context.draw(
+                    Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white.opacity(0.95)),
+                    in: pillRect.insetBy(dx: 12, dy: 6)
+                )
             }
             let chip = snapshot.chip
             guard chip.frame.width > 1, chip.frame.height > 1 else { return }
@@ -622,14 +688,14 @@ private struct WhiteboardGlassRoot: View {
         if mark.points.count >= 2 {
             var path = Path()
             path.addLines(mark.points.map { CGPoint(x: $0.x, y: $0.y) })
-            context.stroke(path, with: .color(Color.black.opacity(0.35 * mark.opacity)),
-                           style: StrokeStyle(lineWidth: strokeWidth + 2.5, lineCap: .round, lineJoin: .round))
+            context.stroke(path, with: .color(Color.black.opacity(0.45 * mark.opacity)),
+                           style: StrokeStyle(lineWidth: strokeWidth + 3.0, lineCap: .round, lineJoin: .round))
             context.stroke(path, with: .color(color.opacity(mark.opacity)), style: style)
             if mark.arrow, mark.points.count >= 2 {
                 let tip = mark.points[mark.points.count - 1]
                 let before = mark.points[mark.points.count - 2]
                 let angle = atan2(tip.y - before.y, tip.x - before.x)
-                let length = min(18, max(8, width * 3))
+                let length = min(20, max(9, width * 3.2))
                 var head = Path()
                 head.move(to: CGPoint(x: tip.x, y: tip.y))
                 head.addLine(to: CGPoint(x: tip.x - length * cos(angle - 0.45), y: tip.y - length * sin(angle - 0.45)))
@@ -643,12 +709,12 @@ private struct WhiteboardGlassRoot: View {
                          with: .color(color.opacity(mark.opacity)))
         }
         if !mark.text.isEmpty, mark.kind == .label || mark.kind == .badge || mark.kind == .pill || mark.kind == .card {
-            if mark.kind == .label {
-                context.fill(Path(roundedRect: cg(mark.bounds), cornerRadius: 6),
-                             with: .color(Color.black.opacity(WhiteboardChromePolicy.labelWashOpacity * mark.opacity)))
-            }
-            context.draw(Text(mark.text).font(.system(size: mark.kind == .card ? 14 : 13, weight: .medium)).foregroundStyle(Color.white),
-                         in: cg(mark.bounds.insetBy(dx: 8, dy: 4)))
+            let radius: CGFloat = mark.kind == .card ? 12 : (mark.kind == .pill || mark.kind == .badge ? 14 : 7)
+            let box = Path(roundedRect: cg(mark.bounds), cornerRadius: radius)
+            context.fill(box, with: .color(Color.black.opacity(0.76 * mark.opacity)))
+            context.stroke(box, with: .color(color.opacity(0.7 * mark.opacity)), lineWidth: 1.25)
+            context.draw(Text(mark.text).font(.system(size: mark.kind == .card ? 13.5 : 12.5, weight: .semibold)).foregroundStyle(Color.white.opacity(mark.opacity)),
+                         in: cg(mark.bounds.insetBy(dx: 10, dy: 5)))
         }
     }
 
