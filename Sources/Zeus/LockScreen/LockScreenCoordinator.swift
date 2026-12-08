@@ -148,7 +148,7 @@ final class LockScreenCoordinator: LockScreenControlling {
             case .instrumental:
                 lyrics = .instrumental
             case .off, .idle, .loading, .none, .unavailable:
-                lyrics = .none
+                lyrics = LockLyrics.none
             }
         } else {
             track = nil

@@ -78,11 +78,11 @@ enum TextInserter {
     enum TypeResult: Equatable { case typed, clipboardOnly, aborted(piecesTyped: Int) }
 
     /// The delayed ⌘V sequence; `insert` runs exactly this. The text is already on the clipboard.
-    /// When `scheduleRestore` is provided (live delivery), clipboard restoration runs asynchronously
+    /// When `deferRestore` is provided (live delivery), clipboard restoration runs asynchronously
     /// so the dictation completes immediately after ⌘V instead of stalling 450 ms.
     static func runPaste(pressReturn: Bool, restoreClipboard: Bool, steps: SinkSteps,
                          check: DeliveryCheck?, settleMs: Int = 60,
-                         scheduleRestore: ((@escaping @MainActor () -> Void) -> Void)? = nil) async -> PasteResult {
+                         deferRestore: (() -> Void)? = nil) async -> PasteResult {
         // Let the modifier the person was holding come up before we press ⌘V. With no modifier
         // down there is nothing to wait for, which saves 60 ms on every dictation.
         if settleMs > 0 { await steps.sleep(settleMs) }
@@ -99,8 +99,8 @@ enum TextInserter {
             if (check?() ?? .paste) == .paste { steps.returnKey() }
         }
         if restoreClipboard {
-            if let scheduleRestore {
-                scheduleRestore(steps.restoreIfUnchanged)
+            if let deferRestore {
+                deferRestore()
             } else {
                 await steps.sleep(450)
                 // Only our own transient write is put back, and only if nothing else changed the
@@ -196,10 +196,14 @@ enum TextInserter {
             steps: steps,
             check: deliveryCheck,
             settleMs: pasteSettleMs(modifiersDown: !NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty),
-            scheduleRestore: { restoreAction in
+            deferRestore: {
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(450))
-                    restoreAction()
+                    let currentBoard = NSPasteboard.general
+                    if let saved, currentBoard.changeCount == ours {
+                        restore(saved, to: currentBoard)
+                        if pendingOriginal?.changeCount == ours { pendingOriginal = nil }
+                    }
                 }
             })
         return result == .pasted ? .pasted : .copiedOnly
