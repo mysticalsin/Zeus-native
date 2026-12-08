@@ -297,6 +297,9 @@ final class VoiceTurnController {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = []
+        if WhiteboardExplainPresenter.shared.hasActiveSession {
+            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+        }
         guard drawActive else { return }
         drawActive = false
         presenter.clear()
@@ -933,7 +936,9 @@ final class VoiceTurnController {
                                  deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
         }
         // An explain request is words plus a drawing plan. Drop any speculative model run first.
-        if ExplainShowcase.blocksModelRace(transcript) || VoiceVisualExplainRouter.handles(transcript) {
+        if ExplainShowcase.blocksModelRace(transcript)
+            || VoiceVisualExplainRouter.handles(transcript)
+            || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -1216,6 +1221,11 @@ final class VoiceTurnController {
                 return TurnResult(spoken: local)
             }
             return speakInstant(local, transcript: transcript, speak: speak)
+        }
+        if WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
+            if let visual = await runVisualExplainTurn(transcript: transcript, speak: speak) {
+                return visual
+            }
         }
         if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
             let placed = await explainOverlayPlacement(for: transcript)
@@ -1824,6 +1834,172 @@ final class VoiceTurnController {
             wantedTargetID: nil,
             heldRevision: nil
         )
+    }
+
+    /// Live HeyClicky-style visual explanation: streams structured NDJSON beats from Zeus's active
+    /// brain directly onto `WhiteboardGlassOverlay`, animating each stroke in sync with `Speaker`.
+    /// Returns `nil` only when no brain is available or the call fails before producing output.
+    private func runVisualExplainTurn(transcript: String, speak: Bool) async -> TurnResult? {
+        guard !TopBarStyle.isSnapshot else { return nil }
+        let taskKind = RouterTask.classify(transcript)
+        let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
+            task: taskKind,
+            hasAnthropicKey: AnthropicAPIProvider.hasKey,
+            claude: brain,
+            preferAppClaude: false
+        )
+        let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+        guard !ordered.isEmpty else { return nil }
+
+        let fastSet = Set(FastTier.fastRace(order: ordered.map(\.engine), ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
+        var raced = ordered.filter { fastSet.contains($0.engine) }
+        if raced.isEmpty { raced = Array(ordered.prefix(2)) }
+
+        let system = WhiteboardExplainProtocol.systemPrompt(for: transcript)
+        let turnID = currentTurn ?? UUID()
+        let request = BrainRequest(
+            turn: turnID,
+            transcript: transcript,
+            screenshots: [],
+            axSummary: nil,
+            activeTab: nil,
+            history: [],
+            systemPrompt: system,
+            deep: false,
+            carriesDrawImage: false,
+            screenReason: nil
+        )
+
+        let speaksNow = speak && SettingsStore.shared.bool("voice.speakReplies")
+        var parser = WhiteboardExplainStreamParser(
+            fallbackTitle: String(transcript.prefix(48)).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        var sessionGen: UInt64?
+        var emittedCount = 0
+        var winnerID: String?
+
+        let race = FastRaceRun(
+            tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
+            request: request.with(deep: false, firstTextBudget: 18),
+            deepTier: nil,
+            deepReason: nil,
+            callbacks: FastRaceRun.Callbacks(
+                filler: { [weak self] in
+                    guard speaksNow, let self, self.currentTurn == turnID else { return }
+                    self.buddy.showCaption("Drawing that out...")
+                },
+                tierFailed: { id, text in
+                    BrainLatencyBook.shared.recordFailure(id)
+                    VoiceLog.logContent("route", text, prefix: "visual-explain \(id) failed; detail ")
+                },
+                firstText: { id, ms in
+                    winnerID = id
+                    VoiceLog.log("brain", "route=whiteboard-explain engine=\(id) first_token_ms=\(ms)")
+                    BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
+                },
+                deliverDeep: { _ in }
+            )
+        )
+        fastRace = race
+        defer { if fastRace === race { fastRace = nil } }
+
+        do {
+            try await race.run { delta in
+                let newBeats = parser.feed(delta)
+                for beat in newBeats {
+                    let gen: UInt64
+                    if let existing = sessionGen {
+                        gen = existing
+                    } else {
+                        clearDrawingForNewTurn()
+                        let started = WhiteboardExplainPresenter.shared.beginSession(title: parser.title)
+                        sessionGen = started
+                        gen = started
+                    }
+                    if let beatTitle = beat.title, !beatTitle.isEmpty {
+                        WhiteboardExplainPresenter.shared.updateTitle(beatTitle, generation: gen)
+                    }
+                    WhiteboardExplainPresenter.shared.enqueueBeat(
+                        beat,
+                        beatIndex: emittedCount,
+                        generation: gen,
+                        speaker: speaker,
+                        buddy: buddy,
+                        speak: speaksNow
+                    )
+                    emittedCount += 1
+                }
+            }
+        } catch {
+            if Task.isCancelled {
+                WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+                return TurnResult(cancelled: true)
+            }
+            VoiceLog.logContent("route", error.localizedDescription, prefix: "visual-explain race failed: ")
+            if emittedCount == 0 {
+                return nil
+            }
+        }
+
+        guard !Task.isCancelled else {
+            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            return TurnResult(cancelled: true)
+        }
+
+        if let plan = parser.finish(), !plan.beats.isEmpty {
+            let gen: UInt64
+            if let existing = sessionGen {
+                gen = existing
+            } else {
+                clearDrawingForNewTurn()
+                let started = WhiteboardExplainPresenter.shared.beginSession(title: plan.title)
+                sessionGen = started
+                gen = started
+            }
+            WhiteboardExplainPresenter.shared.updateTitle(plan.title, generation: gen)
+            if emittedCount < plan.beats.count {
+                for index in emittedCount..<plan.beats.count {
+                    WhiteboardExplainPresenter.shared.enqueueBeat(
+                        plan.beats[index],
+                        beatIndex: index,
+                        generation: gen,
+                        speaker: speaker,
+                        buddy: buddy,
+                        speak: speaksNow
+                    )
+                }
+            }
+            if speaksNow {
+                WhiteboardExplainPresenter.shared.scheduleFallbackReveal(
+                    beats: plan.beats,
+                    generation: gen,
+                    speaker: speaker
+                )
+            }
+            let spoken = plan.spokenText
+            VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count)")
+            buddy.showCaption(Self.captionTail(spoken))
+            buddy.hideCaption()
+            remember(transcript, spoken)
+            scheduleFinishChime(for: currentTurn, speak: speaksNow)
+            return TurnResult(spoken: spoken, actions: ["whiteboard.explain"])
+        }
+
+        // Model replied with real plain prose instead of JSON: speak that real answer instead of a local stub.
+        let cleanedProse = ResponseSanitizer.stripArtifacts(parser.rawText)
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanedProse.isEmpty && !cleanedProse.hasPrefix("{") {
+            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            if speaksNow { say(cleanedProse) }
+            buddy.showCaption(Self.captionTail(cleanedProse))
+            buddy.hideCaption()
+            remember(transcript, cleanedProse)
+            scheduleFinishChime(for: currentTurn, speak: speaksNow)
+            return TurnResult(spoken: cleanedProse)
+        }
+        return nil
     }
 
     /// Any explain request: the scene protocol is already built, then speech is queued in the same turn.

@@ -186,7 +186,11 @@ public enum WhiteboardSceneLink {
             }
             size = [min(220, width * 0.2), object.kind == .card ? 72 : 28]
             text = note
-        case .connector, .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
+        case .connector:
+            guard let raw = object.points, raw.count >= 2 else { return nil }
+            host = .arrow
+            points = raw.map(local)
+        case .chart, .image, .box, .sphere, .cylinder, .cone, .plane:
             return nil
         }
         let style = glassStyle(object)

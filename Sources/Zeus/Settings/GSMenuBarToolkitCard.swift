@@ -8,6 +8,7 @@ struct GSCanopyOptionsCard: View {
     private var store: SettingsStore { SettingsStore.shared }
     private var focus: SystemFocusNotchController { SystemFocusNotchController.shared }
     private var lockScreen: LockScreenCoordinator { LockScreenCoordinator.shared }
+    private var facePresence: FacePresenceController { FacePresenceController.shared }
 
     var body: some View {
         GSCard("Canopy options") {
@@ -45,6 +46,15 @@ struct GSCanopyOptionsCard: View {
             )
             .onAppear { focus.rowAppeared() }
             GSDivider()
+            GSRow(
+                symbol: "faceid",
+                title: "Face presence and unlock animation",
+                text: facePresenceSummary
+            ) {
+                Button("Privacy") { DeepLinks.openSettings?("privacy") }
+                    .buttonStyle(GSButtonStyle())
+            }
+            GSDivider()
             GSToggleRow(
                 symbol: "lock.display",
                 title: "Show Zeus on the lock screen",
@@ -77,6 +87,11 @@ struct GSCanopyOptionsCard: View {
                 }
             }
         }
+    }
+
+    private var facePresenceSummary: String {
+        let word = facePresence.status().word
+        return "Status: \(word). Shows Canopy scan and confirmation animations when watching or unlocking; managed under Privacy."
     }
 
     private var focusHelperText: String {

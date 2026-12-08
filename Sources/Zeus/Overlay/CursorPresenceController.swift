@@ -28,6 +28,8 @@ final class CursorPresenceController {
     private var mouseMonitors: [Any] = []
     private var position: CGPoint = .zero
     private var lastTimestamp: CFTimeInterval = 0
+    private var cachedCaretRect: CGRect?
+    private var lastCaretReadAt: CFTimeInterval = 0
 
     /// True while a window is actively being positioned near the cursor (for `zeus debug
     /// hud-state`/tests, and so a second `track` call on the same panel is a cheap no-op check).
@@ -50,6 +52,8 @@ final class CursorPresenceController {
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)
         self.sizeProvider = size
         self.caretProvider = caretRect
+        cachedCaretRect = nil
+        lastCaretReadAt = 0
         let target = targetFrame()
         position = target.origin
         panel.setFrameOrigin(position)
@@ -66,6 +70,8 @@ final class CursorPresenceController {
         panel = nil
         sizeProvider = nil
         caretProvider = { nil }
+        cachedCaretRect = nil
+        lastCaretReadAt = 0
         isTracking = false
     }
 
@@ -85,12 +91,21 @@ final class CursorPresenceController {
         panel.setFrameOrigin(position)
     }
 
+    private func throttledCaretRect() -> CGRect? {
+        let now = CACurrentMediaTime()
+        if now - lastCaretReadAt >= 0.25 {
+            cachedCaretRect = caretProvider()
+            lastCaretReadAt = now
+        }
+        return cachedCaretRect
+    }
+
     private func targetFrame() -> CGRect {
         let size = sizeProvider?() ?? .zero
         let cursor = NSEvent.mouseLocation
         let screens = NSScreen.screens.map(\.visibleFrame)
         let screenFrame = CursorAnchor.screenFrame(containing: cursor, screens: screens, main: NSScreen.main?.visibleFrame)
-        return CursorAnchor.frame(cursor: cursor, size: size, screenFrame: screenFrame, caretRect: caretProvider())
+        return CursorAnchor.frame(cursor: cursor, size: size, screenFrame: screenFrame, caretRect: throttledCaretRect())
     }
 
     private func startMonitors() {
@@ -146,6 +161,7 @@ enum CaretLocator {
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
               let focused = focusedRef else { return nil }
         let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.12)
         var rangeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
               let rangeValue = rangeRef else { return nil }

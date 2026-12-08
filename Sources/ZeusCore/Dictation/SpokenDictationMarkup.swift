@@ -9,10 +9,19 @@ public enum SpokenDictationMarkup {
         ("nouvelle paragraphe", "\n\n"),
         ("new line", "\n"),
         ("nouvelle ligne", "\n"),
+        ("bullet point", "\n- "),
+        ("new bullet", "\n- "),
         ("question mark", "?"),
         ("point d'interrogation", "?"),
         ("point d interrogation", "?"),
         ("point d’interrogation", "?"),
+        ("exclamation mark", "!"),
+        ("exclamation point", "!"),
+        ("point d'exclamation", "!"),
+        ("point d exclamation", "!"),
+        ("point d’exclamation", "!"),
+        ("semicolon", ";"),
+        ("point-virgule", ";"),
         ("full stop", "."),
         ("point final", "."),
         ("comma", ","),
@@ -103,7 +112,7 @@ public enum SpokenDictationMarkup {
         let pattern: String
         if value == "," {
             pattern = #"(?i)(?:^|\s)\#(escaped)\#(guardSuffix)(?=\s|$)"#
-        } else if value == "." || value == "?" {
+        } else if value == "." || value == "?" || value == "!" || value == ";" {
             pattern = #"(?i)\s*\#(escaped)\#(guardSuffix)(?=\s|$)"#
         } else {
             pattern = #"(?i)\s*\#(escaped)\#(guardSuffix)\s*"#

@@ -17,13 +17,13 @@ final class LockScreenCoordinator: LockScreenControlling {
     private(set) var status: LockStatus?
     @ObservationIgnored weak var topBar: TopBarModel?
     @ObservationIgnored private var state = LockSurface.State()
+    @ObservationIgnored private var presence = SessionPresence(displaysAwake: true)
+    @ObservationIgnored private var sessionReadTask: Task<Void, Never>?
     @ObservationIgnored private let space = LiveLockSpace.unloaded()
     @ObservationIgnored private let surfaceModel = LockScreenSurfaceModel()
     @ObservationIgnored private var panel: LockScreenPanel?
     @ObservationIgnored private var clockTimer: Timer?
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var sessionActive = true
-    @ObservationIgnored private var screenLocked = false
+    @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     @ObservationIgnored private var launched = false
 
     private init() {}
@@ -45,28 +45,30 @@ final class LockScreenCoordinator: LockScreenControlling {
         ))
         installSessionObservers()
         refreshScene()
+        handlePresence(.refreshRequested)
     }
 
     func settingsChanged() {
         let enabled = SettingsStore.shared.bool(Self.enabledID)
         send(.enabled(enabled))
         refreshScene()
+        handlePresence(.refreshRequested)
     }
 
     func turnOnAgain() {
         send(.turnOnAgain)
         refreshScene()
+        handlePresence(.refreshRequested)
     }
 
     func willQuit() {
+        sessionReadTask?.cancel()
+        sessionReadTask = nil
         stopClockTimer()
         closePanel()
         send(.willQuit)
-        let ws = NSWorkspace.shared.notificationCenter
-        let dist = DistributedNotificationCenter.default()
-        for observer in observers {
-            ws.removeObserver(observer)
-            dist.removeObserver(observer)
+        for (center, observer) in observers {
+            center.removeObserver(observer)
         }
         observers.removeAll()
     }
@@ -76,7 +78,8 @@ final class LockScreenCoordinator: LockScreenControlling {
             send(.scene(.empty))
             return
         }
-        let contentScene = buildContentScene(now: Date())
+        let now = Date()
+        let contentScene = buildContentScene(now: now)
         let layoutCard: LockLayoutScene.Card?
         switch contentScene.card {
         case nil:
@@ -91,7 +94,7 @@ final class LockScreenCoordinator: LockScreenControlling {
             showsClock: contentScene.showsClock,
             card: layoutCard
         )
-        updateSurfaceModel(scene: contentScene, now: Date())
+        updateSurfaceModel(scene: contentScene, now: now)
         send(.scene(scene))
         if let screen = NSScreen.main ?? NSScreen.screens.first {
             let f = screen.frame
@@ -113,28 +116,45 @@ final class LockScreenCoordinator: LockScreenControlling {
             clock: true
         )
         let track: LockTrack?
+        let lyrics: LockLyrics?
         if let current = topBar?.nowPlaying {
             let kind: LockTrackKind
+            let running: Bool
             switch current.source {
-            case .player: kind = .player
-            case .browser: kind = .other
+            case .player(let player):
+                kind = .player
+                running = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == player.bundleID }
+            case .browser:
+                kind = .other
+                running = true
             }
             track = LockTrack(
                 kind: kind,
-                playerRunning: true,
+                playerRunning: running,
                 title: current.title,
                 artist: current.artist,
-                hue: 0,
+                hue: current.hue,
                 isPlaying: current.isPlaying,
                 duration: current.duration,
                 position: current.position,
                 positionAt: current.positionAt,
                 canControl: false
             )
+            switch LyricsStore.shared.state(for: current) {
+            case .ready(let lines):
+                lyrics = .synced(lines.map { LockLyricLine(time: $0.time, text: $0.text) })
+            case .plain(let text):
+                lyrics = .plain(text)
+            case .instrumental:
+                lyrics = .instrumental
+            case .off, .idle, .loading, .none, .unavailable:
+                lyrics = LockLyrics.none
+            }
         } else {
             track = nil
+            lyrics = nil
         }
-        return LockContentPolicy.scene(track: track, options: options, lyricLine: nil, at: now)
+        return LockContentPolicy.scene(track: track, options: options, lyricLine: lyrics, at: now)
     }
 
     private func updateSurfaceModel(scene: LockScene, now: Date) {
@@ -148,37 +168,76 @@ final class LockScreenCoordinator: LockScreenControlling {
 
     private func installSessionObservers() {
         guard observers.isEmpty else { return }
+        func watch(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (LockScreenCoordinator) -> Void) {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    action(self)
+                }
+            }
+            observers.append((center, token))
+        }
         let ws = NSWorkspace.shared.notificationCenter
         let dist = DistributedNotificationCenter.default()
-        observers.append(ws.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.sessionActive = false
-                self?.publishPresence()
+        let local = NotificationCenter.default
+        watch(ws, NSWorkspace.sessionDidResignActiveNotification) { $0.handlePresence(.sessionResigned) }
+        watch(ws, NSWorkspace.sessionDidBecomeActiveNotification) { $0.handlePresence(.sessionBecameActive) }
+        watch(ws, NSWorkspace.screensDidSleepNotification) { $0.handlePresence(.displaysSlept) }
+        watch(ws, NSWorkspace.screensDidWakeNotification) { $0.handlePresence(.displaysWoke) }
+        watch(ws, NSWorkspace.willSleepNotification) { $0.handlePresence(.willSleep) }
+        watch(ws, NSWorkspace.didWakeNotification) { $0.handlePresence(.didWake) }
+        watch(dist, Notification.Name(EarbudsSessionBook.locked)) {
+            $0.refreshScene()
+            $0.handlePresence(.lockNotified)
+        }
+        watch(dist, Notification.Name(EarbudsSessionBook.unlocked)) { $0.handlePresence(.unlockNotified) }
+        watch(dist, Notification.Name("com.apple.screensaver.didstart")) { $0.handlePresence(.screensaverStarted) }
+        watch(dist, Notification.Name("com.apple.screensaver.didstop")) { $0.handlePresence(.screensaverStopped) }
+        watch(local, NSApplication.didChangeScreenParametersNotification) { $0.refreshScene() }
+    }
+
+    private func handlePresence(_ event: SessionPresence.Event) {
+        let effects = presence.reduce(event)
+        publishPresence()
+        for effect in effects {
+            switch effect {
+            case .readSession(let delay):
+                scheduleSessionRead(after: delay)
             }
-        })
-        observers.append(ws.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.sessionActive = true
-                self?.publishPresence()
+        }
+    }
+
+    private func scheduleSessionRead(after delay: TimeInterval) {
+        sessionReadTask?.cancel()
+        if delay <= 0 {
+            sessionReadTask = nil
+            let facts = Self.readSessionFacts()
+            let effects = presence.reduce(.sessionRead(facts))
+            if presence.lockSurfaceMayShow { refreshScene() }
+            publishPresence()
+            for effect in effects {
+                if case .readSession(let nextDelay) = effect, nextDelay > 0 {
+                    scheduleSessionRead(after: nextDelay)
+                }
             }
-        })
-        observers.append(dist.addObserver(forName: Notification.Name(EarbudsSessionBook.locked), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.screenLocked = true
-                self?.refreshScene()
-                self?.publishPresence()
-            }
-        })
-        observers.append(dist.addObserver(forName: Notification.Name(EarbudsSessionBook.unlocked), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.screenLocked = false
-                self?.publishPresence()
-            }
-        })
+            return
+        }
+        sessionReadTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.handlePresence(.sessionRead(Self.readSessionFacts()))
+        }
+    }
+
+    private static func readSessionFacts() -> SessionFacts? {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return nil }
+        let locked = (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        let onConsole = (session["kCGSSessionOnConsoleKey"] as? Bool) ?? true
+        return SessionFacts(screenLocked: locked, onConsole: onConsole)
     }
 
     private func publishPresence() {
-        send(.presence(LockPresenceInput(lockSurfaceMayShow: sessionActive && screenLocked)))
+        send(.presence(LockPresenceInput(lockSurfaceMayShow: presence.lockSurfaceMayShow)))
     }
 
     private func send(_ event: LockSurface.Event) {
@@ -208,6 +267,8 @@ final class LockScreenCoordinator: LockScreenControlling {
             let attached = made && space.attach(windowNumber: created.windowNumber)
             let shown = attached && space.show()
             if shown {
+                // Attach to the SkyLight lock space before ordering front so it never flashes on the desktop space.
+                created.orderFrontRegardless()
                 startClockTimer()
                 send(.opened(generation, failedStep: nil))
             } else {
@@ -243,6 +304,7 @@ final class LockScreenCoordinator: LockScreenControlling {
             backing: .buffered,
             defer: false
         )
+        created.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         created.isOpaque = false
         created.backgroundColor = .clear
         created.hasShadow = true
@@ -251,12 +313,11 @@ final class LockScreenCoordinator: LockScreenControlling {
         created.hidesOnDeactivate = false
         created.ignoresMouseEvents = true
         created.sharingType = .none
-        created.collectionBehavior = [.stationary, .ignoresCycle]
+        created.collectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary]
         let host = NSHostingView(rootView: LockScreenSurfaceView(model: surfaceModel))
         host.sizingOptions = []
         created.contentView = host
         created.setFrame(frame, display: true)
-        created.orderFrontRegardless()
         panel = created
         return created
     }
@@ -271,14 +332,15 @@ final class LockScreenCoordinator: LockScreenControlling {
 
     private func startClockTimer() {
         stopClockTimer()
-        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+        let interval: TimeInterval = SettingsStore.shared.bool(Self.lyricsID) ? 1 : 15
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.panel != nil else { return }
                 let now = Date()
                 self.updateSurfaceModel(scene: self.buildContentScene(now: now), now: now)
             }
         }
-        timer.tolerance = 2
+        timer.tolerance = interval > 1 ? 2 : 0.25
         RunLoop.main.add(timer, forMode: .common)
         clockTimer = timer
     }
@@ -289,8 +351,7 @@ final class LockScreenCoordinator: LockScreenControlling {
     }
 
     private static var markerURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("Zeus/lock-surface-marker.json")
+        ZeusPaths.supportDirectory.appendingPathComponent("lock-surface-marker.json")
     }
 
     private func readMarker() -> LockMarker? {
@@ -366,12 +427,13 @@ private struct LockScreenSurfaceView: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.9))
                     }
-                case .full(let title, let artist, _, let isPlaying, let progress, let lyric, _):
+                case .full(let title, let artist, let hue, let isPlaying, let progress, let lyric, _):
+                    let accent = Color(hue: hue, saturation: 0.55, brightness: 0.95)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Image(systemName: isPlaying ? "play.fill" : "pause.fill")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.8))
+                                .foregroundStyle(accent)
                             Text(verbatim: title.isEmpty ? (isPlaying ? "Playing" : "Paused") : title)
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(Color.white)
@@ -384,6 +446,16 @@ private struct LockScreenSurfaceView: View {
                                 .lineLimit(1)
                         }
                         if progress.duration > 0 {
+                            let fraction = min(1, max(0, progress.elapsed / progress.duration))
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.16))
+                                    Capsule().fill(accent.opacity(0.85))
+                                        .frame(width: max(2, geo.size.width * CGFloat(fraction)))
+                                }
+                            }
+                            .frame(height: 2.5)
+                            .padding(.top, 2)
                             let times = LockProgress.times(elapsed: progress.elapsed, duration: progress.duration)
                             HStack {
                                 Text(times.elapsed)
@@ -396,7 +468,7 @@ private struct LockScreenSurfaceView: View {
                         if let lyric, !lyric.isEmpty {
                             Text(verbatim: lyric)
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.85))
+                                .foregroundStyle(Color.white.opacity(0.88))
                                 .lineLimit(1)
                         }
                     }
@@ -407,11 +479,11 @@ private struct LockScreenSurfaceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.black.opacity(0.74))
+                .fill(Color.black.opacity(0.76))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(model.spokenSummary.isEmpty ? model.timeText : "\(model.timeText), \(model.spokenSummary)")

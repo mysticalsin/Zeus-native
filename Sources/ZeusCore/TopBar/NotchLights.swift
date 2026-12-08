@@ -20,6 +20,10 @@ public enum NotchLightKind: Equatable, Sendable {
     /// instead of restarting from zero on every key repeat (H2). `limitEcho` is a short pulse at
     /// the tip when the level is already at 0 or 1 and the same direction is pressed again (H3).
     case hudLevel(SystemHUDKind, value: Double, previousLevel: Double, muted: Bool, limitEcho: Bool = false)
+    /// Converging Canopy scan sweep while Face presence checks or enrolls.
+    case faceScan
+    /// Outward Canopy confirmation wave on face recognition or Mac unlock.
+    case faceConfirmed
 
     public var duration: TimeInterval {
         switch self {
@@ -33,6 +37,8 @@ public enum NotchLightKind: Equatable, Sendable {
         case .shortcut: 0.8
         case .entrance(let style, _): style.choreography.duration
         case .edgeWave: 1.6
+        case .faceScan: 1.5
+        case .faceConfirmed: 1.3
         }
     }
 
@@ -192,6 +198,25 @@ public enum NotchLightMath {
                 segs.append(.init(from: max(0, target - 0.035), to: target, opacity: echo))
             }
             return segs
+        case .faceScan:
+            // Symmetric Face-ID style scan: twin crests sweep inward from the shoulders to the center lip,
+            // then sweep outward over the notch shoulders with a soft steady base glow.
+            let span = max(0.32, min(0.95, s + 0.16))
+            let pass = p < 0.5 ? p * 2 : (p - 0.5) * 2
+            let center = p < 0.5 ? span * (1 - ease(pass)) : span * ease(pass)
+            let fade = (p < 0.1 ? p / 0.1 : 1) * fadeOut(p, from: 0.78)
+            return [
+                LightSegment(from: 0, to: s, opacity: 0.28 * fade),
+                crest(center, 0.11, 0.95 * fade),
+            ]
+        case .faceConfirmed:
+            // Crisp confirmation wave radiating from the center lip outward along both Canopy arms.
+            let reach = ease(min(1, p / 0.55))
+            let tail = max(0, reach - 0.42)
+            let fade = fadeOut(p, from: 0.52)
+            let shoulderGlow = LightSegment(from: 0, to: min(s, reach), opacity: 0.55 * fade)
+            let wave = LightSegment(from: tail, to: reach, opacity: 0.98 * fade)
+            return [shoulderGlow, wave]
         }
     }
 

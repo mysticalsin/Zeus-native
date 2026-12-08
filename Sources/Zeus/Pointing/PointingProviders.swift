@@ -21,9 +21,10 @@ enum PointingCredentials {
     nonisolated static var elevenLabsKey: String? { first(["elevenlabs.api-key", "assistant.key.elevenLabs", "cloud.key.elevenlabs"]) }
 
     /// Presence only. The Zeus setup path counts when the Any LLM endpoint is fully configured.
+    /// Anthropic reasoning works with ElevenLabs when present, or falls back to local system speech.
     static func available(anyLLMComplete: Bool) -> Set<PointingProviderPath> {
         var paths: Set<PointingProviderPath> = []
-        if anthropicKey != nil, elevenLabsKey != nil { paths.insert(.anthropicElevenLabs) }
+        if anthropicKey != nil { paths.insert(.anthropicElevenLabs) }
         if openAIKey != nil { paths.insert(.openAI) }
         if anyLLMComplete { paths.insert(.zeusSetup) }
         return paths
@@ -498,12 +499,15 @@ final class PointingSpeechRouter: SpeechOutputProvider {
     private let elevenLabs: any SpeechOutputProvider
     private let openAI: any SpeechOutputProvider
     private let localOnly: () -> Bool
+    private let hasElevenLabsKey: () -> Bool
 
     init(system: any SpeechOutputProvider = SystemExplanationSpeechOutput(),
          elevenLabs: any SpeechOutputProvider = PointingElevenLabsSpeech(),
          openAI: any SpeechOutputProvider = PointingOpenAISpeech(),
-         localOnly: @escaping () -> Bool = { false }) {
-        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI; self.localOnly = localOnly
+         localOnly: @escaping () -> Bool = { false },
+         hasElevenLabsKey: @escaping () -> Bool = { PointingCredentials.elevenLabsKey != nil }) {
+        self.system = system; self.elevenLabs = elevenLabs; self.openAI = openAI
+        self.localOnly = localOnly; self.hasElevenLabsKey = hasElevenLabsKey
     }
 
     func render(_ request: ExplanationSpeechRequest) async throws -> ExplanationPreparedAudio {
@@ -512,7 +516,7 @@ final class PointingSpeechRouter: SpeechOutputProvider {
         }
         let vendor: (any SpeechOutputProvider)?
         switch path {
-        case .anthropicElevenLabs: vendor = elevenLabs
+        case .anthropicElevenLabs: vendor = hasElevenLabsKey() ? elevenLabs : nil
         case .openAI: vendor = openAI
         case .zeusSetup: vendor = nil
         }

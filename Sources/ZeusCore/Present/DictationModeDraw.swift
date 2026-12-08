@@ -7,7 +7,7 @@ import Foundation
 public enum DictationModeAsk {
     public static let unread = "I can't read the dictation mode."
     /// The same names as the built-in Modes rows.
-    public static let modes = ["Voice", "Message", "Email", "Note", "Agent prompt"]
+    public static let modes = ["Voice", "Message", "Email", "Note", "Agent prompt", "Edit selection", "Code"]
     public static let switches = ["On", "Off"]
 
     /// True for a direct ask about the writing mode. The live dictation phase is not this ask.

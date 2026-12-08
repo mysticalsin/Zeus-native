@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import ZeusCore
 
@@ -15,8 +16,8 @@ enum TeachButtonVoice {
     @MainActor static var read: () -> (copy: String, teach: String) = { ("Hidden", "Hidden") }
 }
 
-/// Dictation history in its own window: read, correct, teach the vocabulary from a fix, and
-/// run a past dictation again with another mode or engine.
+/// Dictation history in its own window: read, play saved audio, correct, teach the vocabulary
+/// from a fix, and run a past dictation again with another mode or engine.
 @MainActor
 final class DictationHistoryWindow {
     static let shared = DictationHistoryWindow()
@@ -71,7 +72,7 @@ final class DictationHistoryWindow {
 @Observable
 final class DictationHistoryState {
     var selection: String? {
-        didSet { if selection != oldValue { resetEditor() } }
+        didSet { if selection != oldValue { stopAudio(); resetEditor() } }
     }
     var search = ""
     // Editor of the selected dictation.
@@ -84,16 +85,52 @@ final class DictationHistoryState {
     /// A reprocess is running. Kept across selection changes, so a second one cannot start meanwhile.
     var working = false
     var note: String?
+    var playingRecordID: String?
     /// Changes whenever the editor is reset or its text is edited. A reprocess writes its result back only
     /// while this is the value it started with, so returning to the same record cannot be overwritten.
     private(set) var editorGeneration = 0
     private var loadedID: String?
+    @ObservationIgnored private var audioPlayer: AVAudioPlayer?
+    @ObservationIgnored private var playbackWatch: Task<Void, Never>?
 
     func load(_ record: DictationRecord, modes: [DictationMode]) {
         guard loadedID != record.id else { return }
         loadedID = record.id
         draft = record.result
         modeKey = record.modeKey == "file" ? (modes.first?.key ?? "voice") : record.modeKey
+    }
+
+    func toggleAudio(recordID: String, data: Data?) {
+        if playingRecordID == recordID {
+            stopAudio()
+            return
+        }
+        stopAudio()
+        guard let data, let player = try? AVAudioPlayer(data: data) else {
+            note = "Audio could not be played."
+            return
+        }
+        player.prepareToPlay()
+        guard player.play() else {
+            note = "Audio could not be played."
+            return
+        }
+        audioPlayer = player
+        playingRecordID = recordID
+        let wait = max(0.2, player.duration + 0.15)
+        playbackWatch = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, self.playingRecordID == recordID else { return }
+            if self.audioPlayer?.isPlaying != true { self.stopAudio() }
+        }
+    }
+
+    func stopAudio() {
+        playbackWatch?.cancel()
+        playbackWatch = nil
+        audioPlayer?.stop()
+        audioPlayer = nil
+        playingRecordID = nil
     }
 
     private func resetEditor() {
@@ -145,6 +182,7 @@ struct DictationHistoryView: View {
             }
         }
         .onAppear { state.selection = state.selection ?? topBar.dictationHistory.first?.id }
+        .onDisappear { state.stopAudio() }
     }
 }
 
@@ -154,6 +192,7 @@ private struct DictationRecordDetail: View {
     let state: DictationHistoryState
 
     private var controller: DictationController? { DictationHub.shared.controller }
+    private var isPlayingAudio: Bool { state.playingRecordID == record.id }
 
     var body: some View {
         Form {
@@ -170,8 +209,27 @@ private struct DictationRecordDetail: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(state.draft, forType: .string)
                     }
+                    Button("Paste") {
+                        let text = state.draft
+                        NSApp.hide(nil)
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(120))
+                            _ = await TextInserter.insert(text)
+                        }
+                    }
+                    .disabled(state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if controller?.hasAudio(record.id) == true {
+                        Button {
+                            state.toggleAudio(recordID: record.id, data: controller?.audioData(for: record.id))
+                        } label: {
+                            Label(isPlayingAudio ? "Stop" : "Play Audio", systemImage: isPlayingAudio ? "stop.fill" : "play.fill")
+                        }
+                    }
                     Spacer()
-                    Button("Delete", role: .destructive) { controller?.deleteRecord(record.id) }
+                    Button("Delete", role: .destructive) {
+                        state.stopAudio()
+                        controller?.deleteRecord(record.id)
+                    }
                 }
                 if record.rawResult != record.result {
                     LabeledContent("Heard") { Text(record.rawResult).textSelection(.enabled).foregroundStyle(.secondary) }
@@ -236,6 +294,12 @@ private struct DictationRecordDetail: View {
         var parts = [record.modeName, record.datetime.formatted(date: .abbreviated, time: .shortened)]
         if let app = record.appName { parts.append(app) }
         if let engine = record.engine.flatMap(TranscriptionEngineKind.init(rawValue:)) { parts.append(engine.title) }
+        if record.duration > 0 {
+            parts.append(String(format: "%.1fs audio", Double(record.duration) / 1000.0))
+        }
+        if record.processingTime > 0 {
+            parts.append("\(record.processingTime) ms")
+        }
         parts.append("\(record.wordCount) words")
         return parts.joined(separator: " · ")
     }

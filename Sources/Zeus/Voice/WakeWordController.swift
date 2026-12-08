@@ -75,10 +75,18 @@ final class WakeWordController {
             MainActor.assumeIsolated { WakeWordController.shared.setLocked(false) }
         })
         let workspace = NSWorkspace.shared.notificationCenter
-        for (name, locked) in [(NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false),
-                               (NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { WakeWordController.shared.setLocked(locked) }
+                MainActor.assumeIsolated { WakeWordController.shared.setLocked(true) }
+            })
+        }
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    // Display wake never clears a real OS screen lock; consult the session dictionary.
+                    let isLocked = FacePresenceController.systemSessionState() != .unlocked
+                    WakeWordController.shared.setLocked(isLocked)
+                }
             })
         }
         // A few booleans and, every 2 s, one Core Audio query: cheap enough to poll.

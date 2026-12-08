@@ -231,16 +231,39 @@ final class SpeechInput: @unchecked Sendable {
     /// The configured recognizer can run on this Mac without sending audio to Apple.
     var supportsOnDevice: Bool { lock.withLock { recognizer?.supportsOnDeviceRecognition ?? false } }
 
+    /// Cached recognizers by resolved locale key so repeated key-downs skip SFSpeechRecognizer creation.
+    private var recognizerCache: [String: SFSpeechRecognizer] = [:]
+    private var configuredLocaleKey: String?
+
     /// Selects a locale for the next turn. Explicit selections never silently fall back to English.
     @discardableResult
     func configure(localeIdentifier: String?) -> Bool {
-        cancel()
         let targetLocale = localeIdentifier.map(Locale.init(identifier:)) ?? .current
+        let cacheKey = localeIdentifier ?? "__system__:\(targetLocale.identifier)"
+        let (reused, needsCancel): (SFSpeechRecognizer?, Bool) = lock.withLock {
+            let active = (task != nil || request != nil || recorder != .idle)
+            if configuredLocaleKey == cacheKey, let existing = recognizer, !active {
+                return (existing, false)
+            }
+            return (recognizerCache[cacheKey], active || configuredLocaleKey != cacheKey)
+        }
+        if needsCancel { cancel() }
+        if let reused {
+            lock.withLock {
+                recognizer = reused
+                configuredLocaleKey = cacheKey
+            }
+            return reused.isAvailable
+        }
         let preferred = SFSpeechRecognizer(locale: targetLocale)
         let configured = localeIdentifier == nil
             ? (preferred ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")))
             : preferred
-        lock.withLock { recognizer = configured }
+        lock.withLock {
+            recognizer = configured
+            configuredLocaleKey = cacheKey
+            if let configured { recognizerCache[cacheKey] = configured }
+        }
         return configured?.isAvailable == true
     }
 

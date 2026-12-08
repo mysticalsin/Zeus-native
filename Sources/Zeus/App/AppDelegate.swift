@@ -1170,6 +1170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Face presence: off until the owner turns it on; with it on, launch reads the vault and opens no camera.
         if on(.facePresence) {
             FacePresenceController.shared.speakFace = { [weak self] in self?.voice.sayFace() }
+            FacePresenceController.shared.onStateChange = { [weak self] previous, current in
+                self?.handleFacePresenceStateChange(from: previous, to: current)
+            }
             FacePresenceController.shared.start(permissions: .live(permissions))
         }
 
@@ -1198,6 +1201,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // An "Allow all" sweep that macOS interrupted (Screen Recording's Quit and Reopen) picks up where it
         // stopped. Only a sweep the person started minutes ago resumes; nothing is asked twice.
         if on(.settingsWindow) { permissionSweep.resumeIfSaved { [weak self] in self?.showPermissions() } }
+    }
+
+    /// Drives Canopy notch lights and closed-wing cues as Face presence scans, enrolls, recognizes, or steps away.
+    private func handleFacePresenceStateChange(from previous: FacePresenceMachine.State, to current: FacePresenceMachine.State) {
+        guard !TopBarStyle.isSnapshot, topBar.cuesEnabled else { return }
+        switch current {
+        case .watching:
+            switch previous {
+            case .off, .paused, .needsCameraConsent, .enrolling, .unavailable:
+                topBar.flash(.faceScan)
+                topBar.show(.facePresence(title: "Checking face", symbol: "faceid", recognized: false))
+            default:
+                break
+            }
+        case .enrolling:
+            topBar.flash(.faceScan)
+            topBar.show(.facePresence(title: "Enrolling face", symbol: "person.crop.circle.badge.plus", recognized: false))
+        case .present:
+            switch previous {
+            case .watching, .away, .enrolling:
+                topBar.flash(.faceConfirmed)
+                topBar.show(.facePresence(title: "Face recognized", symbol: "faceid", recognized: true))
+            default:
+                break
+            }
+        case .away:
+            if case .present = previous {
+                topBar.show(.facePresence(title: "Stepping away", symbol: "person.crop.circle.badge.clock", recognized: false))
+            }
+        case .paused(.lockedByZeus):
+            topBar.show(.facePresence(title: "Locked", symbol: "lock.fill", recognized: false))
+        default:
+            break
+        }
     }
 
     private var sensitiveCueTask: Task<Void, Never>?
@@ -2289,7 +2326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.topBar.musicWingsHoldPolicyChanged()
             case LockScreenCoordinator.enabledID,
                  LockScreenCoordinator.showTrackDetailsID,
-                 LockScreenCoordinator.lyricsID:
+                 LockScreenCoordinator.lyricsID,
+                 "privacy.lyrics",
+                 "privacy.details":
                 LockScreenCoordinator.shared.settingsChanged()
             case "pointing.memory.enabled":
                 PointingSessionMemoryBridge.setEnabled(store.bool(id))

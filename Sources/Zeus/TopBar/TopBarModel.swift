@@ -158,6 +158,9 @@ final class TopBarModel {
     var nowPlaying: NowPlaying? {
         didSet {
             syncMusicWingsHold()
+            if !TopBarStyle.isSnapshot, oldValue != nowPlaying {
+                LockScreenCoordinator.shared.refreshScene()
+            }
             guard oldValue?.isPlaying != nowPlaying?.isPlaying else { return }
             AudioSpectrumService.shared.setMusicPlaying(nowPlaying?.isPlaying == true)
             onMusicPlaying(nowPlaying?.isPlaying == true)
@@ -258,6 +261,7 @@ final class TopBarModel {
     var vocabularyDraft = ""
     var dictationModeName = "Voice"
     var dictationModeSymbol = "waveform"
+    var dictationHasSelection = false
     var dictationHistory: [DictationRecord] = [] {
         didSet { recordDictationReceipt(previous: oldValue) }
     }
@@ -848,7 +852,7 @@ final class TopBarModel {
         case .reminderPinned: "lights.reminderGlow"
         case .eventRibbon: "lights.eventGlow"
         case .shortcut: "lights.shortcutPeeks"
-        case .entrance: nil
+        case .entrance, .faceScan, .faceConfirmed: nil
         case .edgeWave: "halo.edgeWave"
         case .hudLevel(let kind, _, _, _, _): SystemHUDSettings.settingID(for: kind)
         }
