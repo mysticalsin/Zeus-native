@@ -3360,7 +3360,7 @@ private struct FacePresenceCueGlyph: View {
         .onAppear {
             guard !Motion.reduced else { return }
             if recognized {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { confirmed = true }
+                withAnimation(Motion.live(MotionTokens.peekContent)) { confirmed = true }
             } else {
                 withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { pulsing = true }
             }
@@ -3370,7 +3370,7 @@ private struct FacePresenceCueGlyph: View {
             if isMatch {
                 withAnimation(.linear(duration: 0.01)) { pulsing = false }
                 confirmed = false
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { confirmed = true }
+                withAnimation(Motion.live(MotionTokens.peekContent)) { confirmed = true }
             } else {
                 confirmed = false
                 withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { pulsing = true }
@@ -3394,7 +3394,7 @@ private struct MacUnlockCueGlyph: View {
             .shadow(color: color.opacity(0.75), radius: 4)
             .onAppear {
                 guard !Motion.reduced else { return }
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.68).delay(0.08)) {
+                withAnimation(Motion.reducible(Motion.peekContent)) {
                     unlocked = true
                 }
             }
