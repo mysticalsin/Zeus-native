@@ -133,4 +133,37 @@ struct WhiteboardExplainTurnTests {
         #expect(placed.projection.objects.count == 1)
         #expect(placed.projection.objects[0].id == "link1")
     }
+
+    @Test func followUpDetectionAndContinuingPromptLayerOnActiveDrawing() {
+        #expect(WhiteboardExplainProtocol.shouldContinueVisualExplain("now add drag", hasActiveDrawing: true))
+        #expect(WhiteboardExplainProtocol.shouldContinueVisualExplain("what about turbulence", hasActiveDrawing: true))
+        #expect(WhiteboardExplainProtocol.shouldContinueVisualExplain("zoom in on the trailing edge", hasActiveDrawing: true))
+        #expect(!WhiteboardExplainProtocol.shouldContinueVisualExplain("now add drag", hasActiveDrawing: false))
+        #expect(!WhiteboardExplainProtocol.shouldContinueVisualExplain("add a reminder to buy milk", hasActiveDrawing: true))
+        #expect(!WhiteboardExplainProtocol.shouldContinueVisualExplain("what about tomorrow's weather", hasActiveDrawing: true))
+        #expect(!WhiteboardExplainProtocol.shouldContinueVisualExplain("add a note about lunch", hasActiveDrawing: true))
+        #expect(!WhiteboardExplainProtocol.shouldContinueVisualExplain("what is the time", hasActiveDrawing: true))
+
+        // Non-ASCII mark IDs strip down to valid ASCII and huge revealMs clamps without trapping.
+        let trickyLine = #"{"say":"Check flow.","marks":[{"id":"aérodynamique-1","kind":"arrow","points":[[0.2,0.5],[0.8,0.5]],"revealMs":1e20}]}"#
+        let parsedBeat = WhiteboardExplainProtocol.parseBeatLine(trickyLine)
+        #expect(parsedBeat != nil)
+        if let parsedBeat {
+            let display = WhiteboardDisplayFrame(displayID: 1, globalX: 0, globalY: 0, width: 1200, height: 800, backingScale: 2)
+            let built = WhiteboardExplainProtocol.buildMarks(for: parsedBeat, beatIndex: 0, display: display)
+            #expect(built.count == 1)
+            #expect(built[0].mark.id == "arodynamique-1")
+            #expect(built[0].revealMs == 1400)
+        }
+
+        let prompt = WhiteboardExplainProtocol.systemPrompt(
+            for: "now add drag",
+            continuingTitle: "How Wings Create Lift",
+            existingMarks: ["wing (path)", "lift (arrow)"]
+        )
+        #expect(prompt.contains("FOLLOW-UP MODE"))
+        #expect(prompt.contains("How Wings Create Lift"))
+        #expect(prompt.contains("wing (path)"))
+        #expect(prompt.contains("Excalidraw-style"))
+    }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 import ZeusCore
 
@@ -24,11 +25,21 @@ final class WhiteboardGlassOverlay {
     /// Persists user-owned `.persistent` marks through `WhiteboardSceneStore` when non-nil.
     var persistentStoreURL: URL? = WhiteboardGlassOverlay.defaultStoreURL()
 
+    /// Invoked with the live global AppKit screen coordinate of the currently drawing pen tip during
+    /// an explanation animation, or `nil` once strokes settle. `WhiteboardExplainPresenter` uses this
+    /// to glide Zeus's buddy spark right alongside the active ink.
+    var onActiveDrawTip: (@MainActor (CGPoint?) -> Void)?
+
+    /// Invoked when the glass panel hides so active explanation tasks cancel instead of re-opening it.
+    var onOverlayHidden: (@MainActor () -> Void)?
+
     private var session: WhiteboardOverlaySession?
     private var tools = WhiteboardToolRegistry()
     private let model = WhiteboardGlassModel()
     private var panel: WhiteboardGlassPanel?
     private var tracker: Timer?
+    private var displayLink: CADisplayLink?
+    private var displayLinkProxy: WhiteboardDisplayLinkProxy?
     private var screenObserver: NSObjectProtocol?
     private var visibleInShare = false
     private var localMonitor: Any?
@@ -38,11 +49,26 @@ final class WhiteboardGlassOverlay {
     private var visible = WhiteboardRect(x: 0, y: 0, width: 1, height: 1)
     private var lastSample = Date()
     private var restoredPersistent = false
+    private var lastSentDrawTipNil = true
 
     private init() {}
 
     var isVisible: Bool { panel?.isVisible == true }
     var ownedWindows: [NSWindow] { panel.map { [$0] } ?? [] }
+
+    /// Concise summary of currently visible assistant turn marks for follow-up explanations.
+    func activeTurnMarkSummaries() -> [String] {
+        guard let session else { return [] }
+        return session.marks
+            .filter { $0.scope == .turn && $0.owner == .assistant }
+            .prefix(16)
+            .map { mark in
+                if !mark.text.isEmpty {
+                    return "\(mark.id) (\(mark.kind.rawValue): \(mark.text.prefix(32)))"
+                }
+                return "\(mark.id) (\(mark.kind.rawValue))"
+            }
+    }
 
     func registerTool(_ slot: WhiteboardToolSlot) {
         tools.register(slot, replace: true)
@@ -75,6 +101,7 @@ final class WhiteboardGlassOverlay {
         guard var session else { return WhiteboardAdoptResult(applied: [], conflicts: Array(scene.objects.keys)) }
         let result = WhiteboardSceneLink.present(scene, bridge: bridge, on: &session)
         self.session = session
+        wakeClock()
         refresh(pointer: nil)
         return result
     }
@@ -83,6 +110,7 @@ final class WhiteboardGlassOverlay {
         guard var session else { return }
         WhiteboardSceneLink.sync(bridge, on: &session)
         self.session = session
+        wakeClock()
         refresh(pointer: nil)
     }
 
@@ -91,15 +119,19 @@ final class WhiteboardGlassOverlay {
     /// Opens the transparent glass whiteboard for an animated LLM explanation, clearing prior
     /// turn-scoped marks while keeping user-owned persistent marks untouched.
     @discardableResult
-    func beginExplanation(title: String) -> WhiteboardDisplayFrame? {
+    func beginExplanation(title: String, keepExisting: Bool = false) -> WhiteboardDisplayFrame? {
         show()
         guard var session else { return nil }
-        _ = session.clear(scope: .turn)
-        session.setPlayhead(ms: 0)
+        if !keepExisting {
+            _ = session.clear(scope: .turn)
+            session.setPlayhead(ms: 0)
+        }
         session.setReduceMotion(Motion.reduced)
         session.play()
         self.session = session
         model.explanationTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        model.showToolbarDuringExplanation = false
+        wakeClock()
         refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
         return session.display
     }
@@ -109,6 +141,7 @@ final class WhiteboardGlassOverlay {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         model.explanationTitle = trimmed
+        refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
     }
 
     /// Adopts one beat's assistant marks and reveal cues onto the live running whiteboard clock.
@@ -124,6 +157,7 @@ final class WhiteboardGlassOverlay {
         session.setReduceMotion(Motion.reduced)
         session.play()
         self.session = session
+        wakeClock()
         refresh(pointer: panel.map { localPoint(NSEvent.mouseLocation, on: $0) })
         return result
     }
@@ -131,6 +165,9 @@ final class WhiteboardGlassOverlay {
     /// Clears explanation turn marks and banner without erasing user persistent strokes.
     func endExplanation(hideIfEmpty: Bool = false) {
         model.explanationTitle = nil
+        model.showToolbarDuringExplanation = false
+        model.bannerLayout = nil
+        clearActiveDrawTip()
         clearTurnMarks()
         if hideIfEmpty, let session, session.marks.isEmpty {
             hide()
@@ -196,11 +233,13 @@ final class WhiteboardGlassOverlay {
     func hide() {
         savePersistentMarks()
         stopMonitors()
-        tracker?.invalidate()
-        tracker = nil
+        stopClock()
+        clearActiveDrawTip()
         session?.disarm()
         session?.pause()
         model.explanationTitle = nil
+        model.showToolbarDuringExplanation = false
+        model.bannerLayout = nil
         let retiring = panel
         panel = nil
         model.snapshot = nil
@@ -211,6 +250,7 @@ final class WhiteboardGlassOverlay {
             retiring.contentView = nil
             retiring.close()
         }
+        onOverlayHidden?()
     }
 
     func applyScreenSharePolicy(visibleInShare: Bool) {
@@ -225,6 +265,7 @@ final class WhiteboardGlassOverlay {
         session?.focus(Self.displayFrame(for: screen))
         visible = Self.visibleRect(on: screen)
         installPanel(on: screen)
+        startClock()
         refresh(pointer: nil)
     }
 
@@ -287,8 +328,7 @@ final class WhiteboardGlassOverlay {
 
     private func startTracking() {
         stopMonitors()
-        tracker?.invalidate()
-        lastSample = Date()
+        startClock()
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             MainActor.assumeIsolated { self?.sample(event, global: false) }
@@ -316,12 +356,42 @@ final class WhiteboardGlassOverlay {
                 }
             }
         }
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        tracker = timer
         if let panel { applyPointer(localPoint(NSEvent.mouseLocation, on: panel), event: nil, global: true) }
+    }
+
+    private func startClock() {
+        stopClock()
+        lastSample = Date()
+        if let screen = panel?.screen ?? Self.screenUnderPointer() {
+            let proxy = WhiteboardDisplayLinkProxy { [weak self] in
+                self?.tick()
+            }
+            let link = screen.displayLink(target: proxy, selector: #selector(WhiteboardDisplayLinkProxy.step(_:)))
+            link.add(to: .main, forMode: .common)
+            displayLinkProxy = proxy
+            displayLink = link
+        } else {
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            tracker = timer
+        }
+    }
+
+    private func wakeClock() {
+        lastSample = Date()
+        if let link = displayLink, link.isPaused {
+            link.isPaused = false
+        }
+    }
+
+    private func stopClock() {
+        displayLink?.invalidate()
+        displayLink = nil
+        displayLinkProxy = nil
+        tracker?.invalidate()
+        tracker = nil
     }
 
     private func stopMonitors() {
@@ -369,8 +439,68 @@ final class WhiteboardGlassOverlay {
         return false
     }
 
-    /// Mouse movement updates the hit flag immediately. The 30 Hz timer only advances the clock
-    /// and repeats the same sample so a click is not waiting on the next tick.
+    /// True while showing a pure distraction-free HeyClicky explanation (manual bottom toolbar tucked away).
+    private func isExplanationToolbarHidden(_ session: WhiteboardOverlaySession) -> Bool {
+        guard let title = model.explanationTitle, !title.isEmpty else { return false }
+        return !model.showToolbarDuringExplanation && session.interaction == .passive && session.armedToolID == nil
+    }
+
+    private func computeBannerLayout(panelSize: WhiteboardSize) -> ExplanationBannerLayout? {
+        guard let title = model.explanationTitle, !title.isEmpty else { return nil }
+        let displayTitle = String(title.prefix(44))
+        let clearW: Double = 68
+        let drawW: Double = 54
+        let dotAndGaps: Double = 44
+        let textW = min(max(Double(displayTitle.count) * 7.4, 72), max(140, panelSize.width * 0.34))
+        let pillW = min(panelSize.width - 40, dotAndGaps + textW + drawW + clearW + 24)
+        let pillH: Double = 34
+        let pillX = (panelSize.width - pillW) / 2
+        let pillY = max(48.0, visible.y + 12.0)
+        let pillRect = WhiteboardRect(x: pillX, y: pillY, width: pillW, height: pillH)
+        let clearRect = WhiteboardRect(x: pillRect.maxX - clearW - 6, y: pillY + 4, width: clearW, height: pillH - 8)
+        let drawRect = WhiteboardRect(x: clearRect.x - drawW - 6, y: pillY + 4, width: drawW, height: pillH - 8)
+        let titleRect = WhiteboardRect(x: pillX + 26, y: pillY + 6, width: max(40, drawRect.x - (pillX + 32)), height: pillH - 12)
+        return ExplanationBannerLayout(
+            title: displayTitle,
+            pillFrame: pillRect,
+            titleFrame: titleRect,
+            drawButtonFrame: drawRect,
+            clearButtonFrame: clearRect,
+            toolbarShown: model.showToolbarDuringExplanation
+        )
+    }
+
+    private func bannerHit(at point: WhiteboardPoint, layout: ExplanationBannerLayout?) -> String? {
+        guard let layout else { return nil }
+        if layout.clearButtonFrame.contains(point) { return "explain:clear" }
+        if layout.drawButtonFrame.contains(point) { return "explain:draw" }
+        return nil
+    }
+
+    private func resolveHitAndPolicy(
+        at point: WhiteboardPoint,
+        session: WhiteboardOverlaySession,
+        panelSize: WhiteboardSize,
+        editorBounds: WhiteboardRect?
+    ) -> (hit: WhiteboardHit, policy: WhiteboardChromePolicy) {
+        let banner = computeBannerLayout(panelSize: panelSize)
+        if let bannerID = bannerHit(at: point, layout: banner) {
+            return (.chip(bannerID), WhiteboardChromePolicy(ignoresMouseEvents: false, canBecomeKey: false))
+        }
+        let hit = session.hit(panel: point, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible)
+        if isExplanationToolbarHidden(session), case .chip = hit {
+            return (.none, WhiteboardChromePolicy(ignoresMouseEvents: true, canBecomeKey: false))
+        }
+        let policy = WhiteboardChromePolicy.resolve(
+            interaction: session.interaction,
+            hit: hit,
+            capturesEmptyGlass: session.capturesEmptyGlass(tools: tools)
+        )
+        return (hit, policy)
+    }
+
+    /// Mouse movement updates the hit flag immediately. The display link advances the clock
+    /// at display refresh rate while cues animate and sleeps once all cues settle.
     private func sample(_ event: NSEvent, global: Bool) {
         guard let panel else { return }
         let point = event.window === panel
@@ -416,9 +546,12 @@ final class WhiteboardGlassOverlay {
         }
         self.session = session
         let liveEditor = editorBounds(session)
-        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: liveEditor, visible: visible), on: panel)
-        refresh(pointer: point)
-        updateAccessibility(pointer: point)
+        let resolved = resolveHitAndPolicy(at: point, session: session, panelSize: size, editorBounds: liveEditor)
+        applyPolicy(resolved.policy, on: panel)
+        if event != nil || session.hasActiveCues || session.interaction != .passive || model.snapshot == nil {
+            refresh(pointer: point)
+        }
+        updateAccessibility(hit: resolved.hit)
     }
 
     private func tick() {
@@ -426,6 +559,7 @@ final class WhiteboardGlassOverlay {
         let now = Date()
         let delta = now.timeIntervalSince(lastSample) * 1000
         lastSample = now
+        let hasExternal = externalPlayhead != nil
         if let external = externalPlayhead?() {
             session.setPlayhead(ms: external)
         } else {
@@ -433,7 +567,37 @@ final class WhiteboardGlassOverlay {
         }
         session.setReduceMotion(Motion.reduced)
         self.session = session
-        applyPointer(localPoint(NSEvent.mouseLocation, on: panel), event: nil, global: true)
+        let pointer = localPoint(NSEvent.mouseLocation, on: panel)
+        let size = panelSize(panel)
+        let liveEditor = editorBounds(session)
+        let resolved = resolveHitAndPolicy(at: pointer, session: session, panelSize: size, editorBounds: liveEditor)
+        applyPolicy(resolved.policy, on: panel)
+        refresh(pointer: pointer)
+        publishActiveDrawTip(on: panel)
+        if !hasExternal, !session.hasActiveCues, session.interaction == .passive {
+            displayLink?.isPaused = true
+        }
+    }
+
+    private func publishActiveDrawTip(on panel: NSPanel) {
+        guard model.explanationTitle != nil, let snapshot = model.snapshot else {
+            clearActiveDrawTip()
+            return
+        }
+        if let active = snapshot.marks.last(where: { !$0.kind.isTextBox && $0.reveal > 0.01 && $0.reveal < 0.995 && !$0.points.isEmpty }),
+           let tip = active.points.last {
+            let global = WhiteboardCoordinates.global(fromLocal: tip, display: Self.displayFrame(panel: panel))
+            lastSentDrawTipNil = false
+            onActiveDrawTip?(CGPoint(x: global.x, y: global.y))
+        } else {
+            clearActiveDrawTip()
+        }
+    }
+
+    private func clearActiveDrawTip() {
+        guard !lastSentDrawTipNil else { return }
+        lastSentDrawTipNil = true
+        onActiveDrawTip?(nil)
     }
 
     private func handle(_ event: NSEvent) {
@@ -442,6 +606,14 @@ final class WhiteboardGlassOverlay {
         let size = panelSize(panel)
         switch event.type {
         case .leftMouseDown:
+            if let bannerID = bannerHit(at: point, layout: computeBannerLayout(panelSize: size)) {
+                pressChip(bannerID)
+                return
+            }
+            if isExplanationToolbarHidden(session),
+               case .chip = session.hit(panel: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible) {
+                return
+            }
             commitEditor(into: &session)
             session.pointerDown(at: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible)
             if session.interaction == .editingText,
@@ -463,19 +635,47 @@ final class WhiteboardGlassOverlay {
             break
         }
         self.session = session
-        applyPolicy(session.policy(at: point, panelSize: size, tools: tools, editorBounds: editorBounds(session), visible: visible), on: panel)
+        let resolved = resolveHitAndPolicy(at: point, session: session, panelSize: size, editorBounds: editorBounds(session))
+        applyPolicy(resolved.policy, on: panel)
         refresh(pointer: point)
     }
 
     private func pressChip(_ id: String) {
+        if id == "explain:clear" {
+            if WhiteboardExplainPresenter.shared.hasActiveSession {
+                WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            } else {
+                endExplanation(hideIfEmpty: true)
+            }
+            return
+        }
+        if id == "explain:draw" {
+            model.showToolbarDuringExplanation.toggle()
+            if var session, let panel {
+                if !model.showToolbarDuringExplanation {
+                    commitEditor(into: &session)
+                    (panel.contentView as? WhiteboardEventView)?.removeEditor()
+                    session.disarm()
+                    self.session = session
+                }
+                let size = panelSize(panel)
+                let pointer = localPoint(NSEvent.mouseLocation, on: panel)
+                let resolved = resolveHitAndPolicy(at: pointer, session: session, panelSize: size, editorBounds: editorBounds(session))
+                applyPolicy(resolved.policy, on: panel)
+                refresh(pointer: pointer)
+            }
+            return
+        }
         guard var session, let panel else { return }
-        let layout = session.chipLayout(panelSize: panelSize(panel), tools: tools, visible: visible)
+        let size = panelSize(panel)
+        let layout = session.chipLayout(panelSize: size, tools: tools, visible: visible)
         guard let button = layout.buttons.first(where: { $0.id == id }) else { return }
         let point = WhiteboardPoint(x: button.frame.midX, y: button.frame.midY)
         commitEditor(into: &session)
-        session.pointerDown(at: point, panelSize: panelSize(panel), tools: tools, visible: visible)
+        session.pointerDown(at: point, panelSize: size, tools: tools, visible: visible)
         self.session = session
-        applyPolicy(session.policy(at: point, panelSize: panelSize(panel), tools: tools, visible: visible), on: panel)
+        let resolved = resolveHitAndPolicy(at: point, session: session, panelSize: size, editorBounds: editorBounds(session))
+        applyPolicy(resolved.policy, on: panel)
         refresh(pointer: point)
     }
 
@@ -505,8 +705,10 @@ final class WhiteboardGlassOverlay {
         }
         self.session = session
         if commit { savePersistentMarks() }
+        let size = panelSize(panel)
         let point = localPoint(NSEvent.mouseLocation, on: panel)
-        applyPolicy(session.policy(at: point, panelSize: panelSize(panel), tools: tools, editorBounds: editorBounds(session), visible: visible), on: panel)
+        let resolved = resolveHitAndPolicy(at: point, session: session, panelSize: size, editorBounds: editorBounds(session))
+        applyPolicy(resolved.policy, on: panel)
         refresh(pointer: point)
     }
 
@@ -529,19 +731,32 @@ final class WhiteboardGlassOverlay {
 
     private func refresh(pointer: WhiteboardPoint?) {
         guard let session, let panel else { return }
+        let size = panelSize(panel)
         let editor = editorBounds(session)
-        model.snapshot = session.snapshot(panelSize: panelSize(panel), tools: tools, pointer: pointer,
-                                          visible: visible, editorBounds: editor)
-        (panel.contentView as? WhiteboardEventView)?.syncChips(model.snapshot?.chip)
+        let snapshot = session.snapshot(panelSize: size, tools: tools, pointer: pointer,
+                                        visible: visible, editorBounds: editor)
+        let hideToolbar = isExplanationToolbarHidden(session)
+        let banner = computeBannerLayout(panelSize: size)
+        model.snapshot = snapshot
+        model.bannerLayout = banner
+        model.hideToolbar = hideToolbar
+
+        var interactiveButtons: [WhiteboardChipButton] = []
+        if !hideToolbar {
+            interactiveButtons.append(contentsOf: snapshot.chip.buttons)
+        }
+        if let banner {
+            interactiveButtons.append(WhiteboardChipButton(id: "explain:draw", title: banner.toolbarShown ? "Done" : "Draw", frame: banner.drawButtonFrame))
+            interactiveButtons.append(WhiteboardChipButton(id: "explain:clear", title: "Clear", frame: banner.clearButtonFrame))
+        }
+        (panel.contentView as? WhiteboardEventView)?.syncButtons(interactiveButtons)
     }
 
-    private func updateAccessibility(pointer: WhiteboardPoint) {
+    private func updateAccessibility(hit: WhiteboardHit) {
         guard let panel, let session else { return }
         panel.setAccessibilityElement(false)
         panel.setAccessibilityHidden(false)
-        let editor = editorBounds(session)
-        if case .mark(let id) = session.hit(panel: pointer, panelSize: panelSize(panel), tools: tools,
-                                            editorBounds: editor, visible: visible),
+        if case .mark(let id) = hit,
            let mark = session.marks.first(where: { $0.id == id }) {
             panel.setAccessibilityLabel(mark.accessibleDescription)
         }
@@ -642,6 +857,19 @@ final class WhiteboardGlassOverlay {
     }
 }
 
+@MainActor
+private final class WhiteboardDisplayLinkProxy: NSObject {
+    private let onStep: @MainActor () -> Void
+
+    init(onStep: @escaping @MainActor () -> Void) {
+        self.onStep = onStep
+    }
+
+    @objc func step(_ link: CADisplayLink) {
+        onStep()
+    }
+}
+
 private final class WhiteboardGlassPanel: NSPanel {
     var allowsKey = false
     override var canBecomeKey: Bool { allowsKey }
@@ -652,10 +880,22 @@ private final class WhiteboardGlassPanel: NSPanel {
     }
 }
 
+private struct ExplanationBannerLayout: Equatable {
+    var title: String
+    var pillFrame: WhiteboardRect
+    var titleFrame: WhiteboardRect
+    var drawButtonFrame: WhiteboardRect
+    var clearButtonFrame: WhiteboardRect
+    var toolbarShown: Bool
+}
+
 @MainActor @Observable
 private final class WhiteboardGlassModel {
     var snapshot: WhiteboardOverlaySnapshot?
     var explanationTitle: String?
+    var showToolbarDuringExplanation = false
+    var hideToolbar = false
+    var bannerLayout: ExplanationBannerLayout?
 }
 
 private struct WhiteboardGlassRoot: View {
@@ -663,81 +903,338 @@ private struct WhiteboardGlassRoot: View {
 
     var body: some View {
         let snapshot = model.snapshot
-        let bannerTitle = model.explanationTitle
-        Canvas { context, size in
+        let banner = model.bannerLayout
+        let hideToolbar = model.hideToolbar
+        let reduced = Motion.reduced
+        Canvas { context, _ in
             guard let snapshot else { return }
             for mark in snapshot.marks {
-                Self.draw(mark, in: &context)
+                Self.draw(mark, in: &context, reducedMotion: reduced)
             }
-            if let bannerTitle, !bannerTitle.isEmpty {
-                let text = "\(bannerTitle)  \u{00B7}  Esc to clear"
-                let pillWidth = min(max(Double(text.count) * 7.6 + 28, 180), max(220, Double(size.width) * 0.45))
-                let pillRect = CGRect(x: (Double(size.width) - pillWidth) / 2, y: 54, width: pillWidth, height: 30)
-                let pill = Path(roundedRect: pillRect, cornerRadius: 15)
-                context.fill(pill, with: .color(Color.black.opacity(0.74)))
-                context.stroke(pill, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
-                context.draw(
-                    Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white.opacity(0.95)),
-                    in: pillRect.insetBy(dx: 12, dy: 6)
-                )
+            if let banner {
+                Self.drawBanner(banner, in: &context)
             }
-            let chip = snapshot.chip
-            guard chip.frame.width > 1, chip.frame.height > 1 else { return }
-            let plate = Path(roundedRect: Self.cg(chip.frame), cornerRadius: 14)
-            context.fill(plate, with: .color(Color.black.opacity(WhiteboardChromePolicy.chipFillOpacity)))
-            for button in chip.buttons {
-                let selected = snapshot.armedToolTitle == button.title
-                let pill = Path(roundedRect: Self.cg(button.frame), cornerRadius: 8)
-                context.fill(pill, with: .color(Color.white.opacity(selected ? 0.16 : 0.06)))
-                context.draw(Text(button.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white),
-                             in: Self.cg(button.frame.insetBy(dx: 4, dy: 4)))
+            if !hideToolbar {
+                Self.drawToolbar(snapshot, in: &context)
             }
         }
         .background(Color.clear)
         .allowsHitTesting(false)
     }
 
-    private static func draw(_ mark: WhiteboardPresentedMark, in context: inout GraphicsContext) {
-        let color = ink(mark.stroke)
-        let width = max(1, mark.lineWidth)
-        let strokeWidth = CGFloat(width)
-        let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round,
-                                dash: mark.dashed ? [strokeWidth * 2.2, strokeWidth * 1.6] : [])
-        if mark.fillOpacity > 0, mark.bounds.width > 1, mark.bounds.height > 1 {
-            let wash = ink(mark.fill == "clear" ? mark.stroke : mark.fill).opacity(mark.fillOpacity * mark.opacity)
-            context.fill(Path(roundedRect: cg(mark.bounds), cornerRadius: mark.kind == .card ? 12 : 8), with: .color(wash))
+    private static func drawBanner(_ banner: ExplanationBannerLayout, in context: inout GraphicsContext) {
+        let pillRect = cg(banner.pillFrame)
+        let pill = Path(roundedRect: pillRect, cornerRadius: pillRect.height / 2)
+        // Soft diffused elevation shadow so the pill floats crisply below the notch.
+        context.stroke(pill, with: .color(Color.black.opacity(0.28)), lineWidth: 5)
+        context.fill(pill, with: .color(Color(hex: 0x0B0E14).opacity(0.86)))
+        context.stroke(pill, with: .color(Color.white.opacity(0.15)), lineWidth: 1)
+
+        // Glowing Zeus ink indicator dot.
+        let dotCenter = CGPoint(x: pillRect.minX + 15, y: pillRect.midY)
+        context.fill(Path(ellipseIn: CGRect(x: dotCenter.x - 5.5, y: dotCenter.y - 5.5, width: 11, height: 11)),
+                     with: .color(Theme.glow.opacity(0.28)))
+        context.fill(Path(ellipseIn: CGRect(x: dotCenter.x - 3.2, y: dotCenter.y - 3.2, width: 6.4, height: 6.4)),
+                     with: .color(Theme.glow))
+
+        context.draw(
+            Text(banner.title)
+                .font(Glass.font(12, .semibold))
+                .foregroundStyle(Color.white.opacity(0.94)),
+            in: cg(banner.titleFrame)
+        )
+
+        let drawRect = cg(banner.drawButtonFrame)
+        let drawPill = Path(roundedRect: drawRect, cornerRadius: drawRect.height / 2)
+        context.fill(drawPill, with: .color(Color.white.opacity(banner.toolbarShown ? 0.20 : 0.09)))
+        context.draw(
+            Text(banner.toolbarShown ? "Done" : "Draw")
+                .font(Glass.font(11, .semibold))
+                .foregroundStyle(Color.white.opacity(0.90)),
+            in: drawRect.insetBy(dx: 4, dy: 4)
+        )
+
+        let clearRect = cg(banner.clearButtonFrame)
+        let clearPill = Path(roundedRect: clearRect, cornerRadius: clearRect.height / 2)
+        context.fill(clearPill, with: .color(Color(hex: 0xFB7185).opacity(0.22)))
+        context.stroke(clearPill, with: .color(Color(hex: 0xFB7185).opacity(0.48)), lineWidth: 0.9)
+        context.draw(
+            Text("\u{00D7} Clear")
+                .font(Glass.font(11, .semibold))
+                .foregroundStyle(Color.white.opacity(0.96)),
+            in: clearRect.insetBy(dx: 4, dy: 4)
+        )
+    }
+
+    private static func drawToolbar(_ snapshot: WhiteboardOverlaySnapshot, in context: inout GraphicsContext) {
+        let chip = snapshot.chip
+        guard chip.frame.width > 1, chip.frame.height > 1 else { return }
+        let plate = Path(roundedRect: cg(chip.frame), cornerRadius: 14)
+        context.fill(plate, with: .color(Color.black.opacity(WhiteboardChromePolicy.chipFillOpacity)))
+        context.stroke(plate, with: .color(Color.white.opacity(0.12)), lineWidth: 1)
+        for button in chip.buttons {
+            let selected = snapshot.armedToolTitle == button.title
+            let pill = Path(roundedRect: cg(button.frame), cornerRadius: 8)
+            context.fill(pill, with: .color(Color.white.opacity(selected ? 0.20 : 0.07)))
+            context.draw(Text(button.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white),
+                         in: cg(button.frame.insetBy(dx: 4, dy: 4)))
         }
+    }
+
+    private static func draw(_ mark: WhiteboardPresentedMark, in context: inout GraphicsContext, reducedMotion: Bool) {
+        let color = ink(mark.stroke)
+        let width = max(1.0, mark.lineWidth)
+        let strokeWidth = CGFloat(width)
+
+        if mark.kind.isTextBox {
+            drawTextMark(mark, color: color, in: &context, reducedMotion: reducedMotion)
+            return
+        }
+
+        // 1. Translucent tint wash + Excalidraw diagonal hachure sketch fill for closed shapes.
+        if mark.fillOpacity > 0 {
+            drawFillAndHachure(mark, color: color, width: width, in: &context)
+        }
+
+        // 2. Smooth Excalidraw-style hand-drawn primary + secondary ink strokes.
         if mark.points.count >= 2 {
-            var path = Path()
-            path.addLines(mark.points.map { CGPoint(x: $0.x, y: $0.y) })
-            context.stroke(path, with: .color(Color.black.opacity(0.45 * mark.opacity)),
-                           style: StrokeStyle(lineWidth: strokeWidth + 3.0, lineCap: .round, lineJoin: .round))
-            context.stroke(path, with: .color(color.opacity(mark.opacity)), style: style)
+            let primaryPath = smoothPath(mark.points)
+            let dashPattern: [CGFloat] = mark.dashed ? [max(6, strokeWidth * 2.4), max(5, strokeWidth * 1.9)] : []
+            let primaryStyle = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round, dash: dashPattern)
+
+            // Dual-layer soft dark contrast halo keeps ink razor-sharp on both light and dark macOS desktops.
+            context.stroke(primaryPath, with: .color(Color.black.opacity(0.20 * mark.opacity)),
+                           style: StrokeStyle(lineWidth: strokeWidth + 6.5, lineCap: .round, lineJoin: .round, dash: dashPattern))
+            context.stroke(primaryPath, with: .color(Color.black.opacity(0.52 * mark.opacity)),
+                           style: StrokeStyle(lineWidth: strokeWidth + 2.4, lineCap: .round, lineJoin: .round, dash: dashPattern))
+            context.stroke(primaryPath, with: .color(color.opacity(mark.opacity)), style: primaryStyle)
+
+            // Signature Excalidraw second-pass contour stroke.
+            if mark.secondaryPoints.count >= 2 {
+                let secondaryPath = smoothPath(mark.secondaryPoints)
+                let secondStyle = StrokeStyle(lineWidth: max(1.0, strokeWidth * 0.65), lineCap: .round, lineJoin: .round, dash: dashPattern)
+                context.stroke(secondaryPath, with: .color(color.opacity(0.56 * mark.opacity)), style: secondStyle)
+            }
+
+            // Crisp hand-drawn open V-chevron arrowhead (flicks in smoothly as the arrow tip finishes).
             if mark.arrow, mark.points.count >= 2 {
-                let tip = mark.points[mark.points.count - 1]
-                let before = mark.points[mark.points.count - 2]
-                let angle = atan2(tip.y - before.y, tip.x - before.x)
-                let length = min(20, max(9, width * 3.2))
-                var head = Path()
-                head.move(to: CGPoint(x: tip.x, y: tip.y))
-                head.addLine(to: CGPoint(x: tip.x - length * cos(angle - 0.45), y: tip.y - length * sin(angle - 0.45)))
-                head.addLine(to: CGPoint(x: tip.x - length * cos(angle + 0.45), y: tip.y - length * sin(angle + 0.45)))
-                head.closeSubpath()
-                context.fill(head, with: .color(color.opacity(mark.opacity)))
+                drawOpenArrowhead(mark, color: color, width: width, in: &context)
+            }
+
+            // Luminous pen-nib glow at the leading edge while a stroke is actively drawing.
+            if !reducedMotion, mark.reveal > 0.01, mark.reveal < 0.995, let tip = mark.points.last {
+                drawPenNib(at: tip, color: color, opacity: mark.opacity, in: &context)
             }
         } else if mark.kind == .point, let center = mark.points.first {
-            let radius = 5.0
-            context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
-                         with: .color(color.opacity(mark.opacity)))
+            let radius = 5.5
+            let outer = CGRect(x: center.x - radius - 2, y: center.y - radius - 2, width: (radius + 2) * 2, height: (radius + 2) * 2)
+            context.fill(Path(ellipseIn: outer), with: .color(Color.black.opacity(0.48 * mark.opacity)))
+            let dot = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+            context.fill(Path(ellipseIn: dot), with: .color(color.opacity(mark.opacity)))
         }
-        if !mark.text.isEmpty, mark.kind == .label || mark.kind == .badge || mark.kind == .pill || mark.kind == .card {
-            let radius: CGFloat = mark.kind == .card ? 12 : (mark.kind == .pill || mark.kind == .badge ? 14 : 7)
-            let box = Path(roundedRect: cg(mark.bounds), cornerRadius: radius)
-            context.fill(box, with: .color(Color.black.opacity(0.76 * mark.opacity)))
-            context.stroke(box, with: .color(color.opacity(0.7 * mark.opacity)), lineWidth: 1.25)
-            context.draw(Text(mark.text).font(.system(size: mark.kind == .card ? 13.5 : 12.5, weight: .semibold)).foregroundStyle(Color.white.opacity(mark.opacity)),
-                         in: cg(mark.bounds.insetBy(dx: 10, dy: 5)))
+    }
+
+    private static func drawFillAndHachure(_ mark: WhiteboardPresentedMark, color: Color, width: Double, in context: inout GraphicsContext) {
+        _ = color
+        let fillInk = ink(mark.fill == "clear" ? mark.stroke : mark.fill)
+        let revealAlpha = mark.reveal >= 0.99 ? 1.0 : min(1.0, mark.reveal * 1.15)
+        let boundedFill = min(mark.fillOpacity, WhiteboardLimits.maxFillOpacity)
+
+        if mark.kind == .path || mark.kind == .ink {
+            guard mark.points.count >= 4, mark.reveal >= 0.90 else { return }
+            let closedDistance = whiteboardDistance(mark.points[0], mark.points[mark.points.count - 1])
+            let span = max(mark.bounds.width, mark.bounds.height, 1.0)
+            guard closedDistance <= span * 0.28 else { return }
+            var closedPath = smoothPath(mark.points)
+            closedPath.closeSubpath()
+            let fillFade = min(1.0, max(0.0, (mark.reveal - 0.90) / 0.10))
+            let wash = fillInk.opacity(boundedFill * 0.55 * mark.opacity * fillFade)
+            context.fill(closedPath, with: .color(wash))
+            return
         }
+
+        guard mark.bounds.width > 2, mark.bounds.height > 2 else { return }
+        let shapePath: Path
+        switch mark.kind {
+        case .ellipse, .ring:
+            shapePath = Path(ellipseIn: cg(mark.bounds))
+        case .diamond:
+            let pts = WhiteboardSketch.diamond(in: mark.bounds)
+            var diamond = Path()
+            if let first = pts.first {
+                diamond.move(to: CGPoint(x: first.x, y: first.y))
+                for p in pts.dropFirst() { diamond.addLine(to: CGPoint(x: p.x, y: p.y)) }
+                diamond.closeSubpath()
+            }
+            shapePath = diamond
+        default:
+            shapePath = Path(roundedRect: cg(mark.bounds), cornerRadius: mark.kind == .highlight ? 8 : 10)
+        }
+
+        let washScale = mark.kind == .highlight ? 0.80 : 0.40
+        context.fill(shapePath, with: .color(fillInk.opacity(boundedFill * washScale * mark.opacity * revealAlpha)))
+
+        // Diagonal Excalidraw hachure shading inside filled geometric shapes.
+        if mark.roughness > 0.05, mark.kind != .highlight {
+            let lines = WhiteboardHandDrawn.hachureLines(
+                in: mark.bounds,
+                kind: mark.kind,
+                seed: mark.seed,
+                spacing: max(9.5, width * 3.5),
+                roughness: mark.roughness
+            )
+            let visibleCount = mark.reveal >= 0.99 ? lines.count : Int((Double(lines.count) * mark.reveal).rounded(.up))
+            guard visibleCount > 0 else { return }
+            var hatch = Path()
+            for (start, end) in lines.prefix(visibleCount) {
+                hatch.move(to: CGPoint(x: start.x, y: start.y))
+                hatch.addLine(to: CGPoint(x: end.x, y: end.y))
+            }
+            let hatchAlpha = min(0.42, boundedFill * 1.35) * mark.opacity
+            context.stroke(hatch, with: .color(fillInk.opacity(hatchAlpha)),
+                           style: StrokeStyle(lineWidth: max(1.1, CGFloat(width) * 0.45), lineCap: .round))
+        }
+    }
+
+    private static func drawOpenArrowhead(_ mark: WhiteboardPresentedMark, color: Color, width: Double, in context: inout GraphicsContext) {
+        let headFade = mark.reveal >= 0.99 ? 1.0 : max(0.0, min(1.0, (mark.reveal - 0.68) / 0.30))
+        guard headFade > 0.01, mark.points.count >= 2, let tip = mark.points.last else { return }
+
+        // Look back along the curve (~14pt) for tangent direction while passing total shaft arc length for wing scale.
+        var totalLength = 0.0
+        for index in 1..<mark.points.count {
+            totalLength += whiteboardDistance(mark.points[index - 1], mark.points[index])
+        }
+        var before = mark.points[mark.points.count - 2]
+        let lookbackTarget = max(12.0, width * 3.2)
+        for index in stride(from: mark.points.count - 2, through: 0, by: -1) {
+            let candidate = mark.points[index]
+            if whiteboardDistance(candidate, tip) >= lookbackTarget {
+                before = candidate
+                break
+            }
+            before = candidate
+        }
+        let wings = WhiteboardHandDrawn.openArrowhead(
+            tip: tip, before: before, width: width, seed: mark.seed, roughness: mark.roughness, shaftLength: totalLength)
+        guard wings.left.count >= 2, wings.right.count >= 2 else { return }
+
+        let leftPath = smoothPath(wings.left)
+        let rightPath = smoothPath(wings.right)
+        let alpha = mark.opacity * headFade
+        let headWidth = CGFloat(width) * 1.02
+        let haloStyle = StrokeStyle(lineWidth: headWidth + 2.6, lineCap: .round, lineJoin: .round)
+        let inkStyle = StrokeStyle(lineWidth: headWidth, lineCap: .round, lineJoin: .round)
+
+        context.stroke(leftPath, with: .color(Color.black.opacity(0.50 * alpha)), style: haloStyle)
+        context.stroke(rightPath, with: .color(Color.black.opacity(0.50 * alpha)), style: haloStyle)
+        context.stroke(leftPath, with: .color(color.opacity(alpha)), style: inkStyle)
+        context.stroke(rightPath, with: .color(color.opacity(alpha)), style: inkStyle)
+    }
+
+    private static func drawPenNib(at point: WhiteboardPoint, color: Color, opacity: Double, in context: inout GraphicsContext) {
+        let glowRect = CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
+        context.fill(Path(ellipseIn: glowRect), with: .color(color.opacity(0.28 * opacity)))
+        let ringRect = CGRect(x: point.x - 5.2, y: point.y - 5.2, width: 10.4, height: 10.4)
+        context.stroke(Path(ellipseIn: ringRect), with: .color(color.opacity(0.92 * opacity)), lineWidth: 2.0)
+        let coreRect = CGRect(x: point.x - 2.3, y: point.y - 2.3, width: 4.6, height: 4.6)
+        context.fill(Path(ellipseIn: coreRect), with: .color(Color.white.opacity(0.96 * opacity)))
+    }
+
+    private static func drawTextMark(_ mark: WhiteboardPresentedMark, color: Color, in context: inout GraphicsContext, reducedMotion: Bool) {
+        guard !mark.text.isEmpty else { return }
+        let rawRect = cg(mark.bounds)
+        let scale: CGFloat = (reducedMotion || mark.reveal >= 0.99) ? 1.0 : CGFloat(0.94 + 0.06 * min(1.0, mark.reveal * 1.3))
+        let rect = CGRect(
+            x: rawRect.midX - rawRect.width * scale / 2,
+            y: rawRect.midY - rawRect.height * scale / 2,
+            width: rawRect.width * scale,
+            height: rawRect.height * scale
+        )
+        let alpha = mark.opacity
+        let showDot = rect.width >= 44
+
+        switch mark.kind {
+        case .label:
+            // Airy floating whiteboard callout: feathered dark readability scrim with NO heavy box border.
+            let scrim = Path(roundedRect: rect.insetBy(dx: -2, dy: -1), cornerRadius: 10)
+            context.fill(scrim, with: .color(Color(hex: 0x090C11).opacity(0.62 * alpha)))
+            let textRect: CGRect
+            if showDot {
+                let accentDot = CGRect(x: rect.minX + 8, y: rect.midY - 3, width: 6, height: 6)
+                context.fill(Path(ellipseIn: accentDot), with: .color(color.opacity(0.95 * alpha)))
+                textRect = CGRect(x: rect.minX + 18, y: rect.minY + 4, width: max(8, rect.width - 24), height: max(12, rect.height - 8))
+            } else {
+                textRect = rect.insetBy(dx: 4, dy: 4)
+            }
+            context.draw(
+                Text(mark.text)
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.97 * alpha)),
+                in: textRect
+            )
+
+        case .badge, .pill:
+            // Sleek frosted capsule tag with colored accent dot and crisp border.
+            let capsule = Path(roundedRect: rect, cornerRadius: rect.height / 2)
+            context.stroke(capsule, with: .color(Color.black.opacity(0.28 * alpha)), lineWidth: 4)
+            context.fill(capsule, with: .color(Color(hex: 0x0D1118).opacity(0.86 * alpha)))
+            context.stroke(capsule, with: .color(color.opacity(0.62 * alpha)), lineWidth: 1.2)
+            let textRect: CGRect
+            if showDot {
+                let dot = CGRect(x: rect.minX + 10, y: rect.midY - 3.2, width: 6.4, height: 6.4)
+                context.fill(Path(ellipseIn: dot), with: .color(color.opacity(alpha)))
+                textRect = CGRect(x: rect.minX + 21, y: rect.minY + 4, width: max(8, rect.width - 28), height: max(12, rect.height - 8))
+            } else {
+                textRect = rect.insetBy(dx: 4, dy: 4)
+            }
+            context.draw(
+                Text(mark.text)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.96 * alpha)),
+                in: textRect
+            )
+
+        case .card:
+            // Elevated HeyClicky floating explanation card with left accent bar and soft elevation.
+            let card = Path(roundedRect: rect, cornerRadius: 16)
+            context.stroke(card, with: .color(Color.black.opacity(0.24 * alpha)), lineWidth: 7)
+            context.fill(card, with: .color(Color(hex: 0x0C1017).opacity(0.90 * alpha)))
+            context.stroke(card, with: .color(Color.white.opacity(0.14 * alpha)), lineWidth: 1)
+            let accentBar = Path(roundedRect: CGRect(x: rect.minX + 6, y: rect.minY + 10, width: 3.5, height: max(12, rect.height - 20)), cornerRadius: 2)
+            context.fill(accentBar, with: .color(color.opacity(0.92 * alpha)))
+            let textRect = CGRect(x: rect.minX + 18, y: rect.minY + 9, width: max(16, rect.width - 28), height: max(16, rect.height - 18))
+            context.draw(
+                Text(mark.text)
+                    .font(Glass.font(13, .semibold))
+                    .foregroundStyle(Color.white.opacity(0.95 * alpha)),
+                in: textRect
+            )
+
+        default:
+            break
+        }
+    }
+
+    private static func smoothPath(_ points: [WhiteboardPoint]) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+        let cgPoints = points.map { CGPoint(x: $0.x, y: $0.y) }
+        path.move(to: cgPoints[0])
+        if cgPoints.count == 2 {
+            path.addLine(to: cgPoints[1])
+            return path
+        }
+        for index in 1..<(cgPoints.count - 1) {
+            let current = cgPoints[index]
+            let next = cgPoints[index + 1]
+            let mid = CGPoint(x: (current.x + next.x) * 0.5, y: (current.y + next.y) * 0.5)
+            path.addQuadCurve(to: mid, control: current)
+        }
+        if let last = cgPoints.last {
+            path.addLine(to: last)
+        }
+        return path
     }
 
     private static func cg(_ rect: WhiteboardRect) -> CGRect {
@@ -746,14 +1243,14 @@ private struct WhiteboardGlassRoot: View {
 
     private static func ink(_ name: String) -> Color {
         switch name {
-        case "red": Theme.danger
-        case "blue": Theme.sky
-        case "green": Theme.leaf
-        case "orange": Theme.ember
-        case "purple": Theme.accent
-        case "cyan": Color(red: 0.35, green: 0.85, blue: 0.9)
+        case "red": Color(hex: 0xFB7185)
+        case "blue": Color(hex: 0x38BDF8)
+        case "green": Color(hex: 0x34D399)
+        case "orange": Color(hex: 0xFF7A45)
+        case "purple": Color(hex: 0xB794F4)
+        case "cyan": Color(hex: 0x22D3EE)
         case "clear": Color.white.opacity(0)
-        default: Color.white
+        default: Color(hex: 0xF8FAFC)
         }
     }
 }
@@ -788,15 +1285,14 @@ private final class WhiteboardEventView: NSView, NSTextFieldDelegate {
     override func mouseUp(with event: NSEvent) { onEvent?(event) }
     override func scrollWheel(with event: NSEvent) { onEvent?(event) }
 
-    func syncChips(_ layout: WhiteboardChipLayout?) {
-        let items = layout?.buttons ?? []
+    func syncButtons(_ items: [WhiteboardChipButton]) {
         if chipButtons.count != items.count {
             chipButtons.forEach { $0.removeFromSuperview() }
             chipButtons = items.map { _ in
                 let button = NSButton(title: "", target: self, action: #selector(chipPressed(_:)))
                 button.isBordered = false
                 button.wantsLayer = true
-                // Canvas draws the visible chip plate, selection pill, and label; keep the NSButton
+                // Canvas draws the visible chip plate, banner pills, and labels; keep the NSButton
                 // hit/accessibility overlay transparent so labels never double-draw.
                 button.layer?.backgroundColor = NSColor.clear.cgColor
                 button.setAccessibilityRole(.button)

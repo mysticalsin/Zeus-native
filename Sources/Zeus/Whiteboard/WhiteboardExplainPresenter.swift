@@ -14,6 +14,8 @@ final class WhiteboardExplainPresenter {
 
     private var activeGeneration: UInt64 = 0
     private var activeDisplay: WhiteboardDisplayFrame?
+    private weak var activeBuddy: BuddyController?
+    private var currentTitle: String?
     private var silentTask: Task<Void, Never>?
     private var fallbackTask: Task<Void, Never>?
     private var nextZ = 10
@@ -22,22 +24,43 @@ final class WhiteboardExplainPresenter {
 
     private init() {}
 
-    var hasActiveSession: Bool { isActive }
+    var hasActiveSession: Bool { isActive && WhiteboardGlassOverlay.shared.isVisible }
+    var activeTitle: String? { hasActiveSession ? currentTitle : nil }
+
+    func activeMarkSummaries() -> [String] {
+        guard hasActiveSession else { return [] }
+        return WhiteboardGlassOverlay.shared.activeTurnMarkSummaries()
+    }
 
     /// Opens the glass whiteboard for a new streaming visual explanation session.
+    /// Pass `keepExisting: true` when a follow-up builds on top of the drawing already on screen.
     @discardableResult
-    func beginSession(title: String) -> UInt64 {
-        stop(hideIfEmpty: false)
-        activeGeneration &+= 1
-        nextZ = 10
-        revealedBeats.removeAll()
+    func beginSession(title: String, buddy: BuddyController? = nil, keepExisting: Bool = false) -> UInt64 {
+        if keepExisting && hasActiveSession {
+            activeGeneration &+= 1
+            silentTask?.cancel()
+            silentTask = nil
+            fallbackTask?.cancel()
+            fallbackTask = nil
+            revealedBeats.removeAll()
+        } else {
+            stop(hideIfEmpty: false)
+            activeGeneration &+= 1
+            nextZ = 10
+            revealedBeats.removeAll()
+        }
         isActive = true
-        activeDisplay = WhiteboardGlassOverlay.shared.beginExplanation(title: title)
+        currentTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let buddy { activeBuddy = buddy }
+        activeDisplay = WhiteboardGlassOverlay.shared.beginExplanation(title: title, keepExisting: keepExisting)
+        bindDrawTipGlide()
         return activeGeneration
     }
 
     func updateTitle(_ title: String, generation: UInt64) {
         guard generation == activeGeneration, isActive else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { currentTitle = trimmed }
         WhiteboardGlassOverlay.shared.updateExplanationTitle(title)
     }
 
@@ -53,6 +76,8 @@ final class WhiteboardExplainPresenter {
         speak: Bool
     ) {
         guard generation == activeGeneration, isActive else { return }
+        activeBuddy = buddy
+        bindDrawTipGlide()
         let overlay = WhiteboardGlassOverlay.shared
         let display = activeDisplay ?? overlay.beginExplanation(title: beat.title ?? "Visual explanation")
         guard let display else { return }
@@ -80,11 +105,10 @@ final class WhiteboardExplainPresenter {
             })
         } else if beatIndex > 0 {
             // Silent/CLI mode: stagger later beats cleanly so the full diagram animates step by step.
-            let delayMs = beatIndex * 1100
             let prev = silentTask
             silentTask = Task { @MainActor [weak self] in
                 _ = await prev?.value
-                try? await Task.sleep(for: .milliseconds(delayMs == 0 ? 0 : 1100))
+                try? await Task.sleep(for: .milliseconds(1100))
                 guard let self, !Task.isCancelled, generation == self.activeGeneration else { return }
                 self.reveal(projected, beatIndex: beatIndex, generation: generation)
             }
@@ -131,6 +155,18 @@ final class WhiteboardExplainPresenter {
         }
     }
 
+    /// Pauses any pending beats, fallback timers, and buddy drawing glide on user barge-in while
+    /// keeping the already-drawn marks visible on screen so a follow-up can build on top of them.
+    func pausePendingForBargeIn() {
+        activeGeneration &+= 1
+        silentTask?.cancel()
+        silentTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
+        WhiteboardGlassOverlay.shared.onActiveDrawTip = nil
+        activeBuddy?.finishDrawingGlide()
+    }
+
     /// Cancels active timers and clears turn-scoped assistant marks.
     func stop(hideIfEmpty: Bool = true) {
         activeGeneration &+= 1
@@ -139,10 +175,42 @@ final class WhiteboardExplainPresenter {
         fallbackTask?.cancel()
         fallbackTask = nil
         revealedBeats.removeAll()
+        WhiteboardGlassOverlay.shared.onActiveDrawTip = nil
+        WhiteboardGlassOverlay.shared.onOverlayHidden = nil
+        activeBuddy?.finishDrawingGlide()
+        activeBuddy = nil
+        currentTitle = nil
         if isActive {
             isActive = false
             activeDisplay = nil
             WhiteboardGlassOverlay.shared.endExplanation(hideIfEmpty: hideIfEmpty)
+        }
+    }
+
+    private func bindDrawTipGlide() {
+        WhiteboardGlassOverlay.shared.onActiveDrawTip = { [weak self] tip in
+            guard let self, self.hasActiveSession else { return }
+            if let tip {
+                self.activeBuddy?.glideWhileDrawing(to: tip)
+            } else {
+                self.activeBuddy?.finishDrawingGlide()
+            }
+        }
+        WhiteboardGlassOverlay.shared.onOverlayHidden = { [weak self] in
+            guard let self, self.isActive else { return }
+            self.activeGeneration &+= 1
+            self.silentTask?.cancel()
+            self.silentTask = nil
+            self.fallbackTask?.cancel()
+            self.fallbackTask = nil
+            self.revealedBeats.removeAll()
+            WhiteboardGlassOverlay.shared.onActiveDrawTip = nil
+            WhiteboardGlassOverlay.shared.onOverlayHidden = nil
+            self.activeBuddy?.finishDrawingGlide()
+            self.activeBuddy = nil
+            self.currentTitle = nil
+            self.activeDisplay = nil
+            self.isActive = false
         }
     }
 
@@ -151,19 +219,19 @@ final class WhiteboardExplainPresenter {
         beatIndex: Int,
         generation: UInt64
     ) {
-        guard generation == activeGeneration, isActive else { return }
+        guard generation == activeGeneration, hasActiveSession else { return }
         guard revealedBeats.insert(beatIndex).inserted else { return }
         guard !projected.isEmpty else { return }
         let overlay = WhiteboardGlassOverlay.shared
         let nowMs = overlay.currentPlayheadMs
-        let staggerMs = Motion.reduced ? 0.0 : 150.0
+        let staggerMs = Motion.reduced ? 0.0 : 170.0
         var marks: [WhiteboardMark] = []
         var cues: [WhiteboardCue] = []
         for (offset, item) in projected.enumerated() {
             marks.append(item.mark)
             let startMs = nowMs + Double(offset) * staggerMs
             cues.append(WhiteboardCue(
-                id: "explain-cue-\(beatIndex)-\(offset)-\(item.mark.id)",
+                id: "c-\(generation)-\(beatIndex)-\(offset)-\(item.mark.id.prefix(32))",
                 markID: item.mark.id,
                 atMs: startMs,
                 durationMs: item.revealMs,
@@ -172,7 +240,7 @@ final class WhiteboardExplainPresenter {
             ))
             if item.pulse && !Motion.reduced {
                 cues.append(WhiteboardCue(
-                    id: "explain-pulse-\(beatIndex)-\(offset)-\(item.mark.id)",
+                    id: "p-\(generation)-\(beatIndex)-\(offset)-\(item.mark.id.prefix(32))",
                     markID: item.mark.id,
                     atMs: startMs + item.revealMs + 80,
                     durationMs: 420,

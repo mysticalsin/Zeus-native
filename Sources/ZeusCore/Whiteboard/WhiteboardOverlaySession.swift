@@ -191,6 +191,15 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
 
+    /// True while at least one scheduled cue has not yet finished on the presentation clock.
+    public var hasActiveCues: Bool {
+        guard clockRunning, !cues.isEmpty else { return false }
+        return cues.contains { cue in
+            if reduceMotion { return playheadMs <= cue.atMs + 16 }
+            return playheadMs <= cue.atMs + cue.durationMs + 48
+        }
+    }
+
     public mutating func setReduceMotion(_ value: Bool) { reduceMotion = value }
 
     /// Point new marks at this display. Existing marks keep the display they were drawn on.
@@ -401,7 +410,9 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         } else {
             marks.removeAll()
         }
-        selection.removeAll { id in !marks.contains { $0.id == id } }
+        let survivingIDs = Set(marks.map(\.id))
+        selection.removeAll { !survivingIDs.contains($0) }
+        cues.removeAll { !survivingIDs.contains($0.markID) }
         return before - marks.count
     }
 
@@ -715,6 +726,9 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             switch cue.kind {
             case .reveal:
                 reveal = fraction
+                if drawn.kind.isTextBox {
+                    opacity *= min(1.0, fraction * 1.45)
+                }
             case .fade:
                 opacity *= fraction
                 reveal = fraction <= 0 ? 0 : 1
@@ -741,18 +755,48 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     private func render(_ resolved: ResolvedMark, labelFrame: WhiteboardRect?) -> WhiteboardPresentedMark {
         let drawn = resolved.mark
         let override = labelFrame.map { boardRect(fromPanel: $0) }
-        let boardPoints = geometry(of: drawn, overrideBounds: override)
-        let sketched = WhiteboardSketch.stroke(boardPoints, seed: drawn.seed, roughness: drawn.style.roughness, weight: drawn.style.lineWidth)
+        let rawBoardPoints = geometry(of: drawn, overrideBounds: override)
+        let smoothBase: [WhiteboardPoint]
+        if drawn.style.roughness > 0,
+           (drawn.kind == .path || drawn.kind == .arrow || drawn.kind == .ink),
+           rawBoardPoints.count >= 3, rawBoardPoints.count <= 28 {
+            smoothBase = WhiteboardHandDrawn.smoothPolyline(rawBoardPoints, samplesPerSegment: 6)
+        } else {
+            smoothBase = rawBoardPoints
+        }
+        let sketched = WhiteboardSketch.stroke(smoothBase, seed: drawn.seed, roughness: drawn.style.roughness, weight: drawn.style.lineWidth)
         let visible = WhiteboardMotion.prefix(sketched, fraction: resolved.reveal)
         let panelPoints = visible.map { camera.panelPoint(fromBoard: $0) }
+
+        let panelSecondary: [WhiteboardPoint]
+        if drawn.style.roughness > 0.05,
+           !drawn.kind.isTextBox,
+           drawn.kind != .point,
+           drawn.kind != .highlight,
+           smoothBase.count >= 2 {
+            let secondaryReveal = resolved.reveal >= 1.0 ? 1.0 : max(0.0, (resolved.reveal - 0.16) / 0.84)
+            if secondaryReveal > 0 {
+                let secondPass = WhiteboardHandDrawn.secondaryStroke(
+                    smoothBase, seed: drawn.seed, roughness: drawn.style.roughness, weight: drawn.style.lineWidth)
+                let visibleSecond = WhiteboardMotion.prefix(secondPass, fraction: secondaryReveal)
+                panelSecondary = visibleSecond.map { camera.panelPoint(fromBoard: $0) }
+            } else {
+                panelSecondary = []
+            }
+        } else {
+            panelSecondary = []
+        }
+
         let bounds = labelFrame ?? panelBounds(of: drawn)
         return WhiteboardPresentedMark(
-            id: drawn.id, kind: drawn.kind, points: panelPoints, bounds: bounds, text: drawn.text,
+            id: drawn.id, kind: drawn.kind, points: panelPoints, secondaryPoints: panelSecondary,
+            bounds: bounds, text: drawn.text,
             stroke: drawn.style.stroke, fill: drawn.style.fill, lineWidth: drawn.style.lineWidth * camera.zoom,
             dashed: drawn.style.dashed, opacity: resolved.opacity,
             fillOpacity: min(drawn.style.fillOpacity, WhiteboardLimits.maxFillOpacity),
             arrow: drawn.kind == .arrow || drawn.kind == .connector,
-            accessibleDescription: drawn.accessibleDescription)
+            accessibleDescription: drawn.accessibleDescription,
+            reveal: resolved.reveal, roughness: drawn.style.roughness, seed: drawn.seed)
     }
 
     private static func isCallout(_ kind: WhiteboardMarkKind) -> Bool {
@@ -790,24 +834,33 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         case .ring:
             let rect = WhiteboardRect(x: mark.origin.x - mark.radius, y: mark.origin.y - mark.radius,
                                       width: mark.radius * 2, height: mark.radius * 2)
-            return WhiteboardSketch.ellipse(in: rect, samples: 36)
+            return WhiteboardHandDrawn.sketchyEllipse(in: rect, seed: mark.seed, roughness: mark.style.roughness, samples: 36)
         case .ellipse:
-            return WhiteboardSketch.ellipse(in: mark.bounds)
+            return WhiteboardHandDrawn.sketchyEllipse(in: mark.bounds, seed: mark.seed, roughness: mark.style.roughness, samples: 44)
         case .diamond:
             return WhiteboardSketch.diamond(in: mark.bounds)
         case .rectangle, .frame:
-            return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: 6)
+            return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: 8)
         case .highlight, .card:
-            return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: mark.kind == .card ? 12 : 8)
+            return WhiteboardSketch.roundedRectangle(in: mark.bounds, cornerRadius: mark.kind == .card ? 16 : 8)
         case .badge, .pill:
-            return WhiteboardSketch.roundedRectangle(in: overrideBounds ?? mark.bounds, cornerRadius: 8)
+            return WhiteboardSketch.roundedRectangle(in: overrideBounds ?? mark.bounds, cornerRadius: 12)
         case .label:
             return []
         case .connector:
             guard let from = marks.first(where: { $0.id == mark.fromID }),
                   let to = marks.first(where: { $0.id == mark.toID }) else { return [] }
-            return [WhiteboardPoint(x: from.bounds.midX, y: from.bounds.midY),
-                    WhiteboardPoint(x: to.bounds.midX, y: to.bounds.midY)]
+            let fromCenter = WhiteboardPoint(x: from.bounds.midX, y: from.bounds.midY)
+            let toCenter = WhiteboardPoint(x: to.bounds.midX, y: to.bounds.midY)
+            let start = WhiteboardHandDrawn.edgePoint(of: from.bounds, kind: from.kind, toward: toCenter)
+            let end = WhiteboardHandDrawn.edgePoint(of: to.bounds, kind: to.kind, toward: fromCenter)
+            let dx = toCenter.x - fromCenter.x
+            let dy = toCenter.y - fromCenter.y
+            let dot = (end.x - start.x) * dx + (end.y - start.y) * dy
+            if dot <= 0 {
+                return [fromCenter, toCenter]
+            }
+            return [start, end]
         case .path, .underline, .arrow, .line, .ink:
             return mark.points
         }

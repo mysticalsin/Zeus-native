@@ -591,4 +591,137 @@ import Testing
         #expect(session.interaction == .editingText)
         #expect(session.policy(at: clear, panelSize: panel, tools: tools).ignoresMouseEvents)
     }
+
+    @Test func handDrawnInkProducesDeterministicSmoothCurvesDoublePassAndOpenArrowheads() throws {
+        let wing = [
+            WhiteboardPoint(x: 100, y: 240),
+            WhiteboardPoint(x: 180, y: 190),
+            WhiteboardPoint(x: 290, y: 185),
+            WhiteboardPoint(x: 380, y: 230),
+            WhiteboardPoint(x: 240, y: 245),
+            WhiteboardPoint(x: 100, y: 240),
+        ]
+        let smoothed = WhiteboardHandDrawn.smoothPolyline(wing, samplesPerSegment: 6)
+        #expect(smoothed.count > wing.count * 3)
+        #expect(smoothed.count <= WhiteboardLimits.points)
+        #expect(abs(smoothed[0].x - wing[0].x) < 0.001)
+        #expect(abs(smoothed[0].y - wing[0].y) < 0.001)
+
+        let secondA = WhiteboardHandDrawn.secondaryStroke(smoothed, seed: 77, roughness: 0.55, weight: 3.2)
+        let secondB = WhiteboardHandDrawn.secondaryStroke(smoothed, seed: 77, roughness: 0.55, weight: 3.2)
+        let secondClean = WhiteboardHandDrawn.secondaryStroke(smoothed, seed: 77, roughness: 0, weight: 3.2)
+        #expect(secondA == secondB)
+        #expect(secondA.count >= 4)
+        #expect(secondClean.isEmpty)
+
+        let circleRect = WhiteboardRect(x: 200, y: 150, width: 120, height: 80)
+        let sketchyCircle = WhiteboardHandDrawn.sketchyEllipse(in: circleRect, seed: 19, roughness: 0.6, samples: 40)
+        #expect(sketchyCircle.count == 41)
+        #expect(sketchyCircle == WhiteboardHandDrawn.sketchyEllipse(in: circleRect, seed: 19, roughness: 0.6, samples: 40))
+        // Natural closure overshoot keeps the last point slightly displaced from the start.
+        let endGap = whiteboardDistance(sketchyCircle[0], sketchyCircle[sketchyCircle.count - 1])
+        #expect(endGap > 1.0)
+
+        let tip = WhiteboardPoint(x: 300, y: 200)
+        let before = WhiteboardPoint(x: 220, y: 200)
+        let head = WhiteboardHandDrawn.openArrowhead(tip: tip, before: before, width: 3.5, seed: 55, roughness: 0.5)
+        #expect(head.left.count == 3)
+        #expect(head.right.count == 3)
+        #expect(head.left[0] == tip)
+        #expect(head.right[0] == tip)
+        // Both chevron legs sweep back behind the tip (x < tip.x) on opposite sides of the shaft.
+        #expect(head.left[2].x < tip.x && head.right[2].x < tip.x)
+        #expect((head.left[2].y - tip.y) * (head.right[2].y - tip.y) < 0)
+
+        let box = WhiteboardRect(x: 40, y: 40, width: 140, height: 90)
+        let rectHatch = WhiteboardHandDrawn.hachureLines(in: box, kind: .rectangle, seed: 12, spacing: 10, roughness: 0.45)
+        let ellipseHatch = WhiteboardHandDrawn.hachureLines(in: box, kind: .ellipse, seed: 12, spacing: 10, roughness: 0.45)
+        let diamondHatch = WhiteboardHandDrawn.hachureLines(in: box, kind: .diamond, seed: 12, spacing: 10, roughness: 0.45)
+        #expect(!rectHatch.isEmpty)
+        #expect(!ellipseHatch.isEmpty)
+        #expect(!diamondHatch.isEmpty)
+        let padded = box.insetBy(dx: -3, dy: -3)
+        for (a, b) in rectHatch + ellipseHatch + diamondHatch {
+            #expect(padded.contains(a) && padded.contains(b))
+        }
+    }
+
+    @Test func connectorsMeetShapeEdgesAndPresentedMarksExposeSecondaryPassAndReveal() throws {
+        let display = WhiteboardDisplayFrame(displayID: 5, globalX: 0, globalY: 0, width: 900, height: 600, backingScale: 2)
+        guard var session = WhiteboardOverlaySession.open(on: display) else {
+            Issue.record("display was rejected")
+            return
+        }
+        let placedA = session.place(WhiteboardMark(
+            id: "boxA", kind: .rectangle, displayID: display.displayID,
+            origin: WhiteboardPoint(x: 100, y: 200), size: WhiteboardSize(width: 100, height: 60)))
+        let placedB = session.place(WhiteboardMark(
+            id: "boxB", kind: .rectangle, displayID: display.displayID,
+            origin: WhiteboardPoint(x: 400, y: 200), size: WhiteboardSize(width: 100, height: 60)))
+        let placedLink = session.place(WhiteboardMark(
+            id: "linkAB", kind: .connector, displayID: display.displayID, fromID: "boxA", toID: "boxB"))
+        let placedLabel = session.place(WhiteboardMark(
+            id: "lblA", kind: .label, displayID: display.displayID,
+            origin: WhiteboardPoint(x: 250, y: 150), text: "Flow"))
+        #expect(placedA && placedB && placedLink && placedLabel)
+
+        let addedCue = session.addCue(WhiteboardCue(id: "c-lbl", markID: "lblA", atMs: 0, durationMs: 400, kind: .reveal))
+        #expect(addedCue)
+        session.setPlayhead(ms: 100)
+        let midMarks = session.presentedMarks()
+        let midLabel = try #require(midMarks.first { $0.id == "lblA" })
+        #expect(midLabel.opacity > 0 && midLabel.opacity < 1.0)
+        #expect(midLabel.reveal > 0 && midLabel.reveal < 1.0)
+
+        session.setReduceMotion(true)
+        let reducedMarks = session.presentedMarks()
+        let reducedLabel = try #require(reducedMarks.first { $0.id == "lblA" })
+        #expect(abs(reducedLabel.opacity - 1.0) < 0.001)
+        #expect(abs(reducedLabel.reveal - 1.0) < 0.001)
+
+        let link = try #require(reducedMarks.first { $0.id == "linkAB" })
+        let start = try #require(link.points.first)
+        let end = try #require(link.points.last)
+        // Edge-to-edge connector starts near boxA's right edge (~204) and ends near boxB's left edge (~396).
+        #expect(start.x > 195 && start.x < 220)
+        #expect(end.x > 380 && end.x < 405)
+        #expect(!link.secondaryPoints.isEmpty)
+        #expect(link.roughness > 0)
+
+        // Short local tangent lookback keeps full chevron wing length when shaftLength is provided.
+        let shortTangentHead = WhiteboardHandDrawn.openArrowhead(
+            tip: WhiteboardPoint(x: 300, y: 200),
+            before: WhiteboardPoint(x: 294, y: 200),
+            width: 3.5,
+            seed: 55,
+            roughness: 0.4,
+            shaftLength: 120
+        )
+        #expect(whiteboardDistance(shortTangentHead.left[0], shortTangentHead.left[2]) >= 11.0)
+        #expect(whiteboardDistance(shortTangentHead.right[0], shortTangentHead.right[2]) >= 11.0)
+
+        // Degenerate 3-point closed loop [A, B, A] stays finite without spiking.
+        let tinyLoop = WhiteboardHandDrawn.smoothPolyline([
+            WhiteboardPoint(x: 10, y: 10),
+            WhiteboardPoint(x: 50, y: 10),
+            WhiteboardPoint(x: 10, y: 10),
+        ], samplesPerSegment: 4)
+        #expect(tinyLoop.allSatisfy { $0.x >= 5 && $0.x <= 55 && $0.y >= 5 && $0.y <= 15 })
+
+        // Clearing turn scope prunes orphaned cues and hasActiveCues settles after completion.
+        session.play()
+        session.setReduceMotion(false)
+        let turnMark = WhiteboardMark(
+            id: "turn1", owner: .assistant, scope: .turn, kind: .line, displayID: display.displayID,
+            points: [WhiteboardPoint(x: 20, y: 20), WhiteboardPoint(x: 120, y: 20)])
+        let placedTurn = session.place(turnMark)
+        let addedTurnCue = session.addCue(WhiteboardCue(id: "c-turn1", markID: "turn1", atMs: 0, durationMs: 300, kind: .reveal))
+        #expect(placedTurn && addedTurnCue)
+        session.setPlayhead(ms: 150)
+        #expect(session.hasActiveCues)
+        session.setPlayhead(ms: 500)
+        #expect(!session.hasActiveCues)
+        _ = session.clear(scope: .turn)
+        #expect(!session.cues.contains { $0.markID == "turn1" })
+    }
 }

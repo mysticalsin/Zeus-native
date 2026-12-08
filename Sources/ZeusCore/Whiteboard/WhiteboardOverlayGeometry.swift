@@ -308,7 +308,7 @@ public struct WhiteboardLabelPlacement: Equatable, Sendable {
     }
 }
 
-func whiteboardDistance(_ a: WhiteboardPoint, _ b: WhiteboardPoint) -> Double {
+public func whiteboardDistance(_ a: WhiteboardPoint, _ b: WhiteboardPoint) -> Double {
     let dx = a.x - b.x
     let dy = a.y - b.y
     return (dx * dx + dy * dy).squareRoot()
