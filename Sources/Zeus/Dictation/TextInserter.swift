@@ -46,8 +46,10 @@ enum TextInserter {
                 frontmost: { NSWorkspace.shared.frontmostApplication.map { identity(of: $0) } },
                 focused: {
                     guard AXIsProcessTrusted() else { return nil }
+                    let system = AXUIElementCreateSystemWide()
+                    AXUIElementSetMessagingTimeout(system, 0.15)
                     var focused: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+                    guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
                           let element = focused else { return nil }
                     var pid: pid_t = 0
                     // swiftlint:disable:next force_cast
@@ -78,8 +80,11 @@ enum TextInserter {
     enum TypeResult: Equatable { case typed, clipboardOnly, aborted(piecesTyped: Int) }
 
     /// The delayed ⌘V sequence; `insert` runs exactly this. The text is already on the clipboard.
+    /// When `scheduleRestore` is provided (live delivery), clipboard restoration runs asynchronously
+    /// so the dictation completes immediately after ⌘V instead of stalling 450 ms.
     static func runPaste(pressReturn: Bool, restoreClipboard: Bool, steps: SinkSteps,
-                         check: DeliveryCheck?, settleMs: Int = 60) async -> PasteResult {
+                         check: DeliveryCheck?, settleMs: Int = 60,
+                         scheduleRestore: ((@escaping @MainActor () -> Void) -> Void)? = nil) async -> PasteResult {
         // Let the modifier the person was holding come up before we press ⌘V. With no modifier
         // down there is nothing to wait for, which saves 60 ms on every dictation.
         if settleMs > 0 { await steps.sleep(settleMs) }
@@ -96,10 +101,14 @@ enum TextInserter {
             if (check?() ?? .paste) == .paste { steps.returnKey() }
         }
         if restoreClipboard {
-            await steps.sleep(450)
-            // Only our own transient write is put back, and only if nothing else changed the
-            // clipboard meanwhile. No owner gate: skipping it would leave a cancelled turn's text there.
-            steps.restoreIfUnchanged()
+            if let scheduleRestore {
+                scheduleRestore(steps.restoreIfUnchanged)
+            } else {
+                await steps.sleep(450)
+                // Only our own transient write is put back, and only if nothing else changed the
+                // clipboard meanwhile. No owner gate: skipping it would leave a cancelled turn's text there.
+                steps.restoreIfUnchanged()
+            }
         }
         return .pasted
     }
@@ -183,9 +192,18 @@ enum TextInserter {
             restoreIfUnchanged: {
                 if let saved, board.changeCount == ours { restore(saved, to: board) }
             })
-        let result = await runPaste(pressReturn: pressReturn, restoreClipboard: restoreClipboard && saved != nil,
-                                    steps: steps, check: deliveryCheck,
-                                    settleMs: pasteSettleMs(modifiersDown: !NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty))
+        let result = await runPaste(
+            pressReturn: pressReturn,
+            restoreClipboard: restoreClipboard && saved != nil,
+            steps: steps,
+            check: deliveryCheck,
+            settleMs: pasteSettleMs(modifiersDown: !NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty),
+            scheduleRestore: { restoreAction in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    restoreAction()
+                }
+            })
         return result == .pasted ? .pasted : .copiedOnly
     }
 
@@ -220,11 +238,14 @@ enum TextInserter {
     private static func focusedElement() -> AXUIElement? {
         guard AXIsProcessTrusted() else { return nil }
         let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.15)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let element = focused else { return nil }
         // swiftlint:disable:next force_cast
-        return element as! AXUIElement
+        let ax = element as! AXUIElement
+        AXUIElementSetMessagingTimeout(ax, 0.15)
+        return ax
     }
 
     private static func axString(_ element: AXUIElement, attribute: String) -> String? {
@@ -233,18 +254,45 @@ enum TextInserter {
         return raw as? String
     }
 
+    /// Fast bounded AX read of the frontmost app's active window title and document URL (no AppleScript).
+    static func activeWindowContext(for app: NSRunningApplication?) -> (windowTitle: String?, browserURL: String?) {
+        guard AXIsProcessTrusted(), let app else { return (nil, nil) }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(axApp, 0.12)
+        var windowRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+              let windowRef, CFGetTypeID(windowRef) == AXUIElementGetTypeID() else { return (nil, nil) }
+        // swiftlint:disable:next force_cast
+        let window = windowRef as! AXUIElement
+        AXUIElementSetMessagingTimeout(window, 0.12)
+        let title = axString(window, attribute: kAXTitleAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let doc = axString(window, attribute: kAXDocumentAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (title?.isEmpty == false ? title : nil, doc?.isEmpty == false ? doc : nil)
+    }
+
     /// The selected text in the focused field, when the app exposes it (for "Selected text" context).
     static func selectedText() -> String? {
-        guard AXIsProcessTrusted() else { return nil }
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let element = focused else { return nil }
-        var selected: CFTypeRef?
-        // swiftlint:disable:next force_cast
-        guard AXUIElementCopyAttributeValue(element as! AXUIElement, kAXSelectedTextAttribute as CFString, &selected) == .success else { return nil }
-        let text = selected as? String
+        guard let ax = focusedElement() else { return nil }
+        let text = axString(ax, attribute: kAXSelectedTextAttribute)
         return text?.isEmpty == false ? text : nil
+    }
+
+    /// Reads selected text via AX first, falling back to a fast transient ⌘C probe for Chrome/Electron/VS Code.
+    static func selectedTextWithFallback() async -> String? {
+        if let direct = selectedText() { return direct }
+        guard AXIsProcessTrusted() else { return nil }
+        let board = NSPasteboard.general
+        let saved = snapshot(board)
+        let beforeCount = board.changeCount
+        press(key: 8, flags: .maskCommand) // C
+        for _ in 0..<7 {
+            try? await Task.sleep(for: .milliseconds(10))
+            if board.changeCount != beforeCount { break }
+        }
+        guard board.changeCount != beforeCount else { return nil }
+        let copied = board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let saved { restore(saved, to: board) }
+        return copied?.isEmpty == false ? copied : nil
     }
 
     private static func press(key: CGKeyCode, flags: CGEventFlags) {

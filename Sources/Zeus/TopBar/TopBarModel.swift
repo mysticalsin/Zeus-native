@@ -261,6 +261,7 @@ final class TopBarModel {
     var vocabularyDraft = ""
     var dictationModeName = "Voice"
     var dictationModeSymbol = "waveform"
+    var dictationHasSelection = false
     var dictationHistory: [DictationRecord] = [] {
         didSet { recordDictationReceipt(previous: oldValue) }
     }

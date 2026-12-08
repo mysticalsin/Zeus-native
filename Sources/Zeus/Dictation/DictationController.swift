@@ -155,12 +155,14 @@ final class DictationTurnOwnership {
 /// this copy never changes.
 struct DictationTurnContext {
     let generation: UInt64
-    let mode: DictationMode
+    var mode: DictationMode
     let targetApp: NSRunningApplication?
-    let selection: String?
+    var selection: String?
     let useLocal: Bool
     let engine: (any TranscriptionEngine)?
     let insertionField: DictationInsertionTracker.Field?
+    var windowTitle: String? = nil
+    var browserURL: String? = nil
 }
 
 /// What happens after release, with ownership checked after every await. A cancelled or
@@ -380,9 +382,21 @@ final class DictationController {
         return nil
     }
 
+    /// Cached vocabulary so key-down never reads vocabulary.json 3x synchronously on MainActor.
+    private var cachedVocabulary: Vocabulary?
+    /// Background selected-text fallback probe for Chrome/Electron/VS Code during a listening turn.
+    private var selectionProbeTask: Task<Void, Never>?
+
+    private func loadCachedVocabulary() -> Vocabulary {
+        if let cachedVocabulary { return cachedVocabulary }
+        let loaded = store.vocabulary()
+        cachedVocabulary = loaded
+        return loaded
+    }
+
     /// The person's vocabulary with the built-in names (Zeus, Jev, Claude, Codex, Murmure…).
-    private var fullVocabulary: Vocabulary { DictationVocabularyPrompt.merged(store.vocabulary()) }
-    private var hints: [String] { DictationVocabularyPrompt.terms(store.vocabulary()) }
+    private var fullVocabulary: Vocabulary { DictationVocabularyPrompt.merged(loadCachedVocabulary()) }
+    private var hints: [String] { DictationVocabularyPrompt.terms(loadCachedVocabulary()) }
     /// Rewrites text for AI modes. Injected so tests and snapshots never call a model.
     var rewrite: (String) async throws -> String = { $0 }
 
@@ -516,8 +530,9 @@ final class DictationController {
     /// Returns false when a history file was unreadable (it was moved aside and a notice shown).
     @discardableResult
     func reloadModesAndHistory() -> Bool {
+        cachedVocabulary = nil
         topBar.dictationModes = store.modes()
-        let load = store.loadHistory(limit: 50)
+        let load = store.loadHistory(limit: 500)
         topBar.dictationHistory = load.records
         guard !load.isClean else { return true }
         let count = load.problems.count
@@ -553,8 +568,9 @@ final class DictationController {
     }
 
     var vocabulary: Vocabulary {
-        get { store.vocabulary() }
+        get { loadCachedVocabulary() }
         set {
+            cachedVocabulary = newValue
             do { try store.save(newValue) } catch {
                 topBar.show(.dictation("Couldn't save the vocabulary"))
             }
@@ -589,6 +605,8 @@ final class DictationController {
     /// Everything a running turn holds: the Escape monitor, the preview card, the recorder, the streaming
     /// session and the paused media.
     private func releaseCapture() {
+        selectionProbeTask?.cancel()
+        selectionProbeTask = nil
         removeEscape()
         // A cancelled turn must not leave its preview card waiting on screen.
         Self.dismissPreviewCard()
@@ -600,6 +618,7 @@ final class DictationController {
         InstalledTalkCuePlayer.shared.stopAmbient()
         resumeMedia()
         topBar.dictationPartial = ""
+        topBar.dictationHasSelection = false
     }
 
     /// Page cues are Crystal and the other Settings sounds. A Command hold plays the shaped
@@ -645,8 +664,9 @@ final class DictationController {
         let speechAllowed = real?.speech ?? (SFSpeechRecognizer.authorizationStatus() == .authorized)
         let languageAvailable = real?.language ?? speech.configure(localeIdentifier: settings.language.localeIdentifier)
         if let override = seams.readyEngine { turnEngine = override() } else { turnEngine = readyEngine }
-        // Key down: start loading the speech model now so it is ready when the first chunk is.
+        // Key down: prewarm the active local speech model so weights are hot before release.
         (turnEngine as? ParakeetEngine)?.prewarm()
+        (turnEngine as? WhisperKitEngine)?.prewarm()
         let local = turnEngine != nil
         // A local model only needs the microphone; Apple also needs Speech Recognition.
         let microphoneAllowed = real?.microphone ?? (AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
@@ -680,6 +700,8 @@ final class DictationController {
         let insertionField = insertionTracker.beginTurn()
         mode = DictationMode.resolve(topBar.dictationModes, selectedKey: topBar.selectedModeKey,
                                      frontmostBundleID: targetApp?.bundleIdentifier, autoSwitch: settings.autoSwitch)
+        if mode.usesAI { ClaudeRewriter.prewarmIfNeeded() }
+        let windowCtx = TextInserter.activeWindowContext(for: targetApp)
         selection = mode.useSelectedText ? TextInserter.selectedText() : nil
         let turnHints = hints
         speech.contextualStrings = turnHints
@@ -698,8 +720,17 @@ final class DictationController {
                 try seams.speechStart(speech, turnGeneration)
             }
             ownership.bind(speechSessionID: sessionID, generation: turnGeneration)
-            turnContext = DictationTurnContext(generation: turnGeneration, mode: mode, targetApp: targetApp,
-                                               selection: selection, useLocal: local, engine: turnEngine, insertionField: insertionField)
+            turnContext = DictationTurnContext(
+                generation: turnGeneration,
+                mode: mode,
+                targetApp: targetApp,
+                selection: selection,
+                useLocal: local,
+                engine: turnEngine,
+                insertionField: insertionField,
+                windowTitle: windowCtx.windowTitle,
+                browserURL: windowCtx.browserURL
+            )
         } catch {
             speech.noteDelivered(generation: speechTraceGeneration)
             speech.onCaptureFailure = nil
@@ -716,8 +747,27 @@ final class DictationController {
         RecorderPill.markStarted(startedAt)
         topBar.dictationModeName = mode.name
         topBar.dictationModeSymbol = mode.symbol
+        topBar.dictationHasSelection = (selection != nil)
         topBar.dictationPartial = ""
         apply(.micOpened(turn: turnGeneration))
+        // If this mode uses selected text and AX didn't expose it (Chrome, Electron, VS Code),
+        // probe via a fast transient Cmd+C while the person speaks so key-down stays instant.
+        selectionProbeTask?.cancel()
+        selectionProbeTask = nil
+        if mode.useSelectedText, selection == nil, seams.access == nil {
+            selectionProbeTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let probed = await TextInserter.selectedTextWithFallback()
+                guard !Task.isCancelled, self.ownership.owns(generation: turnGeneration),
+                      let probed, !probed.isEmpty else { return }
+                self.selection = probed
+                if var ctx = self.turnContext, ctx.generation == turnGeneration {
+                    ctx.selection = probed
+                    self.turnContext = ctx
+                }
+                self.topBar.dictationHasSelection = true
+            }
+        }
         if classicHoldCue && classicStartPlayed { beginMurmurBed() }
         if let pause = seams.pauseMedia { pausedMedia = pause(topBar) }
         else if settings.pauseMedia { pausedMedia = topBar.pauseForDictation() }
@@ -891,6 +941,9 @@ final class DictationController {
         let shiftAtRelease = holdReleaseShift
         holdReleaseShift = nil
         guard flow.isListening else { return }
+        selectionProbeTask?.cancel()
+        selectionProbeTask = nil
+        topBar.dictationHasSelection = false
         // Everything below reads this turn's context, never the shared vars a replacement rewrites.
         guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
         let pressReturn = DictationPushToTalkReturn.pressesReturn(
@@ -951,7 +1004,9 @@ final class DictationController {
                     return TranscriptPolish.prepareForInsert(fullVocabulary.apply(to: replacement))
                 }
                 return await process(raw, mode: context.mode, selection: context.selection,
-                                     appName: context.targetApp?.localizedName, turn: generation, source: .live,
+                                     appName: context.targetApp?.localizedName,
+                                     windowTitle: context.windowTitle, browserURL: context.browserURL,
+                                     turn: generation, source: .live,
                                      isCurrent: isCurrent)
             },
             review: review,
@@ -989,17 +1044,30 @@ final class DictationController {
                 case .copiedOnly: VoiceLog.log("dictation", "clipboard, not inserted")
                 case .unconfirmed: VoiceLog.log("dictation", "replacement attempted, acknowledgment unavailable")
                 }
-                var saveFailed = false
-                do { try store.save(record) } catch { saveFailed = true }
-                if !heard.samples.isEmpty {
-                    do { try store.saveAudio(heard.samples, for: record.id) } catch { saveFailed = true }
-                }
                 topBar.dictationHistory.insert(record, at: 0)
                 apply(.succeeded(turn: generation))
                 let written = deliveryMessage ?? (outcome == .pasted ? "\(record.wordCount) words written" : "Copied. Press ⌘V to paste.")
                 let base = heard.note.map { "\($0) \(written)." } ?? written
-                topBar.show(.dictation(saveFailed ? "\(base) Couldn't save to history." : base))
-                pruneStoredAudioIfDue()
+                topBar.show(.dictation(base))
+                // Persist meta.json, audio.wav, and periodic prune off the MainActor critical path so back-to-back dictation stays instant.
+                let store = self.store
+                let samples = heard.samples
+                let shouldPrune = Date() >= nextAudioPrune
+                if shouldPrune { nextAudioPrune = Date().addingTimeInterval(Self.audioPruneInterval) }
+                let keepDays = settings.keepDays
+                Task.detached(priority: .utility) { [weak self] in
+                    var saveFailed = false
+                    do { try store.save(record) } catch { saveFailed = true }
+                    if !samples.isEmpty {
+                        do { try store.saveAudio(samples, for: record.id) } catch { saveFailed = true }
+                    }
+                    if shouldPrune { store.prune(olderThanDays: keepDays) }
+                    if saveFailed {
+                        await MainActor.run { [weak self] in
+                            self?.topBar.show(.dictation("\(base) Couldn't save to history."))
+                        }
+                    }
+                }
             })
         Task { @MainActor in _ = await flow.run() }
     }
@@ -1018,7 +1086,9 @@ final class DictationController {
     private func pruneStoredAudioIfDue(now: Date = Date()) {
         guard now >= nextAudioPrune else { return }
         nextAudioPrune = now.addingTimeInterval(Self.audioPruneInterval)
-        store.prune(olderThanDays: settings.keepDays)
+        let store = self.store
+        let keepDays = settings.keepDays
+        Task.detached(priority: .utility) { store.prune(olderThanDays: keepDays) }
     }
     /// Set when the last preview card timed out, so the toast says the text was copied.
     private var reviewTimedOut = false
@@ -1081,6 +1151,7 @@ final class DictationController {
             return .init(text: live, engine: .apple, samples: samples, note: note)
         }
         let (text, kind, note) = await resolve(engine: engine, stream: stream, samples: samples, live: live,
+                                               sourceText: context.mode.useSelectedText ? context.selection : nil,
                                                isCurrent: isCurrent)
         speech.noteDelivered(generation: traceGeneration)
         return .init(text: text, engine: kind, samples: samples, note: note)
@@ -1090,12 +1161,20 @@ final class DictationController {
     /// Returns the text, the engine that produced it and the note to show when Apple took over.
     /// `isCurrent` is false once a dictation turn was cancelled or replaced: no stale toast then.
     private func resolve(engine: any TranscriptionEngine, stream: (any TranscriptionStream)?, samples: [Float],
-                         live: String, isCurrent: () -> Bool = { true }) async -> (String, TranscriptionEngineKind, String?) {
+                         live: String, sourceText: String? = nil,
+                         isCurrent: () -> Bool = { true }) async -> (String, TranscriptionEngineKind, String?) {
         let language = settings.language.localeIdentifier
         let outcome: DictationFallback.Outcome
         do {
             let text: String
-            if let stream { text = try await stream.finish() } else { text = try await engine.transcribe(samples: samples, hints: hints, language: language) }
+            if let stream {
+                text = try await stream.finish()
+            } else if let geminiEngine = engine as? GeminiTranscribeEngine, let sourceText, !sourceText.isEmpty {
+                text = try await geminiEngine.transcribe(samples: samples, hints: hints, language: language,
+                                                         smartOverride: nil, diarize: false, sourceText: sourceText)
+            } else {
+                text = try await engine.transcribe(samples: samples, hints: hints, language: language)
+            }
             outcome = .text(text)
         } catch {
             outcome = .failed(error.localizedDescription)
@@ -1129,14 +1208,22 @@ final class DictationController {
         return fullVocabulary.apply(to: TranscriptPolish.tidy(text))
     }
 
-    /// Vocabulary fixes, then the mode's AI rewrite if it has one. A failed rewrite keeps your words.
+    /// Vocabulary fixes, snippet expansion, then the mode's AI rewrite if it has one. A failed rewrite keeps your words.
     private func process(_ raw: String, mode: DictationMode, selection: String?, appName: String?,
+                         windowTitle: String? = nil, browserURL: String? = nil,
                          turn: UInt64, source: DictationFlow.Source,
                          isCurrent: () -> Bool = { true }, didEnterRewriting: () -> Void = {}) async -> String {
         // P0 item D, QA7: fix a self-correction ("no wait", "actually", "sorry", "scratch that"
         // ...) before anything else touches the text, so only the corrected version gets to AI
         // rewriting or insertion.
-        let fixed = TranscriptPolish.prepareForInsert(fullVocabulary.apply(to: raw))
+        var fixed = TranscriptPolish.prepareForInsert(fullVocabulary.apply(to: raw))
+        if !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA {
+            let trimmedTrigger = fixed.trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
+            if let expanded = SnippetStore.shared.expand(trigger: fixed)
+                ?? (!trimmedTrigger.isEmpty ? SnippetStore.shared.expand(trigger: trimmedTrigger) : nil) {
+                fixed = expanded
+            }
+        }
         guard mode.usesAI else { return fixed }
         guard isCurrent() else { return fixed }
         // The flow refuses when another job owns the phase: the words go in as they were heard.
@@ -1144,7 +1231,9 @@ final class DictationController {
         didEnterRewriting()
         let prompt = mode.buildPrompt(transcript: fixed, selectedText: selection,
                                       clipboard: mode.useClipboard ? NSPasteboard.general.string(forType: .string) : nil,
-                                      appName: appName)
+                                      appName: appName,
+                                      windowTitle: windowTitle,
+                                      browserURL: browserURL)
         do {
             let rewritten = try await rewrite(prompt).trimmingCharacters(in: .whitespacesAndNewlines)
             return rewritten.isEmpty ? fixed : rewritten
@@ -1223,8 +1312,13 @@ final class DictationController {
                                                 deliveryCheck: check, onPasteKey: { onTextReady?("paste") })
         }
         if outcome == .pasted, check() == .paste {
-            await insertionTracker.acknowledge(text, before: before, target: context.insertionField,
-                                              sendsReturn: pressReturn, isCurrent: { check() == .paste })
+            // Acknowledge asynchronously so the 120 ms AX readback does not delay turn completion or back-to-back dictation.
+            let targetField = context.insertionField
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.insertionTracker.acknowledge(text, before: before, target: targetField,
+                                                        sendsReturn: pressReturn, isCurrent: { check() == .paste })
+            }
         }
         if outcome != .pasted, writeWarmField(text, context: context, onTextReady: onTextReady) {
             return .pasted
@@ -1382,6 +1476,8 @@ final class DictationController {
 
     func hasAudio(_ id: String) -> Bool { store.hasAudio(for: id) }
 
+    func audioData(for id: String) -> Data? { store.readAudio(id: id) }
+
     func deleteRecord(_ id: String) {
         store.delete(id)
         topBar.dictationHistory.removeAll { $0.id == id }
@@ -1404,6 +1500,23 @@ final class DictationController {
         }
         topBar.selectedModeKey = match.key
         topBar.show(.dictation("Mode: \(match.name)"))
+    }
+
+    /// Cycles to the next dictation mode, updating the live listening turn in place if one is active.
+    func cycleActiveMode() {
+        let modes = topBar.dictationModes
+        guard !modes.isEmpty else { return }
+        let currentKey = flow.isListening ? (turnContext?.mode.key ?? mode.key) : topBar.selectedModeKey
+        let currentIndex = modes.firstIndex(where: { $0.key == currentKey }) ?? 0
+        let next = modes[(currentIndex + 1) % modes.count]
+        topBar.selectedModeKey = next.key
+        if flow.isListening {
+            mode = next
+            turnContext?.mode = next
+            topBar.dictationModeName = next.name
+            topBar.dictationModeSymbol = next.symbol
+            if next.usesAI { ClaudeRewriter.prewarmIfNeeded() }
+        }
     }
 
     /// For links and shortcuts: start, or finish if already listening (hands-free style).

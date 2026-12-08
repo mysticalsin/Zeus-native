@@ -15,6 +15,9 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
     private var loadingID: UInt64 = 0
     private var preparedPipe: PipeBox?
     private var decoding = false
+    private let keepAlive = ModelKeepAlivePolicy()
+    private var lastUse: Date?
+    private var idleTask: Task<Void, Never>?
 
     public init(store: WhisperKitModelStore = WhisperKitModelStore(),
                 downloader: any WhisperKitModelDownloader = HubModelDownloader()) {
@@ -31,6 +34,13 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         return store.isDownloaded ? .ready : .notDownloaded
     }
 
+    /// Starts loading and prewarming on key-down when already downloaded, so release is fast. Never downloads.
+    public func prewarm() {
+        guard store.isDownloaded else { return }
+        markUse()
+        Task { [self] in _ = try? await loadedPipe() }
+    }
+
     /// Downloads the model (progress 0...0.9), then loads and prewarms it (to 1) so the first
     /// dictation is quick and the tokenizer is cached for offline use.
     public func prepare(progress report: (@Sendable (Double) -> Void)?) async throws {
@@ -45,6 +55,7 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         }
         report?(0.9)
         _ = try await loadedPipe()
+        markUse()
         report?(1)
     }
 
@@ -66,7 +77,13 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         let pipe = try await loadedPipe().pipe
         try Task.checkCancellation()
         try claimInference()
-        defer { lock.withLock { decoding = false } }
+        defer {
+            lock.withLock {
+                decoding = false
+                lastUse = Date()
+            }
+            scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
+        }
         return try await decode(samples: samples, hints: hints, language: language, pipe: pipe)
     }
 
@@ -86,9 +103,13 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
             decoding = true
             return preparedPipe
         }
-        defer { lock.withLock { decoding = false } }
-        // The engine never publishes/unloads this pipe. Once recorded as ready,
-        // no caller can change its model state or tokenizer during this operation.
+        defer {
+            lock.withLock {
+                decoding = false
+                lastUse = Date()
+            }
+            scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
+        }
         guard ready.pipe.modelState == .loaded, ready.pipe.tokenizer != nil else {
             throw TranscriptionError.notReady(kind)
         }
@@ -99,6 +120,45 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         try lock.withLock {
             guard !decoding else { throw WhisperKitEngineError.busy }
             decoding = true
+            lastUse = Date()
+        }
+    }
+
+    private func markUse() {
+        lock.withLock { lastUse = Date() }
+        scheduleIdleCheck(after: keepAlive.keepAliveSeconds)
+    }
+
+    private func scheduleIdleCheck(after seconds: TimeInterval) {
+        let task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.idleCheck()
+        }
+        lock.withLock {
+            idleTask?.cancel()
+            idleTask = task
+        }
+    }
+
+    private func idleCheck() {
+        let action = lock.withLock {
+            keepAlive.evaluate(lastUse: lastUse, activeUses: decoding ? 1 : 0, now: Date())
+        }
+        switch action {
+        case .checkAgain(let seconds):
+            scheduleIdleCheck(after: seconds)
+        case .unload:
+            let released = lock.withLock { () -> Bool in
+                guard !decoding, preparedPipe != nil || loading != nil else { return false }
+                preparedPipe = nil
+                loading = nil
+                loadingID &+= 1
+                return true
+            }
+            if released {
+                NSLog("[ZEUS] dictation: %@ unloaded after %.0f s idle", kind.rawValue, keepAlive.keepAliveSeconds)
+            }
         }
     }
 
@@ -114,7 +174,7 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         options.withoutTimestamps = true
         // Only a prompt actually delivered to the tokenizer can be echoed by the model.
         let sentPrompt = pipe.tokenizer == nil ? "" : prompt
-        return try await WhisperPromptRecovery.transcribe(sentPrompt: sentPrompt) { attempt in
+        let raw = try await WhisperPromptRecovery.transcribe(sentPrompt: sentPrompt) { attempt in
             var attemptOptions = options
             if let tokenizer = pipe.tokenizer {
                 attemptOptions.promptTokens = Self.promptTokens(attempt.prompt, encode: { tokenizer.encode(text: $0) },
@@ -123,6 +183,7 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
             let results = try await pipe.transcribe(audioArray: samples, decodeOptions: attemptOptions)
             return results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        return WhisperHallucinationFilter.clean(raw)
     }
 
     /// Loads and prewarms once; concurrent callers share the one load. A failed load is retried next time.
@@ -143,7 +204,12 @@ public final class WhisperKitEngine: TranscriptionEngine, @unchecked Sendable {
         do {
             let result = try await task.value
             if result.pipe.modelState == .loaded, result.pipe.tokenizer != nil {
-                lock.withLock { preparedPipe = result }
+                lock.withLock {
+                    if loadingID == id {
+                        preparedPipe = result
+                        lastUse = Date()
+                    }
+                }
             }
             return result
         } catch {

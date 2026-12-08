@@ -137,15 +137,130 @@ public enum DictationVocabularyPrompt {
     }
 }
 
+/// Strips known Whisper silence hallucinations without touching real speech.
+public enum WhisperHallucinationFilter {
+    private static let bracketedArtifact = try! NSRegularExpression(
+        pattern: #"(?i)(?:\[(?:blank[_\s]?audio|music|applause|laughter|silence|inaudible|no[_\s]?speech|sound|noise|coughing|sigh|cheering)\]|\((?:music|applause|laughter|silence|inaudible|blank audio|cheering|coughing|sighing)\)|♪+)"#)
+
+    private static let exactHallucinations: Set<String> = [
+        "thank you for watching",
+        "thanks for watching",
+        "thank you for listening",
+        "thanks for listening",
+        "please subscribe",
+        "like and subscribe",
+        "see you in the next video",
+        "subtitles by the amara.org community",
+        "transcribed by https://otter.ai",
+        "you",
+    ]
+
+    public static func clean(_ text: String) -> String {
+        var result = bracketedArtifact.stringByReplacingMatches(
+            in: text,
+            range: NSRange(text.startIndex..., in: text),
+            withTemplate: ""
+        )
+        result = result.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = result.lowercased()
+            .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
+        if exactHallucinations.contains(normalized) {
+            return ""
+        }
+        return result
+    }
+}
+
 /// Light finishing that every engine's text gets: single spaces, no space before punctuation,
 /// and a capital first letter. Punctuation itself comes from the engines (all have it on).
 public enum TranscriptPolish {
+    private static let multiSpace = try! NSRegularExpression(pattern: #"\s+"#)
+    private static let spaceBeforePunct = try! NSRegularExpression(pattern: #" ([,.;:!?])"#)
+    private static let leadingFiller = try! NSRegularExpression(
+        pattern: #"^(?:um+|uh+|erm|ah+|hmm+)[,\s]+"#,
+        options: .caseInsensitive)
+    private static let midSentenceFiller = try! NSRegularExpression(
+        pattern: #"(?i)(?:,\s*|\s+)(?:um+|uh+|erm|uhh+)(?:,\s*|\s+)"#)
+    private static let consecutiveWord = try! NSRegularExpression(
+        pattern: #"(?i)\b([\p{L}']{1,24})(?:,\s*|\s+)\1\b"#)
+    private static let preservedDoubles: Set<String> = [
+        "had", "that", "very", "no", "bye", "ha", "so", "do", "can", "really", "much", "far",
+    ]
+
     public static func tidy(_ text: String) -> String {
-        var result = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        result = result.replacingOccurrences(of: #" ([,.;:!?])"#, with: "$1", options: .regularExpression)
+        var result = multiSpace.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+        result = spaceBeforePunct.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1")
         result = TranscriptTidyBox.trimmedText(result)
         guard let first = result.first, first.isLowercase else { return result }
         return first.uppercased() + result.dropFirst()
+    }
+
+    /// Removes unambiguous mid-sentence vocal hesitations ("um", "uh", "erm") while leaving real words alone.
+    public static func removeMidSentenceFillers(_ text: String) -> String {
+        var result = text
+        while true {
+            let next = midSentenceFiller.stringByReplacingMatches(
+                in: result,
+                range: NSRange(result.startIndex..., in: result),
+                withTemplate: " "
+            )
+            if next == result { break }
+            result = next
+        }
+        return result
+    }
+
+    /// Collapses accidental stutters ("I I think" -> "I think", "the, the report" -> "the report")
+    /// while preserving valid English repeats ("had had", "that that", "very very").
+    public static func deduplicateStutters(_ text: String) -> String {
+        var result = text
+        for _ in 0..<4 {
+            let matches = consecutiveWord.matches(in: result, range: NSRange(result.startIndex..., in: result))
+            guard !matches.isEmpty else { break }
+            var changed = false
+            for match in matches.reversed() {
+                guard let whole = Range(match.range, in: result),
+                      let wordRange = Range(match.range(at: 1), in: result) else { continue }
+                let word = String(result[wordRange])
+                if preservedDoubles.contains(word.lowercased()) { continue }
+                result.replaceSubrange(whole, with: word)
+                changed = true
+            }
+            if !changed { break }
+        }
+        return result
+    }
+
+    /// Capitalizes the first letter after sentence-ending punctuation (". ", "! ", "? ") and newlines.
+    public static func capitalizeSentences(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        var out = ""
+        out.reserveCapacity(text.count)
+        var capitalizeNext = false
+        for ch in text {
+            if capitalizeNext {
+                if ch.isLetter {
+                    out.append(ch.isLowercase ? ch.uppercased() : String(ch))
+                    capitalizeNext = false
+                    continue
+                }
+                if ch == " " || ch == "\t" || ch == "\"" || ch == "(" {
+                    out.append(ch)
+                    continue
+                }
+                if ch == "\n" || ch == "\r" {
+                    out.append(ch)
+                    continue
+                }
+                capitalizeNext = false
+            }
+            out.append(ch)
+            if ch == "." || ch == "!" || ch == "?" || ch == "\n" {
+                capitalizeNext = true
+            }
+        }
+        return out
     }
 
     /// Mid-dictation self-corrections, local and instant: no AI model, no network. Three shapes:
@@ -224,24 +339,23 @@ public enum TranscriptPolish {
         return result
     }
 
-    /// Local dictation cleanup before insert (O19): fillers, scratch-that, punctuation.
+    /// Local dictation cleanup before insert (O19): fillers, stutters, scratch-that, punctuation, sentence caps.
     public static func prepareForInsert(_ text: String) -> String {
         let base = dropLeadingSpeechFillers(text)
-        let corrected = selfCorrect(tidy(base))
+        let cleaned = deduplicateStutters(removeMidSentenceFillers(base))
+        let corrected = selfCorrect(tidy(cleaned))
         let spliced = tidy(restorePhraseAfterScratch(original: base, polished: corrected))
         // Markup last: tidy collapses every newline back into a space.
-        return SpokenDictationMarkup.apply(tidy(spliced))
+        let marked = SpokenDictationMarkup.apply(tidy(spliced))
+        return capitalizeSentences(marked)
     }
 
     /// Drops spoken fillers at the start ("um,", "uh ") without an LLM.
     public static func dropLeadingSpeechFillers(_ text: String) -> String {
         var result = LeadingSpeechFillerBox.trimmedText(text)
-        guard let pattern = try? NSRegularExpression(
-            pattern: #"^(?:um+|uh+|erm|ah+|hmm+)[,\s]+"#,
-            options: .caseInsensitive) else { return result }
         while true {
             let range = NSRange(result.startIndex..., in: result)
-            let next = pattern.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
+            let next = leadingFiller.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: "")
             if next == result { break }
             result = LeadingSpeechFillerBox.trimmedText(next)
         }

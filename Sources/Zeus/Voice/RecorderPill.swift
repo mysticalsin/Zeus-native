@@ -197,15 +197,49 @@ struct RecorderPillView: View {
     @ViewBuilder private var content: some View {
         switch topBar.dictationPhase {
         case .listening:
-            VStack(alignment: .leading, spacing: 1) {
-                PillWave(levels: topBar.dictationLevels).frame(width: 120, height: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Button {
+                        DictationHub.shared.controller?.cycleActiveMode()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: topBar.dictationModeSymbol)
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(topBar.dictationHasSelection ? "Edit" : topBar.dictationModeName)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(topBar.dictationHasSelection ? Color.black : Color.white.opacity(0.88))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(topBar.dictationHasSelection ? Theme.leaf : Color.white.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Click to switch dictation mode")
+                    .accessibilityLabel("Dictation mode: \(topBar.dictationModeName)")
+
+                    if let words = DictationWingText.line(listening: true, partial: topBar.dictationPartial) {
+                        Text(words)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .frame(maxWidth: 92, alignment: .leading)
+                    } else {
+                        PillWave(levels: topBar.dictationLevels).frame(width: 72, height: 14)
+                    }
+                }
+                if !topBar.dictationPartial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    PillWave(levels: topBar.dictationLevels).frame(width: 112, height: 8)
+                }
             }
+            .frame(maxWidth: 146, alignment: .leading)
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                Text(Self.clock(context.date.timeIntervalSince(started))).font(.system(size: 13, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.85))
+                Text(Self.clock(context.date.timeIntervalSince(started))).font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
                     .fixedSize()
-                    .frame(minWidth: 34, alignment: .trailing)
+                    .frame(minWidth: 30, alignment: .trailing)
             }
         case .transcribing: label("Transcribing")
         case .rewriting: label("Writing with \(topBar.dictationModeName)")

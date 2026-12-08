@@ -148,6 +148,17 @@ public struct DictationMode: Codable, Equatable, Identifiable, Sendable {
             activationApps: ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "com.todesktop.230313mzl4w4u92", "dev.warp.Warp-Stable"],
             useSelectedText: true
         ),
+        DictationMode(
+            key: "edit", name: "Edit selection", symbol: "wand.and.stars",
+            prompt: "Apply the speaker's spoken edit instruction to the selected text. Keep the original tone, formatting, and language unless asked to change them. If no text was selected, clean up the spoken text instead. Return only the final text with no commentary.",
+            useSelectedText: true
+        ),
+        DictationMode(
+            key: "code", name: "Code", symbol: "chevron.left.forwardslash.chevron.right",
+            prompt: "Clean up this technical dictation for an IDE or code comment. Preserve exact symbol names, camelCase, snake_case, paths, CLI flags, and types. Fix punctuation and drop filler words. Return only the cleaned text.",
+            activationApps: ["com.apple.dt.Xcode", "com.microsoft.VSCode", "dev.zed.Zed", "com.exafunction.windsurf"],
+            useSelectedText: true
+        ),
     ]
 
     /// The mode for the app in front: a mode that lists the app wins, otherwise the chosen one.
@@ -160,7 +171,8 @@ public struct DictationMode: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The text sent to the language model for an AI mode.
-    public func buildPrompt(transcript: String, selectedText: String?, clipboard: String?, appName: String?) -> String {
+    public func buildPrompt(transcript: String, selectedText: String?, clipboard: String?, appName: String?,
+                            windowTitle: String? = nil, browserURL: String? = nil) -> String {
         var parts = ["# Instructions", prompt]
         if !examples.isEmpty {
             parts.append("# Examples")
@@ -169,6 +181,8 @@ public struct DictationMode: Codable, Equatable, Identifiable, Sendable {
             }
         }
         if let appName, !appName.isEmpty { parts.append("# Active app\n\(appName)") }
+        if let windowTitle, !windowTitle.isEmpty { parts.append("# Active window\n\(windowTitle)") }
+        if let browserURL, !browserURL.isEmpty { parts.append("# Active page\n\(browserURL)") }
         if useSelectedText, let selectedText, !selectedText.isEmpty { parts.append("# Selected text\n\(selectedText)") }
         if useClipboard, let clipboard, !clipboard.isEmpty { parts.append("# Clipboard\n\(clipboard)") }
         parts.append("# Dictation\n\(transcript)")

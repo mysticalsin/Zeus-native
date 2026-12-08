@@ -95,7 +95,7 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
     func prepare(progress: (@Sendable (Double) -> Void)?) async throws {}
 
     func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
-        try await transcribe(samples: samples, hints: hints, language: language, smartOverride: nil, diarize: false)
+        try await transcribe(samples: samples, hints: hints, language: language, smartOverride: nil, diarize: false, sourceText: nil)
     }
 
     func transcribe(
@@ -103,7 +103,8 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         hints: [String],
         language: String?,
         smartOverride: Bool?,
-        diarize: Bool
+        diarize: Bool,
+        sourceText: String? = nil
     ) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard let key = CloudKeys.key(for: kind) else {
@@ -116,7 +117,7 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         let smartMode = smartOverride ?? (UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true)
         let mode: GeminiTranscription.Mode = diarize
             ? .verbatim(diarize: true, wordTimestamps: true)
-            : (smartMode ? .smart(sourceText: nil) : .verbatim())
+            : (smartMode ? .smart(sourceText: sourceText) : .verbatim())
         let vocab = DictationVocabularyPrompt.cloudKeywords(hints)
         guard let request = GeminiTranscription.makeRequest(
             wav: wav,

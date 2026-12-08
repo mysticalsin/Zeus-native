@@ -111,7 +111,12 @@ final class DictationPageState {
     /// A new mode being written. It is only saved by "Save mode", so Cancel leaves nothing behind.
     var draftMode: DictationMode?
     var name = ""
+    var symbol = "sparkles"
     var prompt = ""
+    var activationAppsText = ""
+    var useSelectedText = false
+    var useClipboard = false
+    var autoSend = false
     var wordsText = ""
     var replacementsText = ""
     var loaded = false
@@ -377,16 +382,51 @@ struct DictationSettingsPage: View {
         }
     }
 
+    private static let modeSymbols: [(symbol: String, label: String)] = [
+        ("waveform", "Voice"),
+        ("bubble.left.fill", "Message"),
+        ("envelope.fill", "Email"),
+        ("note.text", "Note"),
+        ("terminal.fill", "Terminal"),
+        ("wand.and.stars", "Edit"),
+        ("chevron.left.forwardslash.chevron.right", "Code"),
+        ("sparkles", "Custom"),
+    ]
+
     private func startEditing(_ mode: DictationMode, isNew: Bool) {
         page.editingKey = mode.key
         page.draftMode = isNew ? mode : nil
         page.name = mode.name
+        page.symbol = mode.symbol
         page.prompt = mode.prompt
+        page.activationAppsText = mode.activationApps.joined(separator: ", ")
+        page.useSelectedText = mode.useSelectedText
+        page.useClipboard = mode.useClipboard
+        page.autoSend = mode.autoSend
     }
 
     private func editor(_ mode: DictationMode) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             field("Name", Binding(get: { page.name }, set: { page.name = $0 }))
+            HStack(spacing: 6) {
+                Text("Icon").font(GS.rowText).foregroundStyle(GS.secondary)
+                ForEach(Self.modeSymbols, id: \.symbol) { item in
+                    let active = page.symbol == item.symbol
+                    Button {
+                        page.symbol = item.symbol
+                    } label: {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(active ? Color.white : GS.secondary)
+                            .frame(width: 26, height: 26)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(active ? GS.selectedText : GS.window))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(active ? GS.selectedText : GS.buttonStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(item.label)
+                    .accessibilityLabel("Mode icon: \(item.label)")
+                }
+            }
             Text("Instructions (empty writes your words as they are)").font(GS.rowText).foregroundStyle(GS.secondary)
             TextEditor(text: Binding(get: { page.prompt }, set: { page.prompt = $0 }))
                 .font(OB.font(13.5)).scrollContentBackground(.hidden).foregroundStyle(GS.text)
@@ -394,11 +434,27 @@ struct DictationSettingsPage: View {
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GS.window))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GS.buttonStroke, lineWidth: 1))
                 .accessibilityLabel("Mode instructions")
+            Text("Auto-activate for apps (bundle IDs, comma-separated)").font(GS.rowText).foregroundStyle(GS.secondary)
+            field("com.apple.mail, com.microsoft.VSCode", Binding(get: { page.activationAppsText }, set: { page.activationAppsText = $0 }))
+            Toggle("Include selected text as context (Edit Selection)", isOn: Binding(get: { page.useSelectedText }, set: { page.useSelectedText = $0 }))
+                .font(GS.rowText).foregroundStyle(GS.text)
+            Toggle("Include clipboard as context", isOn: Binding(get: { page.useClipboard }, set: { page.useClipboard = $0 }))
+                .font(GS.rowText).foregroundStyle(GS.text)
+            Toggle("Press Return after pasting (Auto-send)", isOn: Binding(get: { page.autoSend }, set: { page.autoSend = $0 }))
+                .font(GS.rowText).foregroundStyle(GS.text)
             HStack(spacing: 10) {
                 Button("Save mode") {
                     var edited = mode
                     edited.name = page.name.trimmingCharacters(in: .whitespaces).isEmpty ? mode.name : page.name
+                    edited.symbol = page.symbol.isEmpty ? mode.symbol : page.symbol
                     edited.prompt = page.prompt
+                    edited.activationApps = page.activationAppsText
+                        .split(whereSeparator: { $0 == "," || $0 == "\n" })
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                    edited.useSelectedText = page.useSelectedText
+                    edited.useClipboard = page.useClipboard
+                    edited.autoSend = page.autoSend
                     controller?.saveMode(edited)
                     page.editingKey = nil
                     page.draftMode = nil
