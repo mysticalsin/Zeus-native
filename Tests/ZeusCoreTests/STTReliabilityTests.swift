@@ -281,10 +281,7 @@ struct STTReliabilityTests {
             readyLocalEngines: [.whisperKit, .parakeet, .whisper],
             appleOnDeviceAvailable: true
         )
-        #expect(withApple.first == .parakeet)
-        #expect(withApple.contains(.whisper))
-        #expect(withApple.last == .apple)
-        #expect(!withApple.contains(.whisperKit))
+        #expect(withApple == [.whisper, .parakeet, .apple])
 
         let withoutApple = STTRecoveryFallbackPolicy.fallbackCandidates(
             after: .parakeet,

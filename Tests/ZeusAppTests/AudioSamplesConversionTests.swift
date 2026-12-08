@@ -118,12 +118,25 @@ struct AudioSamplesConversionTests {
         for channelCount in [2, 4] {
             let rate = 48_000.0
             let frames = 4_800
-            let format = try #require(AVAudioFormat(
-                commonFormat: .pcmFormatFloat32,
-                sampleRate: rate,
-                channels: AVAudioChannelCount(channelCount),
-                interleaved: false
-            ))
+            let format: AVAudioFormat
+            if channelCount <= 2 {
+                format = try #require(AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32,
+                    sampleRate: rate,
+                    channels: AVAudioChannelCount(channelCount),
+                    interleaved: false
+                ))
+            } else {
+                let layout = try #require(AVAudioChannelLayout(
+                    layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channelCount)
+                ))
+                format = AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32,
+                    sampleRate: rate,
+                    interleaved: false,
+                    channelLayout: layout
+                )
+            }
             let pcm = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
             pcm.frameLength = AVAudioFrameCount(frames)
             let channels = try #require(pcm.floatChannelData)
