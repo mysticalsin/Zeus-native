@@ -3184,6 +3184,7 @@ struct ClosedWings: View {
         case .cue(let cue):
             switch cue {
             case .copied, .trackChanged, .focusFinished, .dictation, .usageAlert, .decided, .hint, .keepAwake, .earbuds: return 150
+            case .facePresence, .macUnlocked: return 126
             case .permission: return 230
             case .shortcut, .rain: return 70
             case .volume, .brightness, .keyboardBacklight: return 58
@@ -3207,32 +3208,41 @@ struct ClosedWings: View {
 
     @ViewBuilder
     private func cueIcon(_ cue: NotchCue) -> some View {
-        let (symbol, color): (String, Color) = switch cue {
-        case .copied: ("doc.on.doc.fill", Theme.sky)
-        case .capsLock(let on): (on ? "capslock.fill" : "capslock", on ? Theme.bolt : Theme.cloudSecondary)
-        case .volume(let level, let muted): (muted || level == 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill", Theme.cloudPrimary)
-        case .charging: ("battery.100percent.bolt", Theme.leaf)
-        case .lowBattery: ("battery.25percent", Theme.danger)
-        case .trackChanged(_, _, let source, _): (NowPlayingDisplay.cueGlyph(for: source), Theme.leaf)
-        case .shelfAdded: ("tray.and.arrow.down.fill", Theme.bolt)
-        case .focusFinished: ("timer", TopBarStyle.violet)
-        case .dictation: ("waveform", TopBarStyle.rec)
-        case .usageAlert: ("gauge.with.dots.needle.67percent", Theme.ember)
-        case .hint, .permission: ("lock.fill", Theme.ember)
-        case .keepAwake: ("cup.and.saucer.fill", Theme.ember)
-        case .brightness(let level): (level < 0.5 ? "sun.min.fill" : "sun.max.fill", Theme.cloudPrimary)
-        case .keyboardBacklight: ("keyboard.fill", Theme.cloudPrimary)
-        case .shortcut(let peek): (peek.symbol, Theme.cloudPrimary)
-        case .rain: ("cloud.rain.fill", Theme.sky)
-        case .decided: ("checkmark.circle.fill", Theme.bolt)
-        case .screenshot: ("camera.fill", Theme.bolt)
-        case .flingArrived, .flingSent: ("paperplane.fill", Theme.leaf)
-        case .flingProblem: ("exclamationmark.triangle.fill", Theme.ember)
-        case .earbuds(_, let connected): (connected ? "headphones" : "speaker.slash", connected ? Theme.leaf : Theme.cloudSecondary)
+        switch cue {
+        case .facePresence(_, let symbol, let recognized):
+            FacePresenceCueGlyph(symbol: symbol, recognized: recognized)
+        case .macUnlocked:
+            MacUnlockCueGlyph()
+        default:
+            let (symbol, color): (String, Color) = switch cue {
+            case .copied: ("doc.on.doc.fill", Theme.sky)
+            case .capsLock(let on): (on ? "capslock.fill" : "capslock", on ? Theme.bolt : Theme.cloudSecondary)
+            case .volume(let level, let muted): (muted || level == 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill", Theme.cloudPrimary)
+            case .charging: ("battery.100percent.bolt", Theme.leaf)
+            case .lowBattery: ("battery.25percent", Theme.danger)
+            case .trackChanged(_, _, let source, _): (NowPlayingDisplay.cueGlyph(for: source), Theme.leaf)
+            case .shelfAdded: ("tray.and.arrow.down.fill", Theme.bolt)
+            case .focusFinished: ("timer", TopBarStyle.violet)
+            case .dictation: ("waveform", TopBarStyle.rec)
+            case .usageAlert: ("gauge.with.dots.needle.67percent", Theme.ember)
+            case .hint, .permission: ("lock.fill", Theme.ember)
+            case .keepAwake: ("cup.and.saucer.fill", Theme.ember)
+            case .brightness(let level): (level < 0.5 ? "sun.min.fill" : "sun.max.fill", Theme.cloudPrimary)
+            case .keyboardBacklight: ("keyboard.fill", Theme.cloudPrimary)
+            case .shortcut(let peek): (peek.symbol, Theme.cloudPrimary)
+            case .rain: ("cloud.rain.fill", Theme.sky)
+            case .decided: ("checkmark.circle.fill", Theme.bolt)
+            case .screenshot: ("camera.fill", Theme.bolt)
+            case .flingArrived, .flingSent: ("paperplane.fill", Theme.leaf)
+            case .flingProblem: ("exclamationmark.triangle.fill", Theme.ember)
+            case .earbuds(_, let connected): (connected ? "headphones" : "speaker.slash", connected ? Theme.leaf : Theme.cloudSecondary)
+            case .facePresence(_, let symbol, let recognized): (symbol, recognized ? Theme.leaf : Theme.sky)
+            case .macUnlocked: ("lock.open.fill", Theme.leaf)
+            }
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                .contentTransition(.identity)
+                .shadow(color: color.opacity(0.7), radius: 4)
         }
-        Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
-            .contentTransition(.identity)
-            .shadow(color: color.opacity(0.7), radius: 4)
     }
 
     @ViewBuilder
@@ -3277,6 +3287,33 @@ struct ClosedWings: View {
                 .lineLimit(1)
                 .frame(width: 190, alignment: .trailing)
                 .accessibilityLabel(connected ? "Earbuds, \(text)" : "Earbuds, \(text)")
+        case .facePresence(let title, _, let recognized):
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(recognized ? Theme.leaf : Theme.cloudPrimary)
+                    .lineLimit(1)
+                Circle()
+                    .fill(recognized ? Theme.leaf : Theme.sky)
+                    .frame(width: 5.5, height: 5.5)
+                    .shadow(color: (recognized ? Theme.leaf : Theme.sky).opacity(0.8), radius: 3)
+            }
+            .frame(width: 148, alignment: .trailing)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Face presence, \(title)")
+        case .macUnlocked(let title):
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudPrimary)
+                    .lineLimit(1)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.leaf)
+            }
+            .frame(width: 148, alignment: .trailing)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Mac unlocked, \(title)")
         case .copied(let text), .dictation(let text), .focusFinished(let text), .usageAlert(let text), .hint(let text), .keepAwake(let text):
             Text(text).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary).lineLimit(1).frame(width: 190, alignment: .trailing)
         case .permission(let text, let pane):
@@ -3294,6 +3331,67 @@ struct ClosedWings: View {
             Text(NowPlayingDisplay.cueText(title: title, artist: artist, source: source, sourceChanged: sourceChanged)).font(TopBarStyle.label(11, .medium)).foregroundStyle(Theme.cloudPrimary)
                 .lineLimit(1).frame(width: 190, alignment: .trailing)
         }
+    }
+}
+
+/// Face ID style closed-notch glyph: pulses smoothly while checking/enrolling, springs to mint checkmark on match.
+private struct FacePresenceCueGlyph: View {
+    let symbol: String
+    let recognized: Bool
+    @State private var active = false
+
+    var body: some View {
+        let color = recognized ? Theme.leaf : Theme.sky
+        let shownSymbol = recognized ? "checkmark.circle.fill" : symbol
+        ZStack {
+            Circle()
+                .stroke(color.opacity(active && !Motion.reduced ? 0.55 : 0.2), lineWidth: 1.2)
+                .frame(width: 18, height: 18)
+                .scaleEffect(active && !Motion.reduced ? (recognized ? 1.15 : 1.06) : 0.92)
+            Image(systemName: shownSymbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(color)
+                .scaleEffect(recognized && active && !Motion.reduced ? 1.08 : 1.0)
+                .shadow(color: color.opacity(0.75), radius: 4)
+        }
+        .onAppear {
+            guard !Motion.reduced else { return }
+            if recognized {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.65)) { active = true }
+            } else {
+                withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { active = true }
+            }
+        }
+        .onChange(of: recognized) { _, isMatch in
+            guard !Motion.reduced else { return }
+            active = false
+            withAnimation(isMatch ? .spring(response: 0.34, dampingFraction: 0.65) : .easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
+                active = true
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Canopy unlock glyph: smoothly transitions from locked to open in mint when macOS unlocks.
+private struct MacUnlockCueGlyph: View {
+    @State private var unlocked = false
+
+    var body: some View {
+        let isOpen = Motion.reduced || unlocked
+        let color = isOpen ? Theme.leaf : Theme.sky
+        Image(systemName: isOpen ? "lock.open.fill" : "lock.fill")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(color)
+            .scaleEffect(isOpen && !Motion.reduced ? 1.06 : 0.94)
+            .shadow(color: color.opacity(0.75), radius: 4)
+            .onAppear {
+                guard !Motion.reduced else { return }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.68).delay(0.08)) {
+                    unlocked = true
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

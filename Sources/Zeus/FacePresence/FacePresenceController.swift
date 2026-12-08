@@ -83,6 +83,8 @@ final class FacePresenceController {
     private(set) var machine = FacePresenceMachine()
     /// The Privacy card speaks the status word it shows. A face name stays off that line.
     var speakFace: () -> Void = {}
+    /// Notified whenever the state changes so Canopy notch lights can reflect scan and presence transitions.
+    var onStateChange: ((FacePresenceMachine.State, FacePresenceMachine.State) -> Void)?
     /// The faces in the vault, enabled or not. Embeddings never leave this type except as `EnrolledFace` for matching.
     private(set) var faces: [FaceRecord] = [] {
         didSet { cachedEnrolledFaces = faces.map(\.enrolledFace) }
@@ -203,9 +205,36 @@ final class FacePresenceController {
     // reads the session dictionary, and only a plainly unlocked session starts anything.
 
     func screenLockedNotice() { send(.screenLocked) }
-    func screenUnlockedNotice() { send(.screenUnlocked(uptime: environment.uptime(), session: environment.sessionState())) }
+    func screenUnlockedNotice() {
+        let session = environment.sessionState()
+        reloadVaultIfNeededOnUnlock(session: session)
+        send(.screenUnlocked(uptime: environment.uptime(), session: session))
+    }
     func willSleepNotice() { send(.willSleep) }
-    func didWakeNotice() { send(.didWake(uptime: environment.uptime(), session: environment.sessionState())) }
+    func didWakeNotice() {
+        let session = environment.sessionState()
+        reloadVaultIfNeededOnUnlock(session: session)
+        send(.didWake(uptime: environment.uptime(), session: session))
+    }
+
+    /// Re-reads the face vault once the Mac is plainly unlocked if launch happened while locked or unreadable.
+    private func reloadVaultIfNeededOnUnlock(session: FacePresenceMachine.SessionLockState) {
+        guard session == .unlocked, machine.switchOn, !vaultReadable || faces.isEmpty else { return }
+        let beforeCount = enabledFaceCount
+        let beforeReadable = vaultReadable
+        loadVault()
+        if enabledFaceCount != beforeCount || vaultReadable != beforeReadable {
+            send(.facesChanged(enabledFaces: enabledFaceCount, uptime: environment.uptime()))
+        }
+    }
+
+    /// Re-checks camera authorization when Zeus returns to the foreground after opening System Settings.
+    func refreshCameraConsentIfNeeded() {
+        guard machine.state == .needsCameraConsent,
+              environment.permissions.cameraAccess() == .authorized else { return }
+        if !vaultReadable || faces.isEmpty { loadVault() }
+        send(.consentAnswered(granted: true, enabledFaces: enabledFaceCount, uptime: environment.uptime()))
+    }
 
     /// Ref-counted pause while another Zeus surface (teleprompter, camera preview) holds the camera.
     func setZeusCapture(owner: String, active: Bool) {
@@ -241,10 +270,16 @@ final class FacePresenceController {
     private func send(_ event: FacePresenceMachine.Event) {
         let before = machine.state
         let effects = machine.handle(event)
-        if machine.state != before { NSLog("[ZEUS] face presence: %@ to %@", before.logName, machine.state.logName) }
+        let after = machine.state
+        if after != before {
+            NSLog("[ZEUS] face presence: %@ to %@", before.logName, after.logName)
+        }
         // The camera first: when the machine stops wanting it, it is off before anything else runs.
         reconcile()
         for effect in effects { perform(effect) }
+        if after != before {
+            onStateChange?(before, after)
+        }
     }
 
     private func perform(_ effect: FacePresenceMachine.Effect) {
@@ -470,6 +505,7 @@ final class FacePresenceController {
         add(workspace, NSWorkspace.didWakeNotification) { $0.didWakeNotice() }
         add(local, AVCaptureSession.interruptionEndedNotification) { $0.cameraAvailabilityReturned() }
         add(local, AVCaptureDevice.wasConnectedNotification) { $0.cameraAvailabilityReturned() }
+        add(local, NSApplication.didBecomeActiveNotification) { $0.refreshCameraConsentIfNeeded() }
     }
 
     /// The session dictionary is the authority on whether the Mac is locked. A session that cannot be read is treated

@@ -17,6 +17,7 @@ public struct FacePresenceStatus: Equatable, Sendable {
         switch state {
         case .needsCameraConsent: "Allow the camera for Zeus in System Settings, Privacy & Security, Camera."
         case .enrolling: "Look at the camera until Zeus has learned your face."
+        case .paused(.noFace): "Turn Face presence off and on to enroll a face, or turn a saved face back on."
         case .unavailable(.camera): "Zeus can't use the camera right now. Close other apps that use it, then switch Face presence off and on."
         case .unavailable(.lock): "This Mac can't be locked by Zeus right now. Switch Face presence off and on to try again."
         case .unavailable(.vault): "Zeus can't read your saved faces. Switch Face presence off and on, or enroll again."

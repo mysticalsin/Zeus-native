@@ -80,6 +80,8 @@ final class NotchController {
     private var systemObservers: [(NotificationCenter, NSObjectProtocol)] = []
     private var trackingAnyMenu = false
     private var menuDismissGraceUntil: Date = .distantPast
+    private var lastUnlockCueAt: Date = .distantPast
+    private var lidMonitor: LidMonitor?
     private var started = false
     private var dragChangeCount = 0
     private var hoverTask: Task<Void, Never>?
@@ -151,15 +153,39 @@ final class NotchController {
         // Lock, unlock, wake and Space changes can leave the windows behind or on the wrong display.
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            let triggersWelcome = (name == NSWorkspace.didWakeNotification || name == NSWorkspace.screensDidWakeNotification)
             systemObservers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
+                MainActor.assumeIsolated {
+                    self?.refreshDisplays(force: false)
+                    if triggersWelcome, FacePresenceController.systemSessionState() == .unlocked {
+                        self?.presentCanopyUnlockAnimation(title: "Welcome back")
+                    }
+                }
             }))
         }
         let distributed = DistributedNotificationCenter.default()
         for name in ["com.apple.screenIsUnlocked", "com.apple.screenIsLocked"] {
+            let isUnlock = (name == "com.apple.screenIsUnlocked")
             systemObservers.append((distributed, distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshDisplays(force: false) }
+                MainActor.assumeIsolated {
+                    self?.refreshDisplays(force: false)
+                    if isUnlock { self?.presentCanopyUnlockAnimation(title: "Unlocked") }
+                }
             }))
+        }
+        if !TopBarStyle.isSnapshot {
+            let lid = LidMonitor()
+            lid.onChange = { [weak self] closed in
+                guard !closed else { return }
+                MainActor.assumeIsolated {
+                    self?.refreshDisplays(force: false)
+                    if FacePresenceController.systemSessionState() == .unlocked {
+                        self?.presentCanopyUnlockAnimation(title: "Welcome back")
+                    }
+                }
+            }
+            lid.start()
+            lidMonitor = lid
         }
         // Stalled agents: a quiet check every 20 seconds, nothing while no session works.
         let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
@@ -168,6 +194,22 @@ final class NotchController {
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         stallTimer = timer
+    }
+
+    /// Plays the Canopy unlock/wake confirmation animation in the closed notch after verified macOS unlock.
+    /// Debounced so lid open, wake, and screenIsUnlocked only trigger once; yields to Face presence when scanning.
+    func presentCanopyUnlockAnimation(title: String) {
+        guard !TopBarStyle.isSnapshot, let topBar, topBar.cuesEnabled else { return }
+        let current = now()
+        guard current.timeIntervalSince(lastUnlockCueAt) >= 4.0 else { return }
+        lastUnlockCueAt = current
+        // If Face presence is on and actively checking/watching, its own faceScan -> faceConfirmed flow drives the notch.
+        let face = FacePresenceController.shared
+        if face.machine.switchOn && face.machine.wantsCamera {
+            return
+        }
+        topBar.flash(.faceConfirmed)
+        topBar.show(.macUnlocked(title: title))
     }
 
     private func observeMenus() {
@@ -210,6 +252,8 @@ final class NotchController {
         dragMonitors.removeAll()
         for (center, token) in systemObservers { center.removeObserver(token) }
         systemObservers.removeAll()
+        lidMonitor?.stop()
+        lidMonitor = nil
         for entry in panels { entry.panel.orderOut(nil); entry.panel.close() }
         panels.removeAll()
     }

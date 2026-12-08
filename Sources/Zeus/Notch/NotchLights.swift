@@ -122,11 +122,20 @@ struct NotchLights: View {
 
     @ViewBuilder
     private func effect(_ kind: NotchLightKind, progress p: Double, time t: Double) -> some View {
-        let segments = NotchLightMath.segments(kind, progress: p, shoulder: shoulderFraction)
         switch kind {
         case .edgeWave: EmptyView() // a separate click-through overlay (EdgeWave.swift)
         case .entrance(let style, let tint): entrance(style, tint: tint, progress: p, time: t)
-        default: arms(segments, color(for: kind), opacity: 1)
+        case .faceScan, .faceConfirmed:
+            if Motion.reduced {
+                let calm = sin(max(0, min(1, p)) * .pi) * 0.8
+                arms([.init(from: 0, to: 1, opacity: calm)], color(for: kind), opacity: 1)
+            } else {
+                let segments = NotchLightMath.segments(kind, progress: p, shoulder: shoulderFraction)
+                arms(segments, color(for: kind), opacity: 1, bloom: 1.25)
+            }
+        default:
+            let segments = NotchLightMath.segments(kind, progress: p, shoulder: shoulderFraction)
+            arms(segments, color(for: kind), opacity: 1)
         }
     }
 
@@ -163,6 +172,8 @@ struct NotchLights: View {
         case .reminderPinned: NotchLightTint.blue.color
         case .eventRibbon: NotchLightTint.cyan.color
         case .entrance(_, let tint), .edgeWave(let tint): tint.color
+        case .faceScan: NotchLightTint.cyan.color
+        case .faceConfirmed: NotchLightTint.mint.color
         case .hudLevel(let kind, _, _, _, _):
             switch kind {
             case .volume: Theme.bolt

@@ -301,6 +301,10 @@ public enum NotchCue: Equatable, Sendable {
     case flingProblem(String)
     /// Earbuds connected or disconnected. The text is the short notch line (battery levels when available).
     case earbuds(text: String, connected: Bool)
+    /// Face presence scan, enrollment, recognition, or away notice in the closed notch.
+    case facePresence(title: String, symbol: String, recognized: Bool)
+    /// Canopy welcome animation after macOS unlocks or wakes into an unlocked session.
+    case macUnlocked(title: String)
 
     /// Builds the closed-notch cue for earbuds facts, carrying formatted battery levels when present.
     public static func earbuds(_ facts: EarbudsCueFacts, hideDetails: Bool = false) -> NotchCue {
@@ -325,6 +329,8 @@ public enum NotchCue: Equatable, Sendable {
         case .screenshot: 2.5
         case .flingProblem: 4.0
         case .earbuds(_, let connected): connected ? EarbudsCuePolicy.connectedDuration : EarbudsCuePolicy.disconnectedDuration
+        case .facePresence(_, _, let recognized): recognized ? 2.2 : 2.6
+        case .macUnlocked: 2.2
         default: 2.2
         }
     }
