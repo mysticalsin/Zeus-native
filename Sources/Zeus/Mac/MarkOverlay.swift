@@ -355,8 +355,19 @@ private struct MarkCanvas: View {
             Canvas { context, _ in
                 func local(_ p: CGPoint) -> CGPoint { MarkLayout.local(p, on: screen) }
                 for drawn in strokes where drawn.count > 1 {
+                    let localPoints = drawn.map(local)
                     var path = Path()
-                    path.addLines(drawn.map(local))
+                    path.move(to: localPoints[0])
+                    if localPoints.count == 2 {
+                        path.addLine(to: localPoints[1])
+                    } else {
+                        for index in 1..<(localPoints.count - 1) {
+                            let current = localPoints[index]
+                            let next = localPoints[index + 1]
+                            path.addQuadCurve(to: CGPoint(x: (current.x + next.x) * 0.5, y: (current.y + next.y) * 0.5), control: current)
+                        }
+                        if let last = localPoints.last { path.addLine(to: last) }
+                    }
                     if stroke.haloWidth > 0, stroke.haloOpacity > 0 {
                         context.stroke(path, with: .color(ink.opacity(stroke.haloOpacity)),
                                        style: StrokeStyle(lineWidth: CGFloat(stroke.haloWidth), lineCap: .round, lineJoin: .round))

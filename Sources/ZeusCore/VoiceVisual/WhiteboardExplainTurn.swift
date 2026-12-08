@@ -7,8 +7,8 @@ import Foundation
 /// `WhiteboardMotion` while Zeus speaks that sentence.
 public enum WhiteboardExplainProtocol {
     public static let maxBeats = 6
-    public static let maxMarksPerBeat = 6
-    public static let maxTotalMarks = 28
+    public static let maxMarksPerBeat = 8
+    public static let maxTotalMarks = 36
     public static let maxPointsPerMark = 24
     public static let maxTextLength = 120
 
@@ -46,10 +46,10 @@ public enum WhiteboardExplainProtocol {
             text: String = "",
             color: String = "blue",
             dashed: Bool = false,
-            roughness: Double = 0.45,
+            roughness: Double = 0.52,
             fillOpacity: Double = 0,
-            lineWidth: Double = 3.0,
-            revealMs: Int = 520,
+            lineWidth: Double = 3.2,
+            revealMs: Int = 560,
             pulse: Bool = false
         ) {
             self.id = id
@@ -111,6 +111,12 @@ public enum WhiteboardExplainProtocol {
         "whiteboard ", "sketch how ", "illustrate ", "show me on the whiteboard ",
     ]
 
+    private static let followUpLeads = [
+        "now add ", "add ", "what about ", "and what about ", "now show ",
+        "also show ", "zoom in on ", "circle ", "highlight ", "and how does it ",
+        "and how do they ", "show the ", "label the ",
+    ]
+
     private static let nonVisualPrefixes = [
         "what is the time", "what's the time", "what time",
         "what is the weather", "what's the weather",
@@ -120,6 +126,7 @@ public enum WhiteboardExplainProtocol {
         "how do i open ", "how can i open ", "how to open ",
         "point at ", "click ", "scroll ", "open ", "close ", "quit ",
         "draw on screen",
+        "add a reminder", "add a todo", "add to my ", "add event",
     ]
 
     /// True when a spoken or typed ask should trigger an animated LLM whiteboard explanation.
@@ -132,25 +139,53 @@ public enum WhiteboardExplainProtocol {
         return VoiceVisualExplainRouter.handles(trimmed)
     }
 
+    private static let followUpNonVisualKeywords = [
+        "weather", "time", "date", "calendar", "reminder", "todo", "to-do",
+        "note", "email", "spotify", "music", "song", "timer", "alarm",
+        "meeting", "volume", "brightness", "battery", "safari", "chrome",
+    ]
+
+    /// True when a drawing is already visible on screen and the user asks a follow-up that
+    /// should sketch new marks on top of the existing diagram rather than wiping it.
+    public static func shouldContinueVisualExplain(_ utterance: String, hasActiveDrawing: Bool) -> Bool {
+        guard hasActiveDrawing else { return false }
+        let trimmed = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let lower = trimmed.lowercased()
+        if nonVisualPrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
+        if followUpNonVisualKeywords.contains(where: { lower.contains($0) }) { return false }
+        return followUpLeads.contains(where: { lower.hasPrefix($0) })
+    }
+
     /// System prompt guiding any Zeus brain (Claude, OpenAI, Gemini, Ollama, Any LLM) to emit
-    /// streaming NDJSON visual explanation beats drawn live on Zeus's transparent whiteboard.
-    public static func systemPrompt(for utterance: String, screenHint: String? = nil) -> String {
+    /// streaming NDJSON visual explanation beats drawn live in Excalidraw/HeyClicky hand-drawn style.
+    public static func systemPrompt(
+        for utterance: String,
+        screenHint: String? = nil,
+        continuingTitle: String? = nil,
+        existingMarks: [String] = []
+    ) -> String {
         var lines = [
-            "You are Zeus explaining a concept live on a transparent on-screen whiteboard while speaking aloud.",
-            "Output ONLY newline-delimited JSON objects (NDJSON), one beat per line, 3 to 5 beats total. No markdown fences, no commentary outside JSON.",
+            "You are Zeus sketching a clear, Excalidraw-style hand-drawn explanation live over the user's screen while speaking aloud.",
+            "Output ONLY newline-delimited JSON objects (NDJSON), one beat per line, 3 to 5 beats total (or 2 to 3 beats for a follow-up). No markdown fences, no prose outside JSON.",
             "Each line has the shape:",
-            #"{"title":"Short Title (first line only)","say":"One clear, engaging spoken sentence for this step.","marks":[...]}"#,
-            "Each mark in `marks` (1 to 5 marks per beat, up to 24 total) uses normalized screen coordinates in [0.12, 0.88] (keep top y >= 0.14 clear of the notch and bottom y <= 0.84 clear of the dock):",
-            "- `id`: short unique lowercase ascii id (e.g. `wing`, `lift-arrow`, `lbl-lift`).",
-            "- `kind`: one of `path` (curved/freehand outline via `points`), `arrow` (vector/flow via `points`), `line`, `rectangle`, `ellipse`, `diamond`, `ring`, `label`, `badge`, `pill`, `card`, `connector` (`fromID` + `toID`).",
-            "- For `path`, `arrow`, `line`: provide `points`: `[[x1,y1],[x2,y2],...]` (use 4-8 points for smooth curves like wings, waves, arcs, trajectories).",
-            "- For `rectangle`, `ellipse`, `diamond`, `card`: provide `x`, `y`, `w`, `h` (top-left origin + width/height).",
-            "- For `ring`: provide `x`, `y`, `radius` (in points, 18-60).",
-            "- For `label`, `badge`, `pill`, `card`: provide concise `text` (<= 60 chars) placed cleanly beside its graphic without overlapping other labels.",
-            "- `color`: one of `blue`, `cyan`, `green`, `orange`, `red`, `purple`, `white` (color-code distinct forces/concepts).",
-            "- Optional: `dashed` (bool), `roughness` (0..1, default 0.45), `fillOpacity` (0..0.3), `lineWidth` (2..5), `revealMs` (350..900), `pulse` (bool).",
-            "Draw genuine, spatially accurate diagrams (e.g. curved airfoil + airflow streamlines + Lift/Weight/Thrust/Drag arrows for flight; layered boxes + arrows for architectures; curves + labeled axes for physics). Never output generic placeholder text.",
+            #"{"title":"Short Title (first line only)","say":"One crisp, engaging spoken sentence for this beat.","marks":[...]}"#,
+            "Each mark in `marks` (1 to 7 marks per beat, up to 34 total) uses normalized screen coordinates in [0.12, 0.88] (keep top y >= 0.16 clear of the notch and bottom y <= 0.84 clear of the dock):",
+            "- `id`: short unique lowercase ascii id (e.g. `wing`, `airflow-top`, `lift-arrow`, `lbl-lift`).",
+            "- `kind`: `path` (curved silhouette or freehand sketch via `points`), `arrow` (curved or straight open-chevron vector via `points`), `line`, `rectangle`, `ellipse`, `diamond`, `ring` (hand-drawn circle highlight), `label` (clean floating handwritten callout), `pill` (short force/step tag), `card` (at most 1 concise takeaway card placed in a clean corner margin), `connector` (`fromID` + `toID`).",
+            "- Smooth hand-drawn curves: for `path` and curved `arrow`, supply 6 to 12 well-spaced `points` (`[[x1,y1],[x2,y2],...]`) because Zeus smoothly interpolates them into organic ink curves (for example, a curved cambered wing airfoil, sweeping airflow streamlines with `dashed:true`, arcs, waves, circuits, or cells).",
+            "- Layout craft: place one big, unmistakable hero sketch in the spacious center (`x: 0.20..0.76, y: 0.24..0.76`), use bold color-coded `arrow`s (`lineWidth: 3.5..4.5`) for forces/flows, keep `label`s short (2 to 4 words) spaced cleanly apart so nothing overlaps, and if you include a `card`, put it cleanly in the bottom-right margin (`x: 0.68, y: 0.72, w: 0.22, h: 0.10`) so it never covers the drawing.",
+            "- `color`: `orange`, `blue`, `cyan`, `green`, `red`, `purple`, `white` (color-code distinct roles: e.g. orange for subject, cyan/blue for airflow or inputs, green for lift/output, red for drag/gravity/resistance, purple for core mechanism).",
+            "- Optional: `dashed` (bool, great for airflow/motion paths), `roughness` (0.35..0.75, default 0.52), `fillOpacity` (0..0.28, adds Excalidraw diagonal hachure shading inside closed shapes), `lineWidth` (2.5..5), `revealMs` (420..880), `pulse` (bool for key force/focus).",
+            "Compact single-beat example:",
+            #"{"title":"How Wings Create Lift","say":"A curved wing speeds air over the top and pushes air downward.","marks":[{"id":"wing","kind":"path","points":[[0.26,0.54],[0.34,0.44],[0.48,0.42],[0.64,0.47],[0.74,0.53],[0.60,0.55],[0.40,0.56],[0.26,0.54]],"color":"orange","fillOpacity":0.22,"lineWidth":3.8},{"id":"flow-top","kind":"arrow","points":[[0.16,0.48],[0.30,0.37],[0.48,0.34],[0.68,0.39],[0.82,0.48]],"color":"cyan","dashed":true,"lineWidth":2.8},{"id":"lbl-fast","kind":"label","x":0.48,"y":0.29,"text":"Faster air = lower pressure","color":"cyan"}]}"#,
         ]
+        if let continuingTitle, !continuingTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("FOLLOW-UP MODE: You are building on top of the existing on-screen drawing titled \"\(continuingTitle)\". Keep coordinates harmonious with the existing diagram and ONLY emit new marks with fresh unique ids.")
+            if !existingMarks.isEmpty {
+                lines.append("Existing marks already on screen: \(existingMarks.joined(separator: ", "))")
+            }
+        }
         if let screenHint, !screenHint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lines.append("Optional context visible on screen: \(screenHint.prefix(300))")
         }
@@ -335,10 +370,11 @@ public enum WhiteboardExplainProtocol {
         let toID = (dict["toID"] as? String) ?? (dict["to"] as? String)
         let color = (dict["color"] as? String) ?? (dict["stroke"] as? String) ?? "blue"
         let dashed = (dict["dashed"] as? Bool) ?? false
-        let roughness = number(dict["roughness"]) ?? 0.45
+        let roughness = number(dict["roughness"]) ?? 0.52
         let fillOpacity = number(dict["fillOpacity"]) ?? 0
-        let lineWidth = number(dict["lineWidth"]) ?? 3.0
-        let revealMs = Int(number(dict["revealMs"]) ?? 520)
+        let lineWidth = number(dict["lineWidth"]) ?? 3.2
+        let rawReveal = number(dict["revealMs"]) ?? 560
+        let revealMs = Int(min(max(rawReveal, 240), 1400).rounded())
         let pulse = (dict["pulse"] as? Bool) ?? false
 
         if [.arrow, .line, .path, .ink, .underline].contains(kind), points.count < 2 { return nil }
@@ -405,11 +441,11 @@ public enum WhiteboardExplainProtocol {
     }
 
     private static func sanitizeID(_ raw: String, fallback: String) -> String {
-        let allowed = raw.lowercased().unicodeScalars.filter {
-            CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_"
+        let asciiBytes = raw.lowercased().utf8.filter { byte in
+            (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 95
         }
-        let clean = String(String.UnicodeScalarView(allowed)).prefix(40)
-        return clean.isEmpty ? fallback : String(clean)
+        let clean = String(decoding: asciiBytes.prefix(40), as: UTF8.self)
+        return clean.isEmpty ? fallback : clean
     }
 
     private static func stableSeed(_ id: String) -> UInt64 {

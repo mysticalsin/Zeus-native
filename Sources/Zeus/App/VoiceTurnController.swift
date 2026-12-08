@@ -293,12 +293,18 @@ final class VoiceTurnController {
     }
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
-    func clearDrawingForNewTurn() {
+    /// Pass `preserveWhiteboard: true` when starting a new voice press so the user can ask a
+    /// follow-up that builds on top of the drawing already visible on screen.
+    func clearDrawingForNewTurn(preserveWhiteboard: Bool = false) {
         explainReveal?.cancel()
         explainReveal = nil
         explainAudioStarts = []
         if WhiteboardExplainPresenter.shared.hasActiveSession {
-            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            if preserveWhiteboard {
+                WhiteboardExplainPresenter.shared.pausePendingForBargeIn()
+            } else {
+                WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            }
         }
         guard drawActive else { return }
         drawActive = false
@@ -416,7 +422,8 @@ final class VoiceTurnController {
     func press(builtinCue: Bool = true) -> Bool {
         speechGeneration = speech.noteKeyDown(path: .talkHold)
         // A press during a live turn (a hands-free or wake turn) cuts in and restarts the capture.
-        clearDrawingForNewTurn()
+        // Keep an existing whiteboard drawing visible so follow-ups can sketch right on top of it.
+        clearDrawingForNewTurn(preserveWhiteboard: true)
         ExplanationAudioArbitration.yieldToNewCapture()
         // A new press always interrupts whatever ZEUS was doing.
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
@@ -616,7 +623,7 @@ final class VoiceTurnController {
     /// voice turn at once. "Hey Zeus" alone opens a hands-free turn that ends when you stop talking.
     func wakeTurn(request: String) {
         guard !listening else { return }
-        clearDrawingForNewTurn()
+        clearDrawingForNewTurn(preserveWhiteboard: true)
         wakeConversationActive = true
         buddy.call()
         let request = Self.dropWakeEchoes(request.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -938,7 +945,10 @@ final class VoiceTurnController {
         // An explain request is words plus a drawing plan. Drop any speculative model run first.
         if ExplainShowcase.blocksModelRace(transcript)
             || VoiceVisualExplainRouter.handles(transcript)
-            || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
+            || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript)
+            || WhiteboardExplainProtocol.shouldContinueVisualExplain(
+                transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
+            ) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -1222,8 +1232,11 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
-        if WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
-            if let visual = await runVisualExplainTurn(transcript: transcript, speak: speak) {
+        let continuingWhiteboard = WhiteboardExplainProtocol.shouldContinueVisualExplain(
+            transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
+        )
+        if continuingWhiteboard || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
+            if let visual = await runVisualExplainTurn(transcript: transcript, speak: speak, continuing: continuingWhiteboard) {
                 return visual
             }
         }
@@ -1839,7 +1852,7 @@ final class VoiceTurnController {
     /// Live HeyClicky-style visual explanation: streams structured NDJSON beats from Zeus's active
     /// brain directly onto `WhiteboardGlassOverlay`, animating each stroke in sync with `Speaker`.
     /// Returns `nil` only when no brain is available or the call fails before producing output.
-    private func runVisualExplainTurn(transcript: String, speak: Bool) async -> TurnResult? {
+    private func runVisualExplainTurn(transcript: String, speak: Bool, continuing: Bool = false) async -> TurnResult? {
         guard !TopBarStyle.isSnapshot else { return nil }
         let taskKind = RouterTask.classify(transcript)
         let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
@@ -1855,7 +1868,13 @@ final class VoiceTurnController {
         var raced = ordered.filter { fastSet.contains($0.engine) }
         if raced.isEmpty { raced = Array(ordered.prefix(2)) }
 
-        let system = WhiteboardExplainProtocol.systemPrompt(for: transcript)
+        let priorTitle = continuing ? WhiteboardExplainPresenter.shared.activeTitle : nil
+        let priorMarks = continuing ? WhiteboardExplainPresenter.shared.activeMarkSummaries() : []
+        let system = WhiteboardExplainProtocol.systemPrompt(
+            for: transcript,
+            continuingTitle: priorTitle,
+            existingMarks: priorMarks
+        )
         let turnID = currentTurn ?? UUID()
         let request = BrainRequest(
             turn: turnID,
@@ -1871,9 +1890,8 @@ final class VoiceTurnController {
         )
 
         let speaksNow = speak && SettingsStore.shared.bool("voice.speakReplies")
-        var parser = WhiteboardExplainStreamParser(
-            fallbackTitle: String(transcript.prefix(48)).trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        let fallbackTitle = priorTitle ?? String(transcript.prefix(48)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var parser = WhiteboardExplainStreamParser(fallbackTitle: fallbackTitle)
         var sessionGen: UInt64?
         var emittedCount = 0
         var winnerID: String?
@@ -1886,7 +1904,7 @@ final class VoiceTurnController {
             callbacks: FastRaceRun.Callbacks(
                 filler: { [weak self] in
                     guard speaksNow, let self, self.currentTurn == turnID else { return }
-                    self.buddy.showCaption("Drawing that out...")
+                    self.buddy.showCaption(continuing ? "Adding that to the sketch..." : "Sketching that out...")
                 },
                 tierFailed: { id, text in
                     BrainLatencyBook.shared.recordFailure(id)
@@ -1911,12 +1929,17 @@ final class VoiceTurnController {
                     if let existing = sessionGen {
                         gen = existing
                     } else {
-                        clearDrawingForNewTurn()
-                        let started = WhiteboardExplainPresenter.shared.beginSession(title: parser.title)
+                        clearDrawingForNewTurn(preserveWhiteboard: continuing)
+                        buddy.idle()
+                        let started = WhiteboardExplainPresenter.shared.beginSession(
+                            title: priorTitle ?? parser.title,
+                            buddy: buddy,
+                            keepExisting: continuing
+                        )
                         sessionGen = started
                         gen = started
                     }
-                    if let beatTitle = beat.title, !beatTitle.isEmpty {
+                    if !continuing, let beatTitle = beat.title, !beatTitle.isEmpty {
                         WhiteboardExplainPresenter.shared.updateTitle(beatTitle, generation: gen)
                     }
                     WhiteboardExplainPresenter.shared.enqueueBeat(
@@ -1932,7 +1955,12 @@ final class VoiceTurnController {
             }
         } catch {
             if Task.isCancelled {
-                WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+                if continuing {
+                    WhiteboardExplainPresenter.shared.pausePendingForBargeIn()
+                } else {
+                    WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+                }
+                buddy.idle()
                 return TurnResult(cancelled: true)
             }
             VoiceLog.logContent("route", error.localizedDescription, prefix: "visual-explain race failed: ")
@@ -1942,7 +1970,12 @@ final class VoiceTurnController {
         }
 
         guard !Task.isCancelled else {
-            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            if continuing {
+                WhiteboardExplainPresenter.shared.pausePendingForBargeIn()
+            } else {
+                WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            }
+            buddy.idle()
             return TurnResult(cancelled: true)
         }
 
@@ -1951,12 +1984,19 @@ final class VoiceTurnController {
             if let existing = sessionGen {
                 gen = existing
             } else {
-                clearDrawingForNewTurn()
-                let started = WhiteboardExplainPresenter.shared.beginSession(title: plan.title)
+                clearDrawingForNewTurn(preserveWhiteboard: continuing)
+                buddy.idle()
+                let started = WhiteboardExplainPresenter.shared.beginSession(
+                    title: priorTitle ?? plan.title,
+                    buddy: buddy,
+                    keepExisting: continuing
+                )
                 sessionGen = started
                 gen = started
             }
-            WhiteboardExplainPresenter.shared.updateTitle(plan.title, generation: gen)
+            if !continuing {
+                WhiteboardExplainPresenter.shared.updateTitle(plan.title, generation: gen)
+            }
             if emittedCount < plan.beats.count {
                 for index in emittedCount..<plan.beats.count {
                     WhiteboardExplainPresenter.shared.enqueueBeat(
@@ -1977,7 +2017,7 @@ final class VoiceTurnController {
                 )
             }
             let spoken = plan.spokenText
-            VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count)")
+            VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count) continuing=\(continuing)")
             buddy.showCaption(Self.captionTail(spoken))
             buddy.hideCaption()
             remember(transcript, spoken)
@@ -1991,7 +2031,8 @@ final class VoiceTurnController {
             .replacingOccurrences(of: "```", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanedProse.isEmpty && !cleanedProse.hasPrefix("{") {
-            WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
+            if !continuing { WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true) }
+            buddy.idle()
             if speaksNow { say(cleanedProse) }
             buddy.showCaption(Self.captionTail(cleanedProse))
             buddy.hideCaption()

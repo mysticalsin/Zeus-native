@@ -50,6 +50,7 @@ final class BuddyController: NSObject {
 
     private var flight: ActiveFlight?
     private var pointing: Pointing?
+    private var drawingTarget: CGPoint?
     private var strikeStart: CFTimeInterval?
     private var follow = CompanionSpring()
     private var ring = RingSession()
@@ -108,6 +109,7 @@ final class BuddyController: NSObject {
     }
 
     func stop() {
+        drawingTarget = nil
         NotificationCenter.default.removeObserver(self)
         displayLink?.invalidate()
         displayLink = nil
@@ -258,9 +260,35 @@ final class BuddyController: NSObject {
         link.isPaused = false
     }
 
-    func listen() { wake(); resetPointing(); model.mode = .listening; AvatarStatus.shared.set(\.turn, .listening) }
+    func listen() { drawingTarget = nil; wake(); resetPointing(); model.mode = .listening; AvatarStatus.shared.set(\.turn, .listening) }
     func think() { wake(); resetPointing(); model.audioLevel = nil; model.mode = .thinking; AvatarStatus.shared.set(\.turn, .thinking) }
-    func idle() { wake(); resetPointing(); model.audioLevel = nil; model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
+    func idle() { drawingTarget = nil; wake(); resetPointing(); model.audioLevel = nil; model.mode = .following; AvatarStatus.shared.set(\.turn, .idle) }
+
+    /// Smoothly steers the companion spark beside the active whiteboard pen tip while Zeus draws.
+    /// Decorative only: never moves the system cursor and respects `showPolicy` and Reduce Motion.
+    func glideWhileDrawing(to globalPoint: CGPoint) {
+        guard model.mode == .following, CompanionSpring.tracksPointer(showPolicy) else { return }
+        guard globalPoint.x.isFinite, globalPoint.y.isFinite else { return }
+        wake()
+        visibility.begin(.turn)
+        applyVisibility()
+        drawingTarget = clampedToScreen(CGPoint(x: globalPoint.x + 26, y: globalPoint.y + 22))
+        if Motion.reduced, let target = drawingTarget {
+            follow = CompanionSpring(position: target, velocity: .zero)
+            model.position = target
+        }
+    }
+
+    /// Releases the whiteboard drawing glide so Zeus smoothly returns beside the user's cursor.
+    func finishDrawingGlide() {
+        guard drawingTarget != nil else { return }
+        drawingTarget = nil
+        wake()
+        if model.mode == .following {
+            visibility.end(.turn, at: Date())
+            applyVisibility()
+        }
+    }
 
     /// The companion's current activity, for the post-task clear.
     func postTaskActivity() -> PostTaskStatusClear.Activity {
@@ -557,6 +585,7 @@ final class BuddyController: NSObject {
     }
 
     private func resetPointing() {
+        drawingTarget = nil
         headlessPointingReset?.cancel()
         headlessPointingReset = nil
         stopPointingClickMonitor()
@@ -613,7 +642,8 @@ final class BuddyController: NSObject {
     // MARK: Geometry
 
     private func followTarget() -> CGPoint {
-        CompanionSpring.rest(near: NSEvent.mouseLocation)
+        if let drawingTarget { return drawingTarget }
+        return CompanionSpring.rest(near: NSEvent.mouseLocation)
     }
 
     private func clampedToScreen(_ point: CGPoint) -> CGPoint {
@@ -636,6 +666,7 @@ final class BuddyController: NSObject {
     // MARK: Windows
 
     @objc private func screensChanged() {
+        drawingTarget = nil
         let next = presentMapper().displays
         if flight != nil || pointing != nil {
             let geometry = CompanionPointingGeometry(flight: flight?.curve, target: pointing?.target,

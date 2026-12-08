@@ -454,18 +454,50 @@ enum ExplanationCanvasPainter {
             let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
                                    dash: dashed ? [6, 5] : [])
             if item.reveal <= 0 { continue }
+            let seed = Self.stableSeed(object.id)
             if !item.linePoints.isEmpty {
                 let revealFraction = (layout.reduceMotion && isFlowArrow) ? 1.0 : item.reveal
-                let visible = ExplanationCanvasLayout.revealed(item.linePoints, fraction: revealFraction)
-                ctx.stroke(ExplanationCanvasLayout.polyline(visible), with: .color(stroke), style: style)
-                if isFlowArrow, visible.count >= 2 {
-                    let tip = visible[visible.count - 1], before = visible[visible.count - 2]
-                    let angle = atan2(tip.y - before.y, tip.x - before.x)
-                    let length = min(hypot(tip.x - before.x, tip.y - before.y), max(8, min(18, width * 3)))
-                    var head = Path(); head.move(to: tip)
-                    head.addLine(to: CGPoint(x: tip.x - length * cos(angle - 0.45), y: tip.y - length * sin(angle - 0.45)))
-                    head.addLine(to: CGPoint(x: tip.x - length * cos(angle + 0.45), y: tip.y - length * sin(angle + 0.45)))
-                    head.closeSubpath(); ctx.fill(head, with: .color(stroke))
+                let boardPoints = item.linePoints.map { WhiteboardPoint(x: Double($0.x), y: Double($0.y)) }
+                let smoothedBase = boardPoints.count >= 3 && boardPoints.count <= 28
+                    ? WhiteboardHandDrawn.smoothPolyline(boardPoints, samplesPerSegment: 5)
+                    : boardPoints
+                let primaryFull = WhiteboardSketch.stroke(smoothedBase, seed: seed, roughness: 0.38, weight: Double(width))
+                let visiblePrimary = WhiteboardMotion.prefix(primaryFull, fraction: revealFraction)
+                if visiblePrimary.count >= 2 {
+                    let primaryPath = Self.smoothPath(visiblePrimary)
+                    ctx.stroke(primaryPath, with: .color(stroke), style: style)
+                    let secondFull = WhiteboardHandDrawn.secondaryStroke(smoothedBase, seed: seed, roughness: 0.38, weight: Double(width))
+                    let visibleSecond = WhiteboardMotion.prefix(secondFull, fraction: revealFraction)
+                    if visibleSecond.count >= 2 {
+                        let secondStyle = StrokeStyle(lineWidth: max(0.8, width * 0.62), lineCap: .round, lineJoin: .round,
+                                                      dash: dashed ? [6, 5] : [])
+                        ctx.stroke(Self.smoothPath(visibleSecond), with: .color(stroke.opacity(0.46)), style: secondStyle)
+                    }
+                    if isFlowArrow, let tip = visiblePrimary.last {
+                        var totalLength = 0.0
+                        for idx in 1..<visiblePrimary.count {
+                            totalLength += whiteboardDistance(visiblePrimary[idx - 1], visiblePrimary[idx])
+                        }
+                        var before = visiblePrimary[visiblePrimary.count - 2]
+                        let lookbackTarget = max(12.0, Double(width) * 3.0)
+                        for idx in stride(from: visiblePrimary.count - 2, through: 0, by: -1) {
+                            let candidate = visiblePrimary[idx]
+                            if whiteboardDistance(candidate, tip) >= lookbackTarget {
+                                before = candidate
+                                break
+                            }
+                            before = candidate
+                        }
+                        let wings = WhiteboardHandDrawn.openArrowhead(
+                            tip: tip, before: before, width: Double(width), seed: seed, roughness: 0.42, shaftLength: totalLength)
+                        let headStyle = StrokeStyle(lineWidth: max(1.0, width), lineCap: .round, lineJoin: .round)
+                        if wings.left.count >= 2 {
+                            ctx.stroke(Self.smoothPath(wings.left), with: .color(stroke), style: headStyle)
+                        }
+                        if wings.right.count >= 2 {
+                            ctx.stroke(Self.smoothPath(wings.right), with: .color(stroke), style: headStyle)
+                        }
+                    }
                 }
             } else if kind == .chart || kind == .timeline {
                 drawData(item, context: &ctx)
@@ -488,7 +520,24 @@ enum ExplanationCanvasPainter {
                         ctx.fill(item.path, with: .color(fill.opacity(kind == .highlight ? 0.24 : [.point, .badge].contains(kind) ? 0.85 : 0.14)))
                     }
                 }
-                ctx.stroke(item.path.trimmedPath(from: 0, to: item.reveal), with: .color(stroke), style: style)
+                if kind == .ring, item.bounds.width > 4, item.bounds.height > 4 {
+                    let ringRect = WhiteboardRect(x: Double(item.bounds.minX), y: Double(item.bounds.minY),
+                                                  width: Double(item.bounds.width), height: Double(item.bounds.height))
+                    let loop = WhiteboardHandDrawn.sketchyEllipse(in: ringRect, seed: seed, roughness: 0.45, samples: 40)
+                    let revealedLoop = WhiteboardMotion.prefix(loop, fraction: item.reveal)
+                    if revealedLoop.count >= 2 {
+                        ctx.stroke(Self.smoothPath(revealedLoop), with: .color(stroke), style: style)
+                    }
+                    let secondLoop = WhiteboardHandDrawn.secondaryStroke(loop, seed: seed, roughness: 0.42, weight: Double(width))
+                    let revealedSecond = WhiteboardMotion.prefix(secondLoop, fraction: item.reveal)
+                    if revealedSecond.count >= 2 {
+                        let secondStyle = StrokeStyle(lineWidth: max(0.8, width * 0.62), lineCap: .round, lineJoin: .round,
+                                                      dash: dashed ? [6, 5] : [])
+                        ctx.stroke(Self.smoothPath(revealedSecond), with: .color(stroke.opacity(0.46)), style: secondStyle)
+                    }
+                } else {
+                    ctx.stroke(item.path.trimmedPath(from: 0, to: item.reveal), with: .color(stroke), style: style)
+                }
                 if [.card, .badge].contains(kind), let text = object.text {
                     let ink: Color = captionPlate ? .white : .primary
                     ctx.draw(Text(text).font(.system(size: kind == .badge ? 12 : 14, weight: captionPlate ? .semibold : .medium))
@@ -505,6 +554,33 @@ enum ExplanationCanvasPainter {
                          in: label.insetBy(dx: 8, dy: 6))
             }
         }
+    }
+
+    private static func stableSeed(_ id: String) -> UInt64 {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in id.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return max(1, hash)
+    }
+
+    private static func smoothPath(_ points: [WhiteboardPoint]) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+        let cg = points.map { CGPoint(x: $0.x, y: $0.y) }
+        path.move(to: cg[0])
+        if cg.count == 2 {
+            path.addLine(to: cg[1])
+            return path
+        }
+        for index in 1..<(cg.count - 1) {
+            let current = cg[index]
+            let next = cg[index + 1]
+            path.addQuadCurve(to: CGPoint(x: (current.x + next.x) * 0.5, y: (current.y + next.y) * 0.5), control: current)
+        }
+        if let last = cg.last { path.addLine(to: last) }
+        return path
     }
 
     /// All data arithmetic is in `ExplanationChartMath`; this only chooses what to draw.

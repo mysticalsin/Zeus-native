@@ -401,6 +401,7 @@ public struct WhiteboardPresentedMark: Equatable, Sendable {
     public var id: String
     public var kind: WhiteboardMarkKind
     public var points: [WhiteboardPoint]
+    public var secondaryPoints: [WhiteboardPoint]
     public var bounds: WhiteboardRect
     public var text: String
     public var stroke: String
@@ -411,13 +412,20 @@ public struct WhiteboardPresentedMark: Equatable, Sendable {
     public var fillOpacity: Double
     public var arrow: Bool
     public var accessibleDescription: String
+    public var reveal: Double
+    public var roughness: Double
+    public var seed: UInt64
 
-    public init(id: String, kind: WhiteboardMarkKind, points: [WhiteboardPoint], bounds: WhiteboardRect,
+    public init(id: String, kind: WhiteboardMarkKind, points: [WhiteboardPoint],
+                secondaryPoints: [WhiteboardPoint] = [],
+                bounds: WhiteboardRect,
                 text: String, stroke: String, fill: String, lineWidth: Double, dashed: Bool,
-                opacity: Double, fillOpacity: Double, arrow: Bool, accessibleDescription: String) {
+                opacity: Double, fillOpacity: Double, arrow: Bool, accessibleDescription: String,
+                reveal: Double = 1.0, roughness: Double = 0.0, seed: UInt64 = 1) {
         self.id = id
         self.kind = kind
         self.points = points
+        self.secondaryPoints = secondaryPoints
         self.bounds = bounds
         self.text = text
         self.stroke = stroke
@@ -428,6 +436,9 @@ public struct WhiteboardPresentedMark: Equatable, Sendable {
         self.fillOpacity = fillOpacity
         self.arrow = arrow
         self.accessibleDescription = accessibleDescription
+        self.reveal = reveal
+        self.roughness = roughness
+        self.seed = seed
     }
 }
 
