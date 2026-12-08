@@ -139,10 +139,11 @@ public enum ZeusCLI {
       zeus voice render "<text>" --out <p> render TTS audio to a WAV file
       zeus voice studio <subcommand>       list, search, design, remix, use, or delete Gemini 3.8 voices
       zeus voice live <start|stop|send|status>  control Gemini 3.8 Live bidirectional voice session
-      zeus stt status                      show active STT engine, language, smart cleanup & ready engines
+      zeus stt status                      show active STT engine, preferred engine, language, smart cleanup & ready engines
       zeus stt listen [--seconds N] [opts] capture mic speech and return only the transcript
       zeus stt file <audio-path> [opts]    transcribe an audio file with Zeus's STT engine and return text
       zeus stt set [options]               set STT engine, language, voice-turn routing, or Gemini smart cleanup
+      zeus stt download [engine]           download/prepare a local STT engine (default: configured engine, e.g. whisperkit)
       zeus utility <list|action ...>       run Zeus Mac utilities (dark-mode, keep-awake, mic-mute, ocr, ports, notch...)
       zeus settings <list|get|set ...>     read or update non-privileged Zeus preferences (brain, voice, dictation)
       zeus status                          is ZEUS up, which brain and voice, what is running
@@ -279,8 +280,8 @@ public enum ZeusCLI {
             }
         case .stt:
             let sub = rest.first?.lowercased() ?? ""
-            guard ["status", "listen", "file", "set"].contains(sub) else {
-                throw ZeusCLIError.usage("stt takes status, listen, file <path>, or set")
+            guard ["status", "listen", "file", "set", "download"].contains(sub) else {
+                throw ZeusCLIError.usage("stt takes status, listen, file <path>, set, or download [engine]")
             }
             if sub == "file", rest.count < 2 {
                 throw ZeusCLIError.usage("stt file needs an audio path")
@@ -314,7 +315,7 @@ public enum ZeusCLI {
         // Up to 25 steps, each a short brain call, plus time for Tony to approve risky steps.
         case .browse: 1_200
         case .listen: (seconds ?? 6) + 150
-        case .stt: (seconds ?? 6) + 120
+        case .stt: rest.first?.lowercased() == "download" ? 600 : (seconds ?? 6) + 120
         case .voice: 90
         // Opening a terminal is quick; research waits for the whole report.
         case .code, .term: 20
@@ -364,6 +365,9 @@ public enum ZeusCLI {
             }
             payload = ZeusSubcommandPayload(subcommand: sub, fields: fields)
             return payload.encode()
+        }
+        if sub == "download" {
+            return ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "engine").encode()
         }
         return ZeusSubcommandPayload.fromCLITokens(tokens).encode()
     }

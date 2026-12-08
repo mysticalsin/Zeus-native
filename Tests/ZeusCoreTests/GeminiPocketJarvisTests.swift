@@ -95,6 +95,20 @@ struct GeminiPocketJarvisTests {
         #expect(sttFilePayload.fields["path"] == "/tmp/my clip.wav")
         #expect(sttFilePayload.fields["diarize"] == "on")
 
+        let sttDownloadDefault = try ZeusCLI.parse(["stt", "download"])
+        #expect(sttDownloadDefault.timeout == 600)
+        let sttDownloadDefaultCmd = try #require(sttDownloadDefault.command)
+        #expect(sttDownloadDefaultCmd.op == .stt)
+        let sttDownloadDefaultPayload = ZeusSubcommandPayload.decode(try #require(sttDownloadDefaultCmd.text))
+        #expect(sttDownloadDefaultPayload.subcommand == "download")
+        #expect(sttDownloadDefaultPayload.fields["engine"] == nil)
+
+        let sttDownloadNamed = try ZeusCLI.parse(["stt", "download", "whisperkit"])
+        #expect(sttDownloadNamed.timeout == 600)
+        let sttDownloadNamedPayload = ZeusSubcommandPayload.decode(try #require(sttDownloadNamed.command?.text))
+        #expect(sttDownloadNamedPayload.subcommand == "download")
+        #expect(sttDownloadNamedPayload.fields["engine"] == "whisperkit")
+
         let util = try ZeusCLI.parse(["utility", "brightness", "70"])
         let utilCmd = try #require(util.command)
         #expect(utilCmd.op == .utility)
@@ -136,6 +150,7 @@ struct GeminiPocketJarvisTests {
         #expect(CLIGate.isSensitive(op: .stt, debugSubcommand: "listen", argument: ""))
         #expect(CLIGate.isSensitive(op: .stt, debugSubcommand: "file", argument: ""))
         #expect(CLIGate.isSensitive(op: .stt, debugSubcommand: "set", argument: ""))
+        #expect(CLIGate.isSensitive(op: .stt, debugSubcommand: "download", argument: ""))
 
         #expect(!CLIGate.isSensitive(op: .utility, debugSubcommand: "list", argument: ""))
         #expect(CLIGate.isSensitive(op: .utility, debugSubcommand: "dark-mode", argument: ""))
@@ -148,6 +163,7 @@ struct GeminiPocketJarvisTests {
         #expect(CLIGate.startsCapture(op: .stt, debugSubcommand: "file"))
         #expect(!CLIGate.startsCapture(op: .stt, debugSubcommand: "status"))
         #expect(!CLIGate.startsCapture(op: .stt, debugSubcommand: "set"))
+        #expect(!CLIGate.startsCapture(op: .stt, debugSubcommand: "download"))
         #expect(CLIGate.startsCapture(op: .voice, debugSubcommand: "live"))
         #expect(!CLIGate.startsCapture(op: .voice, debugSubcommand: "speak"))
         #expect(CLIGate.startsCapture(op: .utility, debugSubcommand: "ocr"))
@@ -387,6 +403,21 @@ struct GeminiPocketJarvisTests {
         #expect(settingsPayload.subcommand == "set")
         #expect(settingsPayload.fields["key"] == "dictation.engine")
         #expect(settingsPayload.fields["value"] == "whisperkit")
+
+        // 9. zeus_stt_config download dispatches stt download with speak == false
+        let sttDownloadReq = try jsonLine(.object([
+            "jsonrpc": .string("2.0"), "id": .number(18), "method": .string("tools/call"),
+            "params": .object([
+                "name": .string("zeus_stt_config"),
+                "arguments": .object(["action": .string("download"), "engine": .string("whisperkit")]),
+            ]),
+        ]))
+        _ = server.handle(sttDownloadReq)
+        #expect(seen.last?.op == .stt)
+        #expect(seen.last?.speak == false)
+        let sttDownloadPayload = ZeusSubcommandPayload.decode(try #require(seen.last?.text))
+        #expect(sttDownloadPayload.subcommand == "download")
+        #expect(sttDownloadPayload.fields["engine"] == "whisperkit")
     }
 
     @Test func mcpServerBlocksRecursionDuringInternalZeusTurns() throws {

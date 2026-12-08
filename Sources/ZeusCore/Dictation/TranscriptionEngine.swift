@@ -347,3 +347,142 @@ public enum EnginePlaceReadout {
         return "\(head) \(extra)"
     }
 }
+
+/// Shared STT engine resolution for `zeus stt status`, `zeus stt file`, `zeus stt listen`, and `zeus status`.
+/// Guarantees that status reporting and CLI transcription always agree on which engine will actually run.
+public enum CLISTTEngineResolution {
+    public enum Decision: Equatable, Sendable {
+        case run(engine: TranscriptionEngineKind, fallbackFrom: TranscriptionEngineKind?)
+        case unavailable(engine: TranscriptionEngineKind, reason: String)
+    }
+
+    /// Resolves which STT engine should run for a CLI request.
+    /// - When `requested` is explicit (`--engine <name>`), never silently substitutes another engine:
+    ///   succeeds only if `requested` is ready (`.apple` always counts as ready), else fails with an
+    ///   accurate engine-specific message.
+    /// - When `requested` is `nil`, uses `preferred` if ready, otherwise falls back across ready local
+    ///   engines in `EngineSelection.fallbackOrder` (ending at `.apple`, never falling back to cloud).
+    public static func resolve(
+        requested: TranscriptionEngineKind?,
+        preferred: TranscriptionEngineKind,
+        ready: Set<TranscriptionEngineKind>,
+        appleAnalyzerSupported: Bool = true
+    ) -> Decision {
+        var readySet = ready
+        readySet.insert(.apple)
+
+        if let requested {
+            if readySet.contains(requested) {
+                return .run(engine: requested, fallbackFrom: nil)
+            }
+            return .unavailable(
+                engine: requested,
+                reason: notReadyMessage(for: requested, appleAnalyzerSupported: appleAnalyzerSupported)
+            )
+        }
+
+        if readySet.contains(preferred) {
+            return .run(engine: preferred, fallbackFrom: nil)
+        }
+
+        let fallback = EngineSelection.fallbackOrder.first { readySet.contains($0) } ?? .apple
+        return .run(engine: fallback, fallbackFrom: preferred)
+    }
+
+    /// Honest, engine-specific message when an engine is not ready (local engines never mention API keys).
+    public static func notReadyMessage(
+        for kind: TranscriptionEngineKind,
+        appleAnalyzerSupported: Bool = true
+    ) -> String {
+        if kind.isCloud {
+            return "\(kind.title) needs its API key. Add it in Settings > Dictation or Settings > Voice first."
+        }
+        if kind == .appleAnalyzer && !appleAnalyzerSupported {
+            return "\(kind.title) requires macOS 26 or later."
+        }
+        if kind.needsDownload {
+            return "\(kind.title) is not downloaded yet. Run 'zeus stt download \(kind.rawValue)' or download it in Settings > Dictation first."
+        }
+        return "\(kind.title) is not ready on this Mac yet."
+    }
+
+    public static func preferenceStateLabel(
+        for kind: TranscriptionEngineKind,
+        ready: Set<TranscriptionEngineKind>,
+        appleAnalyzerSupported: Bool = true
+    ) -> String {
+        var readySet = ready
+        readySet.insert(.apple)
+        if readySet.contains(kind) { return "ready" }
+        if kind.isCloud { return "needs API key" }
+        if kind == .appleAnalyzer && !appleAnalyzerSupported { return "needs macOS 26+" }
+        return "not downloaded"
+    }
+
+    /// Key-value map for `zeus stt status`, reporting both the active effective engine and preferred engine state.
+    public static func statusFields(
+        preferred: TranscriptionEngineKind,
+        ready: Set<TranscriptionEngineKind>,
+        language: String,
+        forVoice: Bool,
+        geminiSmart: Bool,
+        appleAnalyzerSupported: Bool = true
+    ) -> [String: String] {
+        var readySet = ready
+        readySet.insert(.apple)
+        let orderedReady = TranscriptionEngineKind.allCases.filter { readySet.contains($0) }.map(\.rawValue)
+        let decision = resolve(
+            requested: nil,
+            preferred: preferred,
+            ready: readySet,
+            appleAnalyzerSupported: appleAnalyzerSupported
+        )
+        let effective: TranscriptionEngineKind
+        let fallbackFrom: TranscriptionEngineKind?
+        switch decision {
+        case .run(let engine, let origin):
+            effective = engine
+            fallbackFrom = origin
+        case .unavailable(let engine, _):
+            effective = engine
+            fallbackFrom = nil
+        }
+        let prefState = preferenceStateLabel(for: preferred, ready: readySet, appleAnalyzerSupported: appleAnalyzerSupported)
+        let activeLine = fallbackFrom.map { "\(effective.rawValue) (fallback from \($0.rawValue))" } ?? effective.rawValue
+        return [
+            "active engine": activeLine,
+            "engine": effective.rawValue,
+            "preferred engine": "\(preferred.rawValue) (\(prefState))",
+            "language": language,
+            "for voice turns": forVoice ? "on" : "off",
+            "gemini smart cleanup": geminiSmart ? "on" : "off",
+            "ready engines": orderedReady.joined(separator: ", "),
+        ]
+    }
+
+    /// One-line STT summary for `zeus status`.
+    public static func statusSummary(
+        preferred: TranscriptionEngineKind,
+        ready: Set<TranscriptionEngineKind>,
+        language: String,
+        appleAnalyzerSupported: Bool = true
+    ) -> String {
+        var readySet = ready
+        readySet.insert(.apple)
+        let decision = resolve(
+            requested: nil,
+            preferred: preferred,
+            ready: readySet,
+            appleAnalyzerSupported: appleAnalyzerSupported
+        )
+        guard case .run(let effective, let fallbackFrom) = decision else {
+            return "\(preferred.rawValue) (lang: \(language))"
+        }
+        guard let fallbackFrom else {
+            return "\(effective.rawValue) (lang: \(language))"
+        }
+        let prefState = preferenceStateLabel(for: fallbackFrom, ready: readySet, appleAnalyzerSupported: appleAnalyzerSupported)
+        return "\(effective.rawValue) (fallback; preferred \(fallbackFrom.rawValue) \(prefState), lang: \(language))"
+    }
+}
+

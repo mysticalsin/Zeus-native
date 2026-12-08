@@ -294,6 +294,11 @@ public struct ZeusControlMCPServer {
             if action == "status" {
                 return (ZeusCommand(op: .stt, text: "status"), 10)
             }
+            if action == "download" {
+                var fields: [String: String] = [:]
+                if let engine = str("engine") { fields["engine"] = engine }
+                return (ZeusCommand(op: .stt, text: ZeusSubcommandPayload(subcommand: "download", fields: fields).encode(), speak: false), 600)
+            }
             guard action == "set" else { return nil }
             var fields: [String: String] = [:]
             if let engine = str("engine") { fields["engine"] = engine }
@@ -470,9 +475,9 @@ public struct ZeusControlMCPServer {
         ),
         tool(
             "zeus_stt_config",
-            "Read or configure Zeus's Speech-to-Text (dictation & voice input) engine, language, voice-turn routing, and Gemini 3.5 Transcribe smart cleanup.",
+            "Read, configure, or download local models for Zeus's Speech-to-Text (dictation & voice input) engine, language, voice-turn routing, and Gemini 3.5 Transcribe smart cleanup.",
             properties: [
-                "action": strProp("One of: status, set."),
+                "action": strProp("One of: status, set, download."),
                 "engine": strProp("STT engine: parakeet, parakeet-ultra, whisperkit, whisper, apple-analyzer, apple, faster-whisper, gemini, openai, elevenlabs."),
                 "language": strProp("Language code (auto, en, fr, de, es, ...)."),
                 "for_voice": boolProp("Use the selected dictation engine for voice turns as well."),

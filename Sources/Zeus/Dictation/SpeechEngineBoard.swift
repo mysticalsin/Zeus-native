@@ -48,11 +48,20 @@ final class SpeechEngineBoard {
     func choose(pickerTitle title: String) {
         guard let kind = TranscriptionEngineKind.allCases.first(where: { pickerTitle($0) == title }) else { return }
         if kind == DictationSettings.shared.engine { return }
-        if case .ready = availability(kind) {
+        switch availability(kind) {
+        case .ready:
             DictationSettings.shared.engine = kind
             message = nil
-        } else {
-            message = "\(kind.title) is not ready. Download it or add its key on the Dictation page, then pick it."
+        case .needsKey:
+            message = "\(kind.title) needs its API key. Add it on the Dictation page, then pick it."
+        case .notDownloaded:
+            message = "\(kind.title) is not downloaded yet. Download it on the Dictation page, then pick it."
+        case .downloading:
+            message = "\(kind.title) is still downloading. Wait for it to finish, then pick it."
+        case .needsNewerMacOS:
+            message = "\(kind.title) requires macOS 26 or later."
+        case .unavailable(let reason):
+            message = reason.isEmpty ? "\(kind.title) is not available on this Mac." : reason
         }
     }
 

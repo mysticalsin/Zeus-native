@@ -15,6 +15,8 @@ struct BrowserAgentV2GuardsTests {
         defer { empty.removePersistentDomain(forName: suite) }
 
         #expect(SettingsCatalog.option("browserAgent.mode")?.defaultValue == FeatureSettings.browserAgentMode(defaults: empty).rawValue)
+        #expect(FeatureSettings.browserModeChoices == ["Auto", "Ask (read-only)", "Act", "Dev"])
+        #expect(SettingsCatalog.option("browserAgent.mode")?.choices == FeatureSettings.browserModeChoices)
         #expect(SettingsCatalog.option("browserAgent.planBeforeAct")?.defaultValue == String(FeatureSettings.browserAgentPlanBeforeAct(defaults: empty)))
         #expect(SettingsCatalog.option("browserAgent.watchesEnabled")?.defaultValue == String(FeatureSettings.browserAgentWatchesEnabled(defaults: empty)))
         #expect(FeatureSettings.browserAgentMode(defaults: empty) == .auto)

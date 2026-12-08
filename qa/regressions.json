@@ -11056,6 +11056,42 @@
         "file": "Tests/ZeusCoreTests/DecisionTests.swift",
         "function": "exhaustiveDecisionRouterTruthTableCoversAll216Combinations"
       }
+    },
+    {
+      "id": "REG-1526",
+      "failure": "zeus stt file and zeus stt listen failed when the default WhisperKit model was not downloaded yet instead of falling back to a ready local engine.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TranscriptionEngineTests.swift",
+        "function": "cliSTTResolutionFallsBackWhenPreferredLocalNotReady"
+      }
+    },
+    {
+      "id": "REG-1527",
+      "failure": "zeus stt status and zeus status listed an undownloaded preferred STT engine as active without showing the effective fallback engine and preferred readiness state.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TranscriptionEngineTests.swift",
+        "function": "cliSTTStatusReportsEffectiveEngineAndFallbackTruthfully"
+      }
+    },
+    {
+      "id": "REG-1528",
+      "failure": "Explicit unready local STT engine errors misleadingly told the user to add an API key instead of giving an engine-specific download or key instruction.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TranscriptionEngineTests.swift",
+        "function": "cliSTTResolutionFailsHonestlyOnExplicitUnreadyEngine"
+      }
     }
   ]
 }
