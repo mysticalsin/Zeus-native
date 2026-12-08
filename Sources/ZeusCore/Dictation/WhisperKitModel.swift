@@ -24,12 +24,64 @@ public struct WhisperKitModelStore: Sendable {
         root.appendingPathComponent("models/\(Self.repo)/openai_whisper-\(Self.variant)", isDirectory: true)
     }
 
+    /// True when the three compiled CoreML bundles exist as directories in `modelFolder`.
+    public var hasRequiredFolders: Bool {
+        Self.folderHasRequiredModels(modelFolder)
+    }
+
+    public static func folderHasRequiredModels(_ folder: URL) -> Bool {
+        let fm = FileManager.default
+        return requiredFolders.allSatisfy { name in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: folder.appendingPathComponent(name).path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+
+    /// Atomically stages a freshly downloaded model folder into `store.modelFolder` when HubApi
+    /// resolves a distinct canonical directory name, protecting against symlinks, overlapping paths,
+    /// dangling symlinks, and stale partial folders.
+    public static func syncDownloadedFolder(_ downloadedFolder: URL, into store: WhisperKitModelStore) throws {
+        guard !store.isDownloaded else { return }
+        let src = downloadedFolder.resolvingSymlinksInPath().standardizedFileURL
+        let dst = store.modelFolder.resolvingSymlinksInPath().standardizedFileURL
+        if src == dst { return }
+        let srcPrefix = src.path.hasSuffix("/") ? src.path : src.path + "/"
+        let dstPrefix = dst.path.hasSuffix("/") ? dst.path : dst.path + "/"
+        if srcPrefix.hasPrefix(dstPrefix) || dstPrefix.hasPrefix(srcPrefix) {
+            throw NSError(
+                domain: "WhisperKitModelStore",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Downloaded WhisperKit folder overlaps target model folder."]
+            )
+        }
+        guard folderHasRequiredModels(src) else { return }
+
+        let fm = FileManager.default
+        let parent = store.modelFolder.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".whisperkit-stage-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: staging) }
+        try fm.copyItem(at: src, to: staging)
+
+        // attributesOfItem uses lstat so dangling symlinks are detected alongside real files/dirs.
+        if let attrs = try? fm.attributesOfItem(atPath: store.modelFolder.path) {
+            let fileType = attrs[.type] as? FileAttributeType
+            if fileType == .typeDirectory {
+                _ = try fm.replaceItemAt(store.modelFolder, withItemAt: staging)
+            } else {
+                try fm.removeItem(at: store.modelFolder)
+                try fm.moveItem(at: staging, to: store.modelFolder)
+            }
+        } else {
+            try fm.moveItem(at: staging, to: store.modelFolder)
+        }
+    }
+
     /// Complete means the three CoreML models are there and a finished download left its marker
     /// (a cancelled or failed one has no marker, so it is never mistaken for ready).
     public var isDownloaded: Bool {
-        let fm = FileManager.default
-        return fm.fileExists(atPath: modelFolder.appendingPathComponent(Self.marker).path)
-            && Self.requiredFolders.allSatisfy { fm.fileExists(atPath: modelFolder.appendingPathComponent($0).path) }
+        FileManager.default.fileExists(atPath: modelFolder.appendingPathComponent(Self.marker).path)
+            && hasRequiredFolders
     }
 
     public func markComplete() throws {
@@ -81,8 +133,12 @@ public final class WhisperKitDownloadMachine: @unchecked Sendable {
                         report?(clamped)
                     }
                     try Task.checkCancellation()
-                    try store.markComplete()
-                    finalState = .idle
+                    if store.hasRequiredFolders {
+                        try store.markComplete()
+                        finalState = .idle
+                    } else {
+                        finalState = .failed("WhisperKit model files were incomplete after download.")
+                    }
                 } catch {
                     finalState = Task.isCancelled || error is CancellationError ? .idle : .failed(error.localizedDescription)
                 }

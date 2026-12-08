@@ -487,7 +487,7 @@ extension CommandCenter {
         }
     }
 
-    // MARK: `zeus stt <status|listen|file|set>`
+    // MARK: `zeus stt <status|listen|file|set|download>`
 
     func handleSTT(id: String, rawText: String, seconds: Double?) async -> ZeusCommandReply {
         let payload = ZeusSubcommandPayload.decode(rawText)
@@ -530,6 +530,32 @@ extension CommandCenter {
             }
             return ZeusCommandReply(id: id, ok: true, text: "Updated STT: \(changes.joined(separator: ", ")).", status: sttStatusMap())
 
+        case "download":
+            guard let controller else {
+                return ZeusCommandReply(id: id, ok: false, text: "Dictation controller is not available.")
+            }
+            let targetKind: TranscriptionEngineKind
+            if let rawEngine = (f["engine"] ?? f["arg"])?.trimmingCharacters(in: .whitespacesAndNewlines), !rawEngine.isEmpty {
+                guard let parsed = parseSTTEngine(rawEngine) else {
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown STT engine '\(rawEngine)'. Use: \(TranscriptionEngineKind.allCases.map(\.rawValue).joined(separator: ", ")).")
+                }
+                targetKind = parsed
+            } else {
+                targetKind = dSettings.engine
+            }
+            switch await controller.prepareEngineForCLI(targetKind) {
+            case .success(let message):
+                return ZeusCommandReply(
+                    id: id,
+                    ok: true,
+                    text: message,
+                    actions: ["stt-download:\(targetKind.rawValue)"],
+                    status: sttStatusMap()
+                )
+            case .failure(let err):
+                return ZeusCommandReply(id: id, ok: false, text: err.message, status: sttStatusMap())
+            }
+
         case "listen":
             guard let controller else {
                 return ZeusCommandReply(id: id, ok: false, text: "Dictation controller is not available.")
@@ -546,9 +572,15 @@ extension CommandCenter {
             } else {
                 requestedEngine = nil
             }
-            let targetKind = requestedEngine ?? dSettings.engine
-            if targetKind == .apple && VoicePermissions.speech != .authorized {
-                return ZeusCommandReply(id: id, ok: false, text: "Speech Recognition access is required for Apple on-device STT.")
+            let resolvedEngine: TranscriptionEngineKind
+            switch controller.resolveCLIEngine(requested: requestedEngine) {
+            case .unavailable(_, let reason):
+                return ZeusCommandReply(id: id, ok: false, text: reason)
+            case .run(let engine, _):
+                resolvedEngine = engine
+            }
+            if resolvedEngine == .apple && VoicePermissions.speech != .authorized {
+                return ZeusCommandReply(id: id, ok: false, text: "Speech Recognition access is required for Apple on-device STT. Enable it in System Settings > Privacy & Security > Speech Recognition, or download a local model with 'zeus stt download whisperkit'.")
             }
             let rawDuration = seconds ?? Double(f["seconds"] ?? "") ?? 6
             let duration = rawDuration.isFinite ? min(max(rawDuration, 0.5), 120) : 6
@@ -568,7 +600,9 @@ extension CommandCenter {
             let lang = f["language"].flatMap { $0.lowercased() == "auto" ? nil : $0 }
             switch await controller.transcribeSamplesForCLI(samples, requestedEngine: requestedEngine, language: lang, smartOverride: smartOverride) {
             case .success(let res):
-                return ZeusCommandReply(id: id, ok: true, text: res.text, actions: ["stt:\(res.engine)"])
+                var actions = ["stt:\(res.engine)"]
+                if let origin = res.fallbackFrom { actions.append("stt-fallback-from:\(origin)") }
+                return ZeusCommandReply(id: id, ok: true, text: res.text, actions: actions)
             case .failure(let err):
                 return ZeusCommandReply(id: id, ok: false, text: err.message)
             }
@@ -598,13 +632,15 @@ extension CommandCenter {
             let lang = f["language"].flatMap { $0.lowercased() == "auto" ? nil : $0 }
             switch await controller.transcribeFileForCLI(url: url, requestedEngine: requestedEngine, language: lang, smartOverride: smartOverride, diarize: diarize) {
             case .success(let res):
-                return ZeusCommandReply(id: id, ok: true, text: res.text, actions: ["stt:\(res.engine)"])
+                var actions = ["stt:\(res.engine)"]
+                if let origin = res.fallbackFrom { actions.append("stt-fallback-from:\(origin)") }
+                return ZeusCommandReply(id: id, ok: true, text: res.text, actions: actions)
             case .failure(let err):
                 return ZeusCommandReply(id: id, ok: false, text: err.message)
             }
 
         default:
-            return ZeusCommandReply(id: id, ok: false, text: "Unknown stt subcommand '\(payload.subcommand)'. Use status, listen, file, or set.")
+            return ZeusCommandReply(id: id, ok: false, text: "Unknown stt subcommand '\(payload.subcommand)'. Use status, listen, file, set, or download.")
         }
     }
 
@@ -881,15 +917,15 @@ extension CommandCenter {
 
     func sttStatusMap() -> [String: String] {
         let d = DictationSettings.shared
-        let controller = DictationHub.shared.controller
-        let ready = TranscriptionEngineKind.allCases.filter { $0 == .apple || controller?.isReadyNow($0) == true }.map(\.rawValue)
-        return [
-            "engine": d.engine.rawValue,
-            "language": d.language.rawValue,
-            "for voice turns": d.engineForVoice ? "on" : "off",
-            "gemini smart cleanup": VoiceSettings.shared.geminiSmartTranscribe ? "on" : "off",
-            "ready engines": ready.joined(separator: ", "),
-        ]
+        let ready = DictationHub.shared.controller?.readyEngineKinds ?? [.apple]
+        return CLISTTEngineResolution.statusFields(
+            preferred: d.engine,
+            ready: ready,
+            language: d.language.rawValue,
+            forVoice: d.engineForVoice,
+            geminiSmart: VoiceSettings.shared.geminiSmartTranscribe,
+            appleAnalyzerSupported: AppleAnalyzerEngine.isSupportedOS
+        )
     }
 
     func activeBrainStatusLine(claudeHealth: ProviderHealth) -> String {

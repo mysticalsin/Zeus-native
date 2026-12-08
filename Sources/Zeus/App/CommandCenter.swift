@@ -578,13 +578,31 @@ final class CommandCenter {
         let brainLine = activeBrainStatusLine(claudeHealth: health)
         let voiceSettings = VoiceSettings.shared
         let dictationSettings = DictationSettings.shared
+        let readySTT = DictationHub.shared.controller?.readyEngineKinds ?? [.apple]
+        let sttLine = CLISTTEngineResolution.statusSummary(
+            preferred: dictationSettings.engine,
+            ready: readySTT,
+            language: dictationSettings.language.rawValue,
+            appleAnalyzerSupported: AppleAnalyzerEngine.isSupportedOS
+        )
+        let chromeLine: String
+        if case .ok = await ChromeBridge.ping(timeout: 0.4) {
+            chromeLine = "connected"
+        } else if ChromeInstaller.isInstalled() {
+            chromeLine = "not connected (host installed; load \(ZeusPaths.extensionDirectory.path) in chrome://extensions and restart Chrome)"
+        } else {
+            chromeLine = "not connected (open Settings > Permissions and click Connect Chrome)"
+        }
+        let browserAgentLine = "mode=\(FeatureSettings.browserAgentMode().rawValue), plan=\(FeatureSettings.browserAgentPlanBeforeAct() ? "on" : "off"), watches=\(FeatureSettings.browserAgentWatchesEnabled() ? "on" : "off"), workflows=\(BrowserAgentRunner.shared.workflowStore.load().count)"
         return [
             "app": "running (pid \(ProcessInfo.processInfo.processIdentifier))",
             "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
             "socket": ZeusPaths.socket.path,
             "brain": brainLine,
             "voice": voice.voiceDescription,
-            "stt": "\(dictationSettings.engine.rawValue) (lang: \(dictationSettings.language.rawValue))",
+            "stt": sttLine,
+            "chrome": chromeLine,
+            "browser agent": browserAgentLine,
             "gemini voice": "\(voiceSettings.geminiVoiceDisplayName) / \(voiceSettings.geminiModel.rawValue) (key: \(voiceSettings.geminiKeySaved ? "saved" : "none"))",
             "openai live": "\(OpenAILiveController.shared.state.rawValue) (\(voiceSettings.openAILiveModel.rawValue), \(voiceSettings.openAILiveSpeakWithKokoro ? "kokoro" : voiceSettings.openAILiveVoice))",
             "gemini live": "\(GeminiLiveController.shared.state.rawValue) (\(voiceSettings.geminiLiveModel.rawValue))",

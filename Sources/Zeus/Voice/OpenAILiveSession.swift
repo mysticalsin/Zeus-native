@@ -18,6 +18,9 @@ enum OpenAILiveKey {
         if let value = Keychain.get("assistant.key.openAI")?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
             return Resolved(key: value, fromVoiceSlot: false)
         }
+        if let value = Keychain.get("cloud.key.openai")?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+            return Resolved(key: value, fromVoiceSlot: false)
+        }
         return nil
     }
 

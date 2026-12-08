@@ -173,9 +173,13 @@ public enum WhisperKitEngineError: LocalizedError {
 public struct HubModelDownloader: WhisperKitModelDownloader {
     public init() {}
     public func download(into store: WhisperKitModelStore, progress: @escaping @Sendable (Double) -> Void) async throws {
-        _ = try await WhisperKit.download(variant: WhisperKitModelStore.variant, downloadBase: store.root,
-                                          from: WhisperKitModelStore.repo) { update in
+        let downloadedFolder = try await WhisperKit.download(
+            variant: WhisperKitModelStore.variant,
+            downloadBase: store.root,
+            from: WhisperKitModelStore.repo
+        ) { update in
             progress(update.fractionCompleted)
         }
+        try WhisperKitModelStore.syncDownloadedFolder(downloadedFolder, into: store)
     }
 }

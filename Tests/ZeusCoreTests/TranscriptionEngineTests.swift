@@ -74,4 +74,92 @@ struct TranscriptionEngineTests {
         #expect(record.engine == nil)
         #expect(DictationRecord(duration: 1, processingTime: 1, modeKey: "v", modeName: "V", rawResult: "", result: "", engine: "parakeet").engine == "parakeet")
     }
+
+    @Test func cliSTTResolutionFallsBackWhenPreferredLocalNotReady() {
+        #expect(
+            CLISTTEngineResolution.resolve(requested: nil, preferred: .whisperKit, ready: [.apple])
+                == .run(engine: .apple, fallbackFrom: .whisperKit)
+        )
+        #expect(
+            CLISTTEngineResolution.resolve(requested: nil, preferred: .whisperKit, ready: [.whisper, .apple])
+                == .run(engine: .whisper, fallbackFrom: .whisperKit)
+        )
+        #expect(
+            CLISTTEngineResolution.resolve(requested: nil, preferred: .whisperKit, ready: [.whisperKit, .apple])
+                == .run(engine: .whisperKit, fallbackFrom: nil)
+        )
+        // Missing cloud key falls back only to local engines, never another cloud provider.
+        #expect(
+            CLISTTEngineResolution.resolve(requested: nil, preferred: .openAI, ready: [.elevenLabs, .apple])
+                == .run(engine: .apple, fallbackFrom: .openAI)
+        )
+    }
+
+    @Test func cliSTTResolutionFailsHonestlyOnExplicitUnreadyEngine() {
+        let local = CLISTTEngineResolution.resolve(requested: .whisperKit, preferred: .whisperKit, ready: [.apple])
+        if case .unavailable(let engine, let reason) = local {
+            #expect(engine == .whisperKit)
+            #expect(reason.contains("not downloaded"))
+            #expect(reason.contains("zeus stt download whisperKit"))
+            #expect(!reason.localizedCaseInsensitiveContains("api key"))
+        } else {
+            Issue.record("Expected explicit unready whisperKit to fail, got \(local)")
+        }
+
+        let cloud = CLISTTEngineResolution.resolve(requested: .openAI, preferred: .whisperKit, ready: [.apple])
+        if case .unavailable(let engine, let reason) = cloud {
+            #expect(engine == .openAI)
+            #expect(reason.localizedCaseInsensitiveContains("api key"))
+            #expect(!reason.localizedCaseInsensitiveContains("download"))
+        } else {
+            Issue.record("Expected explicit unready openAI to fail, got \(cloud)")
+        }
+
+        let unsupported = CLISTTEngineResolution.resolve(
+            requested: .appleAnalyzer,
+            preferred: .whisperKit,
+            ready: [.apple],
+            appleAnalyzerSupported: false
+        )
+        if case .unavailable(let engine, let reason) = unsupported {
+            #expect(engine == .appleAnalyzer)
+            #expect(reason.contains("macOS 26"))
+        } else {
+            Issue.record("Expected unsupported appleAnalyzer to fail, got \(unsupported)")
+        }
+    }
+
+    @Test func cliSTTStatusReportsEffectiveEngineAndFallbackTruthfully() {
+        let fallbackMap = CLISTTEngineResolution.statusFields(
+            preferred: .whisperKit,
+            ready: [.apple],
+            language: "automatic",
+            forVoice: true,
+            geminiSmart: false
+        )
+        #expect(fallbackMap["engine"] == "apple")
+        #expect(fallbackMap["active engine"] == "apple (fallback from whisperKit)")
+        #expect(fallbackMap["preferred engine"] == "whisperKit (not downloaded)")
+        #expect(fallbackMap["ready engines"] == "apple")
+        #expect(
+            CLISTTEngineResolution.statusSummary(preferred: .whisperKit, ready: [.apple], language: "automatic")
+                == "apple (fallback; preferred whisperKit not downloaded, lang: automatic)"
+        )
+
+        let readyMap = CLISTTEngineResolution.statusFields(
+            preferred: .whisperKit,
+            ready: [.whisperKit, .apple],
+            language: "automatic",
+            forVoice: true,
+            geminiSmart: false
+        )
+        #expect(readyMap["engine"] == "whisperKit")
+        #expect(readyMap["active engine"] == "whisperKit")
+        #expect(readyMap["preferred engine"] == "whisperKit (ready)")
+        #expect(readyMap["ready engines"] == "whisperKit, apple")
+        #expect(
+            CLISTTEngineResolution.statusSummary(preferred: .whisperKit, ready: [.whisperKit, .apple], language: "automatic")
+                == "whisperKit (lang: automatic)"
+        )
+    }
 }

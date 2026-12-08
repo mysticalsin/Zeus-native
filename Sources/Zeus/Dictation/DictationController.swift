@@ -1515,15 +1515,133 @@ final class DictationController {
 
     // MARK: Pure STT for `zeus stt` CLI & MCP (returns transcript only, never pastes or mutates clipboard)
 
+    /// Per-engine token for in-flight CLI downloads so late progress callbacks can never write stale progress after completion/failure.
+    private var activeCLIDownloads: [TranscriptionEngineKind: UUID] = [:]
+
+    /// Synchronous set of STT engines currently ready on this Mac (Apple on-device is always included).
+    var readyEngineKinds: Set<TranscriptionEngineKind> {
+        var ready: Set<TranscriptionEngineKind> = [.apple]
+        for kind in TranscriptionEngineKind.allCases where kind != .apple && isReadyNow(kind) {
+            ready.insert(kind)
+        }
+        return ready
+    }
+
+    func resolveCLIEngine(requested: TranscriptionEngineKind?) -> CLISTTEngineResolution.Decision {
+        CLISTTEngineResolution.resolve(
+            requested: requested,
+            preferred: settings.engine,
+            ready: readyEngineKinds,
+            appleAnalyzerSupported: AppleAnalyzerEngine.isSupportedOS
+        )
+    }
+
+    /// Downloads/prepares a downloadable local STT engine on explicit `zeus stt download` request.
+    func prepareEngineForCLI(_ kind: TranscriptionEngineKind) async -> Result<String, ZeusMessageError> {
+        if kind == .apple {
+            return .failure(ZeusMessageError("Apple on-device is built into macOS and does not need a download."))
+        }
+        if kind.isCloud {
+            return .failure(ZeusMessageError("\(kind.title) is a cloud engine and needs an API key in Settings, not a download."))
+        }
+        if kind == .appleAnalyzer && !AppleAnalyzerEngine.isSupportedOS {
+            return .failure(ZeusMessageError("\(kind.title) requires macOS 26 or later."))
+        }
+        if kind == .whisper && WhisperCppEngine.binary == nil {
+            return .failure(ZeusMessageError("whisper.cpp is not installed. Run: brew install whisper-cpp"))
+        }
+        if isReadyNow(kind) {
+            return .success("\(kind.title) is already downloaded and ready.")
+        }
+        let board = SpeechEngineBoard.shared
+
+        // Parakeet coordinates through ModelPreparation / SpeechEngineStatus so Settings and CLI never race.
+        if kind == .parakeet {
+            if SpeechEngineStatus.shared.progress != nil || board.progress[.parakeet] != nil || activeCLIDownloads[.parakeet] != nil {
+                return .failure(ZeusMessageError("\(kind.title) is already downloading. Wait for it to finish."))
+            }
+            prepareModel(announce: false, explicit: true)
+            if let task = modelTask {
+                await task.value
+            }
+            await board.refresh()
+            if isReadyNow(.parakeet) {
+                SpeechEngineStatus.shared.problem = nil
+                board.message = "\(kind.title) is ready."
+                return .success("\(kind.title) is downloaded and ready.")
+            }
+            let reason = ModelPreparation.problem(of: modelState)
+                ?? SpeechEngineStatus.shared.problem
+                ?? "\(kind.title) download did not finish."
+            return .failure(ZeusMessageError(reason))
+        }
+
+        if board.progress[kind] != nil || activeCLIDownloads[kind] != nil {
+            return .failure(ZeusMessageError("\(kind.title) is already downloading. Wait for it to finish."))
+        }
+        let downloadToken = UUID()
+        activeCLIDownloads[kind] = downloadToken
+        board.progress[kind] = 0
+        defer {
+            if activeCLIDownloads[kind] == downloadToken {
+                activeCLIDownloads[kind] = nil
+                board.progress[kind] = nil
+            }
+        }
+        let target = engine(kind)
+        do {
+            try await target.prepare { [weak self] fraction in
+                let clamped = min(max(fraction, 0), 1)
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeCLIDownloads[kind] == downloadToken else { return }
+                    SpeechEngineBoard.shared.progress[kind] = clamped
+                }
+            }
+            await board.refresh()
+            guard isReadyNow(kind) else {
+                return .failure(ZeusMessageError("\(kind.title) finished preparing, but its model files are still not ready."))
+            }
+            board.message = kind == .whisperKit ? "Whisper turbo is ready." : "\(kind.title) is ready."
+            return .success("\(kind.title) is downloaded and ready.")
+        } catch is CancellationError {
+            return .failure(ZeusMessageError("\(kind.title) download was cancelled."))
+        } catch {
+            return .failure(ZeusMessageError(error.localizedDescription))
+        }
+    }
+
     func transcribeSamplesForCLI(
         _ samples: [Float],
         requestedEngine: TranscriptionEngineKind? = nil,
         language: String? = nil,
         smartOverride: Bool? = nil,
         diarize: Bool = false
-    ) async -> Result<(text: String, engine: String), ZeusMessageError> {
+    ) async -> Result<(text: String, engine: String, fallbackFrom: String?), ZeusMessageError> {
         guard !samples.isEmpty else { return .failure(ZeusMessageError("No audio samples captured.")) }
-        let kind = requestedEngine ?? settings.engine
+        let resolved = resolveCLIEngine(requested: requestedEngine)
+        switch resolved {
+        case .unavailable(_, let reason):
+            return .failure(ZeusMessageError(reason))
+        case .run(let kind, let fallbackFrom):
+            return await transcribeSamplesWithResolvedEngine(
+                samples,
+                kind: kind,
+                fallbackFrom: fallbackFrom,
+                language: language,
+                smartOverride: smartOverride,
+                diarize: diarize
+            )
+        }
+    }
+
+    private func transcribeSamplesWithResolvedEngine(
+        _ samples: [Float],
+        kind: TranscriptionEngineKind,
+        fallbackFrom: TranscriptionEngineKind?,
+        language: String?,
+        smartOverride: Bool?,
+        diarize: Bool
+    ) async -> Result<(text: String, engine: String, fallbackFrom: String?), ZeusMessageError> {
         let resolvedLang = language ?? settings.language.localeIdentifier
         let chosenHints = hints
         let vocab = fullVocabulary
@@ -1541,7 +1659,9 @@ final class DictationController {
                     diarize: diarize
                 )
                 let cleaned = vocab.apply(to: TranscriptPolish.tidy(raw)).trimmingCharacters(in: .whitespacesAndNewlines)
-                return cleaned.isEmpty ? .failure(ZeusMessageError("No speech detected.")) : .success((cleaned, kind.rawValue))
+                return cleaned.isEmpty
+                    ? .failure(ZeusMessageError("No speech detected."))
+                    : .success((cleaned, kind.rawValue, fallbackFrom?.rawValue))
             } catch {
                 return .failure(ZeusMessageError(error.localizedDescription))
             }
@@ -1549,12 +1669,17 @@ final class DictationController {
 
         if kind != .apple {
             guard isReadyNow(kind) else {
-                return .failure(ZeusMessageError("\(kind.title) is not ready. Download it or add its API key in Settings first."))
+                return .failure(ZeusMessageError(CLISTTEngineResolution.notReadyMessage(
+                    for: kind,
+                    appleAnalyzerSupported: AppleAnalyzerEngine.isSupportedOS
+                )))
             }
             do {
                 let raw = try await engine(kind).transcribe(samples: samples, hints: chosenHints, language: resolvedLang)
                 let cleaned = vocab.apply(to: TranscriptPolish.tidy(raw)).trimmingCharacters(in: .whitespacesAndNewlines)
-                return cleaned.isEmpty ? .failure(ZeusMessageError("No speech detected.")) : .success((cleaned, kind.rawValue))
+                return cleaned.isEmpty
+                    ? .failure(ZeusMessageError("No speech detected."))
+                    : .success((cleaned, kind.rawValue, fallbackFrom?.rawValue))
             } catch {
                 return .failure(ZeusMessageError(error.localizedDescription))
             }
@@ -1568,7 +1693,7 @@ final class DictationController {
         } catch {
             return .failure(ZeusMessageError("Could not stage temporary WAV for Apple on-device STT: \(error.localizedDescription)"))
         }
-        return await transcribeFileWithAppleForCLI(url: tempURL, language: resolvedLang)
+        return await transcribeFileWithAppleForCLI(url: tempURL, language: resolvedLang, fallbackFrom: fallbackFrom)
     }
 
     func transcribeFileForCLI(
@@ -1577,31 +1702,43 @@ final class DictationController {
         language: String? = nil,
         smartOverride: Bool? = nil,
         diarize: Bool = false
-    ) async -> Result<(text: String, engine: String), ZeusMessageError> {
+    ) async -> Result<(text: String, engine: String, fallbackFrom: String?), ZeusMessageError> {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return .failure(ZeusMessageError("Audio file not found: \(url.path)"))
         }
-        let kind = requestedEngine ?? settings.engine
         let resolvedLang = language ?? settings.language.localeIdentifier
-        if kind == .apple {
-            return await transcribeFileWithAppleForCLI(url: url, language: resolvedLang)
-        }
-        let loaded = await Task.detached { Result { try AudioSamples.load(url) } }.value
-        switch loaded {
-        case .success(let samples):
-            return await transcribeSamplesForCLI(
-                samples,
-                requestedEngine: kind,
-                language: resolvedLang,
-                smartOverride: smartOverride,
-                diarize: diarize
-            )
-        case .failure(let error):
-            return .failure(ZeusMessageError("Could not decode audio file: \(error.localizedDescription)"))
+        switch resolveCLIEngine(requested: requestedEngine) {
+        case .unavailable(_, let reason):
+            return .failure(ZeusMessageError(reason))
+        case .run(let kind, let fallbackFrom):
+            if kind == .apple {
+                return await transcribeFileWithAppleForCLI(url: url, language: resolvedLang, fallbackFrom: fallbackFrom)
+            }
+            let loaded = await Task.detached { Result { try AudioSamples.load(url) } }.value
+            switch loaded {
+            case .success(let samples):
+                return await transcribeSamplesWithResolvedEngine(
+                    samples,
+                    kind: kind,
+                    fallbackFrom: fallbackFrom,
+                    language: resolvedLang,
+                    smartOverride: smartOverride,
+                    diarize: diarize
+                )
+            case .failure(let error):
+                return .failure(ZeusMessageError("Could not decode audio file: \(error.localizedDescription)"))
+            }
         }
     }
 
-    private func transcribeFileWithAppleForCLI(url: URL, language: String?) async -> Result<(text: String, engine: String), ZeusMessageError> {
+    private func transcribeFileWithAppleForCLI(
+        url: URL,
+        language: String?,
+        fallbackFrom: TranscriptionEngineKind? = nil
+    ) async -> Result<(text: String, engine: String, fallbackFrom: String?), ZeusMessageError> {
+        guard VoicePermissions.speech == .authorized else {
+            return .failure(ZeusMessageError("Speech Recognition access is required for Apple on-device STT. Enable it in System Settings > Privacy & Security > Speech Recognition, or download a local model with 'zeus stt download whisperkit'."))
+        }
         let locale = language.map(Locale.init(identifier:)) ?? .current
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
             return .failure(ZeusMessageError("Apple speech recognition is unavailable for \(locale.identifier)."))
@@ -1614,13 +1751,14 @@ final class DictationController {
         request.contextualStrings = hints
         request.requiresOnDeviceRecognition = true
         let vocab = fullVocabulary
+        let origin = fallbackFrom?.rawValue
         return await withCheckedContinuation { continuation in
             OffMainAudioCallbacks.recognizeFinal(recognizer, request: request) { text, message in
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
                     continuation.resume(returning: .failure(ZeusMessageError(message ?? "No speech found in the audio.")))
                 } else {
-                    continuation.resume(returning: .success((vocab.apply(to: trimmed), TranscriptionEngineKind.apple.rawValue)))
+                    continuation.resume(returning: .success((vocab.apply(to: trimmed), TranscriptionEngineKind.apple.rawValue, origin)))
                 }
             }
         }
