@@ -272,45 +272,68 @@ final class MachineGlanceModel: ObservableObject {
 struct MachinePage: View {
     var topBar: TopBarModel?
     @ObservedObject private var model = MachineGlanceModel.shared
+    @State private var showDisplays = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(model.glance.title)
+        VStack(alignment: .leading, spacing: 6) {
+            if showDisplays {
+                HStack(spacing: 6) {
+                    Text("Displays")
                         .font(TopBarStyle.label(11.5, .bold))
                         .foregroundStyle(Theme.cloudPrimary)
                     Spacer()
-                    if let ip = model.telemetry.localIP {
-                        Text(model.telemetry.networkInterface.map { "\($0) · \(ip)" } ?? ip)
-                            .font(TopBarStyle.label(9.5).monospacedDigit())
-                            .foregroundStyle(Theme.cloudQuiet)
+                    Button("Back to Machine") { showDisplays = false }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(9.5, .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                ScrollView(.vertical, showsIndicators: false) {
+                    DisplayDeskControlsCard(darkSurface: true)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text(model.glance.title)
+                                .font(TopBarStyle.label(11.5, .bold))
+                                .foregroundStyle(Theme.cloudPrimary)
+                            Button("Displays") { showDisplays = true }
+                                .buttonStyle(PressableStyle())
+                                .font(TopBarStyle.label(9, .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .accessibilityLabel("Open display brightness and shade controls")
+                            Spacer()
+                            if let ip = model.telemetry.localIP {
+                                Text(model.telemetry.networkInterface.map { "\($0) · \(ip)" } ?? ip)
+                                    .font(TopBarStyle.label(9.5).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudQuiet)
+                            }
+                        }
+                        ForEach(model.glance.rows) { row in
+                            let detail = (row.title == "Memory" && !pressureWord.isEmpty) ? pressureWord : row.detail
+                            metricRow(title: row.title, value: row.value, detail: detail, label: row.accessibilityLabel)
+                        }
+                        if let gpu = model.telemetry.gpuPercent {
+                            metricRow(title: "GPU", value: "\(gpu)%", detail: "", label: "GPU utilization \(gpu) percent")
+                        }
+                        if let temp = model.telemetry.temperatureCelsius {
+                            let rounded = Int(temp.rounded())
+                            metricRow(title: "Temp", value: "\(rounded)°C", detail: "", label: "Temperature \(rounded) degrees Celsius")
+                        }
+                        if !model.telemetry.fans.isEmpty {
+                            let text = model.telemetry.fans.map { "\($0.currentRPM)" }.joined(separator: " / ") + " RPM"
+                            metricRow(title: "Fans", value: text, detail: "", label: "Fans \(text)")
+                        } else if let rpm = model.telemetry.fanRPM {
+                            metricRow(title: "Fans", value: "\(rpm) RPM", detail: "", label: "Fan speed \(rpm) RPM")
+                        }
+                        if let batteryLine = batteryHealthSummary {
+                            Text(batteryLine)
+                                .font(TopBarStyle.label(9.5).monospacedDigit())
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1)
+                        }
                     }
-                }
-                ForEach(model.glance.rows) { row in
-                    metricRow(title: row.title, value: row.value, detail: row.detail, label: row.accessibilityLabel)
-                }
-                if let gpu = model.telemetry.gpuPercent {
-                    metricRow(title: "GPU", value: "\(gpu)%", detail: "", label: "GPU utilization \(gpu) percent")
-                }
-                if let temp = model.telemetry.temperatureCelsius {
-                    let rounded = Int(temp.rounded())
-                    metricRow(title: "Temp", value: "\(rounded)°C", detail: pressureWord, label: "Temperature \(rounded) degrees Celsius")
-                }
-                if !model.telemetry.fans.isEmpty {
-                    let text = model.telemetry.fans.map { "\($0.currentRPM)" }.joined(separator: " / ") + " RPM"
-                    metricRow(title: "Fans", value: text, detail: "", label: "Fans \(text)")
-                } else if let rpm = model.telemetry.fanRPM {
-                    metricRow(title: "Fans", value: "\(rpm) RPM", detail: "", label: "Fan speed \(rpm) RPM")
-                }
-                if let batteryLine = batteryHealthSummary {
-                    Text(batteryLine)
-                        .font(TopBarStyle.label(9.5).monospacedDigit())
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
@@ -414,8 +437,10 @@ struct MachinePage: View {
                         }
                     }
                 }
+                }
+                .frame(width: 228, alignment: .topLeading)
             }
-            .frame(width: 228, alignment: .topLeading)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

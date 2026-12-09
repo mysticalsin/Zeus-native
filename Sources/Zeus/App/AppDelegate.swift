@@ -180,7 +180,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickUtilitiesController.shared.closeQuickToggles()
         QuickUtilitiesController.shared.closeQuitApps()
         QuickPanelController.shared.close()
+        FloatingShelfController.shared.stop()
         FloatingShelfController.shared.close()
+        AudioPriorityController.shared.stop()
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
         ScreenUtilitiesController.shared.closeColorHUD()
@@ -466,6 +468,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FinderUtilityController.shared.sync()
             FanControlController.shared.sync()
             DisplayDeskController.shared.syncXDR()
+            AudioPriorityController.shared.sync()
+            FloatingShelfController.shared.attach(topBar: topBar)
+            FloatingShelfController.shared.sync()
+            SoundDeskModel.shared.onMicFeedback = { [weak self] message in
+                self?.topBar.show(.hint(message))
+            }
             KeepAwakeSession.shared.syncAutoTriggers()
             MachineGlanceModel.shared.syncBackgroundAlerts(topBar: topBar)
             MaintenanceController.shared.syncCleanerReminder(topBar: topBar)
@@ -2233,6 +2241,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  MouseUtilityTransform.smoothScrollSettingID,
                  MouseUtilityTransform.smoothSpeedSettingID,
                  MouseUtilityTransform.smoothResponseSettingID,
+                 MouseUtilityTransform.scrollSpeedSettingID,
+                 MouseUtilityTransform.scrollZoomSettingID,
+                 MouseUtilityTransform.scrollZoomModifierSettingID,
                  MouseUtilityTransform.linearScrollSettingID,
                  MouseUtilityTransform.linearScrollLinesSettingID,
                  MouseUtilityTransform.sidewaysModifierSettingID,
@@ -2242,6 +2253,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  MouseUtilityTransform.button3ActionSettingID,
                  MouseUtilityTransform.button4ActionSettingID,
                  MouseUtilityTransform.button5ActionSettingID,
+                 MouseUtilityTransform.button3ShortcutSettingID,
+                 MouseUtilityTransform.button4ShortcutSettingID,
+                 MouseUtilityTransform.button5ShortcutSettingID,
+                 MouseUtilityTransform.sideWheelLeftActionSettingID,
+                 MouseUtilityTransform.sideWheelRightActionSettingID,
                  MouseUtilityTransform.buttonDragGesturesSettingID,
                  MouseUtilityTransform.threeFingerMiddleClickSettingID,
                  MouseUtilityTransform.debounceSettingID,
@@ -2253,6 +2269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  SuperKeyPolicy.enabledSettingID,
                  SuperKeyPolicy.triggerSettingID,
                  SuperKeyPolicy.tapActionSettingID,
+                 SuperKeyPolicy.tapCustomShortcutSettingID,
                  SuperKeyPolicy.excludedAppsSettingID,
                  SnippetAutoExpandPolicy.enabledSettingID,
                  WindowUtilitiesPolicy.quitProtectionSettingID,
@@ -2262,11 +2279,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  UtilityShortcutRegistry.takeoverMacOSSettingID:
                 KeyboardUtilityController.shared.sync()
                 self?.registerShortcuts()
-            case WindowUtilitiesPolicy.appSwitcherSettingID:
+            case WindowUtilitiesPolicy.appSwitcherSettingID,
+                 WindowUtilitiesPolicy.appSwitcherCompactSettingID:
                 WindowUtilitiesController.shared.sync()
                 AppWindowSwitcherController.shared.sync()
             case WindowUtilitiesPolicy.edgeSnapSettingID,
                  WindowUtilitiesPolicy.modifierDragSettingID,
+                 WindowUtilitiesPolicy.modifierDragKeySettingID,
                  WindowUtilitiesPolicy.greenButtonMaximizeSettingID,
                  WindowUtilitiesPolicy.fixedSpaceOrderSettingID,
                  WindowUtilitiesPolicy.focusFollowsMouseSettingID,
@@ -2277,11 +2296,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case FinderCutPastePolicy.settingID,
                  FinderCutPastePolicy.f2RenameSettingID,
                  FinderCutPastePolicy.pasteImageAsPNGSettingID,
+                 FinderNewFilePolicy.settingID,
+                 FinderNewFilePolicy.defaultTemplateSettingID,
                  DMGInstallPolicy.autoWatchSettingID:
                 FinderUtilityController.shared.sync()
             case MusicLaunchBlockerPolicy.mediaKeyOnlySettingID:
                 MusicLaunchBlockerController.shared.sync()
-            case DisplayDeskHardwarePolicy.xdrHeadroomSettingID:
+            case AudioPriorityPolicy.enabledSettingID,
+                 AudioPriorityPolicy.outputPrioritySettingID,
+                 AudioPriorityPolicy.inputPrioritySettingID:
+                AudioPriorityController.shared.sync()
+            case DisplayDeskHardwarePolicy.xdrHeadroomSettingID,
+                 DisplayDeskHardwarePolicy.xdrBoostLevelSettingID:
                 DisplayDeskController.shared.syncXDR()
             case FanControlPolicy.enabledSettingID,
                  FanControlPolicy.modeSettingID,
@@ -2304,7 +2330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 BrowserPageWatchController.shared.syncFromSettings()
             case ClipboardAutoClearPolicy.enabledSettingID,
                  ClipboardAutoClearPolicy.durationSettingID,
-                 ClipboardAutoClearPolicy.persistHistorySettingID:
+                 ClipboardAutoClearPolicy.persistHistorySettingID,
+                 ClipboardAutoClearPolicy.ignoredAppsSettingID:
                 self?.topBarServices?.syncClipboardAutoClear()
             case NotchDownloadsPolicy.settingID:
                 FloatingShelfController.shared.refreshRecentDownloads()
@@ -2563,10 +2590,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SoundDeskModel.shared.toggleMicrophoneMute()
         case .pastePlain:
             ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar)
+        case .clipboardHistory:
+            topBar.selectedTab = .clipboard
+            notch.show(.panel)
+        case .floatingShelf:
+            FloatingShelfController.shared.toggle(topBar: topBar)
+        case .finderNewFile:
+            if SettingsStore.shared.bool(FinderNewFilePolicy.settingID) {
+                FinderUtilityController.shared.openNewFilePicker(topBar: topBar)
+            }
+        case .cleaningMode:
+            QuickUtilitiesController.shared.startCleaningLock()
         case .fillWindow:
             _ = MenuBarSnapWindow.fillWithoutSpace()
+        case .snapLeftHalf:
+            _ = MenuBarSnapWindow.snap(zone: .leftHalf)
+        case .snapRightHalf:
+            _ = MenuBarSnapWindow.snap(zone: .rightHalf)
+        case .snapTopHalf:
+            _ = MenuBarSnapWindow.snap(zone: .topHalf)
+        case .snapBottomHalf:
+            _ = MenuBarSnapWindow.snap(zone: .bottomHalf)
+        case .snapCenter:
+            _ = MenuBarSnapWindow.snap(zone: .center)
+        case .snapTopLeft:
+            _ = MenuBarSnapWindow.snap(zone: .topLeft)
+        case .snapTopRight:
+            _ = MenuBarSnapWindow.snap(zone: .topRight)
+        case .snapBottomLeft:
+            _ = MenuBarSnapWindow.snap(zone: .bottomLeft)
+        case .snapBottomRight:
+            _ = MenuBarSnapWindow.snap(zone: .bottomRight)
+        case .snapLeftThird:
+            _ = MenuBarSnapWindow.snap(zone: .leftThird)
+        case .snapCenterThird:
+            _ = MenuBarSnapWindow.snap(zone: .centerThird)
+        case .snapRightThird:
+            _ = MenuBarSnapWindow.snap(zone: .rightThird)
         case .moveNextDisplay:
             _ = MenuBarSnapWindow.moveToDisplay(delta: 1)
+        case .movePrevDisplay:
+            _ = MenuBarSnapWindow.moveToDisplay(delta: -1)
         case .restoreWindow:
             _ = MenuBarSnapWindow.restorePreviousFrame()
         case .scratchpad:
@@ -2574,7 +2638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .radialMenu:
             QuickUtilitiesController.shared.toggleRadialMenu(topBar: topBar)
         case .snippetPicker:
-            CommandBarController.shared.open(topBar: topBar)
+            CommandBarController.shared.openSnippets(topBar: topBar)
         case .captureSelector:
             CaptureEditorController.shared.toggleSelector(topBar: topBar)
         case .screenOCR:

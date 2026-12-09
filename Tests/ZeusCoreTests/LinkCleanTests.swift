@@ -76,4 +76,22 @@ struct LinkCleanTests {
         #expect(LinkClean.cleaned("https://example.com/a?utm_source=news&id=4\u{200B}")
             == "https://example.com/a?id=4%E2%80%8B")
     }
+
+    @Test func clickTrackerRedirectorsUnwrapAndStripTracking() {
+        let google = "https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fdocs%3Futm_source%3Dgoogle%26page%3D2&sa=D"
+        #expect(LinkClean.cleaned(google) == "https://example.com/docs?page=2")
+
+        let facebook = "https://l.facebook.com/l.php?u=https%3A%2F%2Fnews.example.com%2Fstory%3Ffbclid%3Dxyz%26id%3D9&h=AT1"
+        #expect(LinkClean.cleaned(facebook) == "https://news.example.com/story?id=9")
+
+        let instagram = "https://l.instagram.com/l.php?u=https%3A%2F%2Fshop.example.com%2Fitem%3Figshid%3D123"
+        #expect(LinkClean.cleaned(instagram) == "https://shop.example.com/item")
+
+        let safelinks = "https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fzeus.example.com%2Fpr%3Futm_medium%3Demail%26tab%3Ddiff&data=05"
+        #expect(LinkClean.cleaned(safelinks) == "https://zeus.example.com/pr?tab=diff")
+
+        // Non-http redirect targets are never unwrapped.
+        let badRedirect = "https://www.google.com/url?q=javascript%3Aalert(1)"
+        #expect(LinkClean.cleaned(badRedirect)?.hasPrefix("https://www.google.com/url") == true)
+    }
 }

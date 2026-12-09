@@ -21,9 +21,27 @@ final class FloatingShelfController {
     @ObservationIgnored private var panel: BorderlessKeyPanel?
     @ObservationIgnored private weak var topBar: TopBarModel?
     @ObservationIgnored private var escapeMonitor: Any?
+    @ObservationIgnored private var dragShakeMonitor: Any?
+    @ObservationIgnored private var lastDragChangeCount: Int = -1
+    @ObservationIgnored private var lastDragX: CGFloat = 0
+    @ObservationIgnored private var lastDragDirection: Int = 0
+    @ObservationIgnored private var reversalTimes: [TimeInterval] = []
+    @ObservationIgnored private var loadedParked = false
     @ObservationIgnored private var downloadsRefreshInFlight = false
 
+    private static var parkedStorageURL: URL {
+        ZeusPaths.supportDirectory.appendingPathComponent("shelf-parked.json")
+    }
+
+    func attach(topBar: TopBarModel) {
+        self.topBar = topBar
+        loadParkedIfNeeded()
+        sync()
+    }
+
     func toggle(topBar: TopBarModel) {
+        self.topBar = topBar
+        loadParkedIfNeeded()
         if isVisible {
             close()
         } else {
@@ -34,6 +52,7 @@ final class FloatingShelfController {
     func open(topBar: TopBarModel) {
         guard !TopBarStyle.isSnapshot else { return }
         self.topBar = topBar
+        loadParkedIfNeeded()
         let size = NSSize(width: 320, height: 220)
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
@@ -56,9 +75,22 @@ final class FloatingShelfController {
     }
 
     func sync() {
-        if !SettingsStore.shared.bool(FloatingShelfPolicy.nearCursorTraySettingID) {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else {
+            stop()
+            return
+        }
+        loadParkedIfNeeded()
+        if SettingsStore.shared.bool(FloatingShelfPolicy.nearCursorTraySettingID) {
+            installDragShakeMonitorIfNeeded()
+        } else {
+            removeDragShakeMonitor()
             close()
         }
+    }
+
+    func stop() {
+        removeDragShakeMonitor()
+        close()
     }
 
     func close() {
@@ -66,6 +98,78 @@ final class FloatingShelfController {
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
         panel?.orderOut(nil)
+    }
+
+    private func installDragShakeMonitorIfNeeded() {
+        guard dragShakeMonitor == nil else { return }
+        lastDragChangeCount = NSPasteboard(name: .drag).changeCount
+        dragShakeMonitor = Self.installGlobalDragMonitor { [weak self] isUp, loc in
+            self?.handleGlobalDragEvent(isUp: isUp, screenLocation: loc)
+        }
+    }
+
+    private nonisolated static func installGlobalDragMonitor(
+        _ handler: @escaping @MainActor @Sendable (Bool, NSPoint) -> Void
+    ) -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
+            let isUp = event.type == .leftMouseUp
+            let loc = NSEvent.mouseLocation
+            Task { @MainActor in handler(isUp, loc) }
+        }
+    }
+
+    private func removeDragShakeMonitor() {
+        if let dragShakeMonitor { NSEvent.removeMonitor(dragShakeMonitor) }
+        dragShakeMonitor = nil
+        reversalTimes.removeAll()
+        lastDragDirection = 0
+    }
+
+    private func handleGlobalDragEvent(isUp: Bool, screenLocation: NSPoint) {
+        if isUp {
+            reversalTimes.removeAll()
+            lastDragDirection = 0
+            lastDragChangeCount = NSPasteboard(name: .drag).changeCount
+            return
+        }
+        guard !isVisible, let topBar else { return }
+        let dragBoard = NSPasteboard(name: .drag)
+        let currentDragChange = dragBoard.changeCount
+        // Only summon when an actual macOS drag pasteboard session is active (files/text/URLs).
+        guard currentDragChange != lastDragChangeCount else {
+            lastDragX = screenLocation.x
+            return
+        }
+        let dx = screenLocation.x - lastDragX
+        if abs(dx) >= 22 {
+            let dir = dx > 0 ? 1 : -1
+            let now = ProcessInfo.processInfo.systemUptime
+            if lastDragDirection != 0 && dir != lastDragDirection {
+                reversalTimes.append(now)
+                reversalTimes.removeAll { now - $0 > 0.55 }
+                if reversalTimes.count >= 3 {
+                    reversalTimes.removeAll()
+                    lastDragDirection = 0
+                    open(topBar: topBar)
+                }
+            }
+            lastDragDirection = dir
+            lastDragX = screenLocation.x
+        }
+    }
+
+    private func loadParkedIfNeeded() {
+        guard !loadedParked, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        loadedParked = true
+        guard let data = try? Data(contentsOf: Self.parkedStorageURL),
+              let decoded = try? JSONDecoder().decode([FloatingShelfPolicy.ParkedItem].self, from: data) else { return }
+        parkedItems = Array(decoded.prefix(24))
+    }
+
+    private func saveParked() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        guard let data = try? JSONEncoder().encode(parkedItems) else { return }
+        TopBarServices.writeOwnerOnlyAtomic(data, to: Self.parkedStorageURL)
     }
 
     func parkClipboardText(topBar: TopBarModel) {
@@ -79,15 +183,18 @@ final class FloatingShelfController {
     }
 
     func park(_ item: FloatingShelfPolicy.ParkedItem) {
+        loadParkedIfNeeded()
         parkedItems.removeAll { $0.payload == item.payload && $0.kind == item.kind }
         parkedItems.insert(item, at: 0)
         if parkedItems.count > 24 {
             parkedItems.removeLast(parkedItems.count - 24)
         }
+        saveParked()
     }
 
     func removeParked(_ id: UUID) {
         parkedItems.removeAll { $0.id == id }
+        saveParked()
     }
 
     var visiblePanelView: NSView? {

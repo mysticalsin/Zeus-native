@@ -12,6 +12,7 @@ public enum ClipboardAutoClearPolicy {
     public static let clearOnLockSettingID = "clipboard.clearOnLock"
     public static let autoCleanURLsSettingID = "clipboard.autoCleanURLs"
     public static let persistHistorySettingID = "clipboard.persistHistory"
+    public static let ignoredAppsSettingID = "clipboard.ignoredApps"
 
     public enum ClearEvent: Equatable, Sendable {
         case sleep
@@ -64,6 +65,22 @@ public enum ClipboardAutoClearPolicy {
         case .sleep: clearOnSleep
         case .screenLock: clearOnLock
         }
+    }
+
+    /// True when the frontmost app matches any comma/newline-separated bundle ID or app name in `ignoredRaw`.
+    public static func shouldIgnoreApp(bundleID: String?, appName: String?, ignoredRaw: String) -> Bool {
+        let tokens = ignoredRaw
+            .split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return false }
+        let bid = bundleID?.lowercased()
+        let name = appName?.lowercased()
+        for token in tokens {
+            if let bid, bid == token || bid.hasSuffix("." + token) { return true }
+            if let name, name == token { return true }
+        }
+        return false
     }
 
     /// Returns plain text (stripped of rich styling by writing only `.string` to the pasteboard),

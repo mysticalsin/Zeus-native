@@ -2,9 +2,9 @@
 
 use crate::fans::{CurvePoint, FanControlMode, FanControllerMachine, MAX_CURVE_POINTS};
 use crate::input::{
-    transform_scroll, ButtonGestureMachine, FocusFollowsMouseMachine, KeyDebounce,
-    MultiButtonDebounce, QuitProtectMode, QuitProtectionMachine, ScrollConfig, SmoothScroll2D,
-    SnippetRingBuffer, SuperKeyMachine,
+    scroll_zoom_step, transform_scroll, ButtonGestureMachine, FocusFollowsMouseMachine,
+    KeyDebounce, MultiButtonDebounce, QuitProtectMode, QuitProtectionMachine, ScrollConfig,
+    SmoothScroll2D, SnippetRingBuffer, SuperKeyMachine,
 };
 use crate::telemetry::{AlertEngine, AlertSample, AlertThresholds, TelemetryChannel, TelemetryRing};
 use crate::windows::{
@@ -96,6 +96,23 @@ pub extern "C" fn zeus_utils_transform_scroll(
         delta_x: out.delta_x,
         changed: i32::from(out.changed),
     }
+}
+
+#[no_mangle]
+pub extern "C" fn zeus_utils_scroll_zoom_step(
+    raw_y: f64,
+    is_continuous: i32,
+    modifiers: u32,
+    zoom_modifier_mask: u32,
+    excluded_app: i32,
+) -> i32 {
+    scroll_zoom_step(
+        raw_y,
+        is_continuous != 0,
+        modifiers,
+        zoom_modifier_mask,
+        excluded_app != 0,
+    )
 }
 
 // MARK: SmoothScroll2D

@@ -1956,6 +1956,7 @@ enum ClipboardPinVoice {
 struct ClipboardPage: View {
     let topBar: TopBarModel
     @State private var showSnippets = false
+    @State private var snippetSearch = ""
     @State private var newTrigger = ""
     @State private var newBody = ""
     @State private var snippetError = ""
@@ -1966,22 +1967,42 @@ struct ClipboardPage: View {
         return topBar.clipboard.entries.filter { topBar.clipboardFilter.includes($0) && found.contains($0.id) }
     }
 
+    private var filteredSnippets: [SnippetDesk.Snippet] {
+        let q = snippetSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return SnippetStore.shared.snippets }
+        return SnippetStore.shared.snippets.filter {
+            $0.trigger.lowercased().contains(q) || $0.body.lowercased().contains(q)
+        }
+    }
+
     private func instantPaste(at index: Int) {
         guard filtered.indices.contains(index) else { return }
         let entry = filtered[index]
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        let targetPID = (frontPID > 0 && frontPID != myPID) ? frontPID : MoreMenuTarget.shared.priorPID
         if entry.kind == .text || entry.kind == .link {
             let text = ClipboardAutoClearPolicy.plainText(
                 from: entry.text,
                 cleanLinks: SettingsStore.shared.bool(ClipboardAutoClearPolicy.cleanLinksSettingID)
             )
             NotchControllerBridge.controller?.dismissExplicitly()
-            let myPID = ProcessInfo.processInfo.processIdentifier
-            let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-            let targetPID = (frontPID > 0 && frontPID != myPID) ? frontPID : MoreMenuTarget.shared.priorPID
             ScreenUtilitiesController.pasteTextDirect(text, topBar: topBar, targetPID: targetPID)
         } else {
+            topBar.suppressClipboardReceipt = true
             ClipboardMedia.copyBack(entry)
-            topBar.show(.copied(entry.preview))
+            NotchControllerBridge.controller?.dismissExplicitly()
+            if AccessibilityGate.trusted {
+                if targetPID > 0 && targetPID != myPID {
+                    NSRunningApplication(processIdentifier: targetPID)?.activate()
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(70))
+                    KeyboardUtilityController.postSyntheticKey(keyCode: 9, flags: .maskCommand)
+                }
+            } else {
+                topBar.show(.copied(entry.preview))
+            }
         }
     }
 
@@ -2058,63 +2079,72 @@ struct ClipboardPage: View {
                                 .foregroundStyle(Theme.ember)
                         }
                         if !SnippetStore.shared.snippets.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(SnippetStore.shared.snippets) { snippet in
-                                        HStack(spacing: 2) {
-                                            Button {
-                                                SnippetStore.shared.togglePin(trigger: snippet.trigger)
-                                            } label: {
-                                                Image(systemName: snippet.pinned ? "pin.fill" : "pin")
-                                                    .font(.system(size: 8.5, weight: .semibold))
-                                                    .foregroundStyle(snippet.pinned ? Theme.accent : Theme.cloudQuiet)
-                                                    .frame(width: 22, height: 22)
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel(snippet.pinned ? "Unpin snippet \(snippet.trigger)" : "Pin snippet \(snippet.trigger)")
-                                            Button(snippet.trigger) {
-                                                let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
-                                                let ownPID = ProcessInfo.processInfo.processIdentifier
-                                                let zeusHasFocus = NSApp.keyWindow != nil
-                                                    || NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
-                                                if zeusHasFocus {
-                                                    ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
-                                                } else {
-                                                    ScreenUtilitiesController.pasteTextDirect(expanded, topBar: topBar)
+                            HStack(spacing: 6) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.cloudQuiet)
+                                    .accessibilityHidden(true)
+                                NotchTextField(text: $snippetSearch, placeholder: "Filter snippets", onSubmit: {})
+                                    .frame(width: 112, height: 20)
+                                    .accessibilityLabel("Filter snippets")
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(filteredSnippets) { snippet in
+                                            HStack(spacing: 2) {
+                                                Button {
+                                                    SnippetStore.shared.togglePin(trigger: snippet.trigger)
+                                                } label: {
+                                                    Image(systemName: snippet.pinned ? "pin.fill" : "pin")
+                                                        .font(.system(size: 8.5, weight: .semibold))
+                                                        .foregroundStyle(snippet.pinned ? Theme.accent : Theme.cloudQuiet)
+                                                        .frame(width: 22, height: 22)
+                                                        .contentShape(Rectangle())
                                                 }
+                                                .buttonStyle(.plain)
+                                                .accessibilityLabel(snippet.pinned ? "Unpin snippet \(snippet.trigger)" : "Pin snippet \(snippet.trigger)")
+                                                Button(snippet.trigger) {
+                                                    let expanded = SnippetStore.shared.expand(trigger: snippet.trigger) ?? snippet.body
+                                                    let ownPID = ProcessInfo.processInfo.processIdentifier
+                                                    let zeusHasFocus = NSApp.keyWindow != nil
+                                                        || NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
+                                                    if zeusHasFocus {
+                                                        ScreenUtilitiesController.copyPlainString(expanded, topBar: topBar)
+                                                    } else {
+                                                        ScreenUtilitiesController.pasteTextDirect(expanded, topBar: topBar)
+                                                    }
+                                                }
+                                                .buttonStyle(PressableStyle())
+                                                .font(TopBarStyle.label(10, .semibold))
+                                                .foregroundStyle(Theme.cloudPrimary)
+                                                .padding(.horizontal, 2)
+                                                Button {
+                                                    newTrigger = snippet.trigger
+                                                    newBody = snippet.body
+                                                } label: {
+                                                    Image(systemName: "pencil")
+                                                        .font(.system(size: 8.5, weight: .semibold))
+                                                        .foregroundStyle(Theme.cloudQuiet)
+                                                        .frame(width: 22, height: 22)
+                                                        .contentShape(Rectangle())
+                                                }
+                                                .buttonStyle(.plain)
+                                                .accessibilityLabel("Edit snippet \(snippet.trigger)")
+                                                Button {
+                                                    SnippetStore.shared.remove(trigger: snippet.trigger)
+                                                } label: {
+                                                    Image(systemName: "xmark")
+                                                        .font(.system(size: 8, weight: .bold))
+                                                        .foregroundStyle(Theme.cloudQuiet)
+                                                        .frame(width: 22, height: 22)
+                                                        .contentShape(Rectangle())
+                                                }
+                                                .buttonStyle(.plain)
+                                                .accessibilityLabel("Delete snippet \(snippet.trigger)")
                                             }
-                                            .buttonStyle(PressableStyle())
-                                            .font(TopBarStyle.label(10, .semibold))
-                                            .foregroundStyle(Theme.cloudPrimary)
-                                            .padding(.horizontal, 2)
-                                            Button {
-                                                newTrigger = snippet.trigger
-                                                newBody = snippet.body
-                                            } label: {
-                                                Image(systemName: "pencil")
-                                                    .font(.system(size: 8.5, weight: .semibold))
-                                                    .foregroundStyle(Theme.cloudQuiet)
-                                                    .frame(width: 22, height: 22)
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel("Edit snippet \(snippet.trigger)")
-                                            Button {
-                                                SnippetStore.shared.remove(trigger: snippet.trigger)
-                                            } label: {
-                                                Image(systemName: "xmark")
-                                                    .font(.system(size: 8, weight: .bold))
-                                                    .foregroundStyle(Theme.cloudQuiet)
-                                                    .frame(width: 22, height: 22)
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel("Delete snippet \(snippet.trigger)")
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1)
+                                            .background(Capsule().fill(Color.white.opacity(0.08)))
                                         }
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1)
-                                        .background(Capsule().fill(Color.white.opacity(0.08)))
                                     }
                                 }
                             }

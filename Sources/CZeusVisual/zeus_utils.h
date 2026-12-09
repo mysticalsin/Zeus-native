@@ -49,6 +49,14 @@ ZeusScrollOutput zeus_utils_transform_scroll(
     ZeusScrollConfig cfg
 );
 
+int32_t zeus_utils_scroll_zoom_step(
+    double raw_y,
+    int32_t is_continuous,
+    uint32_t modifiers,
+    uint32_t zoom_modifier_mask,
+    int32_t excluded_app
+);
+
 typedef struct ZeusSmoothScrollBox ZeusSmoothScrollBox;
 ZeusSmoothScrollBox *_Nonnull zeus_utils_smooth_new(void);
 void zeus_utils_smooth_free(ZeusSmoothScrollBox *_Nullable ptr);

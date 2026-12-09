@@ -21,18 +21,30 @@ public enum MouseUtilityTransform {
     public static let button5ActionSettingID = "mouse.button5Action"
     public static let buttonDragGesturesSettingID = "mouse.buttonDragGestures"
     public static let threeFingerMiddleClickSettingID = "mouse.threeFingerMiddleClick"
+    public static let scrollSpeedSettingID = "mouse.scrollSpeed"
+    public static let scrollZoomSettingID = "mouse.scrollZoom"
+    public static let scrollZoomModifierSettingID = "mouse.scrollZoomModifier"
+    public static let button3ShortcutSettingID = "mouse.button3Shortcut"
+    public static let button4ShortcutSettingID = "mouse.button4Shortcut"
+    public static let button5ShortcutSettingID = "mouse.button5Shortcut"
+    public static let sideWheelLeftActionSettingID = "mouse.sideWheelLeftAction"
+    public static let sideWheelRightActionSettingID = "mouse.sideWheelRightAction"
     public static let debounceSettingID = "mouse.debounce"
     public static let debounceWindowSettingID = "mouse.debounceMs"
     public static let excludedAppsSettingID = "mouse.excludedApps"
 
-    public static let speedChoices: [String] = ["0.5x", "0.75x", "1x", "1.5x", "2x"]
+    public static let speedChoices: [String] = ["0.5x", "0.75x", "1x", "1.5x", "2x", "2.5x", "3x"]
     public static let responseChoices: [String] = ["Soft", "Balanced", "Snappy"]
     public static let linearLinesChoices: [String] = ["2 lines", "3 lines", "4 lines", "5 lines", "6 lines", "8 lines"]
     public static let sidewaysModifierChoices: [String] = ["Off", "Shift", "Option", "Control"]
+    public static let scrollZoomModifierChoices: [String] = ["Option", "Control", "Command"]
     public static let debounceWindowChoices: [String] = ["25 ms", "45 ms", "75 ms", "100 ms"]
     public static let buttonActionChoices: [String] = [
         "Back", "Forward", "Mission Control", "App Expose",
-        "Previous Space", "Next Space", "Command Bar", "None",
+        "Previous Space", "Next Space", "Command Bar", "Custom Shortcut", "None",
+    ]
+    public static let sideWheelActionChoices: [String] = [
+        "None", "Back", "Forward", "Previous Space", "Next Space", "Mission Control", "App Expose", "Command Bar",
     ]
 
     public enum ButtonBinding: String, Equatable, Sendable, CaseIterable {
@@ -43,7 +55,68 @@ public enum MouseUtilityTransform {
         case previousSpace = "Previous Space"
         case nextSpace = "Next Space"
         case commandBar = "Command Bar"
+        case customShortcut = "Custom Shortcut"
         case none = "None"
+    }
+
+    /// Parsed custom keyboard shortcut for a mouse button or Super key tap (e.g. "Cmd+Shift+T", "Ctrl+Tab").
+    public struct CustomShortcut: Equatable, Sendable {
+        public var keyCode: UInt16
+        public var modMask: UInt32
+
+        public init(keyCode: UInt16, modMask: UInt32) {
+            self.keyCode = keyCode
+            self.modMask = modMask
+        }
+
+        public static func parse(_ raw: String) -> CustomShortcut? {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let keyToken: String
+            let modifierSlice: Substring
+            if trimmed == "-" {
+                keyToken = "-"
+                modifierSlice = ""
+            } else if trimmed.hasSuffix("+-") || trimmed.hasSuffix("--") {
+                keyToken = "-"
+                modifierSlice = trimmed.dropLast(2)
+            } else if let sepIndex = trimmed.lastIndex(where: { $0 == "+" || $0 == "-" }) {
+                keyToken = trimmed[trimmed.index(after: sepIndex)...].trimmingCharacters(in: .whitespacesAndNewlines)
+                modifierSlice = trimmed[..<sepIndex]
+            } else {
+                keyToken = trimmed
+                modifierSlice = ""
+            }
+            guard !keyToken.isEmpty else { return nil }
+            let modTokens = modifierSlice
+                .replacingOccurrences(of: "+", with: "-")
+                .split(separator: "-")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            var mods: UInt32 = 0
+            for mod in modTokens {
+                switch mod.lowercased() {
+                case "shift", "⇧": mods |= 1 << 0
+                case "ctrl", "control", "⌃": mods |= 1 << 1
+                case "opt", "option", "alt", "⌥": mods |= 1 << 2
+                case "cmd", "command", "⌘": mods |= 1 << 3
+                default: return nil
+                }
+            }
+            guard let code = keyCodeMap[keyToken.lowercased()] else { return nil }
+            return CustomShortcut(keyCode: code, modMask: mods)
+        }
+
+        private static let keyCodeMap: [String: UInt16] = [
+            "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+            "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+            "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
+            "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "return": 36, "enter": 36,
+            "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "tab": 48, "space": 49, "delete": 51,
+            "backspace": 51, "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126,
+            "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
+            "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+        ]
     }
 
     public struct Config: Equatable, Sendable {
@@ -55,12 +128,17 @@ public enum MouseUtilityTransform {
         public var linearScroll: Bool
         public var linearLines: Double
         public var sidewaysModifierMask: UInt32
+        public var scrollZoom: Bool
+        public var zoomModifierMask: UInt32
         public var linearAcceleration: Bool
         public var sideButtons: Bool
         public var buttonShortcuts: Bool
         public var button3: ButtonBinding
         public var button4: ButtonBinding
         public var button5: ButtonBinding
+        public var customShortcuts: [Int: CustomShortcut]
+        public var sideWheelLeft: ButtonBinding
+        public var sideWheelRight: ButtonBinding
         public var buttonDragGestures: Bool
         public var threeFingerMiddleClick: Bool
         public var debounceMilliseconds: Double
@@ -75,12 +153,17 @@ public enum MouseUtilityTransform {
             linearScroll: Bool = false,
             linearLines: Double = 3.0,
             sidewaysModifierMask: UInt32 = 0,
+            scrollZoom: Bool = false,
+            zoomModifierMask: UInt32 = 0,
             linearAcceleration: Bool = false,
             sideButtons: Bool = false,
             buttonShortcuts: Bool = false,
             button3: ButtonBinding = .back,
             button4: ButtonBinding = .forward,
             button5: ButtonBinding = .missionControl,
+            customShortcuts: [Int: CustomShortcut] = [:],
+            sideWheelLeft: ButtonBinding = .none,
+            sideWheelRight: ButtonBinding = .none,
             buttonDragGestures: Bool = false,
             threeFingerMiddleClick: Bool = false,
             debounceMilliseconds: Double = 0,
@@ -94,12 +177,17 @@ public enum MouseUtilityTransform {
             self.linearScroll = linearScroll
             self.linearLines = linearLines
             self.sidewaysModifierMask = sidewaysModifierMask
+            self.scrollZoom = scrollZoom
+            self.zoomModifierMask = zoomModifierMask
             self.linearAcceleration = linearAcceleration
             self.sideButtons = sideButtons
             self.buttonShortcuts = buttonShortcuts
             self.button3 = button3
             self.button4 = button4
             self.button5 = button5
+            self.customShortcuts = customShortcuts
+            self.sideWheelLeft = sideWheelLeft
+            self.sideWheelRight = sideWheelRight
             self.buttonDragGestures = buttonDragGestures
             self.threeFingerMiddleClick = threeFingerMiddleClick
             self.debounceMilliseconds = debounceMilliseconds
@@ -108,12 +196,14 @@ public enum MouseUtilityTransform {
 
         public var needsEventTap: Bool {
             reverseWheel || reverseHorizontal || smoothScroll || linearScroll
-                || sidewaysModifierMask != 0 || sideButtons || buttonShortcuts
+                || abs(smoothSpeed - 1.0) > 1e-6 || sidewaysModifierMask != 0
+                || scrollZoom || sideButtons || buttonShortcuts
                 || buttonDragGestures || debounceMilliseconds > 0
+                || threeFingerMiddleClick
         }
 
         public var anyActive: Bool {
-            needsEventTap || linearAcceleration || threeFingerMiddleClick
+            needsEventTap || linearAcceleration
         }
 
         public func binding(forButton button: Int) -> ButtonBinding {
@@ -148,6 +238,8 @@ public enum MouseUtilityTransform {
         case "0.75x": 0.75
         case "1.5x": 1.5
         case "2x": 2.0
+        case "2.5x": 2.5
+        case "3x": 3.0
         default: 1.0
         }
     }
@@ -182,6 +274,15 @@ public enum MouseUtilityTransform {
         }
     }
 
+    public static func parseZoomModifierMask(_ choice: String) -> UInt32 {
+        switch choice {
+        case "Control": 1 << 1
+        case "Option": 1 << 2
+        case "Command": 1 << 3
+        default: 1 << 2
+        }
+    }
+
     public static func parseExcludedApps(_ raw: String) -> Set<String> {
         Set(raw.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -207,7 +308,13 @@ public enum MouseUtilityTransform {
         if config.linearScroll, abs(value) > 0 {
             value = (value > 0 ? 1.0 : -1.0) * config.linearLines
         }
-        return config.reverseWheel ? -value : value
+        if config.reverseWheel {
+            value = -value
+        }
+        if !config.smoothScroll, abs(config.smoothSpeed - 1.0) > 1e-6 {
+            value *= min(4.0, max(0.25, config.smoothSpeed))
+        }
+        return value
     }
 
     /// Real temporal smooth-scroll interpolator that converts discrete notched wheel steps into

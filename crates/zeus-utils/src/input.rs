@@ -112,12 +112,48 @@ pub fn transform_scroll(
         changed = true;
     }
 
+    // Standalone scroll speed multiplier when smooth scrolling is off (smooth scroll applies speed in SmoothScroll2D).
+    if !cfg.smooth_scroll {
+        let speed = sanitize_finite(cfg.smooth_speed, 1.0).clamp(0.25, 4.0);
+        if (speed - 1.0).abs() > 1e-6 {
+            if y.abs() > 0.0 {
+                y *= speed;
+                changed = true;
+            }
+            if x.abs() > 0.0 {
+                x *= speed;
+                changed = true;
+            }
+        }
+    }
+
     ScrollOutput {
         delta_y: y,
         delta_x: x,
         handled_by_smooth: false,
         changed,
     }
+}
+
+/// Modifier + discrete mouse wheel zoom decision.
+/// Returns `+1` for zoom in, `-1` for zoom out, or `0` to pass through untouched.
+pub fn scroll_zoom_step(
+    raw_y: f64,
+    is_continuous: bool,
+    modifiers: u32,
+    zoom_modifier_mask: u32,
+    excluded_app: bool,
+) -> i32 {
+    let ry = sanitize_finite(raw_y, 0.0);
+    if is_continuous
+        || excluded_app
+        || zoom_modifier_mask == 0
+        || (modifiers & zoom_modifier_mask) != zoom_modifier_mask
+        || ry.abs() < 1e-6
+    {
+        return 0;
+    }
+    if ry > 0.0 { 1 } else { -1 }
 }
 
 /// 2D exponential-decay smooth scroll integrator with adjustable speed & response.
@@ -992,5 +1028,46 @@ mod tests {
             }
             let _ = kb.should_drop((r >> 28) as u16 & 0xFF, (r & 16) != 0, t, 35.0);
         }
+    }
+
+    #[test]
+    fn standalone_scroll_speed_and_scroll_zoom_step() {
+        // Standalone speed applies when smooth_scroll is off and does not double-scale when smooth_scroll is on.
+        let discrete = transform_scroll(
+            2.0,
+            -1.0,
+            false,
+            0,
+            ScrollConfig {
+                smooth_scroll: false,
+                smooth_speed: 2.5,
+                ..Default::default()
+            },
+        );
+        assert!(discrete.changed);
+        assert!((discrete.delta_y - 5.0).abs() < 1e-6);
+        assert!((discrete.delta_x - (-2.5)).abs() < 1e-6);
+
+        let smooth_mode = transform_scroll(
+            2.0,
+            0.0,
+            false,
+            0,
+            ScrollConfig {
+                smooth_scroll: true,
+                smooth_speed: 2.5,
+                ..Default::default()
+            },
+        );
+        assert!(!smooth_mode.changed);
+        assert!((smooth_mode.delta_y - 2.0).abs() < 1e-6);
+
+        // Scroll zoom responds only to discrete wheel with required modifier outside excluded apps.
+        assert_eq!(scroll_zoom_step(1.0, false, MOD_OPTION, MOD_OPTION, false), 1);
+        assert_eq!(scroll_zoom_step(-2.0, false, MOD_OPTION, MOD_OPTION, false), -1);
+        assert_eq!(scroll_zoom_step(1.0, false, 0, MOD_OPTION, false), 0);
+        assert_eq!(scroll_zoom_step(1.0, true, MOD_OPTION, MOD_OPTION, false), 0);
+        assert_eq!(scroll_zoom_step(1.0, false, MOD_OPTION, MOD_OPTION, true), 0);
+        assert_eq!(scroll_zoom_step(f64::NAN, false, MOD_OPTION, MOD_OPTION, false), 0);
     }
 }

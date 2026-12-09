@@ -114,4 +114,67 @@ struct Wave1RustUtilitiesTests {
         #expect(AppWindowSwitcherPolicy.filter(entries: entries, query: "", displayID: 2).map(\.id) == ["2"])
         #expect(AppWindowSwitcherPolicy.filter(entries: entries, query: "xcode", displayID: 1).isEmpty)
     }
+
+    @Test func mouseScrollSpeedZoomCustomShortcutsAndSideWheel() {
+        #expect(MouseUtilityTransform.parseSpeed("2.5x") == 2.5)
+        #expect(MouseUtilityTransform.parseZoomModifierMask("Option") == 4)
+        #expect(MouseUtilityTransform.parseZoomModifierMask("Control") == 2)
+        #expect(MouseUtilityTransform.parseZoomModifierMask("Command") == 8)
+
+        let speedCfg = MouseUtilityTransform.Config(smoothScroll: false, smoothSpeed: 2.0)
+        #expect(speedCfg.needsEventTap)
+        #expect(MouseUtilityTransform.scrollDelta(rawDeltaY: 3, isContinuous: false, config: speedCfg) == 6)
+        #expect(MouseUtilityTransform.scrollDelta(rawDeltaY: 3, isContinuous: true, config: speedCfg) == 3)
+
+        let zoomCfg = MouseUtilityTransform.Config(scrollZoom: true, zoomModifierMask: 4)
+        #expect(zoomCfg.needsEventTap)
+
+        let threeFingerCfg = MouseUtilityTransform.Config(threeFingerMiddleClick: true)
+        #expect(threeFingerCfg.needsEventTap)
+
+        let parsed = MouseUtilityTransform.CustomShortcut.parse("Command-Shift-T")
+        #expect(parsed?.keyCode == 17)
+        #expect(parsed?.modMask == (UtilityShortcutRegistry.modCommand | UtilityShortcutRegistry.modShift))
+        let minusPlus = MouseUtilityTransform.CustomShortcut.parse("Cmd+-")
+        #expect(minusPlus?.keyCode == 27)
+        #expect(minusPlus?.modMask == UtilityShortcutRegistry.modCommand)
+        let minusDash = MouseUtilityTransform.CustomShortcut.parse("Command--")
+        #expect(minusDash?.keyCode == 27)
+        #expect(minusDash?.modMask == UtilityShortcutRegistry.modCommand)
+        #expect(MouseUtilityTransform.CustomShortcut.parse("") == nil)
+        #expect(MouseUtilityTransform.CustomShortcut.parse("NotAKey") == nil)
+
+        let gatedSideWheelCfg = MouseUtilityTransform.Config(
+            buttonShortcuts: false,
+            sideWheelLeft: .previousSpace,
+            sideWheelRight: .nextSpace
+        )
+        #expect(!gatedSideWheelCfg.needsEventTap)
+
+        let sideWheelCfg = MouseUtilityTransform.Config(
+            buttonShortcuts: true,
+            sideWheelLeft: .previousSpace,
+            sideWheelRight: .nextSpace
+        )
+        #expect(sideWheelCfg.needsEventTap)
+        #expect(sideWheelCfg.sideWheelLeft == .previousSpace)
+        #expect(sideWheelCfg.sideWheelRight == .nextSpace)
+    }
+
+    @Test func superKeyRightModifiersCustomTapAndAllUtilityShortcutsParse() {
+        #expect(SuperKeyPolicy.Trigger.rightControl.keyCode == 62)
+        #expect(SuperKeyPolicy.Trigger.rightShift.keyCode == 60)
+        #expect(SuperKeyPolicy.TapAction(rawValue: "Custom Shortcut") == .customShortcut)
+
+        for action in UtilityShortcutRegistry.ActionID.allCases {
+            for choice in action.choices where choice != "Off" {
+                let parsed = UtilityShortcutRegistry.parseBinding(choice)
+                #expect(parsed != nil)
+            }
+        }
+        #expect(WindowUtilitiesPolicy.ModifierDragPreset.parse("Control + Option") == .controlOption)
+        #expect(WindowUtilitiesPolicy.ModifierDragPreset.parse("Command + Option") == .commandOption)
+        #expect(WindowUtilitiesPolicy.ModifierDragPreset.parse("Command + Shift") == .commandShift)
+        #expect(WindowUtilitiesPolicy.ModifierDragPreset.parse("unknown") == .controlOption)
+    }
 }
