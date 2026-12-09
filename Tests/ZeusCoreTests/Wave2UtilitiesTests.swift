@@ -149,4 +149,79 @@ struct Wave2UtilitiesTests {
         #expect(FanControlPolicy.helperCommand(requestedRPM: true, proximityC: .nan) == .setRPM)
         #expect(FanControlPolicy.helperCommand(requestedRPM: false, proximityC: 120) == .setAuto)
     }
+
+    @Test func audioPriorityPolicyOrdersMergesAndTargetsHighestConnectedDevice() {
+        let parsed = AudioPriorityPolicy.parseOrder("AirPods Pro\nUSB DAC, airpods pro\n\nMacBook Speakers")
+        #expect(parsed == ["AirPods Pro", "USB DAC", "MacBook Speakers"])
+        #expect(AudioPriorityPolicy.serializeOrder(parsed) == "AirPods Pro\nUSB DAC\nMacBook Speakers")
+
+        let moved = AudioPriorityPolicy.moveEntry(in: parsed, from: 2, delta: -1)
+        #expect(moved == ["AirPods Pro", "MacBook Speakers", "USB DAC"])
+        #expect(AudioPriorityPolicy.moveEntry(in: parsed, from: 0, delta: -1) == parsed)
+        #expect(AudioPriorityPolicy.moveEntry(in: parsed, from: 2, delta: 1) == parsed)
+
+        let dac = AudioPriorityPolicy.Device(uid: "uid-dac", name: "USB DAC", objectID: 42)
+        let speakers = AudioPriorityPolicy.Device(uid: "uid-spk", name: "MacBook Speakers", objectID: 11)
+        let bt = AudioPriorityPolicy.Device(uid: "uid-bt", name: "Studio Mic", objectID: 77)
+
+        let target = AudioPriorityPolicy.targetDevice(
+            connected: [speakers, dac],
+            priorityOrder: parsed,
+            currentDefaultUID: "uid-spk"
+        )
+        #expect(target == dac)
+
+        // Already on highest-priority connected device yields nil (no redundant switch).
+        let alreadyActive = AudioPriorityPolicy.targetDevice(
+            connected: [speakers, dac],
+            priorityOrder: parsed,
+            currentDefaultUID: "uid-dac"
+        )
+        #expect(alreadyActive == nil)
+
+        let merged = AudioPriorityPolicy.mergedOrder(saved: ["USB DAC"], connected: [dac, bt])
+        #expect(merged == ["USB DAC", "Studio Mic"])
+    }
+
+    @Test func displayBrightnessStepXDRBoostAndDDCGetVCPReplyParsing() {
+        #expect(DisplayDeskHardwarePolicy.brightnessStepDelta(choice: "Full (1/16)", legacyHalfStep: false) == (1.0 / 16.0))
+        #expect(DisplayDeskHardwarePolicy.brightnessStepDelta(choice: "Full (1/16)", legacyHalfStep: true) == (1.0 / 32.0))
+        #expect(DisplayDeskHardwarePolicy.brightnessStepDelta(choice: "Half (1/32)", legacyHalfStep: false) == (1.0 / 32.0))
+        #expect(DisplayDeskHardwarePolicy.brightnessStepDelta(choice: "Quarter (1/64)", legacyHalfStep: false) == (1.0 / 64.0))
+
+        #expect(DisplayDeskHardwarePolicy.xdrBoostFactor(forChoice: "Standard (1.5x)") == 1.5)
+        #expect(DisplayDeskHardwarePolicy.xdrBoostFactor(forChoice: "High (1.75x)") == 1.75)
+        #expect(DisplayDeskHardwarePolicy.xdrBoostFactor(forChoice: "Maximum (2.0x)") == 2.0)
+        #expect(DisplayDeskHardwarePolicy.safeXDRHeadroom(
+            enabled: true,
+            maxPotentialEDR: 2.0,
+            thermalSeriousOrCritical: false,
+            requestedBoost: 1.5
+        ) == 1.5)
+
+        let getReq = DisplayDeskHardwarePolicy.ddcGetVCPPacket(vcp: 0x10)
+        #expect(getReq.count == 4)
+        #expect(getReq[0] == 0x82 && getReq[1] == 0x01 && getReq[2] == 0x10)
+        #expect(getReq[3] == (0x6E ^ 0x51 ^ 0x82 ^ 0x01 ^ 0x10))
+
+        // Build valid 11-byte reply: max=100 (0x0064), current=75 (0x004B) for VCP 0x10.
+        var body: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x4B]
+        var checksum: UInt8 = 0x50
+        for b in body { checksum ^= b }
+        body.append(checksum)
+
+        let reading = DisplayDeskHardwarePolicy.parseDDCGetVCPReply(body, expectedVCP: 0x10)
+        #expect(reading == DisplayDeskHardwarePolicy.DDCVCPReading(vcp: 0x10, currentValue: 75, maxValue: 100))
+        #expect(reading?.normalizedUnit == 0.75)
+
+        // Optional leading padding byte is accepted.
+        let paddedReading = DisplayDeskHardwarePolicy.parseDDCGetVCPReply([0x00] + body, expectedVCP: 0x10)
+        #expect(paddedReading == reading)
+
+        // Wrong VCP or corrupted checksum is rejected.
+        #expect(DisplayDeskHardwarePolicy.parseDDCGetVCPReply(body, expectedVCP: 0x62) == nil)
+        var bad = body
+        bad[10] ^= 0xFF
+        #expect(DisplayDeskHardwarePolicy.parseDDCGetVCPReply(bad, expectedVCP: 0x10) == nil)
+    }
 }

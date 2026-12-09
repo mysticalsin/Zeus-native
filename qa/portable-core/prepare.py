@@ -351,6 +351,7 @@ GROUPS = {
              "TopBar/DockUtilityPolicy.swift", "TopBar/MouseUtilityTransform.swift",
              "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift",
+             "TopBar/AudioPriorityPolicy.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
              "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
         tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests"),

@@ -37,6 +37,7 @@ final class AppWindowSwitcherController {
     private(set) var selectedIndex = 0
     private(set) var isVisible = false
     private(set) var hasScreenCapture = false
+    private(set) var compactMode = false
     private(set) var focusToken = 0
 
     @ObservationIgnored private var panel: BorderlessKeyPanel?
@@ -47,8 +48,21 @@ final class AppWindowSwitcherController {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     func sync() {
+        compactMode = SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherCompactSettingID)
         if !SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherSettingID) {
             close()
+        }
+    }
+
+    func toggleCompactMode() {
+        let next = !compactMode
+        compactMode = next
+        SettingsStore.shared.set(WindowUtilitiesPolicy.appSwitcherCompactSettingID, next ? "true" : "false")
+        if next {
+            previewTask?.cancel()
+            previewTask = nil
+        } else if hasScreenCapture && isVisible {
+            captureThumbnails()
         }
     }
 
@@ -68,12 +82,13 @@ final class AppWindowSwitcherController {
         selectedIndex = 0
         thumbnails = [:]
         hasScreenCapture = CGPreflightScreenCaptureAccess()
+        compactMode = SettingsStore.shared.bool(WindowUtilitiesPolicy.appSwitcherCompactSettingID)
         refreshEntries()
         showPanel()
         installMonitors()
         isVisible = true
         focusToken &+= 1
-        if hasScreenCapture {
+        if hasScreenCapture && !compactMode {
             captureThumbnails()
         }
     }
@@ -315,7 +330,7 @@ final class AppWindowSwitcherController {
     }
 
     private func showPanel() {
-        let size = NSSize(width: 660, height: 420)
+        let size = NSSize(width: 660, height: compactMode ? 336 : 420)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let origin = screen.map {
             NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.midY - size.height / 2 + 30)
@@ -426,9 +441,18 @@ private struct AppWindowSwitcherView: View {
                     .accessibilityLabel("Clear search")
                 }
                 Spacer(minLength: 8)
-                Text(controller.hasScreenCapture ? "Previews on" : "Compact mode")
-                    .font(TopBarStyle.label(10, .semibold))
-                    .foregroundStyle(Theme.cloudQuiet)
+                Button {
+                    controller.toggleCompactMode()
+                } label: {
+                    Text(controller.compactMode ? "Compact" : (controller.hasScreenCapture ? "Previews" : "Cards"))
+                        .font(TopBarStyle.label(10, .semibold))
+                        .foregroundStyle(Theme.cloudSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Toggle compact switcher layout")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -525,63 +549,93 @@ private struct AppWindowSwitcherView: View {
         Button {
             controller.activate(entry)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack(alignment: .topLeading) {
-                    if let thumb = controller.thumbnails[entry.cgWindowID] {
-                        Image(nsImage: thumb)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(height: 82)
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                    } else {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
-                            .frame(height: 82)
-                            .overlay {
-                                if let icon = controller.appIcons[entry.pid] {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .frame(width: 34, height: 34)
-                                } else {
-                                    Image(systemName: "macwindow")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                }
-                            }
-                    }
-
-                    HStack(spacing: 4) {
+            Group {
+                if controller.compactMode {
+                    HStack(spacing: 9) {
                         if let icon = controller.appIcons[entry.pid] {
                             Image(nsImage: icon)
                                 .resizable()
-                                .frame(width: 16, height: 16)
-                                .padding(2)
-                                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.black.opacity(0.65)))
+                                .frame(width: 26, height: 26)
+                        } else {
+                            Image(systemName: "macwindow")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 26, height: 26)
                         }
-                        Spacer(minLength: 4)
-                        Text(entry.displayName)
-                            .font(TopBarStyle.label(9, .semibold))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.appName)
+                                .font(TopBarStyle.label(11.5, .bold))
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .lineLimit(1)
+                            Text(entry.windowTitle)
+                                .font(TopBarStyle.label(10))
+                                .foregroundStyle(Theme.cloudSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ZStack(alignment: .topLeading) {
+                            if let thumb = controller.thumbnails[entry.cgWindowID] {
+                                Image(nsImage: thumb)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(height: 82)
+                                    .frame(maxWidth: .infinity)
+                                    .clipped()
+                            } else {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.white.opacity(0.05))
+                                    .frame(height: 82)
+                                    .overlay {
+                                        if let icon = controller.appIcons[entry.pid] {
+                                            Image(nsImage: icon)
+                                                .resizable()
+                                                .frame(width: 34, height: 34)
+                                        } else {
+                                            Image(systemName: "macwindow")
+                                                .font(.system(size: 20, weight: .semibold))
+                                                .foregroundStyle(Theme.accent)
+                                        }
+                                    }
+                            }
+
+                            HStack(spacing: 4) {
+                                if let icon = controller.appIcons[entry.pid] {
+                                    Image(nsImage: icon)
+                                        .resizable()
+                                        .frame(width: 16, height: 16)
+                                        .padding(2)
+                                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.black.opacity(0.65)))
+                                }
+                                Spacer(minLength: 4)
+                                Text(entry.displayName)
+                                    .font(TopBarStyle.label(9, .semibold))
+                                    .foregroundStyle(Theme.cloudPrimary)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.black.opacity(0.65)))
+                            }
+                            .padding(5)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+                        Text(entry.appName)
+                            .font(TopBarStyle.label(11.5, .bold))
                             .foregroundStyle(Theme.cloudPrimary)
                             .lineLimit(1)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.black.opacity(0.65)))
+                        Text(entry.windowTitle)
+                            .font(TopBarStyle.label(10.5))
+                            .foregroundStyle(Theme.cloudSecondary)
+                            .lineLimit(1)
                     }
-                    .padding(5)
+                    .padding(10)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-                Text(entry.appName)
-                    .font(TopBarStyle.label(11.5, .bold))
-                    .foregroundStyle(Theme.cloudPrimary)
-                    .lineLimit(1)
-                Text(entry.windowTitle)
-                    .font(TopBarStyle.label(10.5))
-                    .foregroundStyle(Theme.cloudSecondary)
-                    .lineLimit(1)
             }
-            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)

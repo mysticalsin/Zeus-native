@@ -227,7 +227,13 @@ final class TopBarServices {
             armClipboardAutoClear(changeCount: board.changeCount)
             return
         }
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName
+        let frontApp = NSWorkspace.shared.frontmostApplication
+        let app = frontApp?.localizedName
+        let ignoredRaw = SettingsStore.shared.string(ClipboardAutoClearPolicy.ignoredAppsSettingID)
+        if ClipboardAutoClearPolicy.shouldIgnoreApp(bundleID: frontApp?.bundleIdentifier, appName: app, ignoredRaw: ignoredRaw) {
+            armClipboardAutoClear(changeCount: board.changeCount)
+            return
+        }
         let added: Bool
         var withheld: [String] = []
         switch ClipboardMedia.read(board) {
@@ -240,17 +246,29 @@ final class TopBarServices {
             added = model.clipboard.addImage(file: file, width: width, height: height, sourceApp: app)
             withheld = [file]
         case .none:
-            FinderUtilityController.shared.updateClipboardImageState(false)
+            FinderUtilityController.shared.updateClipboardImageState(ClipboardMedia.hasImageWithoutFiles(board))
             guard var text = board.string(forType: .string) else { return }
-            if SettingsStore.shared.bool(ClipboardAutoClearPolicy.autoCleanURLsSettingID),
-               let hit = ZeusRustToolsBridge.cleanURL(text),
-               (hit.status == .cleaned || hit.status == .plain),
-               hit.cleaned != text {
-                text = hit.cleaned
-                board.clearContents()
-                board.setString(text, forType: .string)
-                lastChangeCount = board.changeCount
-                model.show(.hint("Cleaned tracking parameters (\(hit.strippedCount))."))
+            if SettingsStore.shared.bool(ClipboardAutoClearPolicy.autoCleanURLsSettingID) {
+                var cleanedText: String?
+                var detailHint = "Cleaned tracking URL."
+                if let unwrapped = LinkClean.cleaned(text), unwrapped != LinkCleanBlankBox.trimmedLine(text) {
+                    cleanedText = unwrapped
+                }
+                if let hit = ZeusRustToolsBridge.cleanURL(cleanedText ?? text),
+                   (hit.status == .cleaned || hit.status == .plain),
+                   hit.cleaned != text {
+                    cleanedText = hit.cleaned
+                    if hit.strippedCount > 0 {
+                        detailHint = "Cleaned tracking parameters (\(hit.strippedCount))."
+                    }
+                }
+                if let cleanedText, cleanedText != text {
+                    text = cleanedText
+                    board.clearContents()
+                    board.setString(text, forType: .string)
+                    lastChangeCount = board.changeCount
+                    model.show(.hint(detailHint))
+                }
             }
             added = model.clipboard.add(text, sourceApp: app)
             withheld = [text]
@@ -285,9 +303,18 @@ final class TopBarServices {
               SettingsStore.shared.bool(ClipboardAutoClearPolicy.persistHistorySettingID),
               let data = try? Data(contentsOf: Self.clipboardPersistenceURL),
               let saved = try? JSONDecoder().decode([ClipboardEntry].self, from: data) else { return }
-        for entry in saved.reversed() where entry.kind == .text || entry.kind == .link {
-            _ = model.clipboard.add(entry.text, sourceApp: entry.sourceApp, at: entry.date)
-            if entry.pinned, let first = model.clipboard.entries.first {
+        for entry in saved.reversed() {
+            let added: Bool
+            switch entry.kind {
+            case .text, .link:
+                added = model.clipboard.add(entry.text, sourceApp: entry.sourceApp, at: entry.date)
+            case .file:
+                let existing = entry.filePaths.filter { FileManager.default.fileExists(atPath: $0) }
+                added = existing.isEmpty ? false : model.clipboard.addFiles(existing, sourceApp: entry.sourceApp, at: entry.date)
+            case .image:
+                added = false
+            }
+            if added, entry.pinned, let first = model.clipboard.entries.first {
                 model.clipboard.togglePin(first.id)
             }
         }
@@ -300,7 +327,9 @@ final class TopBarServices {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        let persistable = model.clipboard.entries.filter { $0.kind == .text || $0.kind == .link }
+        let persistable = model.clipboard.entries.filter {
+            $0.kind == .text || $0.kind == .link || $0.kind == .file
+        }
         guard let data = try? JSONEncoder().encode(persistable) else { return }
         Self.writeOwnerOnlyAtomic(data, to: url)
     }
@@ -484,6 +513,35 @@ final class TopBarServices {
             }
             if AudioObjectAddPropertyListenerBlock(device, &volumeAddress, .main, block) == noErr {
                 volumeListeners.append((device, volumeAddress, block))
+            }
+        }
+        // Also watch output data source so unplugging wired 3.5 mm headphones ('hdpn' -> 'ispk') triggers headphoneQuiet.
+        var sourceAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDataSource,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectHasProperty(device, &sourceAddress) {
+            let sourceBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.outputDataSourceChanged() }
+            }
+            if AudioObjectAddPropertyListenerBlock(device, &sourceAddress, .main, sourceBlock) == noErr {
+                volumeListeners.append((device, sourceAddress, sourceBlock))
+            }
+        }
+    }
+
+    private func outputDataSourceChanged() {
+        guard volumeDevice != AudioObjectID(kAudioObjectUnknown) else { return }
+        let priorMeta = previousOutputMeta
+        let currentMeta = Self.outputDeviceMeta(for: volumeDevice)
+        previousOutputMeta = currentMeta
+        if let priorMeta, currentMeta?.symbol == "speaker.wave.2",
+           SettingsStore.shared.bool("audio.headphoneQuiet"),
+           let current = currentVolume() {
+            let ceiling = HeadphoneQuiet.parseCeiling(SettingsStore.shared.string(HeadphoneQuiet.ceilingSettingID))
+            if let drop = HeadphoneQuiet.drop(symbol: priorMeta.symbol, name: priorMeta.name, current: String(current), ceiling: ceiling) {
+                SystemVolumeControl.setScalar(Float(drop.unit), device: volumeDevice)
             }
         }
     }

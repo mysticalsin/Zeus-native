@@ -63,9 +63,16 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "externaldrive",
                 title: "Persist text clipboard history locally",
-                text: "Saves non-concealed text and link clips on this Mac with owner-only file permissions.",
+                text: "Saves non-concealed text, file, and link clips on this Mac with owner-only file permissions.",
                 isOn: store.boolBinding(ClipboardAutoClearPolicy.persistHistorySettingID)
             )
+            GSDivider()
+            GSRow(symbol: "eye.slash", title: "Clipboard ignored apps", text: "Comma-separated apps excluded from clipboard history.") {
+                TextField("1Password, Keychain Access", text: store.stringBinding(ClipboardAutoClearPolicy.ignoredAppsSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(ClipboardAutoClearPolicy.ignoredAppsSettingID), placeholder: "1Password, Keychain Access")
+                    .frame(width: 190)
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "headphones",
@@ -82,6 +89,17 @@ struct GSUtilitiesCards: View {
                         label: "Speaker ceiling after unplug"
                     )
                 }
+            }
+            GSDivider()
+            GSToggleRow(
+                symbol: "list.number",
+                title: "Automatic audio device priority",
+                text: "Automatically switches default output and input to your highest-priority connected device.",
+                isOn: store.boolBinding(AudioPriorityPolicy.enabledSettingID)
+            )
+            if store.bool(AudioPriorityPolicy.enabledSettingID) {
+                GSDivider()
+                AudioPriorityOrderSection()
             }
             GSDivider()
             GSToggleRow(
@@ -134,19 +152,37 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding("display.cursorKeys")
             )
             GSDivider()
-            GSToggleRow(
-                symbol: "dial.low",
-                title: "Fine half-step brightness",
-                text: "Uses 1/32 steps instead of 1/16 steps when adjusting pointer-display brightness.",
-                isOn: store.boolBinding(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
-            )
+            GSRow(symbol: "dial.low", title: "Brightness key step size", text: "Step size per brightness key press (Full 1/16, Half 1/32, or Quarter 1/64).") {
+                GSPopup(
+                    selection: store.stringBinding(DisplayDeskHardwarePolicy.brightnessStepSettingID),
+                    options: DisplayDeskHardwarePolicy.brightnessStepChoices,
+                    label: "Brightness key step size"
+                )
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "sun.max.trianglebadge.exclamationmark",
                 title: "XDR extra brightness headroom",
-                text: "Unlocks extra brightness on Liquid Retina XDR panels and automatically steps down if the Mac warms up.",
+                text: DisplayDeskController.shared.hasXDRCapableDisplay
+                    ? "Unlocks extra brightness on Liquid Retina XDR panels and steps down automatically if the Mac warms up."
+                    : "Requires a Liquid Retina XDR or HDR display. Steps down automatically if the Mac warms up.",
                 isOn: store.boolBinding(DisplayDeskHardwarePolicy.xdrHeadroomSettingID)
             )
+            if store.bool(DisplayDeskHardwarePolicy.xdrHeadroomSettingID) {
+                GSDivider()
+                GSRow(symbol: "sparkles", title: "XDR boost level") {
+                    GSPopup(
+                        selection: store.stringBinding(DisplayDeskHardwarePolicy.xdrBoostLevelSettingID),
+                        options: DisplayDeskHardwarePolicy.xdrBoostLevelChoices,
+                        label: "XDR boost level"
+                    )
+                }
+                if DisplayDeskController.shared.activeXDRHeadroom > 1.05 {
+                    GSInfo(text: String(format: "Active EDR headroom: %.2fx", DisplayDeskController.shared.activeXDRHeadroom))
+                } else if !DisplayDeskController.shared.hasXDRCapableDisplay {
+                    GSInfo(text: "No XDR-capable display detected on this Mac.")
+                }
+            }
             GSDivider()
             DisplayDeskControlsCard()
                 .padding(.vertical, 6)
@@ -262,6 +298,13 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding(WindowUtilitiesPolicy.appSwitcherSettingID)
             )
             if store.bool(WindowUtilitiesPolicy.appSwitcherSettingID) {
+                GSDivider()
+                GSToggleRow(
+                    symbol: "square.grid.4x3.fill",
+                    title: "Compact icon strip layout",
+                    text: "Shows a compact icon row without live window thumbnails.",
+                    isOn: store.boolBinding(WindowUtilitiesPolicy.appSwitcherCompactSettingID)
+                )
                 HStack {
                     Spacer()
                     Button("Open switcher now") { AppWindowSwitcherController.shared.open() }
@@ -311,9 +354,19 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "arrow.up.and.down.and.arrow.left.and.right",
                 title: "Modifier-drag move and resize",
-                text: "Hold Control+Option to drag-move any window, or Control+Option+Shift to drag-resize it.",
+                text: "Hold the chosen modifier pair to drag-move any window, or add Shift to drag-resize it.",
                 isOn: store.boolBinding(WindowUtilitiesPolicy.modifierDragSettingID)
             )
+            if store.bool(WindowUtilitiesPolicy.modifierDragSettingID) {
+                GSDivider()
+                GSRow(symbol: "command", title: "Modifier-drag key pair") {
+                    GSPopup(
+                        selection: store.stringBinding(WindowUtilitiesPolicy.modifierDragKeySettingID),
+                        options: WindowUtilitiesPolicy.modifierDragKeyChoices,
+                        label: "Modifier-drag key pair"
+                    )
+                }
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "square.grid.3x1.below.line.grid.1x2",
@@ -403,6 +456,14 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding(MouseUtilityTransform.reverseHorizontalSettingID)
             )
             GSDivider()
+            GSRow(symbol: "speedometer", title: "External mouse scroll speed", text: "Scales external mouse scroll speed even when smooth scrolling is off.") {
+                GSPopup(
+                    selection: store.stringBinding(MouseUtilityTransform.scrollSpeedSettingID),
+                    options: MouseUtilityTransform.speedChoices,
+                    label: "External mouse scroll speed"
+                )
+            }
+            GSDivider()
             GSToggleRow(
                 symbol: "scroll",
                 title: "Smooth external mouse wheel",
@@ -454,6 +515,23 @@ struct GSUtilitiesCards: View {
             }
             GSDivider()
             GSToggleRow(
+                symbol: "plus.magnifyingglass",
+                title: "Modifier + Scroll to zoom",
+                text: "Hold the chosen modifier key and scroll to send zoom in or zoom out shortcuts.",
+                isOn: store.boolBinding(MouseUtilityTransform.scrollZoomSettingID)
+            )
+            if store.bool(MouseUtilityTransform.scrollZoomSettingID) {
+                GSDivider()
+                GSRow(symbol: "option", title: "Scroll zoom modifier key") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.scrollZoomModifierSettingID),
+                        options: MouseUtilityTransform.scrollZoomModifierChoices,
+                        label: "Scroll zoom modifier key"
+                    )
+                }
+            }
+            GSDivider()
+            GSToggleRow(
                 symbol: "arrow.left.and.right.circle",
                 title: "Disable pointer acceleration",
                 text: "Disables macOS mouse pointer acceleration and restores your previous setting when turned off.",
@@ -470,7 +548,7 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "computermouse.fill",
                 title: "Custom mouse button shortcuts",
-                text: "Assign actions to extra mouse buttons 3, 4, and 5.",
+                text: "Assign actions or custom keyboard shortcuts to extra mouse buttons 3, 4, and 5 and tilt wheels.",
                 isOn: store.boolBinding(MouseUtilityTransform.buttonShortcutsSettingID)
             )
             if store.bool(MouseUtilityTransform.buttonShortcutsSettingID) {
@@ -482,6 +560,15 @@ struct GSUtilitiesCards: View {
                         label: "Mouse button 3 action"
                     )
                 }
+                if store.string(MouseUtilityTransform.button3ActionSettingID) == "Custom Shortcut" {
+                    GSDivider()
+                    GSRow(symbol: "keyboard", title: "Button 3 custom shortcut") {
+                        TextField("Command-Shift-T", text: store.stringBinding(MouseUtilityTransform.button3ShortcutSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(MouseUtilityTransform.button3ShortcutSettingID), placeholder: "Command-Shift-T")
+                            .frame(width: 190)
+                    }
+                }
                 GSDivider()
                 GSRow(symbol: "4.circle", title: "Button 4 action") {
                     GSPopup(
@@ -490,12 +577,46 @@ struct GSUtilitiesCards: View {
                         label: "Mouse button 4 action"
                     )
                 }
+                if store.string(MouseUtilityTransform.button4ActionSettingID) == "Custom Shortcut" {
+                    GSDivider()
+                    GSRow(symbol: "keyboard", title: "Button 4 custom shortcut") {
+                        TextField("Command-W", text: store.stringBinding(MouseUtilityTransform.button4ShortcutSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(MouseUtilityTransform.button4ShortcutSettingID), placeholder: "Command-W")
+                            .frame(width: 190)
+                    }
+                }
                 GSDivider()
                 GSRow(symbol: "5.circle", title: "Button 5 action") {
                     GSPopup(
                         selection: store.stringBinding(MouseUtilityTransform.button5ActionSettingID),
                         options: MouseUtilityTransform.buttonActionChoices,
                         label: "Mouse button 5 action"
+                    )
+                }
+                if store.string(MouseUtilityTransform.button5ActionSettingID) == "Custom Shortcut" {
+                    GSDivider()
+                    GSRow(symbol: "keyboard", title: "Button 5 custom shortcut") {
+                        TextField("Control-Option-Return", text: store.stringBinding(MouseUtilityTransform.button5ShortcutSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(MouseUtilityTransform.button5ShortcutSettingID), placeholder: "Control-Option-Return")
+                            .frame(width: 190)
+                    }
+                }
+                GSDivider()
+                GSRow(symbol: "arrow.left.circle", title: "Side-wheel tilt left action") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.sideWheelLeftActionSettingID),
+                        options: MouseUtilityTransform.sideWheelActionChoices,
+                        label: "Mouse side-wheel tilt left action"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "arrow.right.circle", title: "Side-wheel tilt right action") {
+                    GSPopup(
+                        selection: store.stringBinding(MouseUtilityTransform.sideWheelRightActionSettingID),
+                        options: MouseUtilityTransform.sideWheelActionChoices,
+                        label: "Mouse side-wheel tilt right action"
                     )
                 }
             }
@@ -509,8 +630,8 @@ struct GSUtilitiesCards: View {
             GSDivider()
             GSToggleRow(
                 symbol: "hand.point.up.braille",
-                title: "Three-finger trackpad press as middle click",
-                text: "Turns a quick three-finger trackpad tap into a middle click.",
+                title: "Three-finger trackpad press or tap as middle click",
+                text: "Turns a three-finger trackpad press, drag, or quick tap into a middle click.",
                 isOn: store.boolBinding(MouseUtilityTransform.threeFingerMiddleClickSettingID)
             )
             GSDivider()
@@ -578,6 +699,15 @@ struct GSUtilitiesCards: View {
                         label: "Super key tap action"
                     )
                 }
+                if store.string(SuperKeyPolicy.tapActionSettingID) == SuperKeyPolicy.TapAction.customShortcut.rawValue {
+                    GSDivider()
+                    GSRow(symbol: "command", title: "Super key tap custom shortcut") {
+                        TextField("Command-Space", text: store.stringBinding(SuperKeyPolicy.tapCustomShortcutSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(SuperKeyPolicy.tapCustomShortcutSettingID), placeholder: "Command-Space")
+                            .frame(width: 190)
+                    }
+                }
                 GSDivider()
                 GSRow(symbol: "app.dashed", title: "Super key excluded apps") {
                     TextField("Terminal, Emacs", text: store.stringBinding(SuperKeyPolicy.excludedAppsSettingID))
@@ -618,6 +748,35 @@ struct GSUtilitiesCards: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "doc.badge.plus",
+                title: "Finder New File templates",
+                text: "Creates new files from built-in or custom templates in the active Finder folder via shortcut or Command Bar.",
+                isOn: store.boolBinding(FinderNewFilePolicy.settingID)
+            )
+            if store.bool(FinderNewFilePolicy.settingID) {
+                GSDivider()
+                GSRow(symbol: "doc.text", title: "Default New File template") {
+                    GSPopup(
+                        selection: store.stringBinding(FinderNewFilePolicy.defaultTemplateSettingID),
+                        options: FinderNewFilePolicy.builtInTemplates.map(\.title),
+                        label: "Default Finder New File template"
+                    )
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Open Templates Folder") {
+                        FinderUtilityController.shared.openCustomTemplatesFolder()
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("New File Now") {
+                        FinderUtilityController.shared.openNewFilePicker(topBar: NotchControllerBridge.controller?.topBar)
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+            }
+            GSDivider()
+            GSToggleRow(
                 symbol: "opticaldiscdrive",
                 title: "Disk image (.dmg) install action on Shelf",
                 text: "Adds an explicit Install app from DMG menu action for disk images on the Shelf, keeping a rollback copy before replacing.",
@@ -627,7 +786,7 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "externaldrive.badge.plus",
                 title: "Watch mounted disk images (.dmg) for install",
-                text: "Offers install with rollback on mounted app DMGs. Respects .zeus-no-install and asks before trashing untagged images outside Downloads.",
+                text: "Offers install with rollback on mounted app DMGs. Respects .zeus-no-install and .no-install, and asks before trashing untagged images outside Downloads.",
                 isOn: store.boolBinding(DMGInstallPolicy.autoWatchSettingID)
             )
             if store.bool("finder.dmgInstall") || store.bool(DMGInstallPolicy.autoWatchSettingID) {
@@ -1024,5 +1183,97 @@ struct GSUtilitiesCards: View {
         panel.prompt = "Install"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         FinderUtilityController.shared.installDMG(at: url) { _ in }
+    }
+}
+
+/// Reorderable connected output & input priority lists for automatic audio device switching.
+@MainActor
+private struct AudioPriorityOrderSection: View {
+    private var priority: AudioPriorityController { .shared }
+
+    var body: some View {
+        let outputs = AudioPriorityPolicy.mergedOrder(saved: priority.outputOrder, connected: priority.connectedOutputs)
+        let inputs = AudioPriorityPolicy.mergedOrder(saved: priority.inputOrder, connected: priority.connectedInputs)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Output priority (highest first)")
+                    .font(GS.rowText.weight(.semibold))
+                    .foregroundStyle(GS.text)
+                Spacer()
+                Button("Refresh") { priority.refreshConnectedDevices() }
+                    .buttonStyle(GSButtonStyle())
+                Button("Apply now") { priority.applyPriorityNow() }
+                    .buttonStyle(GSButtonStyle())
+            }
+            if outputs.isEmpty {
+                Text("No output devices detected.")
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.secondary)
+            } else {
+                ForEach(Array(outputs.enumerated()), id: \.offset) { idx, entry in
+                    priorityRow(index: idx, count: outputs.count, label: entry) { delta in
+                        priority.moveOutput(index: idx, delta: delta)
+                    }
+                }
+            }
+            Text("Input priority (highest first)")
+                .font(GS.rowText.weight(.semibold))
+                .foregroundStyle(GS.text)
+                .padding(.top, 4)
+            if inputs.isEmpty {
+                Text("No input devices detected.")
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.secondary)
+            } else {
+                ForEach(Array(inputs.enumerated()), id: \.offset) { idx, entry in
+                    priorityRow(index: idx, count: inputs.count, label: entry) { delta in
+                        priority.moveInput(index: idx, delta: delta)
+                    }
+                }
+            }
+            if let note = priority.lastSwitchNote {
+                Text(note)
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.secondary)
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 8)
+        .onAppear {
+            if !TopBarStyle.isSnapshot {
+                priority.reloadSavedOrders()
+                priority.refreshConnectedDevices()
+            }
+        }
+    }
+
+    private func priorityRow(index: Int, count: Int, label: String, onMove: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text("\(index + 1).")
+                .font(GS.rowText.monospacedDigit())
+                .foregroundStyle(GS.secondary)
+                .frame(width: 20, alignment: .trailing)
+            Text(label)
+                .font(GS.rowText)
+                .foregroundStyle(GS.text)
+                .lineLimit(1)
+            Spacer()
+            Button {
+                onMove(-1)
+            } label: {
+                Image(systemName: "chevron.up")
+            }
+            .buttonStyle(GSButtonStyle())
+            .disabled(index == 0)
+            .accessibilityLabel("Move \(label) higher in priority")
+            Button {
+                onMove(1)
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(GSButtonStyle())
+            .disabled(index >= count - 1)
+            .accessibilityLabel("Move \(label) lower in priority")
+        }
     }
 }

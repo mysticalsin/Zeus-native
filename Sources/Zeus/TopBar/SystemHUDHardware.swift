@@ -44,6 +44,13 @@ enum DisplayBrightness {
         guard let current = main() else { return }
         DisplayBrightness.set(SystemHUDMath.steppedValue(current, direction: direction, fine: fine))
     }
+
+    static func step(direction: Int, delta: Float) {
+        guard let current = main() else { return }
+        let stepMag = Double(abs(delta.isFinite ? delta : (1.0 / 16.0)))
+        let signed = direction >= 0 ? stepMag : -stepMag
+        DisplayBrightness.set(max(0, min(1, current + signed)))
+    }
 }
 
 enum KeyboardBacklight {

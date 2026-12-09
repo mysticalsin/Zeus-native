@@ -51,13 +51,53 @@ public enum LinkClean {
         let trimmed = LinkCleanBlankBox.trimmedLine(raw)
         guard var parts = URLComponents(string: trimmed),
               let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = parts.host else { return nil }
-        let hostLower = host.lowercased()
+              let host = parts.host, !host.isEmpty else { return nil }
+        var didUnwrap = false
+        for _ in 0..<3 {
+            guard let unwrapped = unwrapRedirect(parts: parts),
+                  let nextParts = URLComponents(string: unwrapped),
+                  let nextScheme = nextParts.scheme?.lowercased(), nextScheme == "http" || nextScheme == "https",
+                  let nextHost = nextParts.host, !nextHost.isEmpty else {
+                break
+            }
+            parts = nextParts
+            didUnwrap = true
+        }
+        let hostLower = (parts.host ?? "").lowercased()
         let items = parts.queryItems ?? []
         let kept = items.filter { !isTracking($0.name, hostLower: hostLower) }
-        if kept.count == items.count, !items.isEmpty { return trimmed }
+        if !didUnwrap, kept.count == items.count, !items.isEmpty { return trimmed }
+        if !didUnwrap, items.isEmpty { return trimmed }
         parts.queryItems = kept.isEmpty ? nil : kept
         return parts.string
+    }
+
+    /// Extracts destination URL from common tracking redirectors (Google, Facebook, Instagram, Outlook SafeLinks).
+    private static func unwrapRedirect(parts: URLComponents) -> String? {
+        guard let hostLower = parts.host?.lowercased(), let items = parts.queryItems, !items.isEmpty else {
+            return nil
+        }
+        let pathLower = parts.path.lowercased()
+        let paramName: String?
+        if (hostLower == "google.com" || hostLower.hasSuffix(".google.com")),
+           (pathLower == "/url" || pathLower == "/imgres") {
+            paramName = items.first(where: { $0.name.lowercased() == "q" || $0.name.lowercased() == "url" })?.name
+        } else if (hostLower == "l.facebook.com" || hostLower == "lm.facebook.com" || hostLower == "l.instagram.com"),
+                  (pathLower == "/l.php" || pathLower == "/" || pathLower.isEmpty) {
+            paramName = "u"
+        } else if hostLower == "safelinks.protection.outlook.com" || hostLower.hasSuffix(".safelinks.protection.outlook.com") {
+            paramName = "url"
+        } else {
+            paramName = nil
+        }
+        guard let paramName,
+              let candidate = items.first(where: { $0.name.lowercased() == paramName.lowercased() })?.value else {
+            return nil
+        }
+        let dest = LinkCleanBlankBox.trimmedLine(candidate)
+        let lower = dest.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return nil }
+        return dest
     }
 
     private static func isTracking(_ name: String, hostLower: String) -> Bool {

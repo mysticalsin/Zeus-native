@@ -29,6 +29,22 @@ enum ZeusRustScroll {
         let out = zeus_utils_transform_scroll(rawY, rawX, isContinuous ? 1 : 0, modifiers, cCfg)
         return (out.delta_y, out.delta_x, out.changed != 0)
     }
+
+    static func zoomStep(
+        rawY: Double,
+        isContinuous: Bool,
+        modifiers: UInt32,
+        zoomModifierMask: UInt32,
+        excludedApp: Bool
+    ) -> Int32 {
+        zeus_utils_scroll_zoom_step(
+            rawY,
+            isContinuous ? 1 : 0,
+            modifiers,
+            zoomModifierMask,
+            excludedApp ? 1 : 0
+        )
+    }
 }
 
 final class RustSmoothScroll2D: @unchecked Sendable {

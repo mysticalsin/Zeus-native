@@ -37,6 +37,35 @@ enum ClipboardMedia {
         return .image(file: saved.file, width: saved.width, height: saved.height)
     }
 
+    /// Fast synchronous check safe from event-tap callbacks: true when the pasteboard carries PNG or TIFF
+    /// image data (including browser "Copy Image", which also places URL/HTML text on the pasteboard)
+    /// and does NOT carry file URLs.
+    nonisolated static func hasImageWithoutFiles(_ board: NSPasteboard) -> Bool {
+        guard let types = board.types, !types.isEmpty else { return false }
+        if types.contains(.fileURL) { return false }
+        return types.contains(.png) || types.contains(.tiff)
+    }
+
+    /// Reads PNG bytes directly from the pasteboard when present, or converts TIFF / `NSImage` to PNG.
+    static func readImagePNGData(_ board: NSPasteboard) -> Data? {
+        guard hasImageWithoutFiles(board) else { return nil }
+        if let png = board.data(forType: .png), !png.isEmpty {
+            return png
+        }
+        if let tiff = board.data(forType: .tiff),
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]), !png.isEmpty {
+            return png
+        }
+        if let image = NSImage(pasteboard: board),
+           let tiff = image.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]), !png.isEmpty {
+            return png
+        }
+        return nil
+    }
+
     private nonisolated static let ioQueue = DispatchQueue(label: "app.zeus.clipboard.io", qos: .utility)
     private nonisolated static let stateLock = NSLock()
     private nonisolated(unsafe) static var latestKeeping: Set<String> = []

@@ -30,11 +30,16 @@ final class SystemHUDMonitor {
             currentVolume: currentVolume,
             stepBrightness: { direction, fine in
                 MainActor.assumeIsolated {
-                    let halfStep = fine || SettingsStore.shared.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
-                    if SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID) {
-                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: halfStep)
+                    let store = SettingsStore.shared
+                    if store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID) {
+                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: fine)
                     } else {
-                        DisplayBrightness.step(direction: direction, fine: halfStep)
+                        let baseDelta = DisplayDeskHardwarePolicy.brightnessStepDelta(
+                            choice: store.string(DisplayDeskHardwarePolicy.brightnessStepSettingID),
+                            legacyHalfStep: store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+                        )
+                        let delta: Float = fine ? min(baseDelta, 1.0 / 64.0) : baseDelta
+                        DisplayBrightness.step(direction: direction, delta: delta)
                     }
                 }
             },
@@ -50,8 +55,10 @@ final class SystemHUDMonitor {
             },
             shouldInterceptCursorBrightness: {
                 MainActor.assumeIsolated {
-                    SettingsStore.shared.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
-                        || SettingsStore.shared.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+                    let store = SettingsStore.shared
+                    return store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
+                        || store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+                        || store.string(DisplayDeskHardwarePolicy.brightnessStepSettingID) != DisplayDeskHardwarePolicy.defaultBrightnessStepChoice
                 }
             },
             onChange: { [weak self] in self?.noteExternalChange() }
@@ -98,6 +105,7 @@ final class SystemHUDMonitor {
             || store.bool(MusicLaunchBlockerPolicy.settingID)
             || store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID)
             || store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+            || store.string(DisplayDeskHardwarePolicy.brightnessStepSettingID) != DisplayDeskHardwarePolicy.defaultBrightnessStepChoice
         eventTap?.update(enabled: replace && AccessibilityGate.trusted)
     }
 

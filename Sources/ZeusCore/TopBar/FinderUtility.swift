@@ -113,6 +113,7 @@ public enum DMGInstallPolicy {
     public static let settingID = "finder.dmgInstall"
     public static let autoWatchSettingID = "finder.dmgAutoWatch"
     public static let optOutSentinel = ".zeus-no-install"
+    public static let secondaryOptOutSentinel = ".no-install"
 
     public struct Plan: Equatable, Sendable {
         public var appName: String
@@ -133,18 +134,41 @@ public enum DMGInstallPolicy {
         case offerInstall(appName: String, requiresExplicitTrashConfirmation: Bool)
     }
 
+    /// Returns all candidate ancestor sentinel file paths from the backing DMG's directory up to `/`
+    /// so placing `.zeus-no-install` (or `.no-install`) in a build folder suppresses prompts for
+    /// images inside it and all its subfolders.
+    public static func ancestorSentinelPaths(forBackingImagePath backingImagePath: String?) -> [String] {
+        guard let raw = backingImagePath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.hasPrefix("/") else { return [] }
+        var dir = (raw as NSString).deletingLastPathComponent
+        var paths: [String] = []
+        var visited: Set<String> = []
+        while !dir.isEmpty && !visited.contains(dir) {
+            visited.insert(dir)
+            paths.append((dir as NSString).appendingPathComponent(optOutSentinel))
+            paths.append((dir as NSString).appendingPathComponent(secondaryOptOutSentinel))
+            if dir == "/" { break }
+            dir = (dir as NSString).deletingLastPathComponent
+        }
+        return paths
+    }
+
     /// Evaluates whether a newly mounted volume should trigger the opt-in DMG install offer.
-    /// Respects `.zeus-no-install`, skips hidden/temp/system volumes, and forces explicit Trash
-    /// confirmation whenever the backing DMG is untagged and lives outside `~/Downloads`.
+    /// Respects `.zeus-no-install` (both on the volume and in ancestor folders of the backing DMG),
+    /// skips hidden/non-browsable/temp/system volumes, and forces explicit Trash confirmation
+    /// whenever the backing DMG is untagged and lives outside `~/Downloads`.
     public static func evaluateMountedVolume(
         autoWatchEnabled: Bool,
         volumePath: String,
         topLevelEntries: [String],
         backingImagePath: String?,
         downloadsDirectory: String,
-        hasQuarantineAttribute: Bool
+        hasQuarantineAttribute: Bool,
+        volumeIsBrowsable: Bool = true,
+        ancestorHasOptOutSentinel: Bool = false
     ) -> WatchDecision {
         guard autoWatchEnabled else { return .ignore(reason: "disabled") }
+        guard volumeIsBrowsable else { return .ignore(reason: "hidden-non-browsable-volume") }
         let trimmed = volumePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("/Volumes/"), trimmed.count > "/Volumes/".count else {
             return .ignore(reason: "not-user-volume")
@@ -163,7 +187,7 @@ public enum DMGInstallPolicy {
                 return .ignore(reason: "temp-or-hidden-image")
             }
         }
-        if topLevelEntries.contains(optOutSentinel) {
+        if ancestorHasOptOutSentinel || topLevelEntries.contains(optOutSentinel) || topLevelEntries.contains(secondaryOptOutSentinel) {
             return .ignore(reason: "opt-out-sentinel")
         }
         guard let appBundle = topLevelEntries.first(where: { $0.hasSuffix(".app") && !$0.hasPrefix(".") }) else {
@@ -199,5 +223,105 @@ public enum DMGInstallPolicy {
             rollback = nil
         }
         return Plan(appName: appName, sourceAppPath: trimmed, destinationAppPath: destination, rollbackPath: rollback)
+    }
+}
+
+/// Pure clean-room Finder New File template catalog and collision-free naming policy.
+public enum FinderNewFilePolicy {
+    public static let settingID = "finder.newFile"
+    public static let defaultTemplateSettingID = "finder.newFileDefaultTemplate"
+
+    public struct Template: Equatable, Sendable, Identifiable {
+        public var id: String
+        public var title: String
+        public var fileExtension: String
+        public var defaultBaseName: String
+        public var symbol: String
+        public var initialContent: String
+        public var customSourcePath: String?
+
+        public init(
+            id: String,
+            title: String,
+            fileExtension: String,
+            defaultBaseName: String = "Untitled",
+            symbol: String = "doc",
+            initialContent: String = "",
+            customSourcePath: String? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.fileExtension = fileExtension
+            self.defaultBaseName = defaultBaseName
+            self.symbol = symbol
+            self.initialContent = initialContent
+            self.customSourcePath = customSourcePath
+        }
+    }
+
+    public static let builtInTemplates: [Template] = [
+        Template(id: "txt", title: "Plain Text", fileExtension: "txt", symbol: "doc.plaintext", initialContent: ""),
+        Template(id: "md", title: "Markdown", fileExtension: "md", symbol: "doc.richtext", initialContent: "# Untitled\n\n"),
+        Template(
+            id: "rtf",
+            title: "Rich Text",
+            fileExtension: "rtf",
+            symbol: "doc.text",
+            initialContent: "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Helvetica;}}\\f0\\fs24 }"
+        ),
+        Template(id: "json", title: "JSON", fileExtension: "json", symbol: "curlybraces", initialContent: "{\n  \n}\n"),
+        Template(id: "csv", title: "CSV Spreadsheet", fileExtension: "csv", symbol: "tablecells", initialContent: "Column 1,Column 2\n"),
+        Template(
+            id: "html",
+            title: "HTML Document",
+            fileExtension: "html",
+            symbol: "chevron.left.forwardslash.chevron.right",
+            initialContent: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>Untitled</title>\n</head>\n<body>\n</body>\n</html>\n"
+        ),
+        Template(id: "sh", title: "Shell Script", fileExtension: "sh", defaultBaseName: "script", symbol: "terminal", initialContent: "#!/usr/bin/env bash\nset -euo pipefail\n\n"),
+        Template(id: "swift", title: "Swift Source", fileExtension: "swift", defaultBaseName: "Main", symbol: "swift", initialContent: "import Foundation\n\n"),
+        Template(id: "py", title: "Python Script", fileExtension: "py", defaultBaseName: "script", symbol: "chevron.left.forwardslash.chevron.right", initialContent: "#!/usr/bin/env python3\n\n"),
+    ]
+
+    /// Strips path separators, leading dots, and control characters so a file name can never escape the target folder.
+    public static func sanitizedBaseName(_ raw: String, fallback: String = "Untitled") -> String {
+        let stripped = raw
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .filter { !$0.isNewline && $0 != "\u{0000}" }
+        var cleaned = String(stripped)
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? fallback : String(cleaned.prefix(120))
+    }
+
+    /// Generates a collision-free file name inside a folder (e.g. `Untitled.txt`, `Untitled 2.txt`, `Untitled 3.txt`).
+    public static func uniqueFileName(
+        baseName: String,
+        fileExtension: String,
+        existingNames: Set<String>
+    ) -> String {
+        var safeBase = sanitizedBaseName(baseName)
+        let ext = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\n"))
+        if !ext.isEmpty {
+            let suffix = ".\(ext)"
+            if safeBase.count > suffix.count, safeBase.lowercased().hasSuffix(suffix.lowercased()) {
+                safeBase = String(safeBase.dropLast(suffix.count))
+            }
+        }
+        let lowerExisting = Set(existingNames.map { $0.lowercased() })
+        func format(_ n: Int?) -> String {
+            let stem = n.map { "\(safeBase) \($0)" } ?? safeBase
+            return ext.isEmpty ? stem : "\(stem).\(ext)"
+        }
+        let first = format(nil)
+        if !lowerExisting.contains(first.lowercased()) { return first }
+        for index in 2...9_999 {
+            let candidate = format(index)
+            if !lowerExisting.contains(candidate.lowercased()) { return candidate }
+        }
+        return format(Int.random(in: 10_000...99_999))
     }
 }

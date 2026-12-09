@@ -38,21 +38,40 @@ final class MouseUtilityController {
             return
         }
         let store = SettingsStore.shared
+        let smoothOn = store.bool(MouseUtilityTransform.smoothScrollSettingID)
+        let effectiveSpeed = MouseUtilityTransform.parseSpeed(
+            store.string(smoothOn ? MouseUtilityTransform.smoothSpeedSettingID : MouseUtilityTransform.scrollSpeedSettingID)
+        )
+        var customShortcuts: [Int: MouseUtilityTransform.CustomShortcut] = [:]
+        if let s3 = MouseUtilityTransform.CustomShortcut.parse(store.string(MouseUtilityTransform.button3ShortcutSettingID)) {
+            customShortcuts[3] = s3
+        }
+        if let s4 = MouseUtilityTransform.CustomShortcut.parse(store.string(MouseUtilityTransform.button4ShortcutSettingID)) {
+            customShortcuts[4] = s4
+        }
+        if let s5 = MouseUtilityTransform.CustomShortcut.parse(store.string(MouseUtilityTransform.button5ShortcutSettingID)) {
+            customShortcuts[5] = s5
+        }
         let config = MouseUtilityTransform.Config(
             reverseWheel: store.bool(MouseUtilityTransform.reverseWheelSettingID),
             reverseHorizontal: store.bool(MouseUtilityTransform.reverseHorizontalSettingID),
-            smoothScroll: store.bool(MouseUtilityTransform.smoothScrollSettingID),
-            smoothSpeed: MouseUtilityTransform.parseSpeed(store.string(MouseUtilityTransform.smoothSpeedSettingID)),
+            smoothScroll: smoothOn,
+            smoothSpeed: effectiveSpeed,
             smoothResponse: MouseUtilityTransform.parseResponse(store.string(MouseUtilityTransform.smoothResponseSettingID)),
             linearScroll: store.bool(MouseUtilityTransform.linearScrollSettingID),
             linearLines: MouseUtilityTransform.parseLinearLines(store.string(MouseUtilityTransform.linearScrollLinesSettingID)),
             sidewaysModifierMask: MouseUtilityTransform.parseSidewaysModifierMask(store.string(MouseUtilityTransform.sidewaysModifierSettingID)),
+            scrollZoom: store.bool(MouseUtilityTransform.scrollZoomSettingID),
+            zoomModifierMask: MouseUtilityTransform.parseZoomModifierMask(store.string(MouseUtilityTransform.scrollZoomModifierSettingID)),
             linearAcceleration: store.bool(MouseUtilityTransform.linearAccelSettingID),
             sideButtons: store.bool(MouseUtilityTransform.sideButtonsSettingID),
             buttonShortcuts: store.bool(MouseUtilityTransform.buttonShortcutsSettingID),
             button3: MouseUtilityTransform.ButtonBinding(rawValue: store.string(MouseUtilityTransform.button3ActionSettingID)) ?? .back,
             button4: MouseUtilityTransform.ButtonBinding(rawValue: store.string(MouseUtilityTransform.button4ActionSettingID)) ?? .forward,
             button5: MouseUtilityTransform.ButtonBinding(rawValue: store.string(MouseUtilityTransform.button5ActionSettingID)) ?? .missionControl,
+            customShortcuts: customShortcuts,
+            sideWheelLeft: MouseUtilityTransform.ButtonBinding(rawValue: store.string(MouseUtilityTransform.sideWheelLeftActionSettingID)) ?? .none,
+            sideWheelRight: MouseUtilityTransform.ButtonBinding(rawValue: store.string(MouseUtilityTransform.sideWheelRightActionSettingID)) ?? .none,
             buttonDragGestures: store.bool(MouseUtilityTransform.buttonDragGesturesSettingID),
             threeFingerMiddleClick: store.bool(MouseUtilityTransform.threeFingerMiddleClickSettingID),
             debounceMilliseconds: store.bool(MouseUtilityTransform.debounceSettingID)
@@ -228,14 +247,16 @@ private enum MouseAccelerationBridge {
     }
 }
 
-/// Opt-in three-finger trackpad press -> middle click via `dlopen` of `MultitouchSupport.framework`.
+/// Opt-in three-finger trackpad press/drag and tap -> middle click via `dlopen` of `MultitouchSupport.framework`.
 /// Retains the `CFArray` of `MTDeviceRef`s until after unregister/stop completes, filters out
-/// 3-finger swipes via normalized contact centroid travel, and gracefully no-ops if unavailable.
+/// 3-finger swipes and overly wide palm/finger spreads, and lets the active `CGEventTap` rewrite
+/// physical 3-finger presses and drags directly to `.otherMouseDown/.Dragged/.Up` (`.center`).
 private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
     /// Apple MultitouchSupport C `Finger` struct stride and normalized position offsets (arm64 / x86_64).
     private static let fingerStrideBytes = 96
     private static let fingerNormalizedXOffset = 32
     private static let fingerNormalizedYOffset = 36
+    private static let maxClusterSpread: Float = 0.48
 
     private typealias CreateListFn = @convention(c) () -> Unmanaged<CFArray>?
     private typealias StartFn = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
@@ -272,12 +293,25 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
 
     private struct State {
         var onTrigger: (@Sendable () -> Void)?
+        var activeFingerCount: Int32 = 0
+        var activeClustered: Bool = false
+        var physicalClickConsumed: Bool = false
         var threeFingerDownAt: Double?
         var startCentroidX: Float = 0
         var startCentroidY: Float = 0
         var maxTravel: Float = 0
         var peakFingers: Int32 = 0
         var lastFiredAt: Double = 0
+    }
+
+    /// Returns true if 3 clustered fingers are currently touching the trackpad and marks the gesture
+    /// as physically clicked so releasing fingers does not emit a second synthetic tap middle-click.
+    nonisolated static func consumePhysicalThreeFingerPress() -> Bool {
+        sharedState.withLock { state in
+            guard state.activeFingerCount == 3 && state.activeClustered else { return false }
+            state.physicalClickConsumed = true
+            return true
+        }
     }
 
     /// Retains the owning `CFArray` so every `MTDeviceRef` pointer stays valid until `stop()` finishes.
@@ -300,6 +334,9 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
         retainedDeviceList = rawList
         Self.sharedState.withLock {
             $0.onTrigger = onTrigger
+            $0.activeFingerCount = 0
+            $0.activeClustered = false
+            $0.physicalClickConsumed = false
             $0.threeFingerDownAt = nil
             $0.peakFingers = 0
             $0.maxTravel = 0
@@ -330,6 +367,9 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
         retainedDeviceList = nil
         Self.sharedState.withLock {
             $0.onTrigger = nil
+            $0.activeFingerCount = 0
+            $0.activeClustered = false
+            $0.physicalClickConsumed = false
             $0.threeFingerDownAt = nil
             $0.peakFingers = 0
             $0.maxTravel = 0
@@ -337,52 +377,68 @@ private final class ThreeFingerMiddleClickBridge: @unchecked Sendable {
     }
 
     private static let frameCallback: CallbackFn = { _, rawTouches, fingerCount, timestamp, _ in
-        let centroid: (x: Float, y: Float)? = {
+        let contactInfo: (cx: Float, cy: Float, maxSpread: Float)? = {
             guard fingerCount == 3, let rawTouches else { return nil }
-            var sx: Float = 0
-            var sy: Float = 0
-            for idx in 0..<3 {
-                let base = idx * fingerStrideBytes
-                sx += rawTouches.loadUnaligned(fromByteOffset: base + fingerNormalizedXOffset, as: Float.self)
-                sy += rawTouches.loadUnaligned(fromByteOffset: base + fingerNormalizedYOffset, as: Float.self)
-            }
-            let cx = sx / 3.0
-            let cy = sy / 3.0
-            return (cx.isFinite && cy.isFinite) ? (cx, cy) : nil
+            var xs: (Float, Float, Float) = (0, 0, 0)
+            var ys: (Float, Float, Float) = (0, 0, 0)
+            xs.0 = rawTouches.loadUnaligned(fromByteOffset: fingerNormalizedXOffset, as: Float.self)
+            ys.0 = rawTouches.loadUnaligned(fromByteOffset: fingerNormalizedYOffset, as: Float.self)
+            xs.1 = rawTouches.loadUnaligned(fromByteOffset: fingerStrideBytes + fingerNormalizedXOffset, as: Float.self)
+            ys.1 = rawTouches.loadUnaligned(fromByteOffset: fingerStrideBytes + fingerNormalizedYOffset, as: Float.self)
+            xs.2 = rawTouches.loadUnaligned(fromByteOffset: 2 * fingerStrideBytes + fingerNormalizedXOffset, as: Float.self)
+            ys.2 = rawTouches.loadUnaligned(fromByteOffset: 2 * fingerStrideBytes + fingerNormalizedYOffset, as: Float.self)
+            let cx = (xs.0 + xs.1 + xs.2) / 3.0
+            let cy = (ys.0 + ys.1 + ys.2) / 3.0
+            guard cx.isFinite, cy.isFinite else { return nil }
+            let d01 = hypot(xs.0 - xs.1, ys.0 - ys.1)
+            let d12 = hypot(xs.1 - xs.2, ys.1 - ys.2)
+            let d02 = hypot(xs.0 - xs.2, ys.0 - ys.2)
+            let spread = max(d01, max(d12, d02))
+            guard spread.isFinite else { return nil }
+            return (cx, cy, spread)
         }()
         let shouldFire: (@Sendable () -> Void)? = sharedState.withLock { state in
+            state.activeFingerCount = fingerCount
             if fingerCount > state.peakFingers {
                 state.peakFingers = fingerCount
             }
             if fingerCount == 3 {
+                let clustered = contactInfo.map { $0.maxSpread <= maxClusterSpread } ?? false
+                state.activeClustered = clustered
                 if state.threeFingerDownAt == nil {
                     state.threeFingerDownAt = timestamp
                     state.maxTravel = 0
-                    if let centroid {
-                        state.startCentroidX = centroid.x
-                        state.startCentroidY = centroid.y
+                    if let contactInfo {
+                        state.startCentroidX = contactInfo.cx
+                        state.startCentroidY = contactInfo.cy
                     }
-                } else if let centroid {
-                    let dx = centroid.x - state.startCentroidX
-                    let dy = centroid.y - state.startCentroidY
+                } else if let contactInfo {
+                    let dx = contactInfo.cx - state.startCentroidX
+                    let dy = contactInfo.cy - state.startCentroidY
                     let dist = hypot(dx, dy)
                     if dist > state.maxTravel { state.maxTravel = dist }
                 }
-            } else if fingerCount == 0 {
-                defer {
-                    state.threeFingerDownAt = nil
-                    state.peakFingers = 0
-                    state.maxTravel = 0
-                }
-                // Reject 3-finger swipes (Mission Control / Spaces) where centroid traveled > 5% of trackpad.
-                if state.peakFingers == 3,
-                   state.maxTravel < 0.055,
-                   let started = state.threeFingerDownAt,
-                   (timestamp - started) >= 0.015,
-                   (timestamp - started) <= 0.30,
-                   (timestamp - state.lastFiredAt) >= 0.25 {
-                    state.lastFiredAt = timestamp
-                    return state.onTrigger
+            } else {
+                state.activeClustered = false
+                if fingerCount == 0 {
+                    let alreadyClicked = state.physicalClickConsumed
+                    defer {
+                        state.threeFingerDownAt = nil
+                        state.peakFingers = 0
+                        state.maxTravel = 0
+                        state.physicalClickConsumed = false
+                    }
+                    // Reject swipes (> 5.5% travel) and wide palm spreads, and skip if physical click already rewrote it.
+                    if !alreadyClicked,
+                       state.peakFingers == 3,
+                       state.maxTravel < 0.055,
+                       let started = state.threeFingerDownAt,
+                       (timestamp - started) >= 0.015,
+                       (timestamp - started) <= 0.30,
+                       (timestamp - state.lastFiredAt) >= 0.25 {
+                        state.lastFiredAt = timestamp
+                        return state.onTrigger
+                    }
                 }
             }
             return nil
@@ -403,6 +459,9 @@ private final class MouseTapState: @unchecked Sendable {
         var frontAppName: String?
         var suppressedExtraButtons: Set<Int> = []
         var smoothActive = false
+        var threeFingerDragActive = false
+        var lastZoomAt: TimeInterval = 0
+        var lastSideWheelAt: TimeInterval = 0
         let smoothScroller = RustSmoothScroll2D()
         let debounce = RustMouseDebounce()
         let gesture = RustButtonGesture()
@@ -418,6 +477,7 @@ private final class MouseTapState: @unchecked Sendable {
                 $0.smoothActive = false
             }
             if config.debounceMilliseconds <= 0 { $0.debounce.reset() }
+            if !config.threeFingerMiddleClick { $0.threeFingerDragActive = false }
         }
     }
 
@@ -447,6 +507,38 @@ private final class MouseTapState: @unchecked Sendable {
 
     var isSmoothActive: Bool {
         lock.withLock { $0.smoothActive }
+    }
+
+    func setThreeFingerDragActive(_ active: Bool) {
+        lock.withLock { $0.threeFingerDragActive = active }
+    }
+
+    var isThreeFingerDragActive: Bool {
+        lock.withLock { $0.threeFingerDragActive }
+    }
+
+    func consumeThreeFingerDragActive() -> Bool {
+        lock.withLock {
+            let was = $0.threeFingerDragActive
+            $0.threeFingerDragActive = false
+            return was
+        }
+    }
+
+    func allowZoomStep(now: TimeInterval, cooldown: TimeInterval) -> Bool {
+        lock.withLock {
+            guard (now - $0.lastZoomAt) >= cooldown else { return false }
+            $0.lastZoomAt = now
+            return true
+        }
+    }
+
+    func allowSideWheel(now: TimeInterval) -> Bool {
+        lock.withLock {
+            guard (now - $0.lastSideWheelAt) >= 0.18 else { return false }
+            $0.lastSideWheelAt = now
+            return true
+        }
     }
 
     func enqueueSmooth(ticksY: Double, ticksX: Double) -> (immediate: (Double, Double)?, needsTimer: Bool) {
@@ -585,15 +677,16 @@ private final class MouseTapRunner: @unchecked Sendable {
     }
 
     private func run() {
-        let mask: CGEventMask =
-            (1 << CGEventType.scrollWheel.rawValue) |
-            (1 << CGEventType.otherMouseDown.rawValue) |
-            (1 << CGEventType.otherMouseDragged.rawValue) |
-            (1 << CGEventType.otherMouseUp.rawValue) |
-            (1 << CGEventType.leftMouseDown.rawValue) |
-            (1 << CGEventType.leftMouseUp.rawValue) |
-            (1 << CGEventType.rightMouseDown.rawValue) |
-            (1 << CGEventType.rightMouseUp.rawValue)
+        var mask: CGEventMask = 0
+        mask |= CGEventMask(1) << CGEventType.scrollWheel.rawValue
+        mask |= CGEventMask(1) << CGEventType.otherMouseDown.rawValue
+        mask |= CGEventMask(1) << CGEventType.otherMouseDragged.rawValue
+        mask |= CGEventMask(1) << CGEventType.otherMouseUp.rawValue
+        mask |= CGEventMask(1) << CGEventType.leftMouseDown.rawValue
+        mask |= CGEventMask(1) << CGEventType.leftMouseDragged.rawValue
+        mask |= CGEventMask(1) << CGEventType.leftMouseUp.rawValue
+        mask |= CGEventMask(1) << CGEventType.rightMouseDown.rawValue
+        mask |= CGEventMask(1) << CGEventType.rightMouseUp.rawValue
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let createdTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -634,11 +727,12 @@ private final class MouseTapRunner: @unchecked Sendable {
         return mask
     }
 
-    private static func cgFlagForSidewaysMask(_ mask: UInt32) -> CGEventFlags {
+    private static func cgFlags(fromMask mask: UInt32) -> CGEventFlags {
         var flags: CGEventFlags = []
         if (mask & UtilityShortcutRegistry.modShift) != 0 { flags.insert(.maskShift) }
         if (mask & UtilityShortcutRegistry.modControl) != 0 { flags.insert(.maskControl) }
         if (mask & UtilityShortcutRegistry.modOption) != 0 { flags.insert(.maskAlternate) }
+        if (mask & UtilityShortcutRegistry.modCommand) != 0 { flags.insert(.maskCommand) }
         return flags
     }
 
@@ -660,9 +754,34 @@ private final class MouseTapRunner: @unchecked Sendable {
         case .scrollWheel:
             let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
             guard !continuous else { return Unmanaged.passUnretained(event) }
+            let mods = cgFlagsMask(event.flags)
             let rawLinesY = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
             let rawLinesX = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))
-            let mods = cgFlagsMask(event.flags)
+            if config.scrollZoom, config.zoomModifierMask != 0 {
+                let step = ZeusRustScroll.zoomStep(
+                    rawY: rawLinesY,
+                    isContinuous: false,
+                    modifiers: mods,
+                    zoomModifierMask: config.zoomModifierMask,
+                    excludedApp: false
+                )
+                if step != 0 {
+                    if state.allowZoomStep(now: ProcessInfo.processInfo.systemUptime, cooldown: 0.035) {
+                        // Cmd+= (24) zooms in, Cmd+- (27) zooms out.
+                        MouseTapRunner.postKey(keyCode: step > 0 ? 24 : 27, flags: .maskCommand)
+                    }
+                    return nil
+                }
+            }
+            if config.buttonShortcuts, abs(rawLinesX) > 0, abs(rawLinesY) == 0 {
+                let tiltBinding = rawLinesX > 0 ? config.sideWheelLeft : config.sideWheelRight
+                if tiltBinding != .none {
+                    if state.allowSideWheel(now: ProcessInfo.processInfo.systemUptime) {
+                        runner.executeButtonBinding(tiltBinding, customShortcut: nil)
+                    }
+                    return nil
+                }
+            }
             let sidewaysActive = config.sidewaysModifierMask != 0
                 && (mods & config.sidewaysModifierMask) == config.sidewaysModifierMask
             let transformed = ZeusRustScroll.transform(
@@ -697,23 +816,51 @@ private final class MouseTapRunner: @unchecked Sendable {
                 event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: transformed.deltaX)
                 if sidewaysActive {
                     // Strip the sideways modifier so AppKit/Chromium does not double-swap axes.
-                    event.flags.subtract(cgFlagForSidewaysMask(config.sidewaysModifierMask))
+                    event.flags.subtract(cgFlags(fromMask: config.sidewaysModifierMask))
                 }
             }
             return Unmanaged.passUnretained(event)
 
-        case .leftMouseDown, .rightMouseDown:
+        case .leftMouseDown:
+            if config.threeFingerMiddleClick, ThreeFingerMiddleClickBridge.consumePhysicalThreeFingerPress() {
+                state.setThreeFingerDragActive(true)
+                MouseTapRunner.postSyntheticMouse(type: .otherMouseDown, location: event.location, button: .center, flags: event.flags)
+                return nil
+            }
             if config.debounceMilliseconds > 0 {
-                let btn: UInt8 = type == .leftMouseDown ? 0 : 1
-                if state.debounceDown(button: btn, now: ProcessInfo.processInfo.systemUptime, windowMs: config.debounceMilliseconds) {
+                if state.debounceDown(button: 0, now: ProcessInfo.processInfo.systemUptime, windowMs: config.debounceMilliseconds) {
                     return nil
                 }
             }
             return Unmanaged.passUnretained(event)
 
-        case .leftMouseUp, .rightMouseUp:
-            let btn: UInt8 = type == .leftMouseUp ? 0 : 1
-            if state.debounceUp(button: btn) {
+        case .leftMouseDragged:
+            if state.isThreeFingerDragActive {
+                MouseTapRunner.postSyntheticMouse(type: .otherMouseDragged, location: event.location, button: .center, flags: event.flags)
+                return nil
+            }
+            return Unmanaged.passUnretained(event)
+
+        case .leftMouseUp:
+            if state.consumeThreeFingerDragActive() {
+                MouseTapRunner.postSyntheticMouse(type: .otherMouseUp, location: event.location, button: .center, flags: event.flags)
+                return nil
+            }
+            if state.debounceUp(button: 0) {
+                return nil
+            }
+            return Unmanaged.passUnretained(event)
+
+        case .rightMouseDown:
+            if config.debounceMilliseconds > 0 {
+                if state.debounceDown(button: 1, now: ProcessInfo.processInfo.systemUptime, windowMs: config.debounceMilliseconds) {
+                    return nil
+                }
+            }
+            return Unmanaged.passUnretained(event)
+
+        case .rightMouseUp:
+            if state.debounceUp(button: 1) {
                 return nil
             }
             return Unmanaged.passUnretained(event)
@@ -733,7 +880,7 @@ private final class MouseTapRunner: @unchecked Sendable {
                 let loc = event.location
                 state.gestureDown(button: UInt8(button), x: Double(loc.x), y: Double(-loc.y))
             } else {
-                runner.executeButtonBinding(binding)
+                runner.executeButtonBinding(binding, customShortcut: config.customShortcuts[button])
             }
             return nil
 
@@ -745,10 +892,10 @@ private final class MouseTapRunner: @unchecked Sendable {
             let loc = event.location
             let dir = state.gestureDrag(button: UInt8(button), x: Double(loc.x), y: Double(-loc.y))
             switch dir {
-            case .left: runner.executeButtonBinding(.nextSpace)
-            case .right: runner.executeButtonBinding(.previousSpace)
-            case .up: runner.executeButtonBinding(.missionControl)
-            case .down: runner.executeButtonBinding(.appExpose)
+            case .left: runner.executeButtonBinding(.nextSpace, customShortcut: nil)
+            case .right: runner.executeButtonBinding(.previousSpace, customShortcut: nil)
+            case .up: runner.executeButtonBinding(.missionControl, customShortcut: nil)
+            case .down: runner.executeButtonBinding(.appExpose, customShortcut: nil)
             case .none, .click: break
             }
             return nil
@@ -763,7 +910,7 @@ private final class MouseTapRunner: @unchecked Sendable {
                     let result = state.gestureUp(button: UInt8(button))
                     if result == .click {
                         let binding = config.binding(forButton: button)
-                        runner.executeButtonBinding(binding)
+                        runner.executeButtonBinding(binding, customShortcut: config.customShortcuts[button])
                     }
                 }
                 return nil
@@ -775,7 +922,10 @@ private final class MouseTapRunner: @unchecked Sendable {
         }
     }
 
-    private func executeButtonBinding(_ binding: MouseUtilityTransform.ButtonBinding) {
+    private func executeButtonBinding(
+        _ binding: MouseUtilityTransform.ButtonBinding,
+        customShortcut: MouseUtilityTransform.CustomShortcut?
+    ) {
         switch binding {
         case .back: Self.postKey(keyCode: 33, flags: .maskCommand) // Cmd+[
         case .forward: Self.postKey(keyCode: 30, flags: .maskCommand) // Cmd+]
@@ -784,8 +934,25 @@ private final class MouseTapRunner: @unchecked Sendable {
         case .previousSpace: Self.postKey(keyCode: 123, flags: .maskControl) // Ctrl+Left
         case .nextSpace: Self.postKey(keyCode: 124, flags: .maskControl) // Ctrl+Right
         case .commandBar: onCommandBar()
+        case .customShortcut:
+            if let customShortcut {
+                Self.postKey(keyCode: CGKeyCode(customShortcut.keyCode), flags: Self.cgFlags(fromMask: customShortcut.modMask))
+            }
         case .none: break
         }
+    }
+
+    private static func postSyntheticMouse(
+        type: CGEventType,
+        location: CGPoint,
+        button: CGMouseButton,
+        flags: CGEventFlags
+    ) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: location, mouseButton: button) else { return }
+        event.flags = flags
+        event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        event.post(tap: .cghidEventTap)
     }
 
     private static func postSmoothPixelScroll(pixelsY: Double, pixelsX: Double) {

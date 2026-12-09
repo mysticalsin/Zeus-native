@@ -18,6 +18,7 @@ final class MenuBarSoundController: NSObject {
         switches: .allOn
     )
     private var timer: Timer?
+    private var micObserver: NSObjectProtocol?
     private var claimed = false
     private var running = false
 
@@ -35,6 +36,22 @@ final class MenuBarSoundController: NSObject {
         guard !running else { return }
         running = true
         switches = Self.storedSwitches()
+        if micObserver == nil {
+            micObserver = NotificationCenter.default.addObserver(
+                forName: SoundDeskModel.micStateDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.running else { return }
+                    if self.switches.anyOn {
+                        self.sampleNow()
+                    } else {
+                        self.applyIcon()
+                    }
+                }
+            }
+        }
         if switches.anyOn {
             beginWatching()
         } else {
@@ -46,6 +63,10 @@ final class MenuBarSoundController: NSObject {
         running = false
         timer?.invalidate()
         timer = nil
+        if let micObserver {
+            NotificationCenter.default.removeObserver(micObserver)
+            self.micObserver = nil
+        }
         readout = MenuBarSoundReadout.make(
             sample: MenuBarSoundSample(microphone: .unreadable),
             switches: .allOff
@@ -111,19 +132,27 @@ final class MenuBarSoundController: NSObject {
 
     private func applyIcon() {
         let coordinator = MenuBarStatusCoordinator.coordinator(for: item, button: button)
-        let unconfirmed = running && SoundDeskModel.shared.state.micWord == .unconfirmed
-        if readout.iconOnly && !unconfirmed {
+        let micWord = SoundDeskModel.shared.state.micWord
+        let unconfirmed = running && micWord == .unconfirmed
+        let forcedMicMuted = running && !switches.microphone && micWord == .muted
+        if readout.iconOnly && !unconfirmed && !forcedMicMuted {
             guard claimed else { return }
             claimed = false
             coordinator.set(nil, for: .sound)
         } else {
             claimed = true
-            let title = unconfirmed
-                ? (readout.iconOnly ? "Mic !" : "\(readout.title) · Mic !")
-                : readout.title
-            let label = unconfirmed
-                ? "\(readout.accessibilityLabel), \(SoundDeskReadout.unconfirmedWarning)"
-                : readout.accessibilityLabel
+            let title: String
+            let label: String
+            if unconfirmed {
+                title = readout.iconOnly ? "Mic !" : "\(readout.title) · Mic !"
+                label = "\(readout.accessibilityLabel), \(SoundDeskReadout.unconfirmedWarning)"
+            } else if forcedMicMuted {
+                title = readout.iconOnly ? "Mic off" : "\(readout.title) · Mic off"
+                label = readout.iconOnly ? "Microphone muted" : "\(readout.accessibilityLabel), Microphone muted"
+            } else {
+                title = readout.title
+                label = readout.accessibilityLabel
+            }
             coordinator.set(
                 MenuBarStatusContribution(title: title, accessibilityLabel: label, prefersMonospacedDigits: true),
                 for: .sound

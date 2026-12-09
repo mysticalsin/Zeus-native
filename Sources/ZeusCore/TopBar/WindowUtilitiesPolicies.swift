@@ -8,8 +8,10 @@ import Foundation
 /// Every toggle launches off and is protected against settings import.
 public enum WindowUtilitiesPolicy {
     public static let appSwitcherSettingID = "windows.appSwitcher"
+    public static let appSwitcherCompactSettingID = "windows.appSwitcherCompact"
     public static let edgeSnapSettingID = "windows.edgeSnap"
     public static let modifierDragSettingID = "windows.modifierDrag"
+    public static let modifierDragKeySettingID = "windows.modifierDragKey"
     public static let greenButtonMaximizeSettingID = "windows.greenButtonMaximize"
     public static let fixedSpaceOrderSettingID = "windows.fixedSpaceOrder"
     public static let focusFollowsMouseSettingID = "windows.focusFollowsMouse"
@@ -24,6 +26,17 @@ public enum WindowUtilitiesPolicy {
     public static let focusDelayChoices: [String] = ["100 ms", "200 ms", "350 ms", "500 ms"]
     public static let quitScopeChoices: [String] = ["Quit (Cmd+Q)", "Quit and Close (Cmd+Q, Cmd+W)"]
     public static let quitModeChoices: [String] = ["Hold", "Double Press", "Hold Option"]
+    public static let modifierDragKeyChoices: [String] = ["Control + Option", "Command + Option", "Command + Shift"]
+
+    public enum ModifierDragPreset: String, Equatable, Sendable, CaseIterable {
+        case controlOption = "Control + Option"
+        case commandOption = "Command + Option"
+        case commandShift = "Command + Shift"
+
+        public static func parse(_ choice: String) -> Self {
+            Self(rawValue: choice) ?? .controlOption
+        }
+    }
 
     public enum QuitProtectionMode: Int32, Equatable, Sendable {
         case hold = 0

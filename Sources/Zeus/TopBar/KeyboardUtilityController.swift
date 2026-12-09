@@ -54,6 +54,7 @@ final class KeyboardUtilityController {
         let superOn = store.bool(SuperKeyPolicy.enabledSettingID)
         let superTrigger = SuperKeyPolicy.Trigger(rawValue: store.string(SuperKeyPolicy.triggerSettingID)) ?? .capsLock
         let superTap = SuperKeyPolicy.TapAction(rawValue: store.string(SuperKeyPolicy.tapActionSettingID)) ?? .escape
+        let superTapShortcut = MouseUtilityTransform.CustomShortcut.parse(store.string(SuperKeyPolicy.tapCustomShortcutSettingID))
         let superExcluded = MouseUtilityTransform.parseExcludedApps(store.string(SuperKeyPolicy.excludedAppsSettingID))
         let snippetOn = store.bool(SnippetAutoExpandPolicy.enabledSettingID)
         let quitOn = store.bool(WindowUtilitiesPolicy.quitProtectionSettingID)
@@ -77,6 +78,7 @@ final class KeyboardUtilityController {
             superKeyEnabled: superOn,
             superTrigger: superTrigger,
             superTap: superTap,
+            superTapShortcut: superTapShortcut,
             superExcluded: superExcluded,
             snippetAutoExpand: snippetOn,
             snippetTriggers: triggers,
@@ -114,8 +116,8 @@ final class KeyboardUtilityController {
         if runner == nil {
             let created = KeyboardTapRunner(
                 state: state,
-                onSuperTap: { [weak self] tap in
-                    Task { @MainActor in self?.handleSuperTap(tap) }
+                onSuperTap: { [weak self] tap, customShortcut in
+                    Task { @MainActor in self?.handleSuperTap(tap, customShortcut: customShortcut) }
                 },
                 onSnippetMatch: { [weak self] trigger, charCount in
                     Task { @MainActor in self?.expandTypedSnippet(trigger: trigger, charCount: charCount) }
@@ -126,8 +128,15 @@ final class KeyboardUtilityController {
                 onQuitCancelled: { [weak self] in
                     Task { @MainActor in self?.stopHoldTimerAndHide() }
                 },
-                onTakeoverAction: { [weak self] actionID in
-                    Task { @MainActor in self?.handleTakeoverAction(actionID) }
+                onTakeoverAction: { [weak self] actionID, reverse in
+                    Task { @MainActor in self?.handleTakeoverAction(actionID, reverse: reverse) }
+                },
+                onAppSwitcherCommit: {
+                    Task { @MainActor in
+                        if AppWindowSwitcherController.shared.isVisible {
+                            AppWindowSwitcherController.shared.activateSelected()
+                        }
+                    }
                 }
             )
             runner = created
@@ -137,6 +146,10 @@ final class KeyboardUtilityController {
 
     func refreshSnippetTriggers() {
         sync()
+    }
+
+    nonisolated static func postSyntheticKey(keyCode: CGKeyCode, flags: CGEventFlags) {
+        KeyboardTapRunner.postSyntheticKey(keyCode: keyCode, flags: flags)
     }
 
     nonisolated private static let capsLockRemapActiveDefaultsKey = "zeus.superKey.capsLockHidRemapApplied"
@@ -338,15 +351,25 @@ final class KeyboardUtilityController {
         }
     }
 
-    private func handleTakeoverAction(_ actionID: UtilityShortcutRegistry.ActionID) {
-        if actionID == .appSwitcher && AppWindowSwitcherController.shared.isVisible {
-            AppWindowSwitcherController.shared.moveSelection(delta: 1)
+    private func handleTakeoverAction(_ actionID: UtilityShortcutRegistry.ActionID, reverse: Bool) {
+        if actionID == .appSwitcher {
+            if AppWindowSwitcherController.shared.isVisible {
+                AppWindowSwitcherController.shared.moveSelection(delta: reverse ? -1 : 1)
+                return
+            }
+            onUtilityAction?(actionID)
+            if AppWindowSwitcherController.shared.isVisible {
+                AppWindowSwitcherController.shared.moveSelection(delta: reverse ? -1 : 1)
+            }
             return
         }
         onUtilityAction?(actionID)
     }
 
-    private func handleSuperTap(_ tap: SuperKeyPolicy.TapAction) {
+    private func handleSuperTap(
+        _ tap: SuperKeyPolicy.TapAction,
+        customShortcut: MouseUtilityTransform.CustomShortcut?
+    ) {
         switch tap {
         case .escape:
             KeyboardTapRunner.postSyntheticKey(keyCode: 53, flags: [])
@@ -354,6 +377,13 @@ final class KeyboardUtilityController {
             onUtilityAction?(.commandBar)
         case .quickPanel:
             onUtilityAction?(.quickPanel)
+        case .customShortcut:
+            if let customShortcut {
+                KeyboardTapRunner.postSyntheticKey(
+                    keyCode: CGKeyCode(customShortcut.keyCode),
+                    flags: KeyboardTapRunner.cgFlags(fromMask: customShortcut.modMask)
+                )
+            }
         case .none:
             break
         }
@@ -596,6 +626,7 @@ private struct KeyboardTapConfig: Sendable {
     var superKeyEnabled: Bool = false
     var superTrigger: SuperKeyPolicy.Trigger = .capsLock
     var superTap: SuperKeyPolicy.TapAction = .escape
+    var superTapShortcut: MouseUtilityTransform.CustomShortcut?
     var superExcluded: Set<String> = []
     var snippetAutoExpand: Bool = false
     var snippetTriggers: [String] = []
@@ -623,6 +654,7 @@ private final class KeyboardTapState: @unchecked Sendable {
         var frontPID: pid_t = 0
         var superTriggerDown = false
         var quitHoldActive = false
+        var activeAppSwitcherModMask: UInt32 = 0
         let keyDebounce = RustKeyDebounce()
         let superKey = RustSuperKey()
         let quitProtect = RustQuitProtection()
@@ -637,6 +669,7 @@ private final class KeyboardTapState: @unchecked Sendable {
             if !config.superKeyEnabled || triggerChanged { $0.superKey.reset(); $0.superTriggerDown = false }
             if !config.quitProtectionEnabled { $0.quitProtect.reset(); $0.quitHoldActive = false }
             if !config.snippetAutoExpand { $0.snippetRing.clear() }
+            if config.takeoverBindings.isEmpty { $0.activeAppSwitcherModMask = 0 }
         }
     }
 
@@ -658,6 +691,22 @@ private final class KeyboardTapState: @unchecked Sendable {
 
     func snapshot() -> (config: KeyboardTapConfig, bundleID: String?, appName: String?) {
         lock.withLock { ($0.config, $0.frontBundleID, $0.frontAppName) }
+    }
+
+    func markAppSwitcherTakeoverActive(modMask: UInt32) {
+        lock.withLock { $0.activeAppSwitcherModMask = modMask }
+    }
+
+    func consumeAppSwitcherRelease(currentModMask: UInt32) -> Bool {
+        lock.withLock {
+            let required = $0.activeAppSwitcherModMask
+            guard required != 0 else { return false }
+            if (currentModMask & required) != required {
+                $0.activeAppSwitcherModMask = 0
+                return true
+            }
+            return false
+        }
     }
 
     func shouldDebounceKey(keyCode: UInt16, isAutorepeat: Bool, now: TimeInterval, windowMs: Double) -> Bool {
@@ -746,18 +795,63 @@ private final class KeyboardTapState: @unchecked Sendable {
     }
 }
 
+/// Dynamic IOKit bridge to toggle hardware Caps Lock state when Caps Lock is HID-remapped to F18
+/// and the user presses Caps Lock inside an app excluded from Super Key.
+private enum CapsLockHardwareBridge {
+    private typealias OpenFn = @convention(c) () -> UInt32
+    private typealias CloseFn = @convention(c) (UInt32) -> Void
+    private typealias GetLockFn = @convention(c) (UInt32, Int32, UnsafeMutablePointer<Bool>) -> Int32
+    private typealias SetLockFn = @convention(c) (UInt32, Int32, Bool) -> Int32
+
+    private static let capsLockSelector: Int32 = 1 // kIOHIDCapsLockState
+
+    private struct Symbols: Sendable {
+        let open: OpenFn
+        let close: CloseFn
+        let getLock: GetLockFn
+        let setLock: SetLockFn
+    }
+
+    private static let symbols: Symbols? = {
+        guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
+              let openSym = dlsym(handle, "NXOpenEventStatus"),
+              let closeSym = dlsym(handle, "NXCloseEventStatus"),
+              let getSym = dlsym(handle, "IOHIDGetModifierLockState"),
+              let setSym = dlsym(handle, "IOHIDSetModifierLockState") else { return nil }
+        return Symbols(
+            open: unsafeBitCast(openSym, to: OpenFn.self),
+            close: unsafeBitCast(closeSym, to: CloseFn.self),
+            getLock: unsafeBitCast(getSym, to: GetLockFn.self),
+            setLock: unsafeBitCast(setSym, to: SetLockFn.self)
+        )
+    }()
+
+    nonisolated static func toggleCapsLock() {
+        guard let symbols else { return }
+        let service = symbols.open()
+        guard service != 0 else { return }
+        defer { symbols.close(service) }
+        var state = false
+        guard symbols.getLock(service, capsLockSelector, &state) == 0 else { return }
+        _ = symbols.setLock(service, capsLockSelector, !state)
+    }
+}
+
 private final class KeyboardTapRunner: @unchecked Sendable {
     static let syntheticEventMarker: Int64 = 0x5A45_4B42 // "ZEKB"
-    /// Device-dependent macOS IOHID flags for Right Option (0x40) and Right Command (0x10).
-    private static let rightOptionDeviceBit: UInt64 = 0x0000_0040
+    /// Device-dependent macOS IOHID flags for right-side modifiers.
+    private static let rightShiftDeviceBit: UInt64 = 0x0000_0004
     private static let rightCommandDeviceBit: UInt64 = 0x0000_0010
+    private static let rightOptionDeviceBit: UInt64 = 0x0000_0040
+    private static let rightControlDeviceBit: UInt64 = 0x0000_2000
 
     let state: KeyboardTapState
-    let onSuperTap: @Sendable (SuperKeyPolicy.TapAction) -> Void
+    let onSuperTap: @Sendable (SuperKeyPolicy.TapAction, MouseUtilityTransform.CustomShortcut?) -> Void
     let onSnippetMatch: @Sendable (String, Int) -> Void
     let onQuitPrompt: @Sendable (UInt16, Int32, Double, WindowUtilitiesPolicy.QuitProtectionMode) -> Void
     let onQuitCancelled: @Sendable () -> Void
-    let onTakeoverAction: @Sendable (UtilityShortcutRegistry.ActionID) -> Void
+    let onTakeoverAction: @Sendable (UtilityShortcutRegistry.ActionID, Bool) -> Void
+    let onAppSwitcherCommit: @Sendable () -> Void
 
     private let lock = NSLock()
     private var thread: Thread?
@@ -767,11 +861,12 @@ private final class KeyboardTapRunner: @unchecked Sendable {
 
     init(
         state: KeyboardTapState,
-        onSuperTap: @escaping @Sendable (SuperKeyPolicy.TapAction) -> Void,
+        onSuperTap: @escaping @Sendable (SuperKeyPolicy.TapAction, MouseUtilityTransform.CustomShortcut?) -> Void,
         onSnippetMatch: @escaping @Sendable (String, Int) -> Void,
         onQuitPrompt: @escaping @Sendable (UInt16, Int32, Double, WindowUtilitiesPolicy.QuitProtectionMode) -> Void,
         onQuitCancelled: @escaping @Sendable () -> Void,
-        onTakeoverAction: @escaping @Sendable (UtilityShortcutRegistry.ActionID) -> Void
+        onTakeoverAction: @escaping @Sendable (UtilityShortcutRegistry.ActionID, Bool) -> Void,
+        onAppSwitcherCommit: @escaping @Sendable () -> Void
     ) {
         self.state = state
         self.onSuperTap = onSuperTap
@@ -779,6 +874,7 @@ private final class KeyboardTapRunner: @unchecked Sendable {
         self.onQuitPrompt = onQuitPrompt
         self.onQuitCancelled = onQuitCancelled
         self.onTakeoverAction = onTakeoverAction
+        self.onAppSwitcherCommit = onAppSwitcherCommit
     }
 
     func start() {
@@ -855,6 +951,15 @@ private final class KeyboardTapRunner: @unchecked Sendable {
         return mask
     }
 
+    static func cgFlags(fromMask mask: UInt32) -> CGEventFlags {
+        var flags: CGEventFlags = []
+        if (mask & UtilityShortcutRegistry.modShift) != 0 { flags.insert(.maskShift) }
+        if (mask & UtilityShortcutRegistry.modControl) != 0 { flags.insert(.maskControl) }
+        if (mask & UtilityShortcutRegistry.modOption) != 0 { flags.insert(.maskAlternate) }
+        if (mask & UtilityShortcutRegistry.modCommand) != 0 { flags.insert(.maskCommand) }
+        return flags
+    }
+
     private static let callback: CGEventTapCallBack = { _, type, event, refcon in
         guard let refcon else { return Unmanaged.passUnretained(event) }
         if event.getIntegerValueField(.eventSourceUserData) == KeyboardTapRunner.syntheticEventMarker {
@@ -877,24 +982,35 @@ private final class KeyboardTapRunner: @unchecked Sendable {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let now = ProcessInfo.processInfo.systemUptime
 
-        // 1a. Releasing Command cancels an active Quit Hold cycle without touching Double Press / Extra Modifier prompts or Shift keystrokes.
-        if type == .flagsChanged && config.quitProtectionEnabled && !event.flags.contains(.maskCommand) {
-            if state.cancelQuitHold() {
-                runner.onQuitCancelled()
+        // 1a. Releasing Command cancels an active Quit Hold cycle and commits an active Cmd+Tab switcher session.
+        if type == .flagsChanged {
+            if config.quitProtectionEnabled && !event.flags.contains(.maskCommand) {
+                if state.cancelQuitHold() {
+                    runner.onQuitCancelled()
+                }
+            }
+            if state.consumeAppSwitcherRelease(currentModMask: cgFlagsMask(event.flags)) {
+                runner.onAppSwitcherCommit()
             }
         }
 
         // 1b. Super key trigger:
         // - Caps Lock is HID-remapped to momentary F18 (keyCode 79), arriving on keyDown/keyUp.
-        // - Right Option (61) & Right Command (54) arrive on flagsChanged with device-dependent right-side bits.
+        // - Right-side modifiers arrive on flagsChanged with device-dependent right-side bits.
         if config.superKeyEnabled {
             let excluded = MouseUtilityTransform.isAppExcluded(bundleID: frontBundle, appName: frontName, excluded: config.superExcluded)
             if config.superTrigger == .capsLock && keyCode == KeyboardUtilityController.capsLockRemappedF18KeyCode {
                 if excluded {
-                    if type == .keyUp {
+                    // Excluded apps should receive real Caps Lock behavior instead of a leaked F18 keystroke.
+                    if type == .keyDown {
+                        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                        if !isRepeat {
+                            CapsLockHardwareBridge.toggleCapsLock()
+                        }
+                    } else if type == .keyUp {
                         _ = state.superTriggerChanged(isDown: false, now: now, excluded: true)
                     }
-                    return Unmanaged.passUnretained(event)
+                    return nil
                 }
                 if type == .keyDown {
                     let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
@@ -903,7 +1019,7 @@ private final class KeyboardTapRunner: @unchecked Sendable {
                     return decision == .passThrough ? Unmanaged.passUnretained(event) : nil
                 } else if type == .keyUp {
                     let decision = state.superTriggerChanged(isDown: false, now: now, excluded: false)
-                    if decision == .emitTapAction { runner.onSuperTap(config.superTap) }
+                    if decision == .emitTapAction { runner.onSuperTap(config.superTap, config.superTapShortcut) }
                     return decision == .passThrough ? Unmanaged.passUnretained(event) : nil
                 }
             } else if type == .flagsChanged && keyCode == config.superTrigger.keyCode {
@@ -912,6 +1028,8 @@ private final class KeyboardTapRunner: @unchecked Sendable {
                 switch config.superTrigger {
                 case .rightOption: isDown = (rawFlags & rightOptionDeviceBit) != 0
                 case .rightCommand: isDown = (rawFlags & rightCommandDeviceBit) != 0
+                case .rightControl: isDown = (rawFlags & rightControlDeviceBit) != 0
+                case .rightShift: isDown = (rawFlags & rightShiftDeviceBit) != 0
                 case .capsLock: isDown = false
                 }
                 let decision = state.superTriggerChanged(isDown: isDown, now: now, excluded: excluded)
@@ -919,7 +1037,7 @@ private final class KeyboardTapRunner: @unchecked Sendable {
                 case .passThrough: return Unmanaged.passUnretained(event)
                 case .consumeTrigger, .rewriteChord: return nil
                 case .emitTapAction:
-                    runner.onSuperTap(config.superTap)
+                    runner.onSuperTap(config.superTap, config.superTapShortcut)
                     return nil
                 }
             }
@@ -956,12 +1074,22 @@ private final class KeyboardTapRunner: @unchecked Sendable {
 
         let modMask = cgFlagsMask(event.flags)
 
-        // 4. Optional macOS shortcut takeover bindings
+        // 4. Optional macOS shortcut takeover bindings (supports Cmd+Shift+Tab reverse cycling for App Switcher)
         if !isAutorepeat && !config.takeoverBindings.isEmpty {
             for (actionID, binding) in config.takeoverBindings {
-                if UInt32(keyCode) == binding.keyCode && modMask == binding.modMask {
-                    runner.onTakeoverAction(actionID)
-                    return nil
+                if UInt32(keyCode) == binding.keyCode {
+                    if modMask == binding.modMask {
+                        if actionID == .appSwitcher {
+                            state.markAppSwitcherTakeoverActive(modMask: binding.modMask)
+                        }
+                        runner.onTakeoverAction(actionID, false)
+                        return nil
+                    } else if actionID == .appSwitcher,
+                              modMask == (binding.modMask | UtilityShortcutRegistry.modShift) {
+                        state.markAppSwitcherTakeoverActive(modMask: binding.modMask)
+                        runner.onTakeoverAction(actionID, true)
+                        return nil
+                    }
                 }
             }
         }

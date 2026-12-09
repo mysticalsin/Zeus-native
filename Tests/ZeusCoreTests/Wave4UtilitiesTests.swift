@@ -72,4 +72,66 @@ struct Wave4UtilitiesTests {
         let expectedChecksum: UInt8 = 0x6E ^ 0x51 ^ 0x84 ^ 0x03 ^ 0x10 ^ 0x00 ^ 50
         #expect(packet[5] == expectedChecksum)
     }
+
+    @Test func clipboardIgnoredAppsMatchesBundleAndAppNames() {
+        let ignored = "1Password, com.apple.keychainaccess; Bitwarden"
+        #expect(ClipboardAutoClearPolicy.shouldIgnoreApp(bundleID: "com.apple.keychainaccess", appName: "Keychain Access", ignoredRaw: ignored))
+        #expect(ClipboardAutoClearPolicy.shouldIgnoreApp(bundleID: "com.1password.1password", appName: "1Password", ignoredRaw: ignored))
+        #expect(!ClipboardAutoClearPolicy.shouldIgnoreApp(bundleID: "com.apple.Safari", appName: "Safari", ignoredRaw: ignored))
+        #expect(!ClipboardAutoClearPolicy.shouldIgnoreApp(bundleID: "com.apple.Safari", appName: "Safari", ignoredRaw: ""))
+    }
+
+    @Test func finderNewFilePolicySanitizesAndAvoidsCollisions() {
+        #expect(FinderNewFilePolicy.builtInTemplates.count == 9)
+        #expect(FinderNewFilePolicy.sanitizedBaseName("../secret/notes:1") == "-secret-notes-1")
+        #expect(FinderNewFilePolicy.sanitizedBaseName("   ") == "Untitled")
+
+        let existing: Set<String> = ["Notes.md", "Notes 2.md"]
+        #expect(FinderNewFilePolicy.uniqueFileName(baseName: "Notes", fileExtension: "md", existingNames: existing) == "Notes 3.md")
+        #expect(FinderNewFilePolicy.uniqueFileName(baseName: "Notes.md", fileExtension: "md", existingNames: existing) == "Notes 3.md")
+        #expect(FinderNewFilePolicy.uniqueFileName(baseName: "Draft", fileExtension: "txt", existingNames: existing) == "Draft.txt")
+    }
+
+    @Test func dmgInstallPolicyHonorsBrowsableAndAncestorOptOutSentinels() {
+        let sentinels = DMGInstallPolicy.ancestorSentinelPaths(forBackingImagePath: "/Users/me/Downloads/Apps/Cool.dmg")
+        let hasAppsZeusSentinel = sentinels.contains("/Users/me/Downloads/Apps/.zeus-no-install")
+        let hasAppsSecondarySentinel = sentinels.contains("/Users/me/Downloads/Apps/.no-install")
+        let hasDownloadsSentinel = sentinels.contains("/Users/me/Downloads/.zeus-no-install")
+        #expect(hasAppsZeusSentinel)
+        #expect(hasAppsSecondarySentinel)
+        #expect(hasDownloadsSentinel)
+
+        let hidden = DMGInstallPolicy.evaluateMountedVolume(
+            autoWatchEnabled: true,
+            volumePath: "/Volumes/AppInstaller",
+            topLevelEntries: ["App.app"],
+            backingImagePath: "/Users/me/Downloads/App.dmg",
+            downloadsDirectory: "/Users/me/Downloads",
+            hasQuarantineAttribute: true,
+            volumeIsBrowsable: false
+        )
+        #expect(hidden == .ignore(reason: "hidden-non-browsable-volume"))
+
+        let ancestorOptOut = DMGInstallPolicy.evaluateMountedVolume(
+            autoWatchEnabled: true,
+            volumePath: "/Volumes/AppInstaller",
+            topLevelEntries: ["App.app"],
+            backingImagePath: "/Users/me/Downloads/App.dmg",
+            downloadsDirectory: "/Users/me/Downloads",
+            hasQuarantineAttribute: true,
+            volumeIsBrowsable: true,
+            ancestorHasOptOutSentinel: true
+        )
+        #expect(ancestorOptOut == .ignore(reason: "opt-out-sentinel"))
+
+        let secondaryOptOut = DMGInstallPolicy.evaluateMountedVolume(
+            autoWatchEnabled: true,
+            volumePath: "/Volumes/AppInstaller",
+            topLevelEntries: ["App.app", ".no-install"],
+            backingImagePath: "/Users/me/Downloads/App.dmg",
+            downloadsDirectory: "/Users/me/Downloads",
+            hasQuarantineAttribute: true
+        )
+        #expect(secondaryOptOut == .ignore(reason: "opt-out-sentinel"))
+    }
 }

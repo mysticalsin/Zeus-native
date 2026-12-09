@@ -30,6 +30,7 @@ final class CommandBarController {
     private(set) var results: [CommandBarEngine.Item] = []
     private(set) var selectedIndex = 0
     private(set) var isVisible = false
+    private(set) var snippetsOnly = false
     private(set) var openToken = UUID()
 
     @ObservationIgnored private weak var topBar: TopBarModel?
@@ -55,7 +56,16 @@ final class CommandBarController {
     }
 
     func open(topBar: TopBarModel) {
+        openInternal(topBar: topBar, snippetsOnly: false)
+    }
+
+    func openSnippets(topBar: TopBarModel) {
+        openInternal(topBar: topBar, snippetsOnly: true)
+    }
+
+    private func openInternal(topBar: TopBarModel, snippetsOnly: Bool) {
         self.topBar = topBar
+        self.snippetsOnly = snippetsOnly
         let currentPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         if currentPID != ProcessInfo.processInfo.processIdentifier {
             frontAppPID = currentPID
@@ -73,6 +83,7 @@ final class CommandBarController {
 
     func close() {
         isVisible = false
+        snippetsOnly = false
         stopSpotlightSearch()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -223,6 +234,26 @@ final class CommandBarController {
             if let topBar { MediaToolsController.shared.open(topBar: topBar) }
         case "pastePlain":
             if let topBar { ScreenUtilitiesController.pasteWithoutFormatting(topBar: topBar, targetPID: priorPID) }
+        case "cleanClipboardURL":
+            let board = NSPasteboard.general
+            if let raw = board.string(forType: .string), let cleaned = LinkClean.cleaned(raw) {
+                if cleaned == LinkCleanBlankBox.trimmedLine(raw) {
+                    topBar?.show(.hint("Clipboard URL is already clean."))
+                } else {
+                    topBar?.suppressClipboardReceipt = true
+                    board.clearContents()
+                    board.setString(cleaned, forType: .string)
+                    topBar?.show(.hint("Cleaned tracking parameters from URL."))
+                }
+            } else {
+                topBar?.show(.hint("No http or https URL on clipboard."))
+            }
+        case "finderNewFile":
+            if SettingsStore.shared.bool(FinderNewFilePolicy.settingID) {
+                if let topBar { FinderUtilityController.shared.openNewFilePicker(topBar: topBar) }
+            } else {
+                topBar?.show(.hint("Enable Finder New File templates in Settings > Features."))
+            }
         case "fillWindow":
             reactivatePriorApp(priorPID)
             Task { @MainActor in
@@ -235,20 +266,33 @@ final class CommandBarController {
                 try? await Task.sleep(for: .milliseconds(60))
                 _ = MenuBarSnapWindow.moveToDisplay(delta: 1)
             }
+        case "movePrevDisplay":
+            reactivatePriorApp(priorPID)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                _ = MenuBarSnapWindow.moveToDisplay(delta: -1)
+            }
         case "restoreWindow":
             reactivatePriorApp(priorPID)
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(60))
                 _ = MenuBarSnapWindow.restorePreviousFrame()
             }
-        case "snapLeft", "snapRight", "snapTop", "snapBottom", "snapCenter", "snapLeftThird", "snapRightThird":
+        case "snapLeft", "snapRight", "snapTop", "snapBottom", "snapCenter",
+             "snapTopLeft", "snapTopRight", "snapBottomLeft", "snapBottomRight",
+             "snapLeftThird", "snapCenterThird", "snapRightThird":
             let zone: WindowSnapZone = switch id {
             case "snapLeft": .leftHalf
             case "snapRight": .rightHalf
             case "snapTop": .topHalf
             case "snapBottom": .bottomHalf
             case "snapCenter": .center
+            case "snapTopLeft": .topLeft
+            case "snapTopRight": .topRight
+            case "snapBottomLeft": .bottomLeft
+            case "snapBottomRight": .bottomRight
             case "snapLeftThird": .leftThird
+            case "snapCenterThird": .centerThird
             default: .rightThird
             }
             reactivatePriorApp(priorPID)
@@ -529,6 +573,17 @@ final class CommandBarController {
     }
 
     private func refreshResults() {
+        if snippetsOnly {
+            let snippetItems = baseItems.filter { $0.category == .snippet }
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                results = Array(snippetItems.prefix(24))
+            } else {
+                results = CommandBarEngine.search(trimmed, in: snippetItems, limit: 24)
+            }
+            if selectedIndex >= results.count { selectedIndex = max(0, results.count - 1) }
+            return
+        }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var dynamic: [CommandBarEngine.Item] = []
         if !trimmed.isEmpty, let calc = ZeusRustToolsBridge.evaluateQuery(trimmed) {
@@ -763,15 +818,23 @@ final class CommandBarController {
             .init(id: "act:ocr", category: .action, title: "Capture text (OCR)", subtitle: "Drag a screen area to copy text", keywords: "ocr screenshot text copy", symbol: "text.viewfinder", payload: "ocr"),
             .init(id: "act:color", category: .action, title: "Pick color", subtitle: "Sample any pixel as HEX, RGB, HSL, SwiftUI", keywords: "color eyedropper hex rgb", symbol: "eyedropper", payload: "color"),
             .init(id: "act:pastePlain", category: .action, title: "Paste without formatting", subtitle: "Strip styling from the clipboard and paste", keywords: "clipboard plain text paste", symbol: "doc.plaintext", payload: "pastePlain"),
+            .init(id: "act:cleanClipboardURL", category: .action, title: "Clean Clipboard URL", subtitle: "Strip tracking parameters and unwrap redirects on the clipboard link", keywords: "url link clean tracking utm redirect clipboard", symbol: "link.badge.plus", payload: "cleanClipboardURL"),
+            .init(id: "act:finderNewFile", category: .action, title: "New File in Finder", subtitle: "Create a file from a template in the active Finder folder", keywords: "finder new file create template markdown text swift python", symbol: "doc.badge.plus", payload: "finderNewFile"),
             .init(id: "act:fill", category: .action, title: "Fill window (no Space)", subtitle: "Maximize the front window on this Space", keywords: "window maximize zoom fill", symbol: "arrow.up.left.and.arrow.down.right", payload: "fillWindow"),
-            .init(id: "act:moveNextDisplay", category: .action, title: "Move window to next display", subtitle: "Move front window proportionally to the next screen", keywords: "window monitor screen display move", symbol: "display.2", payload: "moveNextDisplay"),
+            .init(id: "act:moveNextDisplay", category: .action, title: "Move window to next display", subtitle: "Move front window proportionally to the next screen", keywords: "window monitor screen display move next", symbol: "display.2", payload: "moveNextDisplay"),
+            .init(id: "act:movePrevDisplay", category: .action, title: "Move window to previous display", subtitle: "Move front window proportionally to the previous screen", keywords: "window monitor screen display move previous", symbol: "display.2", payload: "movePrevDisplay"),
             .init(id: "act:restoreWindow", category: .action, title: "Restore previous window frame", subtitle: "Undo the last window snap or move", keywords: "window undo restore previous position", symbol: "arrow.uturn.backward", payload: "restoreWindow"),
             .init(id: "act:snapLeft", category: .action, title: "Snap window left half", subtitle: "Place front window on left half of screen", keywords: "window tile snap left", symbol: "rectangle.lefthalf.filled", payload: "snapLeft"),
             .init(id: "act:snapRight", category: .action, title: "Snap window right half", subtitle: "Place front window on right half of screen", keywords: "window tile snap right", symbol: "rectangle.righthalf.filled", payload: "snapRight"),
             .init(id: "act:snapTop", category: .action, title: "Snap window top half", subtitle: "Place front window on top half of screen", keywords: "window tile snap top", symbol: "rectangle.tophalf.filled", payload: "snapTop"),
             .init(id: "act:snapBottom", category: .action, title: "Snap window bottom half", subtitle: "Place front window on bottom half of screen", keywords: "window tile snap bottom", symbol: "rectangle.bottomhalf.filled", payload: "snapBottom"),
             .init(id: "act:snapCenter", category: .action, title: "Center window", subtitle: "Center front window on the current display", keywords: "window tile snap center", symbol: "rectangle.center.inset.filled", payload: "snapCenter"),
+            .init(id: "act:snapTopLeft", category: .action, title: "Snap window top-left quarter", subtitle: "Place front window in top-left quarter", keywords: "window tile snap quarter top left", symbol: "rectangle.inset.topleft.filled", payload: "snapTopLeft"),
+            .init(id: "act:snapTopRight", category: .action, title: "Snap window top-right quarter", subtitle: "Place front window in top-right quarter", keywords: "window tile snap quarter top right", symbol: "rectangle.inset.topright.filled", payload: "snapTopRight"),
+            .init(id: "act:snapBottomLeft", category: .action, title: "Snap window bottom-left quarter", subtitle: "Place front window in bottom-left quarter", keywords: "window tile snap quarter bottom left", symbol: "rectangle.inset.bottomleft.filled", payload: "snapBottomLeft"),
+            .init(id: "act:snapBottomRight", category: .action, title: "Snap window bottom-right quarter", subtitle: "Place front window in bottom-right quarter", keywords: "window tile snap quarter bottom right", symbol: "rectangle.inset.bottomright.filled", payload: "snapBottomRight"),
             .init(id: "act:snapLeftThird", category: .action, title: "Snap window left third", subtitle: "Place front window in left third", keywords: "window tile snap third", symbol: "rectangle.split.3x1", payload: "snapLeftThird"),
+            .init(id: "act:snapCenterThird", category: .action, title: "Snap window center third", subtitle: "Place front window in center third", keywords: "window tile snap third center", symbol: "rectangle.split.3x1", payload: "snapCenterThird"),
             .init(id: "act:snapRightThird", category: .action, title: "Snap window right third", subtitle: "Place front window in right third", keywords: "window tile snap third", symbol: "rectangle.split.3x1", payload: "snapRightThird"),
             .init(id: "act:cycleOutput", category: .action, title: "Cycle audio output", subtitle: "Switch to the next available output device", keywords: "audio sound speaker output switch", symbol: "speaker.wave.2", payload: "cycleOutput"),
             .init(id: "act:micMute", category: .action, title: "Toggle microphone mute", subtitle: "Mute or unmute the default input", keywords: "mic mute unmute sound", symbol: "mic.slash", payload: "micMute"),
@@ -866,13 +929,18 @@ private struct CommandBarView: View {
 
     private var searchHeader: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: controller.snippetsOnly ? "text.insert" : "magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.cloudSecondary)
-            TextField("Search apps, actions, math, emoji, files, :ports…", text: Binding(
-                get: { controller.query },
-                set: { controller.query = $0 }
-            ))
+            TextField(
+                controller.snippetsOnly
+                    ? "Search text snippets to insert…"
+                    : "Search apps, actions, math, emoji, files, :ports…",
+                text: Binding(
+                    get: { controller.query },
+                    set: { controller.query = $0 }
+                )
+            )
             .textFieldStyle(.plain)
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(Theme.cloudPrimary)

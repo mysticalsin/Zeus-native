@@ -349,30 +349,32 @@ final class SettingsStore {
         "clipboard.clearOnSleep", "clipboard.clearOnLock", "clipboard.autoCleanURLs", "clipboard.persistHistory",
         "shelf.nearCursorTray", "quickPanel.enabled",
         "notch.downloadsSection", "notch.embeddedCamera",
-        "audio.headphoneQuiet",
+        "audio.headphoneQuiet", "audio.priorityEnabled",
         "music.blockAutoLaunch", "music.blockMediaKeyOnly", "bluetooth.offDuringSleep",
         "display.cursorKeys", "display.halfStepBrightness", "display.xdrHeadroom",
         "fan.controlEnabled",
         "keepAwake.onSelectedApps", "keepAwake.onACPower", "keepAwake.onExternalDisplay",
         "dock.preview", "dock.clickActions",
         "mouse.reverseWheel", "mouse.reverseHorizontal", "mouse.smoothScroll", "mouse.linearScroll",
+        "mouse.scrollZoom",
         "mouse.linearAccel", "mouse.sideButtons", "mouse.buttonShortcuts", "mouse.buttonDragGestures",
         "mouse.threeFingerMiddleClick", "mouse.debounce",
         "keyboard.debounce", "keyboard.superKey", "snippets.autoExpand", "shortcuts.takeoverMacOS",
         "windows.appSwitcher", "windows.edgeSnap", "windows.modifierDrag",
         "windows.greenButtonMaximize", "windows.fixedSpaceOrder", "windows.focusFollowsMouse",
         "windows.quitOnClose", "windows.quitProtection",
-        "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG",
+        "finder.cutPaste", "finder.f2Rename", "finder.pasteImageAsPNG", "finder.newFile",
         "finder.dmgInstall", "finder.dmgAutoWatch",
         "capture.expiringLink.enabled",
         "utils.cleaner.reminder",
         "machine.alerts",
     ]
-    /// Text/URL options an imported file may never set, because they direct outbound network requests.
+    /// Text/URL options an imported file may never set, because they direct outbound network requests or reference machine-local audio UIDs.
     static let neverImportedOptionIDs: Set<String> = [
         "about.updateFeedURL",
         "capture.expiringLink.endpointURL",
         "capture.expiringLink.publicBaseURL",
+        "audio.preferredInputUID",
     ]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = {
@@ -381,6 +383,8 @@ final class SettingsStore {
             "assistant.provider": ["OpenAI", "Anthropic"],
             "pointing.provider": ["Anthropic + ElevenLabs", "OpenAI"],
             MouseUtilityTransform.sidewaysModifierSettingID: Set(MouseUtilityTransform.sidewaysModifierChoices.filter { $0 != "Off" }),
+            MouseUtilityTransform.scrollSpeedSettingID: Set(MouseUtilityTransform.speedChoices.filter { $0 != "1x" }),
+            DisplayDeskHardwarePolicy.brightnessStepSettingID: Set(DisplayDeskHardwarePolicy.brightnessStepChoices.filter { $0 != DisplayDeskHardwarePolicy.defaultBrightnessStepChoice }),
         ]
         for action in UtilityShortcutRegistry.ActionID.allCases {
             map[action.settingID] = Set(action.choices.filter { $0 != "Off" })

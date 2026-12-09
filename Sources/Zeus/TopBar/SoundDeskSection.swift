@@ -5,12 +5,14 @@ import ZeusCore
 @MainActor
 final class SoundDeskModel: ObservableObject {
     static let shared = SoundDeskModel()
+    static let micStateDidChangeNotification = Notification.Name("app.zeus.soundDesk.micStateDidChange")
     private static let pinsKey = "soundDesk.pinnedApps.v1"
 
     @Published private(set) var state: SoundDesk.State
     @Published private(set) var note: String?
     @Published private(set) var inputDevices: [SoundDeskMacPort.InputDeviceFact] = []
     @Published var showAllLanes = false
+    var onMicFeedback: (@MainActor @Sendable (String) -> Void)?
     private var port = SoundDeskMacPort()
     private weak var equaliser: EqualiserController?
     private var timer: Timer?
@@ -61,12 +63,29 @@ final class SoundDeskModel: ObservableObject {
         let action: SoundDeskRowAction = state.micWord == .muted ? .requestMicLive : .requestMicMute
         perform(action)
         step(.mic(port.readMicrophone()))
+        NotificationCenter.default.post(name: Self.micStateDidChangeNotification, object: nil)
+        switch state.micWord {
+        case .muted:
+            onMicFeedback?("Microphone muted")
+        case .live:
+            onMicFeedback?("Microphone live")
+        case .unconfirmed:
+            onMicFeedback?(SoundDeskReadout.unconfirmedWarning)
+        case .noSwitch:
+            onMicFeedback?("This input does not support hardware mute.")
+        case .unavailable, .waiting:
+            onMicFeedback?("Microphone mute state could not be read.")
+        }
     }
 
     func selectInputDevice(uid: String) {
         guard port.setDefaultInput(uid: uid) else { return }
+        if !TopBarStyle.isSnapshot {
+            SettingsStore.shared.set(AudioPriorityPolicy.preferredInputSettingID, uid)
+        }
         inputDevices = port.inputDevices()
         step(.mic(port.readMicrophone()))
+        NotificationCenter.default.post(name: Self.micStateDidChangeNotification, object: nil)
     }
 
     func setInputGain(_ unit: Double) {
@@ -90,6 +109,8 @@ final class SoundDeskModel: ObservableObject {
         step(ZeusCore.SoundDeskRows.event(for: action))
         switch action {
         case .pin, .unpin, .movePinned: persistPinnedApps()
+        case .requestMicMute, .requestMicLive:
+            NotificationCenter.default.post(name: Self.micStateDidChangeNotification, object: nil)
         default: break
         }
     }
@@ -168,8 +189,12 @@ final class SoundDeskModel: ObservableObject {
     }
 
     private func step(_ event: SoundDesk.Event) {
+        let priorWord = state.micWord
         let (next, report) = SoundDeskSession.step(state, event, port: port)
         state = next
+        if next.micWord != priorWord {
+            NotificationCenter.default.post(name: Self.micStateDidChangeNotification, object: nil)
+        }
         if let note = SoundDeskWriter.deviceNote(for: report) {
             self.note = note
         } else if !report.accepted.isEmpty || !report.refused.isEmpty {

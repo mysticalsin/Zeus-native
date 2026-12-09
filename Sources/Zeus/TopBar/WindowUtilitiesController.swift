@@ -65,6 +65,7 @@ final class WindowUtilitiesController {
         let greenMax = store.bool(WindowUtilitiesPolicy.greenButtonMaximizeSettingID)
         let edgeSnap = store.bool(WindowUtilitiesPolicy.edgeSnapSettingID)
         let modDrag = store.bool(WindowUtilitiesPolicy.modifierDragSettingID)
+        let modDragPreset = WindowUtilitiesPolicy.ModifierDragPreset.parse(store.string(WindowUtilitiesPolicy.modifierDragKeySettingID))
         let quitClose = store.bool(WindowUtilitiesPolicy.quitOnCloseSettingID)
 
         edgeSnapEnabled = edgeSnap
@@ -87,7 +88,7 @@ final class WindowUtilitiesController {
         }
 
         syncFocusFollowsMouse(enabled: focusMouse)
-        syncInteractionTap(greenButton: greenMax, modifierDrag: modDrag)
+        syncInteractionTap(greenButton: greenMax, modifierDrag: modDrag, preset: modDragPreset)
         syncEdgeSnapMonitors(enabled: edgeSnap)
         syncQuitOnClose(enabled: quitClose)
     }
@@ -103,7 +104,7 @@ final class WindowUtilitiesController {
 
     private func stopAXFeatures() {
         syncFocusFollowsMouse(enabled: false)
-        syncInteractionTap(greenButton: false, modifierDrag: false)
+        syncInteractionTap(greenButton: false, modifierDrag: false, preset: .controlOption)
         syncEdgeSnapMonitors(enabled: false)
         syncQuitOnClose(enabled: false)
     }
@@ -186,8 +187,12 @@ final class WindowUtilitiesController {
 
     // MARK: Background Tap for Green-Button Maximize & Modifier-Drag (swallows Control+Click cleanly)
 
-    private func syncInteractionTap(greenButton: Bool, modifierDrag: Bool) {
-        tapState.update(greenButton: greenButton, modifierDrag: modifierDrag)
+    private func syncInteractionTap(
+        greenButton: Bool,
+        modifierDrag: Bool,
+        preset: WindowUtilitiesPolicy.ModifierDragPreset
+    ) {
+        tapState.update(greenButton: greenButton, modifierDrag: modifierDrag, preset: preset)
         if greenButton || modifierDrag {
             if interactionTapRunner == nil {
                 let runner = WindowInteractionTapRunner(
@@ -291,14 +296,25 @@ final class WindowUtilitiesController {
     private func handleEdgeDragBegin(at appKitPoint: NSPoint, flagsRaw: UInt) {
         guard edgeSnapEnabled, dragMode == .none else { return }
         let flags = NSEvent.ModifierFlags(rawValue: flagsRaw)
-        if modifierDragEnabled && flags.contains([.control, .option]) && !flags.contains(.command) { return }
+        if modifierDragEnabled {
+            let preset = WindowUtilitiesPolicy.ModifierDragPreset.parse(SettingsStore.shared.string(WindowUtilitiesPolicy.modifierDragKeySettingID))
+            switch preset {
+            case .controlOption:
+                if flags.contains([.control, .option]) && !flags.contains(.command) { return }
+            case .commandOption:
+                if flags.contains([.command, .option]) && !flags.contains(.control) { return }
+            case .commandShift:
+                if flags.contains([.command, .shift]) && !flags.contains(.control) { return }
+            }
+        }
         let axPt = Self.toAXPoint(appKitPoint)
         guard let target = Self.topStandardWindowAtAX(axPt),
               target.pid != ProcessInfo.processInfo.processIdentifier,
               let win = Self.axWindow(pid: target.pid, windowID: target.windowID),
               let frame = MenuBarSnapWindow.readWindowFrame(of: win) else { return }
+        // 64 pt top band covers standard macOS titlebars as well as Unified Safari/Electron toolbars.
         if Double(axPt.x) >= frame.x && Double(axPt.x) <= frame.x + frame.width
-            && Double(axPt.y) >= frame.y && Double(axPt.y) <= frame.y + 42 {
+            && Double(axPt.y) >= frame.y && Double(axPt.y) <= frame.y + 64 {
             draggedWindow = win
             dragStartMouse = appKitPoint
             dragStartFrame = frame
@@ -565,19 +581,26 @@ private final class WindowTapState: @unchecked Sendable {
     struct Storage {
         var greenButton = false
         var modifierDrag = false
+        var preset: WindowUtilitiesPolicy.ModifierDragPreset = .controlOption
         var activeModDrag = false
     }
 
-    func update(greenButton: Bool, modifierDrag: Bool) {
+    func update(greenButton: Bool, modifierDrag: Bool, preset: WindowUtilitiesPolicy.ModifierDragPreset) {
         lock.withLock {
             $0.greenButton = greenButton
             $0.modifierDrag = modifierDrag
+            $0.preset = preset
             if !modifierDrag { $0.activeModDrag = false }
         }
     }
 
-    func snapshot() -> (greenButton: Bool, modifierDrag: Bool, activeModDrag: Bool) {
-        lock.withLock { ($0.greenButton, $0.modifierDrag, $0.activeModDrag) }
+    func snapshot() -> (
+        greenButton: Bool,
+        modifierDrag: Bool,
+        preset: WindowUtilitiesPolicy.ModifierDragPreset,
+        activeModDrag: Bool
+    ) {
+        lock.withLock { ($0.greenButton, $0.modifierDrag, $0.preset, $0.activeModDrag) }
     }
 
     func setActiveModDrag(_ active: Bool) {
@@ -586,7 +609,7 @@ private final class WindowTapState: @unchecked Sendable {
 }
 
 /// Dedicated background-thread event tap for Green-Button Maximize (fast titlebar pre-filter + 30 ms AX timeout)
-/// and Modifier-Drag Move/Resize (swallows Control+Option clicks so apps never open right-click context menus).
+/// and Modifier-Drag Move/Resize (swallows modifier clicks so apps never open right-click context menus).
 private final class WindowInteractionTapRunner: @unchecked Sendable {
     private let state: WindowTapState
     private let onGreenButton: @Sendable (pid_t, CGWindowID) -> Void
@@ -678,6 +701,29 @@ private final class WindowInteractionTapRunner: @unchecked Sendable {
         lock.withLock { tap = nil; runLoop = nil }
     }
 
+    private static func matchModifierDrag(
+        flags: CGEventFlags,
+        preset: WindowUtilitiesPolicy.ModifierDragPreset
+    ) -> (matched: Bool, resize: Bool) {
+        switch preset {
+        case .controlOption:
+            guard flags.contains(.maskControl), flags.contains(.maskAlternate), !flags.contains(.maskCommand) else {
+                return (false, false)
+            }
+            return (true, flags.contains(.maskShift))
+        case .commandOption:
+            guard flags.contains(.maskCommand), flags.contains(.maskAlternate), !flags.contains(.maskControl) else {
+                return (false, false)
+            }
+            return (true, flags.contains(.maskShift))
+        case .commandShift:
+            guard flags.contains(.maskCommand), flags.contains(.maskShift), !flags.contains(.maskControl) else {
+                return (false, false)
+            }
+            return (true, flags.contains(.maskAlternate))
+        }
+    }
+
     private static let callback: CGEventTapCallBack = { _, type, event, refcon in
         guard let refcon else { return Unmanaged.passUnretained(event) }
         let runner = Unmanaged<WindowInteractionTapRunner>.fromOpaque(refcon).takeUnretainedValue()
@@ -690,15 +736,14 @@ private final class WindowInteractionTapRunner: @unchecked Sendable {
 
         switch type {
         case .leftMouseDown:
-            // 1. Modifier-drag (Ctrl+Option+Click swallows event so target app never receives Control+Click right-click).
-            if snap.modifierDrag
-                && event.flags.contains(.maskControl)
-                && event.flags.contains(.maskAlternate)
-                && !event.flags.contains(.maskCommand) {
-                runner.state.setActiveModDrag(true)
-                let resize = event.flags.contains(.maskShift)
-                runner.onModDragBegin(pt, resize)
-                return nil
+            // 1. Modifier-drag swallows event so target app never receives Control+Click right-click or Cmd+Click.
+            if snap.modifierDrag {
+                let match = WindowInteractionTapRunner.matchModifierDrag(flags: event.flags, preset: snap.preset)
+                if match.matched {
+                    runner.state.setActiveModDrag(true)
+                    runner.onModDragBegin(pt, match.resize)
+                    return nil
+                }
             }
             // 2. Green traffic-light button intercept (fast CGWindowList pre-filter so 99.9% of clicks do ZERO AX IPC).
             if snap.greenButton && !event.flags.contains(.maskAlternate) {

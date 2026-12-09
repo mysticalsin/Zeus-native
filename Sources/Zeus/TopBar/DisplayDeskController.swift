@@ -7,11 +7,12 @@ import QuartzCore
 import SwiftUI
 import ZeusCore
 
-/// Dynamic Apple Silicon DDC/CI writer via `IOAVService` (VCP 0x10 brightness, VCP 0x62 audio volume,
-/// VCP 0x8D audio mute; no private headers required).
+/// Dynamic Apple Silicon DDC/CI reader and writer via `IOAVService` (VCP 0x10 brightness,
+/// VCP 0x62 audio volume, VCP 0x8D audio mute; no private headers required).
 enum ExternalDisplayDDC {
     private typealias CreateWithService = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
     private typealias WriteI2C = @convention(c) (CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
+    private typealias ReadI2C = @convention(c) (CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
 
     private static let createWithService: CreateWithService? = {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
@@ -25,29 +26,160 @@ enum ExternalDisplayDDC {
         return unsafeBitCast(symbol, to: WriteI2C.self)
     }()
 
-    nonisolated static func setBrightness(_ unit: Double, targetIndex: Int = 0) -> Bool {
-        sendPacket(DisplayDeskHardwarePolicy.ddcSetBrightnessPacket(unit: unit), targetIndex: targetIndex)
+    private static let readI2C: ReadI2C? = {
+        guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
+              let symbol = dlsym(handle, "IOAVServiceReadI2C") else { return nil }
+        return unsafeBitCast(symbol, to: ReadI2C.self)
+    }()
+
+    nonisolated static func setBrightness(
+        _ unit: Double,
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> Bool {
+        sendPacket(
+            DisplayDeskHardwarePolicy.ddcSetBrightnessPacket(unit: unit),
+            targetIndex: targetIndex,
+            vendorID: vendorID,
+            modelID: modelID
+        )
     }
 
-    nonisolated static func setAudioVolume(_ unit: Double, targetIndex: Int = 0) -> Bool {
-        sendPacket(DisplayDeskHardwarePolicy.ddcSetAudioVolumePacket(unit: unit), targetIndex: targetIndex)
+    nonisolated static func setAudioVolume(
+        _ unit: Double,
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> Bool {
+        sendPacket(
+            DisplayDeskHardwarePolicy.ddcSetAudioVolumePacket(unit: unit),
+            targetIndex: targetIndex,
+            vendorID: vendorID,
+            modelID: modelID
+        )
     }
 
-    nonisolated static func setAudioMute(_ muted: Bool, targetIndex: Int = 0) -> Bool {
-        sendPacket(DisplayDeskHardwarePolicy.ddcSetAudioMutePacket(muted: muted), targetIndex: targetIndex)
+    nonisolated static func setAudioMute(
+        _ muted: Bool,
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> Bool {
+        sendPacket(
+            DisplayDeskHardwarePolicy.ddcSetAudioMutePacket(muted: muted),
+            targetIndex: targetIndex,
+            vendorID: vendorID,
+            modelID: modelID
+        )
+    }
+
+    nonisolated static func readBrightness(
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> Double? {
+        readVCP(
+            DisplayDeskHardwarePolicy.vcpBrightness,
+            targetIndex: targetIndex,
+            vendorID: vendorID,
+            modelID: modelID
+        )?.normalizedUnit
+    }
+
+    /// Reads one DDC/CI VCP register over I2C (`IOAVServiceWriteI2C` request + `IOAVServiceReadI2C` 12-byte reply).
+    nonisolated static func readVCP(
+        _ vcp: UInt8,
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> DisplayDeskHardwarePolicy.DDCVCPReading? {
+        guard let writeI2C, let readI2C,
+              let avService = resolveService(targetIndex: targetIndex, vendorID: vendorID, modelID: modelID) else {
+            return nil
+        }
+        var request = DisplayDeskHardwarePolicy.ddcGetVCPPacket(vcp: vcp)
+        for _ in 0..<2 {
+            let writeStatus = request.withUnsafeMutableBytes { bytes -> IOReturn in
+                guard let base = bytes.baseAddress else { return kIOReturnBadArgument }
+                return writeI2C(
+                    avService,
+                    DisplayDeskHardwarePolicy.ddcChipAddress,
+                    DisplayDeskHardwarePolicy.ddcDataAddress,
+                    base,
+                    UInt32(bytes.count)
+                )
+            }
+            guard writeStatus == kIOReturnSuccess else {
+                usleep(15_000)
+                continue
+            }
+            // MCCS 2.2a requires ~40 ms turnaround between Get VCP request and reply read.
+            usleep(45_000)
+            var reply = [UInt8](repeating: 0, count: 12)
+            let readStatus = reply.withUnsafeMutableBytes { bytes -> IOReturn in
+                guard let base = bytes.baseAddress else { return kIOReturnBadArgument }
+                return readI2C(
+                    avService,
+                    DisplayDeskHardwarePolicy.ddcChipAddress,
+                    0,
+                    base,
+                    UInt32(bytes.count)
+                )
+            }
+            if readStatus == kIOReturnSuccess,
+               let parsed = DisplayDeskHardwarePolicy.parseDDCGetVCPReply(reply, expectedVCP: vcp) {
+                return parsed
+            }
+            usleep(20_000)
+        }
+        return nil
     }
 
     /// Sends one encoded DDC/CI VCP packet to external Apple Silicon `DCPAVServiceProxy` over I2C.
-    nonisolated static func sendPacket(_ packetBytes: [UInt8], targetIndex: Int = 0) -> Bool {
-        guard let createWithService, let writeI2C, !packetBytes.isEmpty else { return false }
-        guard let matching = IOServiceMatching("DCPAVServiceProxy") else { return false }
+    nonisolated static func sendPacket(
+        _ packetBytes: [UInt8],
+        targetIndex: Int = 0,
+        vendorID: UInt32? = nil,
+        modelID: UInt32? = nil
+    ) -> Bool {
+        guard let writeI2C, !packetBytes.isEmpty,
+              let avService = resolveService(targetIndex: targetIndex, vendorID: vendorID, modelID: modelID) else {
+            return false
+        }
+        var packet = packetBytes
+        for _ in 0..<2 {
+            let status = packet.withUnsafeMutableBytes { bytes -> IOReturn in
+                guard let base = bytes.baseAddress else { return kIOReturnBadArgument }
+                return writeI2C(
+                    avService,
+                    DisplayDeskHardwarePolicy.ddcChipAddress,
+                    DisplayDeskHardwarePolicy.ddcDataAddress,
+                    base,
+                    UInt32(bytes.count)
+                )
+            }
+            if status == kIOReturnSuccess {
+                return true
+            }
+            usleep(10_000)
+        }
+        return false
+    }
+
+    /// Resolves an external `DCPAVServiceProxy` matching EDID vendor/model when available, falling back to `targetIndex`.
+    nonisolated private static func resolveService(
+        targetIndex: Int,
+        vendorID: UInt32?,
+        modelID: UInt32?
+    ) -> CFTypeRef? {
+        guard let createWithService, let matching = IOServiceMatching("DCPAVServiceProxy") else { return nil }
         var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return false }
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(iterator) }
 
-        var packet = packetBytes
+        var fallbackByIndex: CFTypeRef?
         var externalIndex = 0
-        var wrote = false
         while true {
             let service = IOIteratorNext(iterator)
             if service == 0 { break }
@@ -55,28 +187,52 @@ enum ExternalDisplayDDC {
             let location = IORegistryEntryCreateCFProperty(service, "Location" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
             if location == "Embedded" { continue }
             defer { externalIndex += 1 }
-            if targetIndex >= 0, externalIndex != targetIndex { continue }
-            guard let avService = createWithService(kCFAllocatorDefault, service)?.takeRetainedValue() else { continue }
-            for _ in 0..<2 {
-                let status = packet.withUnsafeMutableBytes { bytes -> IOReturn in
-                    guard let base = bytes.baseAddress else { return kIOReturnBadArgument }
-                    return writeI2C(
-                        avService,
-                        DisplayDeskHardwarePolicy.ddcChipAddress,
-                        DisplayDeskHardwarePolicy.ddcDataAddress,
-                        base,
-                        UInt32(bytes.count)
-                    )
+
+            if let vendorID, let modelID, vendorID != 0 || modelID != 0,
+               serviceMatchesDisplay(service: service, vendorID: vendorID, modelID: modelID) {
+                if let av = createWithService(kCFAllocatorDefault, service)?.takeRetainedValue() {
+                    return av
                 }
-                if status == kIOReturnSuccess {
-                    wrote = true
-                    break
-                }
-                usleep(10_000)
             }
-            if targetIndex >= 0 { break }
+            if fallbackByIndex == nil, (targetIndex < 0 || externalIndex == targetIndex) {
+                fallbackByIndex = createWithService(kCFAllocatorDefault, service)?.takeRetainedValue()
+            }
         }
-        return wrote
+        return fallbackByIndex
+    }
+
+    nonisolated private static func serviceMatchesDisplay(service: io_service_t, vendorID: UInt32, modelID: UInt32) -> Bool {
+        // Walk up one or two parents on Apple Silicon IORegistry (`AppleCLCD2` / `IOMobileFramebufferShim`) for DisplayAttributes.
+        var candidate: io_registry_entry_t = service
+        IOObjectRetain(candidate)
+        defer { IOObjectRelease(candidate) }
+
+        for _ in 0..<4 {
+            if let attrs = IORegistryEntryCreateCFProperty(candidate, "DisplayAttributes" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+               let product = attrs["ProductAttributes"] as? [String: Any] {
+                let legVendor = (product["LegacyManufacturerID"] as? NSNumber)?.uint32Value
+                let prodID = (product["ProductID"] as? NSNumber)?.uint32Value
+                if let legVendor, let prodID, legVendor == vendorID && prodID == modelID {
+                    return true
+                }
+            }
+            if let edidData = IORegistryEntryCreateCFProperty(candidate, "EDID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data,
+               edidData.count >= 12 {
+                let bytes = [UInt8](edidData)
+                let edidVendor = (UInt32(bytes[8]) << 8) | UInt32(bytes[9])
+                let edidModel = UInt32(bytes[10]) | (UInt32(bytes[11]) << 8)
+                if edidVendor == vendorID && edidModel == modelID {
+                    return true
+                }
+            }
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(candidate, kIOServicePlane, &parent) == KERN_SUCCESS, parent != 0 else {
+                break
+            }
+            IOObjectRelease(candidate)
+            candidate = parent
+        }
+        return false
     }
 }
 
@@ -140,8 +296,9 @@ final class DisplayShadeOverlay {
 @MainActor
 final class DisplayXDRHeadroomOverlay {
     private var panels: [CGDirectDisplayID: NSPanel] = [:]
+    private(set) var activeHeadroom: Double = 1.0
 
-    func sync(enabled: Bool) {
+    func sync(enabled: Bool, requestedBoost: Double = 1.75) {
         let thermalState = ProcessInfo.processInfo.thermalState
         let thermalHot = thermalState == .serious || thermalState == .critical
         guard enabled, !thermalHot, !TopBarStyle.isSnapshot, let device = MTLCreateSystemDefaultDevice() else {
@@ -149,30 +306,34 @@ final class DisplayXDRHeadroomOverlay {
             return
         }
         var activeIDs = Set<CGDirectDisplayID>()
+        var peakHeadroom = 1.0
         for screen in NSScreen.screens {
             guard let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { continue }
             let potential = Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue)
             let headroom = DisplayDeskHardwarePolicy.safeXDRHeadroom(
                 enabled: enabled,
                 maxPotentialEDR: potential,
-                thermalSeriousOrCritical: thermalHot
+                thermalSeriousOrCritical: thermalHot,
+                requestedBoost: requestedBoost
             )
             guard headroom > 1.05 else {
                 remove(displayID: displayID)
                 continue
             }
             activeIDs.insert(displayID)
-            let rect = NSRect(x: screen.frame.minX, y: screen.frame.maxY - 2, width: 2, height: 2)
+            peakHeadroom = max(peakHeadroom, headroom)
+            let rect = screen.frame
             let panel = panels[displayID] ?? makePanel(frame: rect, device: device)
             panels[displayID] = panel
             panel.setFrame(rect, display: false)
-            renderEDRPixel(panel: panel, device: device, headroom: headroom)
+            renderEDRSurface(panel: panel, device: device, headroom: headroom)
             ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
             panel.orderFrontRegardless()
         }
         for existingID in Array(panels.keys) where !activeIDs.contains(existingID) {
             remove(displayID: existingID)
         }
+        activeHeadroom = peakHeadroom
     }
 
     func remove(displayID: CGDirectDisplayID) {
@@ -180,6 +341,7 @@ final class DisplayXDRHeadroomOverlay {
             panel.orderOut(nil)
             panel.close()
         }
+        if panels.isEmpty { activeHeadroom = 1.0 }
     }
 
     func clearAll() {
@@ -188,6 +350,7 @@ final class DisplayXDRHeadroomOverlay {
             panel.close()
         }
         panels.removeAll()
+        activeHeadroom = 1.0
     }
 
     private func makePanel(frame: NSRect, device: MTLDevice) -> NSPanel {
@@ -203,26 +366,28 @@ final class DisplayXDRHeadroomOverlay {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
-        panel.alphaValue = 0.01
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)))
+        panel.alphaValue = 1.0
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) - 2)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
         let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
         view.wantsLayer = true
+        view.autoresizingMask = [.width, .height]
         let metalLayer = CAMetalLayer()
         metalLayer.device = device
         metalLayer.pixelFormat = .rgba16Float
         metalLayer.wantsExtendedDynamicRangeContent = true
+        metalLayer.isOpaque = false
         metalLayer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
         metalLayer.framebufferOnly = false
-        metalLayer.drawableSize = CGSize(width: 2, height: 2)
+        metalLayer.drawableSize = CGSize(width: 64, height: 64)
         view.layer = metalLayer
         panel.contentView = view
         ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
         return panel
     }
 
-    private func renderEDRPixel(panel: NSPanel, device: MTLDevice, headroom: Double) {
+    private func renderEDRSurface(panel: NSPanel, device: MTLDevice, headroom: Double) {
         guard let metalLayer = panel.contentView?.layer as? CAMetalLayer,
               let drawable = metalLayer.nextDrawable(),
               let queue = device.makeCommandQueue(),
@@ -231,7 +396,8 @@ final class DisplayXDRHeadroomOverlay {
         descriptor.colorAttachments[0].texture = drawable.texture
         descriptor.colorAttachments[0].loadAction = .clear
         descriptor.colorAttachments[0].storeAction = .store
-        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: headroom, green: headroom, blue: headroom, alpha: 1.0)
+        // Low-alpha extended-linear pixel keeps SDR content crisp while signaling WindowServer EDR headroom.
+        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: headroom, green: headroom, blue: headroom, alpha: 0.004)
         if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) {
             encoder.endEncoding()
         }
@@ -241,8 +407,8 @@ final class DisplayXDRHeadroomOverlay {
 }
 
 /// Drives `DisplayDesk` against real displays: DisplayServices for built-in panels, DDC/CI VCP 0x10
-/// brightness + VCP 0x62/0x8D audio volume/mute for external monitors, custom EDID monitor names,
-/// half-step brightness, click-through software dimming shade (capped at 85%), and opt-in XDR extra brightness.
+/// brightness read/write + VCP 0x62/0x8D audio volume/mute for external monitors, custom EDID monitor names,
+/// Full/Half/Quarter brightness steps, click-through software dimming shade (capped at 85%), and opt-in XDR boost.
 @MainActor
 @Observable
 final class DisplayDeskController {
@@ -254,12 +420,14 @@ final class DisplayDeskController {
     private(set) var externalAudioVolume: [String: Double] = [:]
     private(set) var externalAudioMuted: [String: Bool] = [:]
     private(set) var customNames: [String: String] = [:]
+    private(set) var activeXDRHeadroom: Double = 1.0
 
     @ObservationIgnored private let shadeOverlay = DisplayShadeOverlay()
     @ObservationIgnored private let xdrOverlay = DisplayXDRHeadroomOverlay()
     @ObservationIgnored private var externalHardwareEstimates: [String: Double] = [:]
     @ObservationIgnored private var ddcWriteGenerations: [CGDirectDisplayID: Int] = [:]
     @ObservationIgnored private var ddcAudioGenerations: [CGDirectDisplayID: Int] = [:]
+    @ObservationIgnored private var ddcReadGeneration: Int = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -273,11 +441,22 @@ final class DisplayDeskController {
         DisplayDesk.Readout.make(state.panels)
     }
 
+    var hasXDRCapableDisplay: Bool {
+        NSScreen.screens.contains {
+            Double($0.maximumPotentialExtendedDynamicRangeColorComponentValue) > 1.05
+        }
+    }
+
     func syncXDR() {
+        let store = SettingsStore.shared
         let enabled = !TopBarStyle.isSnapshot && !StartupPolicy.current.isQA
-            && SettingsStore.shared.bool(DisplayDeskHardwarePolicy.xdrHeadroomSettingID)
+            && store.bool(DisplayDeskHardwarePolicy.xdrHeadroomSettingID)
+        let requestedBoost = DisplayDeskHardwarePolicy.xdrBoostFactor(
+            forChoice: store.string(DisplayDeskHardwarePolicy.xdrBoostLevelSettingID)
+        )
         if enabled { startObserving() }
-        xdrOverlay.sync(enabled: enabled)
+        xdrOverlay.sync(enabled: enabled, requestedBoost: requestedBoost)
+        activeXDRHeadroom = xdrOverlay.activeHeadroom
     }
 
     func startObserving() {
@@ -287,6 +466,7 @@ final class DisplayDeskController {
             MainActor.assumeIsolated {
                 self?.shadeOverlay.clearAll()
                 self?.xdrOverlay.clearAll()
+                self?.activeXDRHeadroom = 1.0
             }
         })
         observers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -307,8 +487,10 @@ final class DisplayDeskController {
     func stop() {
         ddcWriteGenerations.removeAll()
         ddcAudioGenerations.removeAll()
+        ddcReadGeneration &+= 1
         shadeOverlay.clearAll()
         xdrOverlay.clearAll()
+        activeXDRHeadroom = 1.0
         let workspace = NSWorkspace.shared.notificationCenter
         for observer in observers {
             workspace.removeObserver(observer)
@@ -324,6 +506,7 @@ final class DisplayDeskController {
         let (next, effects) = DisplayDesk.reduce(state, .opened)
         state = next
         run(effects)
+        probeExternalDDCBrightness()
     }
 
     func refreshDisplays() {
@@ -331,6 +514,56 @@ final class DisplayDeskController {
         let (next, effects) = DisplayDesk.reduce(state, .displays(facts))
         state = next
         run(effects)
+    }
+
+    private func probeExternalDDCBrightness() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
+        var targets: [(id: String, displayID: CGDirectDisplayID, index: Int, vendorID: UInt32, modelID: UInt32)] = []
+        var extIndex = 0
+        for screen in NSScreen.screens {
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+                  CGDisplayIsBuiltin(id) == 0 else { continue }
+            let idx = extIndex
+            extIndex += 1
+            let key = String(id)
+            if DisplayBrightness.level(of: id) == nil && externalHardwareEstimates[key] == nil {
+                targets.append((
+                    id: key,
+                    displayID: id,
+                    index: idx,
+                    vendorID: CGDisplayVendorNumber(id),
+                    modelID: CGDisplayModelNumber(id)
+                ))
+            }
+        }
+        guard !targets.isEmpty else { return }
+        let probeTargets = targets
+        ddcReadGeneration &+= 1
+        let generation = ddcReadGeneration
+        Task { @MainActor [weak self] in
+            let readouts = await Task.detached(priority: .utility) { () -> [(String, Double)] in
+                var results: [(String, Double)] = []
+                for target in probeTargets {
+                    if let level = ExternalDisplayDDC.readBrightness(
+                        targetIndex: target.index,
+                        vendorID: target.vendorID,
+                        modelID: target.modelID
+                    ) {
+                        results.append((target.id, level))
+                    }
+                }
+                return results
+            }.value
+            guard let self, self.ddcReadGeneration == generation, !readouts.isEmpty else { return }
+            var changed = false
+            for (id, level) in readouts where self.externalHardwareEstimates[id] == nil {
+                self.externalHardwareEstimates[id] = level
+                changed = true
+            }
+            if changed {
+                self.refreshDisplays()
+            }
+        }
     }
 
     func setHardwareBrightness(id: String, unit: Double) {
@@ -355,13 +588,20 @@ final class DisplayDeskController {
         let clamped = min(1, max(0, unit.isFinite ? unit : 0))
         externalAudioVolume[id] = clamped
         let externalIndex = externalOrderIndex(for: displayID)
+        let vendorID = CGDisplayVendorNumber(displayID)
+        let modelID = CGDisplayModelNumber(displayID)
         let generation = (ddcAudioGenerations[displayID] ?? 0) &+ 1
         ddcAudioGenerations[displayID] = generation
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 35_000_000)
             guard let self, self.ddcAudioGenerations[displayID] == generation else { return }
             _ = await Task.detached(priority: .userInitiated) {
-                ExternalDisplayDDC.setAudioVolume(clamped, targetIndex: externalIndex)
+                ExternalDisplayDDC.setAudioVolume(
+                    clamped,
+                    targetIndex: externalIndex,
+                    vendorID: vendorID,
+                    modelID: modelID
+                )
             }.value
         }
     }
@@ -372,12 +612,19 @@ final class DisplayDeskController {
         let nextMuted = !(externalAudioMuted[id] ?? false)
         externalAudioMuted[id] = nextMuted
         let externalIndex = externalOrderIndex(for: displayID)
+        let vendorID = CGDisplayVendorNumber(displayID)
+        let modelID = CGDisplayModelNumber(displayID)
         let generation = (ddcAudioGenerations[displayID] ?? 0) &+ 1
         ddcAudioGenerations[displayID] = generation
         Task { @MainActor [weak self] in
             guard let self, self.ddcAudioGenerations[displayID] == generation else { return }
             _ = await Task.detached(priority: .userInitiated) {
-                ExternalDisplayDDC.setAudioMute(nextMuted, targetIndex: externalIndex)
+                ExternalDisplayDDC.setAudioMute(
+                    nextMuted,
+                    targetIndex: externalIndex,
+                    vendorID: vendorID,
+                    modelID: modelID
+                )
             }.value
         }
     }
@@ -412,8 +659,13 @@ final class DisplayDeskController {
             ?? state.panels.first(where: \.main)?.id
         guard let targetID, let panel = state.panels.first(where: { $0.id == targetID }) else { return nil }
         let current = panel.asked ?? panel.reported ?? 0.5
-        let halfStep = fine || SettingsStore.shared.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
-        let next = SystemHUDMath.steppedValue(current, direction: direction, fine: halfStep)
+        let store = SettingsStore.shared
+        let baseDelta = DisplayDeskHardwarePolicy.brightnessStepDelta(
+            choice: store.string(DisplayDeskHardwarePolicy.brightnessStepSettingID),
+            legacyHalfStep: store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
+        )
+        let stepMag = fine ? min(Double(baseDelta), 1.0 / 64.0) : Double(baseDelta)
+        let next = min(1.0, max(0.0, current + (direction >= 0 ? stepMag : -stepMag)))
         setHardwareBrightness(id: targetID, unit: next)
         return next
     }
@@ -430,13 +682,20 @@ final class DisplayDeskController {
                 } else {
                     externalHardwareEstimates[id] = unit
                     let externalIndex = externalOrderIndex(for: displayID)
+                    let vendorID = CGDisplayVendorNumber(displayID)
+                    let modelID = CGDisplayModelNumber(displayID)
                     let generation = (ddcWriteGenerations[displayID] ?? 0) &+ 1
                     ddcWriteGenerations[displayID] = generation
                     Task { @MainActor [weak self] in
                         try? await Task.sleep(nanoseconds: 35_000_000)
                         guard let self, self.ddcWriteGenerations[displayID] == generation else { return }
                         let ok = await Task.detached(priority: .userInitiated) {
-                            ExternalDisplayDDC.setBrightness(unit, targetIndex: externalIndex)
+                            ExternalDisplayDDC.setBrightness(
+                                unit,
+                                targetIndex: externalIndex,
+                                vendorID: vendorID,
+                                modelID: modelID
+                            )
                         }.value
                         guard self.ddcWriteGenerations[displayID] == generation else { return }
                         if !ok {
@@ -512,10 +771,14 @@ final class DisplayDeskController {
 
 /// Compact display controls card for Settings > Utilities and Notch popover.
 struct DisplayDeskControlsCard: View {
+    var darkSurface: Bool = false
     private var desk: DisplayDeskController { .shared }
     @State private var renamingID: String?
     @State private var renameDraft: String = ""
     @FocusState private var renameFocused: Bool
+
+    private var primaryInk: Color { darkSurface ? Theme.cloudPrimary : GS.text }
+    private var secondaryInk: Color { darkSurface ? Theme.cloudSecondary : GS.secondary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -544,11 +807,11 @@ struct DisplayDeskControlsCard: View {
                         } else {
                             Text(panel.name)
                                 .font(TopBarStyle.label(11.5, .semibold))
-                                .foregroundStyle(GS.text)
+                                .foregroundStyle(primaryInk)
                             if panel.main {
                                 Text("Main")
                                     .font(TopBarStyle.label(9.5, .semibold))
-                                    .foregroundStyle(GS.secondary)
+                                    .foregroundStyle(secondaryInk)
                             }
                             Button {
                                 renameDraft = desk.customName(for: panel.id).isEmpty ? panel.name : desk.customName(for: panel.id)
@@ -557,7 +820,7 @@ struct DisplayDeskControlsCard: View {
                             } label: {
                                 Image(systemName: "pencil")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(GS.secondary)
+                                    .foregroundStyle(secondaryInk)
                                     .frame(width: 24, height: 24)
                                     .contentShape(Rectangle())
                             }
@@ -567,7 +830,7 @@ struct DisplayDeskControlsCard: View {
                         Spacer()
                         Text("\(Int((level * 100).rounded()))%")
                             .font(TopBarStyle.label(11).monospacedDigit())
-                            .foregroundStyle(GS.secondary)
+                            .foregroundStyle(secondaryInk)
                     }
                     Slider(
                         value: Binding(
@@ -585,7 +848,7 @@ struct DisplayDeskControlsCard: View {
                         HStack(spacing: 6) {
                             Text("Monitor speakers (DDC)")
                                 .font(TopBarStyle.label(10))
-                                .foregroundStyle(GS.secondary)
+                                .foregroundStyle(secondaryInk)
                             Spacer()
                             Button(muted ? "Unmute" : "Mute") {
                                 desk.toggleExternalAudioMute(id: panel.id)
@@ -594,7 +857,7 @@ struct DisplayDeskControlsCard: View {
                             .accessibilityLabel(muted ? "Unmute \(panel.name) speakers" : "Mute \(panel.name) speakers")
                             Text("\(Int((vol * 100).rounded()))%")
                                 .font(TopBarStyle.label(10).monospacedDigit())
-                                .foregroundStyle(GS.secondary)
+                                .foregroundStyle(secondaryInk)
                         }
                         Slider(
                             value: Binding(
@@ -610,11 +873,11 @@ struct DisplayDeskControlsCard: View {
                     HStack {
                         Text("Software shade")
                             .font(TopBarStyle.label(10))
-                            .foregroundStyle(GS.secondary)
+                            .foregroundStyle(secondaryInk)
                         Spacer()
                         Text("\(Int((panel.shade * 100).rounded()))%")
                             .font(TopBarStyle.label(10).monospacedDigit())
-                            .foregroundStyle(GS.secondary)
+                            .foregroundStyle(secondaryInk)
                     }
                     Slider(
                         value: Binding(
@@ -630,7 +893,7 @@ struct DisplayDeskControlsCard: View {
             if let note = desk.lastWriteNote {
                 Text(note)
                     .font(TopBarStyle.label(10))
-                    .foregroundStyle(GS.secondary)
+                    .foregroundStyle(secondaryInk)
             }
         }
         .onAppear {
