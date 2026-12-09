@@ -1511,7 +1511,7 @@ enum WordButtonVoice {
 }
 
 private struct VoicePage: View {
-    let context: SettingsContext
+    let context: GSContext
     let navigation: GSNavigation
     var body: some View {
         GSPageHeading(section: .voice, subtitle: "")
