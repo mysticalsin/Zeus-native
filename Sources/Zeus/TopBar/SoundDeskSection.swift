@@ -71,7 +71,9 @@ final class SoundDeskModel: ObservableObject {
             onMicFeedback?("Microphone live")
         case .unconfirmed:
             onMicFeedback?(SoundDeskReadout.unconfirmedWarning)
-        case .unreadable:
+        case .noSwitch:
+            onMicFeedback?("This input does not support hardware mute.")
+        case .unavailable, .waiting:
             onMicFeedback?("Microphone mute state could not be read.")
         }
     }

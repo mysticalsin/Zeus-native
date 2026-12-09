@@ -723,7 +723,7 @@ private final class DockClickTapRunner: @unchecked Sendable {
             let blockingMods: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
             guard event.flags.intersection(blockingMods).isEmpty,
                   event.getIntegerValueField(.mouseEventClickState) <= 1,
-                  Self.isNearAnyDockEdge(pt),
+                  DockClickTapRunner.isNearAnyDockEdge(pt),
                   let target = DockUtilityController.dockAppAtAX(pt) else {
                 return Unmanaged.passUnretained(event)
             }
@@ -743,9 +743,9 @@ private final class DockClickTapRunner: @unchecked Sendable {
         case .leftMouseDragged:
             if let pending = runner.state.peekPendingLeft() {
                 let travel = hypot(pt.x - pending.downLocation.x, pt.y - pending.downLocation.y)
-                if travel > Self.dragSlopPoints {
+                if travel > DockClickTapRunner.dragSlopPoints {
                     _ = runner.state.takePendingLeft()
-                    Self.replayLeftMouseDown(at: pending.downLocation, flags: pending.flags)
+                    DockClickTapRunner.replayLeftMouseDown(at: pending.downLocation, flags: pending.flags)
                     return Unmanaged.passUnretained(event)
                 }
                 return nil
@@ -761,7 +761,7 @@ private final class DockClickTapRunner: @unchecked Sendable {
 
         case .otherMouseDown:
             let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
-            guard button == 2, Self.isNearAnyDockEdge(pt),
+            guard button == 2, DockClickTapRunner.isNearAnyDockEdge(pt),
                   let target = DockUtilityController.dockAppAtAX(pt) else {
                 return Unmanaged.passUnretained(event)
             }
@@ -782,7 +782,7 @@ private final class DockClickTapRunner: @unchecked Sendable {
             let deltaY = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
             let fallbackY = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
             let effectiveY = abs(deltaY) > 0.5 ? deltaY : fallbackY
-            guard abs(effectiveY) > 0.5, Self.isNearAnyDockEdge(pt),
+            guard abs(effectiveY) > 0.5, DockClickTapRunner.isNearAnyDockEdge(pt),
                   let target = DockUtilityController.dockAppAtAX(pt) else {
                 return Unmanaged.passUnretained(event)
             }

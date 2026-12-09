@@ -738,7 +738,7 @@ private final class WindowInteractionTapRunner: @unchecked Sendable {
         case .leftMouseDown:
             // 1. Modifier-drag swallows event so target app never receives Control+Click right-click or Cmd+Click.
             if snap.modifierDrag {
-                let match = Self.matchModifierDrag(flags: event.flags, preset: snap.preset)
+                let match = WindowInteractionTapRunner.matchModifierDrag(flags: event.flags, preset: snap.preset)
                 if match.matched {
                     runner.state.setActiveModDrag(true)
                     runner.onModDragBegin(pt, match.resize)

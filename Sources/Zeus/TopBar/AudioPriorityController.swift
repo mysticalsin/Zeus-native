@@ -57,7 +57,7 @@ final class AudioPriorityController {
         guard !TopBarStyle.isSnapshot else { return }
         let outSnap = OutputDevices.factsSnapshot()
         let outputs: [AudioPriorityPolicy.Device] = outSnap.facts.compactMap { fact in
-            guard fact.outputChannels > 0,
+            guard (fact.outputChannels ?? 0) > 0,
                   fact.canBeDefault != false,
                   fact.isHidden != true,
                   fact.isAlive != false,
