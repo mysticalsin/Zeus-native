@@ -367,131 +367,159 @@ private struct QuickPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.bolt)
-                Text("Quick Panel")
-                    .font(TopBarStyle.label(12, .bold))
-                    .foregroundStyle(Theme.cloudPrimary)
-                Spacer()
-                Button(controller.isEditing ? "Done" : "Edit") {
-                    controller.isEditing.toggle()
-                    controller.resizePanelIfOpen()
-                }
-                .buttonStyle(PressableStyle())
-                .font(TopBarStyle.label(9.5, .semibold))
-                .foregroundStyle(controller.isEditing ? Theme.accent : Theme.cloudSecondary)
-                if !controller.isEditing {
-                    Text("1-\(min(9, controller.tiles.count)), arrows, Esc")
-                        .font(TopBarStyle.label(9.5).monospacedDigit())
-                        .foregroundStyle(Theme.cloudQuiet)
-                }
-            }
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(Array(controller.tiles.enumerated()), id: \.element.id) { idx, tile in
-                    let selected = !controller.isEditing && idx == controller.selectedIndex
-                    VStack(spacing: 4) {
-                        Button {
-                            if !controller.isEditing {
-                                controller.trigger(tile)
-                            }
-                        } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: tile.symbol)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(selected ? Theme.accent : Theme.cloudPrimary)
-                                Text(tile.title)
-                                    .font(TopBarStyle.label(9.5, .semibold))
-                                    .foregroundStyle(Theme.cloudPrimary)
-                                    .lineLimit(1)
-                                Text(tile.shortcutHint.isEmpty ? " " : tile.shortcutHint)
-                                    .font(TopBarStyle.label(8.5).monospacedDigit())
-                                    .foregroundStyle(Theme.cloudQuiet)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(selected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.07))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(selected ? Theme.accent.opacity(0.75) : Color.white.opacity(0.08), lineWidth: 1))
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(PressableStyle())
-                        .accessibilityLabel("\(tile.title), shortcut \(tile.shortcutHint)")
-                        .accessibilityAddTraits(selected ? [.isSelected] : [])
-
-                        if controller.isEditing {
-                            HStack(spacing: 4) {
-                                Button {
-                                    controller.moveTile(at: idx, delta: -1)
-                                } label: {
-                                    Image(systemName: "chevron.left").font(.system(size: 8.5, weight: .bold))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Theme.cloudSecondary)
-                                .disabled(idx == 0)
-                                Button {
-                                    controller.moveTile(at: idx, delta: 1)
-                                } label: {
-                                    Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Theme.cloudSecondary)
-                                .disabled(idx >= controller.tiles.count - 1)
-                                Spacer(minLength: 0)
-                                Button {
-                                    controller.removeTile(id: tile.id)
-                                } label: {
-                                    Image(systemName: "trash").font(.system(size: 8.5, weight: .semibold))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Theme.rose)
-                                .accessibilityLabel("Remove \(tile.title)")
-                            }
-                            .padding(.horizontal, 4)
-                        }
-                    }
-                }
-            }
-
+            header
+            tilesGrid
             if controller.isEditing {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Button("+ App / File") { controller.addAppOrFileTile(chooseDirectories: false) }
-                            .buttonStyle(GSButtonStyle())
-                        Button("+ Folder") { controller.addAppOrFileTile(chooseDirectories: true) }
-                            .buttonStyle(GSButtonStyle())
-                        Spacer()
-                        Button("Reset") { controller.resetTilesToDefaults() }
-                            .buttonStyle(GSButtonStyle())
-                    }
-                    HStack(spacing: 6) {
-                        TextField("Label", text: $urlTitleDraft)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 96)
-                        TextField("https://example.com", text: $urlDraft)
-                            .textFieldStyle(.roundedBorder)
-                        Button("Add Link") {
-                            controller.addURLTile(title: urlTitleDraft, urlString: urlDraft)
-                            urlTitleDraft = ""
-                            urlDraft = ""
-                        }
-                        .buttonStyle(GSButtonStyle())
-                        .disabled(!urlDraft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http"))
-                    }
-                }
-                .padding(.top, 2)
+                editFooter
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.black.opacity(0.95))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-        )
+        .background(backgroundCard)
         .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.bolt)
+            Text("Quick Panel")
+                .font(TopBarStyle.label(12, .bold))
+                .foregroundStyle(Theme.cloudPrimary)
+            Spacer()
+            Button(controller.isEditing ? "Done" : "Edit") {
+                controller.isEditing.toggle()
+                controller.resizePanelIfOpen()
+            }
+            .buttonStyle(PressableStyle())
+            .font(TopBarStyle.label(9.5, .semibold))
+            .foregroundStyle(controller.isEditing ? Theme.accent : Theme.cloudSecondary)
+            if !controller.isEditing {
+                Text("1-\(min(9, controller.tiles.count)), arrows, Esc")
+                    .font(TopBarStyle.label(9.5).monospacedDigit())
+                    .foregroundStyle(Theme.cloudQuiet)
+            }
+        }
+    }
+
+    private var tilesGrid: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(Array(controller.tiles.enumerated()), id: \.element.id) { idx, tile in
+                tileCell(index: idx, tile: tile)
+            }
+        }
+    }
+
+    private func tileCell(index idx: Int, tile: QuickPanelPolicy.Tile) -> some View {
+        let selected = !controller.isEditing && idx == controller.selectedIndex
+        let traits: AccessibilityTraits = selected ? .isSelected : []
+        return VStack(spacing: 4) {
+            Button {
+                if !controller.isEditing {
+                    controller.trigger(tile)
+                }
+            } label: {
+                VStack(spacing: 5) {
+                    Image(systemName: tile.symbol)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(selected ? Theme.accent : Theme.cloudPrimary)
+                    Text(tile.title)
+                        .font(TopBarStyle.label(9.5, .semibold))
+                        .foregroundStyle(Theme.cloudPrimary)
+                        .lineLimit(1)
+                    Text(tile.shortcutHint.isEmpty ? " " : tile.shortcutHint)
+                        .font(TopBarStyle.label(8.5).monospacedDigit())
+                        .foregroundStyle(Theme.cloudQuiet)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? Theme.accent.opacity(0.18) : Color.white.opacity(0.07))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(selected ? Theme.accent.opacity(0.75) : Color.white.opacity(0.08), lineWidth: 1)
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("\(tile.title), shortcut \(tile.shortcutHint)")
+            .accessibilityAddTraits(traits)
+
+            if controller.isEditing {
+                tileEditControls(index: idx, tile: tile)
+            }
+        }
+    }
+
+    private func tileEditControls(index idx: Int, tile: QuickPanelPolicy.Tile) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                controller.moveTile(at: idx, delta: -1)
+            } label: {
+                Image(systemName: "chevron.left").font(.system(size: 8.5, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.cloudSecondary)
+            .disabled(idx == 0)
+            Button {
+                controller.moveTile(at: idx, delta: 1)
+            } label: {
+                Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.cloudSecondary)
+            .disabled(idx >= controller.tiles.count - 1)
+            Spacer(minLength: 0)
+            Button {
+                controller.removeTile(id: tile.id)
+            } label: {
+                Image(systemName: "trash").font(.system(size: 8.5, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.rose)
+            .accessibilityLabel("Remove \(tile.title)")
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var editFooter: some View {
+        let canAddLink = urlDraft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button("+ App / File") { controller.addAppOrFileTile(chooseDirectories: false) }
+                    .buttonStyle(GSButtonStyle())
+                Button("+ Folder") { controller.addAppOrFileTile(chooseDirectories: true) }
+                    .buttonStyle(GSButtonStyle())
+                Spacer()
+                Button("Reset") { controller.resetTilesToDefaults() }
+                    .buttonStyle(GSButtonStyle())
+            }
+            HStack(spacing: 6) {
+                TextField("Label", text: $urlTitleDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 96)
+                TextField("https://example.com", text: $urlDraft)
+                    .textFieldStyle(.roundedBorder)
+                Button("Add Link") {
+                    controller.addURLTile(title: urlTitleDraft, urlString: urlDraft)
+                    urlTitleDraft = ""
+                    urlDraft = ""
+                }
+                .buttonStyle(GSButtonStyle())
+                .disabled(!canAddLink)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private var backgroundCard: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color.black.opacity(0.95))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            )
     }
 }
