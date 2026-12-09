@@ -10,6 +10,8 @@ public enum FanControlPolicy {
     public static let modeSettingID = "fan.mode"
     public static let presetSettingID = "fan.curvePreset"
     public static let manualRPMSettingID = "fan.manualRPM"
+    public static let customCurvePointsSettingID = "fan.customCurvePoints"
+    public static let perFanManualRPMSettingID = "fan.perFanManualRPM"
     public static let safetyCutoffSettingID = "fan.safetyCutoffC"
 
     public enum Mode: String, CaseIterable, Equatable, Sendable {
@@ -30,6 +32,7 @@ public enum FanControlPolicy {
         case silent = "Silent"
         case balanced = "Balanced"
         case performance = "Performance"
+        case custom = "Custom"
 
         public var points: [(tempC: Double, fraction: Double)] {
             switch self {
@@ -39,8 +42,85 @@ public enum FanControlPolicy {
                 [(45, 0.0), (65, 0.35), (80, 0.75), (90, 1.0)]
             case .performance:
                 [(40, 0.15), (58, 0.50), (74, 0.85), (85, 1.0)]
+            case .custom:
+                [(45, 0.0), (65, 0.35), (80, 0.75), (90, 1.0)]
             }
         }
+    }
+
+    public struct CurvePoint: Equatable, Sendable {
+        public var tempC: Double
+        public var fraction: Double
+
+        public init(tempC: Double, fraction: Double) {
+            self.tempC = min(95, max(30, tempC.isFinite ? tempC : 60))
+            self.fraction = min(1.0, max(0.0, fraction.isFinite ? fraction : 0.35))
+        }
+    }
+
+    /// Parses `"45:0,65:35,80:75,90:100"` into sorted curve points (temperatures in C, percentages 0...100).
+    public static func parseCustomCurve(_ raw: String) -> [CurvePoint] {
+        var pts: [CurvePoint] = []
+        for token in raw.split(separator: ",") {
+            let pair = token.split(separator: ":")
+            guard pair.count == 2,
+                  let temp = Double(pair[0].trimmingCharacters(in: .whitespaces)),
+                  let pct = Double(pair[1].trimmingCharacters(in: .whitespaces)) else { continue }
+            let frac = pct > 1.0 ? (pct / 100.0) : pct
+            pts.append(CurvePoint(tempC: temp, fraction: frac))
+        }
+        guard pts.count >= 2 else {
+            return Preset.balanced.points.map { CurvePoint(tempC: $0.tempC, fraction: $0.fraction) }
+        }
+        return pts.sorted { $0.tempC < $1.tempC }
+    }
+
+    public static func serializeCustomCurve(_ points: [CurvePoint]) -> String {
+        points
+            .sorted { $0.tempC < $1.tempC }
+            .map { "\(Int($0.tempC.rounded())):\(Int(($0.fraction * 100).rounded()))" }
+            .joined(separator: ",")
+    }
+
+    /// Parses per-fan manual override strings formatted as `"0:3200,1:2800"`.
+    public static func parsePerFanManual(_ raw: String) -> [Int: Int] {
+        var map: [Int: Int] = [:]
+        for token in raw.split(separator: ",") {
+            let pair = token.split(separator: ":")
+            guard pair.count == 2,
+                  let idx = Int(pair[0].trimmingCharacters(in: .whitespaces)),
+                  idx >= 0, idx < 8,
+                  let rpm = Int(pair[1].trimmingCharacters(in: .whitespaces)),
+                  rpm >= 500, rpm <= 10_000 else { continue }
+            map[idx] = rpm
+        }
+        return map
+    }
+
+    public static func serializePerFanManual(_ overrides: [Int: Int]) -> String {
+        overrides.keys.sorted().compactMap { idx in
+            guard idx >= 0, idx < 8, let rpm = overrides[idx] else { return nil }
+            return "\(idx):\(rpm)"
+        }.joined(separator: ",")
+    }
+
+    /// Linearly interpolates a fan fraction (`0...1`) for a given temperature across sorted curve points.
+    public static func interpolatedFraction(tempC: Double, points: [CurvePoint]) -> Double {
+        guard tempC.isFinite, !points.isEmpty else { return 0 }
+        let sorted = points.sorted { $0.tempC < $1.tempC }
+        if tempC <= sorted[0].tempC { return sorted[0].fraction }
+        if tempC >= sorted[sorted.count - 1].tempC { return sorted[sorted.count - 1].fraction }
+        for i in 0..<(sorted.count - 1) {
+            let a = sorted[i]
+            let b = sorted[i + 1]
+            if tempC >= a.tempC && tempC <= b.tempC {
+                let span = b.tempC - a.tempC
+                guard span > 0.001 else { return b.fraction }
+                let t = (tempC - a.tempC) / span
+                return min(1.0, max(0.0, a.fraction + (b.fraction - a.fraction) * t))
+            }
+        }
+        return sorted[sorted.count - 1].fraction
     }
 
     public struct FanReading: Equatable, Sendable, Identifiable {

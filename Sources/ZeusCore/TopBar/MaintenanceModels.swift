@@ -693,6 +693,103 @@ public enum MaintenanceModels {
         return candidates
     }
 
+    /// Core macOS system process names that Process Killer must never signal.
+    public static let protectedProcessNames: Set<String> = [
+        "launchd", "kernel_task", "windowserver", "finder", "dock",
+        "loginwindow", "systemuiserver", "coreaudiod", "bluetoothd",
+        "mds", "mds_stores", "configd", "syslogd", "usereventagent",
+    ]
+
+    public enum ProcessSort: String, CaseIterable, Equatable, Sendable, Identifiable {
+        case cpu = "CPU"
+        case memory = "Memory"
+        case name = "Name"
+
+        public var id: String { rawValue }
+    }
+
+    public struct RunningProcessItem: Equatable, Sendable, Identifiable {
+        public var id: Int32 { pid }
+        public var pid: Int32
+        public var name: String
+        public var cpuPercent: Double
+        public var memoryBytes: UInt64
+        public var commandLine: String
+        public var canSafelyStop: Bool
+
+        public init(
+            pid: Int32,
+            name: String,
+            cpuPercent: Double,
+            memoryBytes: UInt64,
+            commandLine: String = "",
+            canSafelyStop: Bool = true
+        ) {
+            self.pid = pid
+            self.name = name
+            self.cpuPercent = max(0, cpuPercent.isFinite ? cpuPercent : 0)
+            self.memoryBytes = memoryBytes
+            self.commandLine = commandLine
+            self.canSafelyStop = canSafelyStop
+        }
+
+        public static func canSafelyStop(pid: Int32, name: String, ownPID: Int32) -> Bool {
+            guard pid > 1, pid != ownPID else { return false }
+            let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !protectedProcessNames.contains(lower)
+        }
+    }
+
+    /// Parses `ps -axo pid=,pcpu=,rss=,comm=,args=` output into `RunningProcessItem` values.
+    public static func parsePsProcesses(_ output: String, ownPID: Int32 = 0) -> [RunningProcessItem] {
+        var items: [RunningProcessItem] = []
+        var seenPIDs = Set<Int32>()
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let parts = trimmed.split(maxSplits: 3, omittingEmptySubsequences: true, whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 4,
+                  let pid = Int32(parts[0]),
+                  let cpu = Double(parts[1]),
+                  let rssKB = UInt64(parts[2]),
+                  seenPIDs.insert(pid).inserted else { continue }
+            let cmd = String(parts[3]).trimmingCharacters(in: .whitespaces)
+            let firstToken = cmd.split(separator: " ").first.map(String.init) ?? cmd
+            let baseName = (firstToken as NSString).lastPathComponent
+            let name = baseName.isEmpty ? "PID \(pid)" : baseName
+            items.append(RunningProcessItem(
+                pid: pid,
+                name: name,
+                cpuPercent: cpu,
+                memoryBytes: rssKB * 1024,
+                commandLine: cmd,
+                canSafelyStop: RunningProcessItem.canSafelyStop(pid: pid, name: name, ownPID: ownPID)
+            ))
+        }
+        return items
+    }
+
+    public static func filterProcesses(
+        _ items: [RunningProcessItem],
+        query: String,
+        sort: ProcessSort
+    ) -> [RunningProcessItem] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = q.isEmpty ? items : items.filter {
+            $0.name.lowercased().contains(q)
+                || $0.commandLine.lowercased().contains(q)
+                || String($0.pid).contains(q)
+        }
+        switch sort {
+        case .cpu:
+            return filtered.sorted { ($0.cpuPercent, $0.memoryBytes) > ($1.cpuPercent, $1.memoryBytes) }
+        case .memory:
+            return filtered.sorted { ($0.memoryBytes, $0.cpuPercent) > ($1.memoryBytes, $1.cpuPercent) }
+        case .name:
+            return filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+
     /// Deterministic human-readable byte size string (`0 B`, `4.2 KB`, `12.8 MB`, `1.45 GB`).
     public static func formatByteCount(_ bytes: UInt64) -> String {
         if bytes < 1024 { return "\(bytes) B" }

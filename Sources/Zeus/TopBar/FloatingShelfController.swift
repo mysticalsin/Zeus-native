@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -16,6 +17,7 @@ final class FloatingShelfController {
     private(set) var isVisible = false
     private(set) var parkedItems: [FloatingShelfPolicy.ParkedItem] = []
     private(set) var recentDownloads: [NotchDownloadsPolicy.Entry] = []
+    private(set) var activeDownloads: [NotchDownloadsProgressPolicy.ActiveDownload] = []
     var dropTargeted = false
 
     @ObservationIgnored private var panel: BorderlessKeyPanel?
@@ -28,6 +30,9 @@ final class FloatingShelfController {
     @ObservationIgnored private var reversalTimes: [TimeInterval] = []
     @ObservationIgnored private var loadedParked = false
     @ObservationIgnored private var downloadsRefreshInFlight = false
+    @ObservationIgnored private var downloadsWatcher: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var watchedDownloadsPath: String?
+    @ObservationIgnored private var lastActiveDownloadNames: Set<String> = []
 
     private static var parkedStorageURL: URL {
         ZeusPaths.supportDirectory.appendingPathComponent("shelf-parked.json")
@@ -86,10 +91,12 @@ final class FloatingShelfController {
             removeDragShakeMonitor()
             close()
         }
+        syncDownloadsWatcher()
     }
 
     func stop() {
         removeDragShakeMonitor()
+        stopDownloadsWatcher()
         close()
     }
 
@@ -211,44 +218,123 @@ final class FloatingShelfController {
         }
     }
 
-    /// Refreshes the read-only `~/Downloads` recent files list off the main actor.
+    var downloadsDirectoryURL: URL {
+        let custom = SettingsStore.shared.string(NotchDownloadsProgressPolicy.customFolderSettingID)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty {
+            let expanded = (custom as NSString).expandingTildeInPath
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir), isDir.boolValue {
+                return URL(fileURLWithPath: expanded, isDirectory: true)
+            }
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+    }
+
+    func syncDownloadsWatcher() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA,
+              SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) else {
+            stopDownloadsWatcher()
+            recentDownloads = []
+            activeDownloads = []
+            return
+        }
+        let dirPath = downloadsDirectoryURL.path
+        if watchedDownloadsPath == dirPath && downloadsWatcher != nil {
+            return
+        }
+        stopDownloadsWatcher()
+        let fd = Darwin.open(dirPath, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .rename, .delete, .attrib],
+            queue: DispatchQueue.global(qos: .utility)
+        )
+        source.setEventHandler {
+            Task { @MainActor in
+                FloatingShelfController.shared.refreshRecentDownloads()
+            }
+        }
+        source.setCancelHandler {
+            Darwin.close(fd)
+        }
+        downloadsWatcher = source
+        watchedDownloadsPath = dirPath
+        source.resume()
+        refreshRecentDownloads()
+    }
+
+    func stopDownloadsWatcher() {
+        downloadsWatcher?.cancel()
+        downloadsWatcher = nil
+        watchedDownloadsPath = nil
+        lastActiveDownloadNames.removeAll()
+    }
+
+    /// Refreshes recent downloads and tracks in-progress browser downloads off the main actor.
     func refreshRecentDownloads() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA, !downloadsRefreshInFlight else { return }
         guard SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) else {
             recentDownloads = []
+            activeDownloads = []
             return
         }
         downloadsRefreshInFlight = true
+        let dirURL = downloadsDirectoryURL
         Task { @MainActor [weak self] in
-            let loaded = await Task.detached(priority: .utility) { () -> [NotchDownloadsPolicy.Entry] in
-                Self.scanDownloadsDirectory()
+            let scanned = await Task.detached(priority: .utility) { () -> (recent: [NotchDownloadsPolicy.Entry], active: [NotchDownloadsProgressPolicy.ActiveDownload]) in
+                Self.scanDownloadsDirectory(dirURL)
             }.value
             guard let self else { return }
             self.downloadsRefreshInFlight = false
-            self.recentDownloads = loaded
+            let previousActive = self.lastActiveDownloadNames
+            let currentActiveNames = Set(scanned.active.map { NotchDownloadsProgressPolicy.displayName(for: $0.fileName) })
+            let recentNames = Set(scanned.recent.map(\.name))
+            for finishedName in previousActive.subtracting(currentActiveNames) where recentNames.contains(finishedName) {
+                let tb = self.topBar ?? NotchControllerBridge.controller?.topBar
+                tb?.show(.hint("Downloaded \(finishedName)"))
+            }
+            self.lastActiveDownloadNames = currentActiveNames
+            self.recentDownloads = scanned.recent
+            self.activeDownloads = scanned.active
         }
     }
 
-    private nonisolated static func scanDownloadsDirectory() -> [NotchDownloadsPolicy.Entry] {
+    private nonisolated static func scanDownloadsDirectory(_ dir: URL) -> (recent: [NotchDownloadsPolicy.Entry], active: [NotchDownloadsProgressPolicy.ActiveDownload]) {
         let fm = FileManager.default
-        let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
         guard let urls = try? fm.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]
-        ) else { return [] }
+        ) else { return ([], []) }
         var entries: [NotchDownloadsPolicy.Entry] = []
+        var active: [NotchDownloadsProgressPolicy.ActiveDownload] = []
         entries.reserveCapacity(urls.count)
         for url in urls {
+            let name = url.lastPathComponent
             let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            entries.append(NotchDownloadsPolicy.Entry(
-                path: url.path,
-                name: url.lastPathComponent,
-                sizeBytes: UInt64(max(0, vals?.fileSize ?? 0)),
-                modifiedAt: vals?.contentModificationDate ?? .distantPast
-            ))
+            let bytes = Int64(max(0, vals?.fileSize ?? 0))
+            if NotchDownloadsProgressPolicy.isInProgressFile(name) {
+                active.append(NotchDownloadsProgressPolicy.ActiveDownload(
+                    id: url.path,
+                    fileName: name,
+                    path: url.path,
+                    bytesWritten: bytes
+                ))
+            } else {
+                entries.append(NotchDownloadsPolicy.Entry(
+                    path: url.path,
+                    name: name,
+                    sizeBytes: UInt64(max(0, bytes)),
+                    modifiedAt: vals?.contentModificationDate ?? .distantPast
+                ))
+            }
         }
-        return NotchDownloadsPolicy.filterAndSort(entries, limit: NotchDownloadsPolicy.maxItems)
+        return (
+            NotchDownloadsPolicy.filterAndSort(entries, limit: NotchDownloadsPolicy.maxItems),
+            active.sorted { $0.bytesWritten > $1.bytesWritten }
+        )
     }
 
     private func makePanel(frame: NSRect) -> BorderlessKeyPanel {

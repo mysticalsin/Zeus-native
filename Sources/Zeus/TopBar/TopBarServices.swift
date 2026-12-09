@@ -335,12 +335,16 @@ final class TopBarServices {
     }
 
     static func writeOwnerOnlyAtomic(_ data: Data, to url: URL) {
+        try? writeOwnerOnlyAtomicThrowing(data, to: url)
+    }
+
+    static func writeOwnerOnlyAtomicThrowing(_ data: Data, to url: URL) throws {
         let fm = FileManager.default
         let dir = url.deletingLastPathComponent()
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
         guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            return
+            throw CocoaError(.fileWriteNoPermission)
         }
         do {
             if fm.fileExists(atPath: url.path) {
@@ -350,6 +354,7 @@ final class TopBarServices {
             }
         } catch {
             try? fm.removeItem(at: tmp)
+            throw error
         }
     }
 

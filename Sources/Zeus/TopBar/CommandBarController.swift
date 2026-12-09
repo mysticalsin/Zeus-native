@@ -348,12 +348,30 @@ final class CommandBarController {
         case "homebrewManager":
             MaintenanceController.shared.openWindow(tab: .homebrew)
             MaintenanceController.shared.checkHomebrew()
+        case "processKiller":
+            MaintenanceController.shared.openWindow(tab: .processes)
+            MaintenanceController.shared.refreshProcesses()
+        case "nextWallpaper":
+            _ = WallpaperController.shared.nextWallpaper(topBar: topBar)
+        case "connectedDevices":
+            ConnectedDevicesSampler.shared.refresh()
+            if let notch = NotchControllerBridge.controller {
+                topBar?.selectedTab = .machine
+                notch.show(.panel)
+            }
+        case "watchRegion":
+            if let topBar {
+                NotchWatchController.shared.startRegionSelection(topBar: topBar)
+            }
+        case "stopWatchRegion":
+            NotchWatchController.shared.stopWatching()
+            topBar?.show(.hint("Stopped Region Watch."))
         default:
             break
         }
     }
 
-    private func runSavedScript(id: String, topBar: TopBarModel?) {
+    func runSavedScript(id: String, topBar: TopBarModel?) {
         guard let script = savedScripts().first(where: { $0.id.uuidString == id }) else { return }
         if script.requiresConfirmation {
             let alert = NSAlert()
@@ -869,6 +887,11 @@ final class CommandBarController {
             .init(id: "act:appUninstaller", category: .action, title: "App Uninstaller", subtitle: "Browse installed apps and preview ~/Library leftovers before Trash", keywords: "uninstall app remove leftovers trash", symbol: "trash", payload: "appUninstaller"),
             .init(id: "act:homebrewManager", category: .action, title: "Homebrew Manager", subtitle: "Search, install, upgrade, and uninstall Homebrew formulae and casks", keywords: "homebrew brew cask formula install upgrade", symbol: "shippingbox", payload: "homebrewManager"),
             .init(id: "act:ports", category: .action, title: "Port Manager", subtitle: "Search active TCP and UDP listeners, stop or force quit", keywords: "ports tcp udp lsof network kill listen", symbol: "network", payload: "portManager"),
+            .init(id: "act:processes", category: .action, title: "Process Killer", subtitle: "Search running processes by CPU or memory, stop or force kill", keywords: "process killer cpu memory pid sigterm sigkill activity", symbol: "cpu", payload: "processKiller"),
+            .init(id: "act:nextWallpaper", category: .action, title: "Next Wallpaper", subtitle: "Advance desktop wallpaper from your configured folder", keywords: "wallpaper desktop background rotate image", symbol: "photo.on.rectangle.angled", payload: "nextWallpaper"),
+            .init(id: "act:connectedDevices", category: .action, title: "Connected Devices", subtitle: "Inspect Bluetooth batteries, USB, Thunderbolt, and audio peripherals", keywords: "devices bluetooth usb thunderbolt battery accessories", symbol: "cable.connector", payload: "connectedDevices"),
+            .init(id: "act:watchRegion", category: .action, title: "Watch Screen Region", subtitle: "Monitor any screen region for change, settle, text, or number threshold", keywords: "watch region monitor notch alert ocr changes settles", symbol: "viewfinder", payload: "watchRegion"),
+            .init(id: "act:stopWatchRegion", category: .action, title: "Stop Region Watch", subtitle: "Cancel the active Notch Screen Region Watch", keywords: "stop cancel watch region monitor", symbol: "stop.circle", payload: "stopWatchRegion"),
         ]
     }
 

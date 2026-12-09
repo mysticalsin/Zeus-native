@@ -73,7 +73,7 @@ final class FanControlController {
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var lastSensorSampleAt: TimeInterval = 0
     @ObservationIgnored private var lastTempC: Double?
-    @ObservationIgnored private var lastAppliedCurvePreset: FanControlPolicy.Preset?
+    @ObservationIgnored private var lastAppliedCurveKey: String?
     @ObservationIgnored private var controlActive = false
     @ObservationIgnored private var isSleeping = false
     @ObservationIgnored private var tickInFlight = false
@@ -152,7 +152,7 @@ final class FanControlController {
         controlActive = false
         isSleeping = false
         lastTargetRPM = nil
-        lastAppliedCurvePreset = nil
+        lastAppliedCurveKey = nil
         safetyTripped = false
         engine.reset()
     }
@@ -231,9 +231,16 @@ final class FanControlController {
     }
 
     private func applyCurveIfNeeded(_ preset: FanControlPolicy.Preset) {
-        guard lastAppliedCurvePreset != preset else { return }
-        lastAppliedCurvePreset = preset
-        engine.setCurve(preset.points)
+        let customRaw = SettingsStore.shared.string(FanControlPolicy.customCurvePointsSettingID)
+        let key = preset == .custom ? "custom:\(customRaw)" : preset.rawValue
+        guard lastAppliedCurveKey != key else { return }
+        lastAppliedCurveKey = key
+        if preset == .custom {
+            let pts = FanControlPolicy.parseCustomCurve(customRaw)
+            engine.setCurve(pts.map { (tempC: $0.tempC, fraction: $0.fraction) })
+        } else {
+            engine.setCurve(preset.points)
+        }
     }
 
     private func installSleepGuards() {
@@ -292,6 +299,9 @@ final class FanControlController {
             let currentManual = self.manualRPM
             let currentCutoff = self.safetyCutoffC
             let currentPreset = self.preset
+            let perFanOverrides = FanControlPolicy.parsePerFanManual(
+                SettingsStore.shared.string(FanControlPolicy.perFanManualRPMSettingID)
+            )
             self.engine.configure(
                 mode: currentMode,
                 manualRPM: currentManual,
@@ -340,7 +350,12 @@ final class FanControlController {
             let applyGen = self.helperGate.current()
             for fan in self.fans {
                 let target = Int(round(Double(fan.minRPM) + result.fraction * Double(max(0, fan.maxRPM - fan.minRPM))))
-                let rpm = currentMode == .manual ? Int(currentManual.rounded()) : target
+                let rpm: Int
+                if currentMode == .manual {
+                    rpm = perFanOverrides[fan.index] ?? Int(currentManual.rounded())
+                } else {
+                    rpm = target
+                }
                 if let args = FanControlPolicy.validatedHelperArguments(
                     fanIndex: fan.index,
                     targetRPM: rpm,
@@ -368,7 +383,7 @@ final class FanControlController {
     private nonisolated static func compileAndInstallHelper() async -> String {
         let clangPath = "/usr/bin/clang"
         guard FileManager.default.isExecutableFile(atPath: clangPath) else {
-            return "Xcode Command Line Tools (/usr/bin/clang) are required to build the local fan helper."
+            return "Xcode Command Line Tools (/usr/bin/clang) are needed. Run `xcode-select --install` in Terminal, then click Install again."
         }
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-smc-\(UUID().uuidString)")
         let srcURL = tempDir.appendingPathComponent("zeus_smc_helper.c")
@@ -385,7 +400,7 @@ final class FanControlController {
             args: ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", srcURL.path, "-o", binURL.path]
         )
         guard compiled else {
-            return "Could not compile fan helper binary."
+            return "Could not compile fan helper. Ensure Command Line Tools are installed (`xcode-select --install`)."
         }
         let script = """
         on run argv
@@ -513,6 +528,10 @@ final class FanControlController {
             uint16_t raw = ((uint16_t)rawBytes[0] << 8) | rawBytes[1];
             *val = (double)raw / 4.0; return 0;
         }
+        if (info.dataType == fourcc("sp78") && info.dataSize == 2) {
+            int16_t raw = (int16_t)(((uint16_t)rawBytes[0] << 8) | rawBytes[1]);
+            *val = (double)raw / 256.0; return 0;
+        }
         return -1;
     }
 
@@ -580,12 +599,19 @@ final class FanControlController {
         return engaged ? 0 : -1;
     }
 
-    /* FanControlPolicy.helperHeatBackstopC. Missing keys do not invent a trip. */
+    /* FanControlPolicy.helperHeatBackstopC. Covers Intel and Apple Silicon M1-M4 sensors. Missing keys do not invent a trip. */
     static int heat_at_or_above_backstop(io_connect_t conn) {
         static const char *keys[] = {"TC0P", "TC0D", "TG0P"};
-        for (int i = 0; i < (int)(sizeof(keys) / sizeof(keys[0])); i++) {
+        for (int i = 0; i < 3; i++) {
             double val = 0.0;
-            if (smc_read_val(conn, keys[i], &val) == 0 && isfinite(val) && val >= 95.0) return 1;
+            if (smc_read_val(conn, keys[i], &val) == 0 && isfinite(val) && val >= 95.0 && val <= 135.0) return 1;
+        }
+        static const char *appleSiliconKeys[] = {
+            "Tp09", "Tp0T", "Tp01", "Te05", "Tp05", "Tp0D", "Tp0H", "Tp0L", "Tp0P", "Tp0X", "Tp0b"
+        };
+        for (int i = 0; i < (int)(sizeof(appleSiliconKeys) / sizeof(appleSiliconKeys[0])); i++) {
+            double val = 0.0;
+            if (smc_read_val(conn, appleSiliconKeys[i], &val) == 0 && isfinite(val) && val >= 95.0 && val <= 135.0) return 1;
         }
         return 0;
     }

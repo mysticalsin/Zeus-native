@@ -442,7 +442,7 @@ private struct RecordlyGrid: View {
     }
 }
 
-/// What the stage holds on the grid screen: the displays to scale, the window tiles, or the Area note.
+/// What the stage holds on the grid screen: the displays to scale, the window tiles, or the Area picker.
 private struct RecordlySourceStage: View {
     let recordly: RecordlyController
     let onClick: (RecordlySourceSelection.SelectionIntent, Int) -> Void
@@ -455,9 +455,21 @@ private struct RecordlySourceStage: View {
             RecordlyWindowGrid(recordly: recordly, onClick: onClick)
                 .padding(RecordlyRecordLayout.stagePadding)
         case .region:
-            Text("Area recording isn't available yet.")
-                .font(TopBarStyle.label(11, .semibold)).foregroundStyle(Theme.cloudSecondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 10) {
+                Image(systemName: "rectangle.dashed")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(Theme.cloudSecondary)
+                Text("Drag any area on screen to record it.")
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudPrimary)
+                NotchActionButton(title: "Select Area on Screen", tint: Theme.accent) {
+                    if let topBar = NotchControllerBridge.controller?.topBar {
+                        CaptureEditorController.shared.startAreaRecordingSelection(topBar: topBar)
+                    }
+                }
+                .disabled(!recordly.canChooseSource)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -537,12 +549,17 @@ private struct RecordlySourceSwitcher: View {
 
     private func segment(_ kind: RecordlyCaptureSource.Kind) -> some View {
         let selected = recordly.sourceKind == kind
-        let available = kind != .region
-        let enabled = available && recordly.canChooseSource
+        let enabled = recordly.canChooseSource
         return Button {
             recordly.selectSourceKind(kind)
-            Task { await recordly.loadSourceCatalog() }
-            if kind == .display { onMonitor() }
+            if kind == .region {
+                if let topBar = NotchControllerBridge.controller?.topBar {
+                    CaptureEditorController.shared.startAreaRecordingSelection(topBar: topBar)
+                }
+            } else {
+                Task { await recordly.loadSourceCatalog() }
+                if kind == .display { onMonitor() }
+            }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbol(kind)).font(.system(size: 11, weight: .semibold))
@@ -561,10 +578,10 @@ private struct RecordlySourceSwitcher: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(available ? (enabled || selected ? 1 : 0.6) : 0.4)
-        .help(kind == .display ? "Show a preview of this Mac's screen" : (available ? "" : "Area recording isn't available yet."))
+        .opacity(enabled || selected ? 1 : 0.6)
+        .help(kind == .display ? "Show a preview of this Mac's screen" : (kind == .region ? "Drag a custom screen area to record" : ""))
         .accessibilityLabel(Self.title(kind))
-        .accessibilityHint(kind == .display ? "Shows a local preview of this Mac's screen" : (available ? "" : "Not available yet"))
+        .accessibilityHint(kind == .display ? "Shows a local preview of this Mac's screen" : (kind == .region ? "Starts custom screen area selection" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(kind == .display ? "record.monitor" : "record.source.\(kind.rawValue)")
     }
@@ -894,7 +911,7 @@ private struct RecordlyDetail: View {
         case .window:
             placeholder(symbol: "macwindow", title: windowTitle, detail: windowOwner)
         case .region:
-            placeholder(symbol: "rectangle.dashed", title: "Area recording isn't available yet.", detail: nil)
+            placeholder(symbol: "rectangle.dashed", title: "Area recording", detail: "Select Area to drag any screen region.")
         }
     }
 
@@ -1637,49 +1654,219 @@ private struct RecordlyExportPanel: View {
                 .help("Smoothly follows the cursor during zooms on a verified display recording.")
             }
             if let project = recordly.project {
+                let clipDuration = max(1.0, max(recordly.elapsed, project.trimEnd ?? 0))
                 if project.micMediaPath != nil || project.audio.systemAudio {
-                    HStack(spacing: 6) {
-                        Text("Audio").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
-                        if project.micMediaPath != nil {
-                            RecordlyChip(title: project.audioMix.micMuted ? "Mic muted" : "Mic on",
-                                         selected: !project.audioMix.micMuted,
-                                         enabled: !recordly.isExporting) {
-                                recordly.setMicMuted(!project.audioMix.micMuted)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("Audio").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                            if project.micMediaPath != nil {
+                                RecordlyChip(title: project.audioMix.micMuted ? "Mic muted" : "Mic on",
+                                             selected: !project.audioMix.micMuted,
+                                             enabled: !recordly.isExporting) {
+                                    recordly.setMicMuted(!project.audioMix.micMuted)
+                                }
+                            }
+                            if project.audio.systemAudio {
+                                RecordlyChip(title: project.audioMix.systemAudioMuted ? "System muted" : "System on",
+                                             selected: !project.audioMix.systemAudioMuted,
+                                             enabled: !recordly.isExporting) {
+                                    recordly.setSystemAudioMuted(!project.audioMix.systemAudioMuted)
+                                }
                             }
                         }
-                        if project.audio.systemAudio {
-                            RecordlyChip(title: project.audioMix.systemAudioMuted ? "System muted" : "System on",
-                                         selected: !project.audioMix.systemAudioMuted,
-                                         enabled: !recordly.isExporting) {
-                                recordly.setSystemAudioMuted(!project.audioMix.systemAudioMuted)
+                        if project.micMediaPath != nil && !project.audioMix.micMuted {
+                            HStack(spacing: 6) {
+                                Text("Mic gain")
+                                    .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudSecondary)
+                                    .frame(width: 54, alignment: .leading)
+                                Slider(
+                                    value: Binding(
+                                        get: { project.audioMix.micGain },
+                                        set: { recordly.setMicGain($0) }
+                                    ),
+                                    in: 0.0...2.0
+                                )
+                                .controlSize(.mini)
+                                .disabled(recordly.isExporting)
+                                Text("\(Int((project.audioMix.micGain * 100).rounded()))%")
+                                    .font(TopBarStyle.label(9.5).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .frame(width: 34, alignment: .trailing)
+                            }
+                        }
+                        if project.audio.systemAudio && !project.audioMix.systemAudioMuted {
+                            HStack(spacing: 6) {
+                                Text("Sys gain")
+                                    .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudSecondary)
+                                    .frame(width: 54, alignment: .leading)
+                                Slider(
+                                    value: Binding(
+                                        get: { project.audioMix.systemAudioGain },
+                                        set: { recordly.setSystemAudioGain($0) }
+                                    ),
+                                    in: 0.0...2.0
+                                )
+                                .controlSize(.mini)
+                                .disabled(recordly.isExporting)
+                                Text("\(Int((project.audioMix.systemAudioGain * 100).rounded()))%")
+                                    .font(TopBarStyle.label(9.5).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .frame(width: 34, alignment: .trailing)
                             }
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    Text("Edit").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
-                    RecordlyChip(title: project.cutRanges.isEmpty ? "Cut middle" : "Cuts (\(project.cutRanges.count))",
-                                 selected: !project.cutRanges.isEmpty,
-                                 enabled: !recordly.isExporting) {
-                        if project.cutRanges.isEmpty {
-                            recordly.addDefaultMiddleCut()
-                        } else {
-                            recordly.clearCutRanges()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    let currentEnd = min(clipDuration, project.trimEnd ?? clipDuration)
+                    HStack(spacing: 6) {
+                        Text("Trim")
+                            .font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                        Text("\(String(format: "%.1fs", project.trimStart)) to \(String(format: "%.1fs", currentEnd))")
+                            .font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                        Spacer()
+                        if project.trimStart > 0.05 || project.trimEnd != nil {
+                            Button("Reset") { recordly.setTrim(start: 0, end: nil) }
+                                .buttonStyle(.plain)
+                                .font(TopBarStyle.label(9, .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .disabled(recordly.isExporting)
                         }
                     }
-                    RecordlyChip(title: project.blurRegions.isEmpty ? "Blur center" : "Blurs (\(project.blurRegions.count))",
-                                 selected: !project.blurRegions.isEmpty,
-                                 enabled: !recordly.isExporting) {
-                        if project.blurRegions.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("In")
+                            .font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudQuiet)
+                            .frame(width: 22, alignment: .leading)
+                        Slider(
+                            value: Binding(
+                                get: { min(project.trimStart, max(0, currentEnd - 0.3)) },
+                                set: { recordly.setTrim(start: $0, end: project.trimEnd) }
+                            ),
+                            in: 0...max(0.5, clipDuration - 0.3)
+                        )
+                        .controlSize(.mini)
+                        .disabled(recordly.isExporting)
+                    }
+                    HStack(spacing: 6) {
+                        let minOut = max(0.3, min(clipDuration - 0.25, project.trimStart + 0.3))
+                        Text("Out")
+                            .font(TopBarStyle.label(9)).foregroundStyle(Theme.cloudQuiet)
+                            .frame(width: 22, alignment: .leading)
+                        Slider(
+                            value: Binding(
+                                get: { min(clipDuration, max(minOut, currentEnd)) },
+                                set: { newVal in
+                                    let clamped = max(minOut, newVal)
+                                    recordly.setTrim(start: project.trimStart, end: clamped >= clipDuration - 0.05 ? nil : clamped)
+                                }
+                            ),
+                            in: minOut...clipDuration
+                        )
+                        .controlSize(.mini)
+                        .disabled(recordly.isExporting)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("Edit").font(TopBarStyle.label(10, .semibold)).foregroundStyle(Theme.cloudSecondary)
+                        RecordlyChip(title: "+ Cut", selected: false, enabled: !recordly.isExporting) {
+                            recordly.addDefaultMiddleCut()
+                        }
+                        RecordlyChip(title: "+ Blur", selected: false, enabled: !recordly.isExporting) {
                             recordly.addBlurRegion(x: 0.25, y: 0.25, width: 0.50, height: 0.25)
-                        } else {
-                            recordly.clearBlurRegions()
+                        }
+                        RecordlyChip(title: "+ Zoom", selected: false, enabled: !recordly.isExporting) {
+                            let start = min(max(0, clipDuration * 0.25), max(0, clipDuration - 1.0))
+                            let end = min(clipDuration, start + RecordlyZoomPlanner.defaultDuration)
+                            recordly.addZoomRegion(start: start, end: max(start + 0.5, end))
+                        }
+                    }
+                    if !project.cutRanges.isEmpty {
+                        HStack(spacing: 4) {
+                            Text("Cuts").font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                            ForEach(Array(project.cutRanges.enumerated()), id: \.element.id) { idx, cut in
+                                Button("\(idx + 1): \(String(format: "%.1f-%.1fs", cut.start, cut.end)) x") {
+                                    recordly.removeCutRange(id: cut.id)
+                                }
+                                .buttonStyle(.plain)
+                                .font(TopBarStyle.label(9).monospacedDigit())
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.white.opacity(0.08)))
+                                .disabled(recordly.isExporting)
+                            }
+                            if project.cutRanges.count > 1 {
+                                Button("Clear") { recordly.clearCutRanges() }
+                                    .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .disabled(recordly.isExporting)
+                            }
+                        }
+                    }
+                    if !project.blurRegions.isEmpty {
+                        HStack(spacing: 4) {
+                            Text("Blurs").font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                            ForEach(Array(project.blurRegions.enumerated()), id: \.element.id) { idx, blur in
+                                Button("Box \(idx + 1) x") {
+                                    recordly.removeBlurRegion(id: blur.id)
+                                }
+                                .buttonStyle(.plain)
+                                .font(TopBarStyle.label(9).monospacedDigit())
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.white.opacity(0.08)))
+                                .disabled(recordly.isExporting)
+                            }
+                            if project.blurRegions.count > 1 {
+                                Button("Clear") { recordly.clearBlurRegions() }
+                                    .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .disabled(recordly.isExporting)
+                            }
+                        }
+                    }
+                    if !project.zoomRegions.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text("Zooms (\(project.zoomRegions.count))")
+                                    .font(TopBarStyle.label(9, .semibold)).foregroundStyle(Theme.cloudQuiet)
+                                Spacer()
+                                Button("Clear") { recordly.clearZoomRegions() }
+                                    .buttonStyle(.plain).font(TopBarStyle.label(9, .semibold))
+                                    .foregroundStyle(Theme.cloudSecondary)
+                                    .disabled(recordly.isExporting)
+                            }
+                            ForEach(Array(project.zoomRegions.prefix(4).enumerated()), id: \.element.id) { _, zoom in
+                                HStack(spacing: 6) {
+                                    Text(String(format: "%.1f-%.1fs", zoom.start, zoom.end))
+                                        .font(TopBarStyle.label(9).monospacedDigit())
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                    Button(String(format: "%.1fx", zoom.scale)) {
+                                        let next = zoom.scale < 1.6 ? 1.8 : (zoom.scale < 2.1 ? 2.2 : 1.4)
+                                        recordly.updateZoomRegionScale(id: zoom.id, scale: next)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(TopBarStyle.label(9, .semibold).monospacedDigit())
+                                    .foregroundStyle(Theme.accent)
+                                    .disabled(recordly.isExporting)
+                                    Spacer()
+                                    Button("Remove") { recordly.removeZoomRegion(id: zoom.id) }
+                                        .buttonStyle(.plain)
+                                        .font(TopBarStyle.label(9))
+                                        .foregroundStyle(Theme.cloudQuiet)
+                                        .disabled(recordly.isExporting)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         .transition(.opacity)
+        .task(id: recordly.project?.rawMediaPath) {
+            recordly.ensureClipDurationProbed()
+        }
     }
 
     @ViewBuilder

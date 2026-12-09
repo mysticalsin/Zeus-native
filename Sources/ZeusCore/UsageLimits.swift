@@ -381,11 +381,19 @@ public struct UsagePricing: Sendable {
     public var families: [(match: String, price: Price)]
 
     public static let standard = UsagePricing(families: [
+        ("opus-4-6", Price(input: 5, output: 25)),
+        ("opus-4-5", Price(input: 5, output: 25)),
+        ("opus-4", Price(input: 15, output: 75)),
+        ("sonnet-4", Price(input: 3, output: 15)),
+        ("haiku-4", Price(input: 1, output: 5)),
         ("opus", Price(input: 5, output: 25)),
         ("sonnet", Price(input: 3, output: 15)),
         ("haiku", Price(input: 1, output: 5)),
         ("codex", Price(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)),
         ("gpt-5", Price(input: 1.25, output: 10, cacheWrite: 1.25, cacheRead: 0.125)),
+        ("gpt-4.1-mini", Price(input: 0.4, output: 1.6, cacheWrite: 0.4, cacheRead: 0.1)),
+        ("gpt-4.1-nano", Price(input: 0.1, output: 0.4, cacheWrite: 0.1, cacheRead: 0.025)),
+        ("gpt-4.1", Price(input: 2.0, output: 8.0, cacheWrite: 2.0, cacheRead: 0.5)),
     ])
 
     public func price(for model: String) -> Price? {

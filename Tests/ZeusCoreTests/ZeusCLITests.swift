@@ -168,4 +168,25 @@ struct ZeusTodoCLITests {
         #expect(throws: ZeusCLIError.self) { try ZeusCLI.parse(["todo", "add"]) }
         #expect(throws: ZeusCLIError.self) { try ZeusCLI.parse(["todo", "nuke"]) }
     }
+
+    @Test func parsesSettingsExportAndImport() throws {
+        let expStdout = try ZeusCLI.parse(["settings", "export"])
+        #expect(expStdout.command?.op == .settings)
+        let expPayload = ZeusSubcommandPayload.decode(expStdout.command?.text ?? "")
+        #expect(expPayload.subcommand == "export")
+        #expect(expPayload.fields["path"] == nil)
+
+        let expFile = try ZeusCLI.parse(["settings", "export", "/tmp/zeus-backup.json"])
+        let expFilePayload = ZeusSubcommandPayload.decode(expFile.command?.text ?? "")
+        #expect(expFilePayload.subcommand == "export")
+        #expect(expFilePayload.fields["path"] == "/tmp/zeus-backup.json")
+
+        let impDry = try ZeusCLI.parse(["settings", "import", "/tmp/zeus-backup.json", "--dry-run"])
+        let impPayload = ZeusSubcommandPayload.decode(impDry.command?.text ?? "")
+        #expect(impPayload.subcommand == "import")
+        #expect(impPayload.fields["path"] == "/tmp/zeus-backup.json")
+        #expect(impPayload.fields["dryRun"] == "true")
+
+        #expect(throws: ZeusCLIError.self) { try ZeusCLI.parse(["settings", "import"]) }
+    }
 }

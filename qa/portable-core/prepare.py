@@ -352,9 +352,11 @@ GROUPS = {
              "TopBar/KeyboardUtilityPolicies.swift", "TopBar/WindowUtilitiesPolicies.swift",
              "TopBar/FinderUtility.swift", "TopBar/MaintenanceModels.swift",
              "TopBar/AudioPriorityPolicy.swift",
+             "TopBar/WallpaperPolicy.swift", "TopBar/ConnectedDevicesPolicy.swift",
+             "TopBar/NotchWaveBPolicies.swift", "TopBar/UtilityHubPolicy.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
              "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
-        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests", "WaveBUtilitiesTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.

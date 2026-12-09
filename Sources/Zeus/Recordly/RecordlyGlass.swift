@@ -167,16 +167,30 @@ struct RecordlyLiveMeters: View {
     let recordly: RecordlyController
     private var reduceMotion: Bool { Motion.reduced }
     @State private var box = RecordlyMeterBox()
+    @State private var micBox = RecordlyMeterBox()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             if RecordlyLiveMeterRows.showsMic(recordly.audio) {
-                row(symbol: "mic", title: "Mic") { RecordlyMeterBars(value: 0, enabled: false) }
+                row(symbol: "mic", title: "Mic") { micBars }
             }
             row(symbol: "speaker.wave.2", title: "System") { systemBars }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(recordly.audio.systemAudio ? "System audio level" : "System audio is off")
+        .accessibilityLabel(recordly.audio.systemAudio ? "Audio levels" : (recordly.audio.microphone ? "Microphone level" : "Audio is off"))
+    }
+
+    @ViewBuilder
+    private var micBars: some View {
+        if !recordly.audio.microphone {
+            RecordlyMeterBars(value: 0, enabled: false)
+        } else if reduceMotion || TopBarStyle.isSnapshot {
+            RecordlyMeterBars(value: TopBarStyle.isSnapshot ? 0.45 : 0)
+        } else {
+            DisplaySynchronizedView { context in
+                RecordlyMeterBars(value: micBox.advance(to: context.date, peak: recordly.micAudioPeak()))
+            }
+        }
     }
 
     @ViewBuilder
@@ -373,12 +387,19 @@ struct RecordlyClipCard: View {
     let recordly: RecordlyController
     @Binding var showsEditing: Bool
     private var reduceMotion: Bool { Motion.reduced }
+    @State private var blurDragStart: CGPoint?
+    @State private var blurDragCurrent: CGPoint?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            RecordlyMediaPreview(media: recordly.mediaAuthority, unavailableReason: recordly.previewUnavailableReason)
-                .frame(width: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            ZStack {
+                RecordlyMediaPreview(media: recordly.mediaAuthority, unavailableReason: recordly.previewUnavailableReason)
+                if showsEditing, let project = recordly.project {
+                    blurOverlay(regions: project.blurRegions)
+                }
+            }
+            .frame(width: 168)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
                 header
                 actions
@@ -388,6 +409,62 @@ struct RecordlyClipCard: View {
         .padding(10)
         .recordlyGlassFrame(radius: 16, glow: Theme.accent, glowOpacity: 0.18)
         .transition(reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
+    }
+
+    private func blurOverlay(regions: [RecordlyBlurRegion]) -> some View {
+        GeometryReader { proxy in
+            let w = max(1, proxy.size.width)
+            let h = max(1, proxy.size.height)
+            ZStack(alignment: .topLeading) {
+                ForEach(regions) { region in
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(Theme.accent.opacity(0.24))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(Theme.accent.opacity(0.85), lineWidth: 1)
+                        )
+                        .frame(width: region.width * w, height: region.height * h)
+                        .offset(x: region.x * w, y: region.y * h)
+                        .allowsHitTesting(false)
+                }
+                if let start = blurDragStart, let current = blurDragCurrent {
+                    let rx = min(start.x, current.x)
+                    let ry = min(start.y, current.y)
+                    let rw = abs(current.x - start.x)
+                    let rh = abs(current.y - start.y)
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [4, 2]))
+                        .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.white.opacity(0.14)))
+                        .frame(width: rw, height: rh)
+                        .offset(x: rx, y: ry)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 6, coordinateSpace: .local)
+                    .onChanged { value in
+                        blurDragStart = value.startLocation
+                        blurDragCurrent = value.location
+                    }
+                    .onEnded { value in
+                        let rx = min(value.startLocation.x, value.location.x)
+                        let ry = min(value.startLocation.y, value.location.y)
+                        let rw = abs(value.location.x - value.startLocation.x)
+                        let rh = abs(value.location.y - value.startLocation.y)
+                        blurDragStart = nil
+                        blurDragCurrent = nil
+                        let nx = min(max(Double(rx / w), 0), 1)
+                        let ny = min(max(Double(ry / h), 0), 1)
+                        let nw = min(max(Double(rw / w), 0), 1 - nx)
+                        let nh = min(max(Double(rh / h), 0), 1 - ny)
+                        if nw >= 0.04 && nh >= 0.04 {
+                            recordly.addBlurRegion(x: nx, y: ny, width: nw, height: nh)
+                        }
+                    }
+            )
+            .help("Drag across the preview to add a blur redaction box")
+        }
     }
 
     private var header: some View {

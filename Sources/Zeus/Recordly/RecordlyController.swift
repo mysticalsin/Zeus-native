@@ -148,6 +148,8 @@ final class RecordlyController {
     private let engine: RecordlyCaptureEngine
     /// Latest system-audio peak for the live meter, 0...1. Read on the meter's own frame clock, never observed.
     func systemAudioPeak() -> Float { engine.currentLevel() }
+    /// Latest microphone peak for the live meter, 0...1. Read on the meter's own frame clock, never observed.
+    func micAudioPeak() -> Float { engine.currentMicLevel() }
     private let session: RecordlyRecordingSession
     private var tickTimer: Timer?
     /// What one attempt needs when its recording finishes, kept by attempt until that result is handled, so a finish
@@ -892,10 +894,54 @@ final class RecordlyController {
         project = current
     }
 
+    func setMicGain(_ gain: Double) {
+        guard var current = project, gain.isFinite else { return }
+        current.audioMix.micGain = min(max(gain, 0.0), 2.0)
+        project = current
+    }
+
+    func setSystemAudioGain(_ gain: Double) {
+        guard var current = project, gain.isFinite else { return }
+        current.audioMix.systemAudioGain = min(max(gain, 0.0), 2.0)
+        project = current
+    }
+
+    func setTrim(start: Double, end: Double?) {
+        guard var current = project, start.isFinite else { return }
+        let clampedStart = max(0, start)
+        current.trimStart = clampedStart
+        if let end, end.isFinite, end > clampedStart + 0.25 {
+            current.trimEnd = end
+        } else {
+            current.trimEnd = nil
+        }
+        project = current
+    }
+
     func addCutRange(start: Double, end: Double) {
         guard var current = project, end > start else { return }
         current.cutRanges.append(RecordlyCutRange(start: start, end: end))
         project = current
+    }
+
+    func removeCutRange(id: UUID) {
+        guard var current = project else { return }
+        current.cutRanges.removeAll { $0.id == id }
+        project = current
+    }
+
+    /// Probes the pinned clip's actual asset duration once for restored projects where `elapsed == 0`.
+    func ensureClipDurationProbed() {
+        guard elapsed < 0.5, project != nil,
+              let media = mediaAuthority, !media.isReleased,
+              let loader = RecordlyMediaResourceLoader(media: media, purpose: .preview) else { return }
+        Task { @MainActor [weak self] in
+            defer { loader.invalidate() }
+            let asset = loader.makeAsset()
+            let seconds = (try? await asset.load(.duration).seconds) ?? 0
+            guard let self, self.elapsed < 0.5, seconds.isFinite, seconds >= 0.5 else { return }
+            self.elapsed = seconds
+        }
     }
 
     /// Adds a middle cut range using the live elapsed time, or asynchronously probes the pinned clip's duration on restored projects.
@@ -932,9 +978,42 @@ final class RecordlyController {
         project = current
     }
 
+    func removeBlurRegion(id: UUID) {
+        guard var current = project else { return }
+        current.blurRegions.removeAll { $0.id == id }
+        project = current
+    }
+
     func clearBlurRegions() {
         guard var current = project else { return }
         current.blurRegions.removeAll()
+        project = current
+    }
+
+    func addZoomRegion(start: Double, end: Double, center: CGPoint = CGPoint(x: 0.5, y: 0.5), scale: Double = RecordlyZoomPlanner.defaultScale) {
+        guard var current = project, start.isFinite, end.isFinite, end > start else { return }
+        let clampedScale = min(max(scale.isFinite ? scale : RecordlyZoomPlanner.defaultScale, 1.15), 3.0)
+        current.zoomRegions.append(RecordlyZoomRegion(start: max(0, start), end: end, center: center, scale: clampedScale))
+        current.zoomRegions.sort { $0.start < $1.start }
+        project = current
+    }
+
+    func updateZoomRegionScale(id: UUID, scale: Double) {
+        guard var current = project, scale.isFinite,
+              let idx = current.zoomRegions.firstIndex(where: { $0.id == id }) else { return }
+        current.zoomRegions[idx].scale = min(max(scale, 1.15), 3.0)
+        project = current
+    }
+
+    func removeZoomRegion(id: UUID) {
+        guard var current = project else { return }
+        current.zoomRegions.removeAll { $0.id == id }
+        project = current
+    }
+
+    func clearZoomRegions() {
+        guard var current = project else { return }
+        current.zoomRegions.removeAll()
         project = current
     }
 

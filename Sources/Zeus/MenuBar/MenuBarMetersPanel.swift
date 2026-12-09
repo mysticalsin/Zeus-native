@@ -17,6 +17,20 @@ struct MenuBarMetersPanel: View {
                     row(meter)
                 }
                 extraRow(
+                    title: "GPU",
+                    value: controller.gpuPercent.map { "\($0)%" } ?? "Unavailable",
+                    detail: "",
+                    isOn: Binding(get: { controller.showGPU }, set: { controller.setShowGPU($0) }),
+                    id: "zeus.meters.toggle.gpu"
+                )
+                extraRow(
+                    title: "Temperature",
+                    value: controller.temperatureC.map { "\(Int($0.rounded()))°C" } ?? "Unavailable",
+                    detail: "",
+                    isOn: Binding(get: { controller.showTemp }, set: { controller.setShowTemp($0) }),
+                    id: "zeus.meters.toggle.temp"
+                )
+                extraRow(
                     title: "Fans",
                     value: controller.fanRPM.map { "\($0) RPM" } ?? "Fanless or idle",
                     detail: "",

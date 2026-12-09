@@ -1968,28 +1968,48 @@ private struct PermissionsPage: View {
             .onChange(of: diskToken) { publishDiskButtons() }
         if let sweep = context.sweep { allowAll(sweep) }
         GSCard("Access") {
-            perm("accessibility", "Accessibility", "Shortcuts, volume, brightness and agents", context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
+            perm("accessibility", "Accessibility", consumerText(.accessibility, fallback: "Shortcuts, volume, brightness and agents"), context.services.granted(.accessibility)) { context.permissions.request(.accessibility) }
             GSDivider()
             perm("location", "Location", "Local weather and rain alerts", context.services.locationAllowed) { context.services.allowLocation() }
             GSDivider()
-            perm("calendar", "Calendar", "Events and video calls", context.services.granted(.calendar)) { context.permissions.request(.calendar) }
+            perm("calendar", "Calendar", consumerText(.calendar, fallback: "Events and video calls"), context.services.granted(.calendar)) { context.permissions.request(.calendar) }
             GSDivider()
-            perm("checklist", "Reminders", "Read, create and complete tasks", context.services.granted(.reminders)) { context.permissions.request(.reminders) }
+            perm("checklist", "Reminders", consumerText(.reminders, fallback: "Read, create and complete tasks"), context.services.granted(.reminders)) { context.permissions.request(.reminders) }
             GSDivider()
             perm("bell.badge", "Notifications", "Zeus alerts in macOS", context.services.notificationsAllowed, speak: { BellButtonVoice.speakBell() }) { context.services.allowNotifications() }
             GSDivider()
             perm("internaldrive", "Full Disk Access", "Lets Zeus read banners from other apps for the notification mirror. Optional.", context.services.fullDiskAccess) { context.services.allowFullDiskAccess() }
             GSDivider()
-            voicePerm("mic", "Microphone", "Hey Zeus, the talk key and dictation", VoicePermissions.mic, .microphone, speak: { HearButtonVoice.speakHear() })
+            voicePerm("mic", "Microphone", consumerText(.microphone, fallback: "Hey Zeus, the talk key and dictation"), VoicePermissions.mic, .microphone, speak: { HearButtonVoice.speakHear() })
             GSDivider()
-            voicePerm("waveform", "Speech recognition", "Turns what you say into words on this Mac", VoicePermissions.speech, .speech, speak: { HearButtonVoice.speakHear() })
+            voicePerm("waveform", "Speech recognition", consumerText(.speech, fallback: "Turns what you say into words on this Mac"), VoicePermissions.speech, .speech, speak: { HearButtonVoice.speakHear() })
             GSDivider()
-            capturePerm("camera", "Camera", "Records you while you read in the teleprompter", context.permissions.cameraPermissionState, .camera, buttonSpeak: { CamButtonVoice.speakCam() }) {
+            capturePerm("camera", "Camera", consumerText(.camera, fallback: "Records you while you read in the teleprompter"), context.permissions.cameraPermissionState, .camera, buttonSpeak: { CamButtonVoice.speakCam() }) {
                 context.permissions.request(.camera)
             }
             GSDivider()
-            capturePerm("rectangle.dashed.badge.record", "Screen Recording", "Screenshots during a turn and system audio for Waves", context.permissions.screenPermissionState, .screen, speak: { PermissionsModel.speakScreen() }, buttonSpeak: { CamButtonVoice.speakCam() }) {
+            capturePerm("rectangle.dashed.badge.record", "Screen Recording", consumerText(.screen, fallback: "Screenshots during a turn and system audio for Waves"), context.permissions.screenPermissionState, .screen, speak: { PermissionsModel.speakScreen() }, buttonSpeak: { CamButtonVoice.speakCam() }) {
                 context.permissions.request(.screen)
+            }
+            GSDivider()
+            GSRow(symbol: "waveform.and.mic", title: "System Audio Recording", text: consumerText(.systemAudio, fallback: "Per-app Sound Desk, Live Equalizer, and screen recording audio."), detail: "Managed under Screen & System Audio Recording.") {
+                Button("Open Settings") { context.permissions.openPrivacyPane("Privacy_ScreenCapture") }
+                    .buttonStyle(GSButtonStyle())
+            }
+            GSDivider()
+            GSRow(symbol: "dot.radiowaves.left.and.right", title: "Bluetooth", text: consumerText(.bluetooth, fallback: "Optional sleep Bluetooth toggle; accessory battery reads use IOKit without prompts.")) {
+                Button("Open Settings") { context.permissions.openPrivacyPane("Privacy_Bluetooth") }
+                    .buttonStyle(GSButtonStyle())
+            }
+            GSDivider()
+            GSRow(symbol: "folder", title: "Files & Folders", text: consumerText(.filesAndFolders, fallback: "Notch Downloads strip, Finder New File templates, and Wallpaper folder.")) {
+                Button("Open Settings") { context.permissions.openPrivacyPane("Privacy_FilesAndFolders") }
+                    .buttonStyle(GSButtonStyle())
+            }
+            GSDivider()
+            GSRow(symbol: "app.badge.checkmark", title: "App Management", text: consumerText(.appManagement, fallback: "On-demand DMG installer and App Uninstaller (always keeps rollback copies or uses Trash).")) {
+                Button("Open Settings") { context.permissions.openPrivacyPane("Privacy_AppBundles") }
+                    .buttonStyle(GSButtonStyle())
             }
             GSDivider()
             GSRow(symbol: "keyboard", title: "Keys from other apps", text: "Lets Zeus see the talk and dictation shortcuts.", detail: "Accessibility or Input Monitoring is enough.") {
@@ -2003,7 +2023,7 @@ private struct PermissionsPage: View {
             GSDivider()
             GSRow(symbol: "music.note", title: "Automation",
                   text: context.permissions.automationMessage
-                    ?? "Control playback and read slide notes while those apps are open.", detail: "macOS asks about each app only while it is open.") {
+                    ?? consumerText(.automation, fallback: "Control playback and read slide notes while those apps are open."), detail: "macOS asks about each app only while it is open.") {
                 if context.permissions.automationAsking {
                     GSStatus(ok: false, text: "Waiting for macOS…")
                 } else if context.permissions.automationPending && !context.services.granted(.automation) {
@@ -2111,6 +2131,13 @@ private struct PermissionsPage: View {
     private var automationStatus: String {
         let names = context.permissions.automationAllowedNames
         return names.isEmpty ? "Allowed" : "Allowed: " + names.joined(separator: ", ")
+    }
+
+    private func consumerText(_ permission: PermissionAuditPolicy.PermissionID, fallback: String) -> String {
+        if let summary = context.permissions.activeConsumerSummary(for: permission) {
+            return "\(fallback) \(summary)."
+        }
+        return fallback
     }
 
     /// Allowed / Not asked yet (Allow raises macOS's one prompt) / Refused (Allow opens the pane).

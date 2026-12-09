@@ -454,7 +454,7 @@ private struct ColorHistoryHUDView: View {
 
 /// Full-display crosshair drag panel for choosing an OCR capture region. Excluded from screen capture.
 @MainActor
-private final class OCRRegionOverlay {
+final class OCRRegionOverlay {
     private var panels: [NSPanel] = []
     private var keyMonitors: [Any] = []
     private var active = false

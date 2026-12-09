@@ -90,6 +90,8 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
     private let stateLock = OSAllocatedUnfairLock()
     /// Latest system-audio peak (0...1) and when it arrived. Written on the capture queue, read by the page's meter.
     private let levelLock = OSAllocatedUnfairLock<(peak: Float, at: TimeInterval)>(initialState: (0, 0))
+    /// Latest microphone peak (0...1) and when it arrived. Written by RecordlyMicRecorder, read by the page's meter.
+    private let micLevelLock = OSAllocatedUnfairLock<(peak: Float, at: TimeInterval)>(initialState: (0, 0))
     // Guarded by stateLock.
     private var owner: RecordlyRecordingAttempt?
     private var beginInFlight = false
@@ -341,7 +343,11 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             }
 
             if microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-                let recorder = RecordlyMicRecorder(outputURL: micURL)
+                let recorder = RecordlyMicRecorder(outputURL: micURL) { [weak self] peak in
+                    guard let self else { return }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    self.micLevelLock.withLock { $0 = (peak, now) }
+                }
                 if recorder.start() {
                     try? Self.restrictFile(micURL)
                     attemptMicRecorder = recorder
@@ -508,6 +514,12 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         return ProcessInfo.processInfo.systemUptime - latest.at > 0.3 ? 0 : latest.peak
     }
 
+    /// Linear peak (0...1) of the live microphone recorder, or 0 once no audio arrived for 0.3 s.
+    func currentMicLevel() -> Float {
+        let latest = micLevelLock.withLock { $0 }
+        return ProcessInfo.processInfo.systemUptime - latest.at > 0.3 ? 0 : latest.peak
+    }
+
     /// Peak of the first contiguous run of 32-bit float samples, which is what ScreenCaptureKit delivers.
     /// Any other layout reads as silence rather than guessing.
     private static func peak(of sampleBuffer: CMSampleBuffer) -> Float {
@@ -656,6 +668,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
 /// of ScreenCaptureKit's system audio track and can be muted/mixed independently in the Editor.
 private final class RecordlyMicRecorder: @unchecked Sendable {
     private let outputURL: URL
+    private let onPeak: (@Sendable (Float) -> Void)?
     private let lock = NSLock()
     private let engine = AVAudioEngine()
     private var file: AVAudioFile?
@@ -663,8 +676,29 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
     private var active = false
     private var wroteFrames = false
 
-    init(outputURL: URL) {
+    init(outputURL: URL, onPeak: (@Sendable (Float) -> Void)? = nil) {
         self.outputURL = outputURL
+        self.onPeak = onPeak
+    }
+
+    private static func bufferPeak(_ buffer: AVAudioPCMBuffer) -> Float {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0 else { return 0 }
+        let channels = Int(buffer.format.channelCount)
+        if let floatData = buffer.floatChannelData, channels > 0 {
+            var peak: Float = 0
+            for ch in 0..<channels {
+                let ptr = floatData[ch]
+                var i = 0
+                while i < frames {
+                    let v = abs(ptr[i])
+                    if v.isFinite, v > peak { peak = v }
+                    i += 2
+                }
+            }
+            return min(peak, 1)
+        }
+        return 0
     }
 
     func start() -> Bool {
@@ -701,8 +735,12 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         }
         self.file = outFile
         self.converter = audioConverter
+        let peakReporter = onPeak
         OffMainAudioCallbacks.installBufferTap(on: input, bufferSize: 2048, format: inputFormat) { [weak self] buffer in
             guard let self else { return }
+            if let peakReporter {
+                peakReporter(Self.bufferPeak(buffer))
+            }
             self.lock.lock()
             defer { self.lock.unlock() }
             guard self.active, let target = self.file else { return }

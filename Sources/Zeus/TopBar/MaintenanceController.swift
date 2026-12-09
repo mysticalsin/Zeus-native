@@ -45,6 +45,7 @@ final class MaintenanceController {
         case uninstaller = "Uninstaller"
         case homebrew = "Homebrew"
         case ports = "Ports"
+        case processes = "Processes"
 
         var id: String { rawValue }
         var symbol: String {
@@ -55,6 +56,7 @@ final class MaintenanceController {
             case .uninstaller: return "trash"
             case .homebrew: return "shippingbox"
             case .ports: return "network"
+            case .processes: return "cpu"
             }
         }
     }
@@ -68,6 +70,9 @@ final class MaintenanceController {
 
     // #62 Ports
     private(set) var ports: [MaintenanceModels.ListeningPort] = []
+
+    // Process Killer
+    private(set) var runningProcesses: [MaintenanceModels.RunningProcessItem] = []
 
     // #61 Homebrew
     private(set) var brewOutdated: [MaintenanceModels.BrewOutdatedItem] = []
@@ -98,6 +103,7 @@ final class MaintenanceController {
 
     // Monotonic generation tokens prevent slow earlier scans from overwriting newer results or uninstall targets.
     @ObservationIgnored private var portsGeneration: UInt64 = 0
+    @ObservationIgnored private var processesGeneration: UInt64 = 0
     @ObservationIgnored private var brewOutdatedGeneration: UInt64 = 0
     @ObservationIgnored private var brewInstalledGeneration: UInt64 = 0
     @ObservationIgnored private var brewSearchGeneration: UInt64 = 0
@@ -122,7 +128,10 @@ final class MaintenanceController {
     func openWindow(tab: Tab = .updates) {
         guard !TopBarStyle.isSnapshot else { return }
         activeTab = tab
-        let size = NSSize(width: 820, height: 560)
+        if tab == .processes && runningProcesses.isEmpty {
+            refreshProcesses()
+        }
+        let size = NSSize(width: 860, height: 560)
         let screen = NSScreen.main
         let origin = screen.map {
             NSPoint(x: $0.visibleFrame.midX - size.width / 2, y: $0.visibleFrame.midY - size.height / 2)
@@ -160,7 +169,7 @@ final class MaintenanceController {
             defer: false
         )
         win.isReleasedWhenClosed = false
-        win.minSize = NSSize(width: 720, height: 480)
+        win.minSize = NSSize(width: 740, height: 480)
         return win
     }
 
@@ -226,6 +235,74 @@ final class MaintenanceController {
         lastStatus = "Sent \(sig == SIGKILL ? "force kill" : "stop") signal to \(item.processName) (PID \(pid))."
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.refreshPorts()
+        }
+        return true
+    }
+
+    // MARK: Process Killer (full searchable process list, protected system PIDs)
+
+    func refreshProcesses(completion: (@MainActor @Sendable ([MaintenanceModels.RunningProcessItem]) -> Void)? = nil) {
+        processesGeneration &+= 1
+        let gen = processesGeneration
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        Task { @MainActor [weak self] in
+            let list = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.RunningProcessItem] in
+                let output = await Self.runCommand("/bin/ps", ["-axo", "pid=,pcpu=,rss=,args="]) ?? ""
+                return MaintenanceModels.parsePsProcesses(output, ownPID: ownPID)
+            }.value
+            if let self, self.processesGeneration == gen {
+                self.runningProcesses = list
+            }
+            completion?(list)
+        }
+    }
+
+    @discardableResult
+    func stopProcess(pid: Int32, name: String? = nil) -> Bool {
+        let resolvedName = name ?? runningProcesses.first(where: { $0.pid == pid })?.name ?? "PID \(pid)"
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: resolvedName, ownPID: ownPID) else {
+            lastStatus = "Protected system process \(resolvedName) (PID \(pid)) cannot be stopped."
+            return false
+        }
+        if Darwin.kill(pid, SIGTERM) != 0 {
+            let reason = String(cString: strerror(errno))
+            lastStatus = "Could not stop \(resolvedName) (PID \(pid)): \(reason)."
+            return false
+        }
+        lastStatus = "Sent SIGTERM to \(resolvedName) (PID \(pid))."
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.refreshProcesses()
+        }
+        return true
+    }
+
+    @discardableResult
+    func forceKillProcess(pid: Int32, name: String? = nil) -> Bool {
+        let resolvedName = name ?? runningProcesses.first(where: { $0.pid == pid })?.name ?? "PID \(pid)"
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: resolvedName, ownPID: ownPID) else {
+            lastStatus = "Protected system process \(resolvedName) (PID \(pid)) cannot be force killed."
+            return false
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Force kill \(resolvedName)?"
+        alert.informativeText = "Send SIGKILL to PID \(pid). Any unsaved work in this process will be lost immediately."
+        alert.addButton(withTitle: "Force Kill")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            lastStatus = "Cancelled force kill for \(resolvedName)."
+            return false
+        }
+        if Darwin.kill(pid, SIGKILL) != 0 {
+            let reason = String(cString: strerror(errno))
+            lastStatus = "Could not force kill \(resolvedName) (PID \(pid)): \(reason)."
+            return false
+        }
+        lastStatus = "Sent SIGKILL to \(resolvedName) (PID \(pid))."
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.refreshProcesses()
         }
         return true
     }

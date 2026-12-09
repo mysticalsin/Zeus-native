@@ -121,8 +121,8 @@ final class PermissionsModel {
 
     var allGranted: Bool { Kind.allCases.allSatisfy { granted[$0] == true } }
 
-    /// Permissions currently granted in macOS System Settings while every Zeus feature that uses them is turned off.
-    var unusedGrantedPermissions: [Kind] {
+    /// Live snapshot of which Zeus features are currently enabled across all permission domains.
+    var currentActiveFeatures: PermissionAuditPolicy.ActiveFeatures {
         let store = SettingsStore.shared
         let defaults = UserDefaults.standard
         let layout = TopBarLayout.decode(
@@ -135,7 +135,7 @@ final class PermissionsModel {
         let scribeOn = store.string("scribe.autoStart") != "Off"
         let anyUtilShortcut = UtilityShortcutRegistry.ActionID.allCases.contains { store.string($0.settingID) != "Off" }
 
-        let active = PermissionAuditPolicy.ActiveFeatures(
+        return PermissionAuditPolicy.ActiveFeatures(
             voiceOrDictation: wakeOn || store.bool("voice.answers") || dictationOn || store.bool("pointing.enabled") || scribeOn,
             speechRecognition: wakeOn || store.bool("voice.answers") || dictationOn || store.bool("pointing.enabled"),
             accessibilityFeatures: dictationOn
@@ -185,12 +185,39 @@ final class PermissionsModel {
                 || store.string("shortcut.util.screenOCR") != "Off"
                 || store.string("shortcut.util.qrScan") != "Off"
                 || store.string("shortcut.util.colorPicker") != "Off",
+            systemAudioFeatures: store.bool("audio.equaliser") || scribeOn,
+            bluetoothFeatures: store.bool("bluetooth.offDuringSleep")
+                || store.bool(EarbudsSwitchForwarder.presenceID)
+                || store.bool(EarbudsSwitchForwarder.modeID),
+            filesFeatures: store.bool(NotchDownloadsPolicy.settingID)
+                || store.bool(FinderNewFilePolicy.settingID)
+                || store.bool(WallpaperPolicy.enabledSettingID),
+            appManagementFeatures: store.bool(DMGInstallPolicy.settingID)
+                || store.bool(DMGInstallPolicy.autoWatchSettingID)
+                || store.bool(MaintenanceModels.cleanerReminderEnabledSettingID),
             calendarFeatures: visibleTabs.contains(.calendar) || scribeOn,
             remindersFeatures: visibleTabs.contains(.todo) || visibleTabs.contains(.reminders),
             musicAutomationFeatures: visibleTabs.contains(.music)
                 || store.bool(MusicLaunchBlockerPolicy.settingID)
-                || (defaults.object(forKey: "topBar.musicWings") as? Bool ?? true)
+                || (defaults.object(forKey: "topBar.musicWings") as? Bool ?? true),
+            recordlyFeatures: visibleTabs.contains(.recordly),
+            teleprompterFeatures: visibleTabs.contains(.teleprompter),
+            liveSpectrumFeatures: store.bool("lights.liveSpectrum"),
+            bannerAutoDismisserFeatures: store.bool("notifications.autoDismiss"),
+            notchWatchFeatures: store.bool(NotchWatchPolicy.enabledSettingID)
         )
+    }
+
+    /// Human-readable "Used by: ..." summary for a permission row in Settings > Permissions.
+    func activeConsumerSummary(for permission: PermissionAuditPolicy.PermissionID) -> String? {
+        let consumers = PermissionAuditPolicy.activeConsumers(for: permission, activeFeatures: currentActiveFeatures)
+        guard !consumers.isEmpty else { return nil }
+        return "Used by: " + consumers.joined(separator: ", ")
+    }
+
+    /// Permissions currently granted in macOS System Settings while every Zeus feature that uses them is turned off.
+    var unusedGrantedPermissions: [Kind] {
+        let active = currentActiveFeatures
         let grantMap: [PermissionAuditPolicy.PermissionID: Bool] = [
             .microphone: granted[.microphone] ?? false,
             .speech: granted[.speech] ?? false,
@@ -218,6 +245,12 @@ final class PermissionsModel {
 
     func openRevokePane(for kind: Kind) {
         if let url = kind.settingsURL {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func openPrivacyPane(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             NSWorkspace.shared.open(url)
         }
     }

@@ -7,14 +7,64 @@ import Foundation
 public enum SystemTelemetryAlerts {
     public static let alertsSettingID = "machine.alerts"
     public static let cpuThresholdSettingID = "machine.alertCPUThreshold"
+    public static let gpuThresholdSettingID = "machine.alertGPUThreshold"
     public static let memoryThresholdSettingID = "machine.alertMemoryThreshold"
     public static let tempThresholdSettingID = "machine.alertTempThreshold"
+    public static let batteryTempThresholdSettingID = "machine.alertBatteryTempThreshold"
     public static let diskLowGBSettingID = "machine.alertDiskLowGB"
+    public static let excludedDiskVolumesSettingID = "machine.excludedDiskVolumes"
 
     public static let cpuThresholdChoices: [String] = ["80%", "85%", "90%", "92%", "95%"]
+    public static let gpuThresholdChoices: [String] = ["80%", "85%", "90%", "92%", "95%"]
     public static let memoryThresholdChoices: [String] = ["80%", "85%", "90%", "95%"]
     public static let tempThresholdChoices: [String] = ["85°C", "90°C", "95°C", "100°C"]
+    public static let batteryTempThresholdChoices: [String] = ["40°C", "43°C", "45°C", "48°C", "Off"]
     public static let diskLowGBChoices: [String] = ["5 GB", "10 GB", "20 GB", "50 GB", "Off"]
+
+    public struct DiskVolume: Equatable, Sendable, Identifiable {
+        public var id: String { mountPath }
+        public var name: String
+        public var mountPath: String
+        public var freeBytes: UInt64
+        public var totalBytes: UInt64
+        public var isInternal: Bool
+
+        public init(
+            name: String,
+            mountPath: String,
+            freeBytes: UInt64,
+            totalBytes: UInt64,
+            isInternal: Bool = true
+        ) {
+            self.name = name
+            self.mountPath = mountPath
+            self.freeBytes = freeBytes
+            self.totalBytes = totalBytes
+            self.isInternal = isInternal
+        }
+
+        public var usedFraction: Double {
+            guard totalBytes > 0 else { return 0 }
+            let used = totalBytes >= freeBytes ? (totalBytes - freeBytes) : 0
+            return min(1.0, max(0.0, Double(used) / Double(totalBytes)))
+        }
+    }
+
+    public static func parseExcludedVolumes(_ raw: String) -> Set<String> {
+        Set(
+            raw.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == "\n" })
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    public static func filterVolumes(_ volumes: [DiskVolume], excludedRaw: String) -> [DiskVolume] {
+        let excluded = parseExcludedVolumes(excludedRaw)
+        guard !excluded.isEmpty else { return volumes }
+        return volumes.filter { vol in
+            !excluded.contains(vol.name.lowercased()) && !excluded.contains(vol.mountPath.lowercased())
+        }
+    }
 
     public struct ProcessSummary: Equatable, Sendable, Identifiable {
         public var id: Int32 { pid }
@@ -37,30 +87,39 @@ public enum SystemTelemetryAlerts {
         public var powerWatts: Double?
         public var minutesRemaining: Int?
         public var condition: String?
+        public var temperatureCelsius: Double?
 
         public init(
             cycleCount: Int? = nil,
             maxCapacityPercent: Int? = nil,
             powerWatts: Double? = nil,
             minutesRemaining: Int? = nil,
-            condition: String? = nil
+            condition: String? = nil,
+            temperatureCelsius: Double? = nil
         ) {
             self.cycleCount = cycleCount
             self.maxCapacityPercent = maxCapacityPercent
             self.powerWatts = powerWatts
             self.minutesRemaining = minutesRemaining
             self.condition = condition
+            self.temperatureCelsius = temperatureCelsius
         }
     }
 
     public struct Sample: Equatable, Sendable {
         public var cpuPercent: Int?
+        public var perCoreCPU: [Double]
         public var gpuPercent: Int?
         public var fanRPM: Int?
         public var fans: [FanControlPolicy.FanReading]
         public var temperatureCelsius: Double?
+        public var cpuTemperatureCelsius: Double?
+        public var gpuTemperatureCelsius: Double?
+        public var batteryTemperatureCelsius: Double?
         public var memoryPercent: Int?
         public var memoryPressureLevel: Int
+        public var swapUsedBytes: UInt64?
+        public var swapTotalBytes: UInt64?
         public var networkDownBytesPerSec: Double?
         public var networkUpBytesPerSec: Double?
         public var networkSessionDownBytes: UInt64
@@ -70,17 +129,26 @@ public enum SystemTelemetryAlerts {
         public var localIP: String?
         public var diskFreeBytes: UInt64?
         public var diskTotalBytes: UInt64?
+        public var diskVolumes: [DiskVolume]
+        public var diskReadBytesPerSec: Double?
+        public var diskWriteBytesPerSec: Double?
         public var batteryHealth: BatteryHealth
         public var topProcesses: [ProcessSummary]
 
         public init(
             cpuPercent: Int? = nil,
+            perCoreCPU: [Double] = [],
             gpuPercent: Int? = nil,
             fanRPM: Int? = nil,
             fans: [FanControlPolicy.FanReading] = [],
             temperatureCelsius: Double? = nil,
+            cpuTemperatureCelsius: Double? = nil,
+            gpuTemperatureCelsius: Double? = nil,
+            batteryTemperatureCelsius: Double? = nil,
             memoryPercent: Int? = nil,
             memoryPressureLevel: Int = 1,
+            swapUsedBytes: UInt64? = nil,
+            swapTotalBytes: UInt64? = nil,
             networkDownBytesPerSec: Double? = nil,
             networkUpBytesPerSec: Double? = nil,
             networkSessionDownBytes: UInt64 = 0,
@@ -90,16 +158,25 @@ public enum SystemTelemetryAlerts {
             localIP: String? = nil,
             diskFreeBytes: UInt64? = nil,
             diskTotalBytes: UInt64? = nil,
+            diskVolumes: [DiskVolume] = [],
+            diskReadBytesPerSec: Double? = nil,
+            diskWriteBytesPerSec: Double? = nil,
             batteryHealth: BatteryHealth = BatteryHealth(),
             topProcesses: [ProcessSummary] = []
         ) {
             self.cpuPercent = cpuPercent
+            self.perCoreCPU = perCoreCPU
             self.gpuPercent = gpuPercent
             self.fanRPM = fanRPM
             self.fans = fans
             self.temperatureCelsius = temperatureCelsius
+            self.cpuTemperatureCelsius = cpuTemperatureCelsius
+            self.gpuTemperatureCelsius = gpuTemperatureCelsius
+            self.batteryTemperatureCelsius = batteryTemperatureCelsius
             self.memoryPercent = memoryPercent
             self.memoryPressureLevel = memoryPressureLevel
+            self.swapUsedBytes = swapUsedBytes
+            self.swapTotalBytes = swapTotalBytes
             self.networkDownBytesPerSec = networkDownBytesPerSec
             self.networkUpBytesPerSec = networkUpBytesPerSec
             self.networkSessionDownBytes = networkSessionDownBytes
@@ -109,6 +186,9 @@ public enum SystemTelemetryAlerts {
             self.localIP = localIP
             self.diskFreeBytes = diskFreeBytes
             self.diskTotalBytes = diskTotalBytes
+            self.diskVolumes = diskVolumes
+            self.diskReadBytesPerSec = diskReadBytesPerSec
+            self.diskWriteBytesPerSec = diskWriteBytesPerSec
             self.batteryHealth = batteryHealth
             self.topProcesses = topProcesses
         }
@@ -119,6 +199,7 @@ public enum SystemTelemetryAlerts {
         case highGPU
         case highFan
         case highThermal
+        case highBatteryThermal
         case networkOffline
         case highMemoryPressure
         case lowDiskSpace
@@ -141,6 +222,7 @@ public enum SystemTelemetryAlerts {
         public var gpuPercent: Int
         public var fanRPM: Int
         public var temperatureCelsius: Double
+        public var batteryTempCelsius: Double?
         public var memoryPercent: Int
         public var diskLowBytes: UInt64
         public var cooldownSeconds: TimeInterval
@@ -151,6 +233,7 @@ public enum SystemTelemetryAlerts {
             gpuPercent: Int = 92,
             fanRPM: Int = 5200,
             temperatureCelsius: Double = 95,
+            batteryTempCelsius: Double? = nil,
             memoryPercent: Int = 90,
             diskLowBytes: UInt64 = 10 * 1_073_741_824,
             cooldownSeconds: TimeInterval = 300,
@@ -160,6 +243,7 @@ public enum SystemTelemetryAlerts {
             self.gpuPercent = gpuPercent
             self.fanRPM = fanRPM
             self.temperatureCelsius = temperatureCelsius
+            self.batteryTempCelsius = batteryTempCelsius
             self.memoryPercent = memoryPercent
             self.diskLowBytes = diskLowBytes
             self.cooldownSeconds = cooldownSeconds
@@ -178,6 +262,13 @@ public enum SystemTelemetryAlerts {
     public static func parseTemperatureC(_ raw: String, fallback: Double) -> Double {
         let digits = raw.filter(\.isNumber)
         guard let v = Double(digits), v >= 65, v <= 110 else { return fallback }
+        return v
+    }
+
+    public static func parseBatteryTempC(_ raw: String) -> Double? {
+        if raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "off" { return nil }
+        let digits = raw.filter(\.isNumber)
+        guard let v = Double(digits), v >= 35, v <= 60 else { return 45 }
         return v
     }
 
@@ -237,6 +328,15 @@ public enum SystemTelemetryAlerts {
                let temp = sample.temperatureCelsius, canFire(.highThermal, at: now) {
                 lastFired[.highThermal] = now
                 emitted.append(Alert(kind: .highThermal, title: "Mac running hot", detail: "\(Int(temp.rounded()))°C"))
+            }
+            let batTemp = sample.batteryTemperatureCelsius ?? sample.batteryHealth.temperatureCelsius
+            let batExceeded = thresholds.batteryTempCelsius.flatMap { limit in
+                batTemp.map { $0.isFinite && $0 >= limit }
+            } ?? false
+            if recordStreak(.highBatteryThermal, exceeded: batExceeded),
+               let bt = batTemp, canFire(.highBatteryThermal, at: now) {
+                lastFired[.highBatteryThermal] = now
+                emitted.append(Alert(kind: .highBatteryThermal, title: "Battery running warm", detail: "\(Int(bt.rounded()))°C"))
             }
             let memHigh = sample.memoryPressureLevel >= 4
                 || (sample.memoryPercent.map { $0 >= thresholds.memoryPercent } ?? false)

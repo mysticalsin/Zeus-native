@@ -34,6 +34,10 @@ final class UsageModel {
     static let fullWalkInterval: TimeInterval = 30 * 60
     /// Alerts already sent, per provider and threshold, so each fires once per window.
     private var alerted: Set<String> = []
+    /// Per-provider entry counts seen so far; used to emit throttled finish notices for OpenCode, Copilot, and Cursor.
+    private var knownProviderEntryCounts: [UsageProvider: Int] = [:]
+    private var lastFinishNoticeAt: [UsageProvider: Date] = [:]
+    private var hasCompletedBaselineScan = false
 
     private init() {
         claudeBlockLimit = UserDefaults.standard.integer(forKey: "usage.claudeBlockLimit")
@@ -85,6 +89,7 @@ final class UsageModel {
                 guard let providers else { return }
                 self.snapshot = snapshot
                 self.providers = providers
+                self.checkAgentFinishNotices(entries: snapshot.entries)
                 self.checkAlerts()
             }
         }
@@ -121,6 +126,27 @@ final class UsageModel {
         }
         // Always show Claude and Codex; show OpenCode, Copilot, and Cursor whenever local logs are present.
         return all.filter { $0.provider == .claude || $0.provider == .codex || $0.hasData }
+    }
+
+    private func checkAgentFinishNotices(entries: [UsageEntry]) {
+        var counts: [UsageProvider: Int] = [:]
+        for entry in entries {
+            counts[entry.provider, default: 0] += 1
+        }
+        defer {
+            knownProviderEntryCounts = counts
+            hasCompletedBaselineScan = true
+        }
+        guard hasCompletedBaselineScan, alertsEnabled else { return }
+        let now = Date()
+        for provider in [UsageProvider.opencode, .copilot, .cursor] {
+            let prev = knownProviderEntryCounts[provider, default: 0]
+            let curr = counts[provider, default: 0]
+            guard curr > prev else { continue }
+            if let last = lastFinishNoticeAt[provider], now.timeIntervalSince(last) < 60 { continue }
+            lastFinishNoticeAt[provider] = now
+            onAlert("\(provider.title) session updated")
+        }
     }
 
     private func checkAlerts() {

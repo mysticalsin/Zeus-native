@@ -29,8 +29,11 @@ final class MachineGlanceModel: ObservableObject {
 
     private let ring = RustTelemetryRing()
     private let alertEngine = RustAlertEngine()
+    private var batteryAlertEvaluator = SystemTelemetryAlerts.Evaluator()
     private var previousCPU: MenuBarCPUTicks?
+    private var previousCoreTicks: [SystemTelemetrySampler.PerCoreTicks] = []
     private var previousNetwork: SystemTelemetrySampler.NetworkCounters?
+    private var previousDiskIO: SystemTelemetrySampler.DiskIOCounters?
     private var previousProcessCPUTimes: [pid_t: UInt64] = [:]
     private var previousSampleUptime: TimeInterval = 0
     private var timer: Timer?
@@ -111,7 +114,9 @@ final class MachineGlanceModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         previousCPU = nil
+        previousCoreTicks.removeAll()
         previousNetwork = nil
+        previousDiskIO = nil
         previousProcessCPUTimes.removeAll()
         previousSampleUptime = 0
     }
@@ -134,23 +139,28 @@ final class MachineGlanceModel: ObservableObject {
         let store = SettingsStore.shared
         let thresholds = SystemTelemetryAlerts.Thresholds(
             cpuPercent: SystemTelemetryAlerts.parsePercent(store.string(SystemTelemetryAlerts.cpuThresholdSettingID), fallback: 92),
-            gpuPercent: 92,
+            gpuPercent: SystemTelemetryAlerts.parsePercent(store.string(SystemTelemetryAlerts.gpuThresholdSettingID), fallback: 92),
             fanRPM: 5200,
             temperatureCelsius: SystemTelemetryAlerts.parseTemperatureC(store.string(SystemTelemetryAlerts.tempThresholdSettingID), fallback: 95),
+            batteryTempCelsius: SystemTelemetryAlerts.parseBatteryTempC(store.string(SystemTelemetryAlerts.batteryTempThresholdSettingID)),
             memoryPercent: SystemTelemetryAlerts.parsePercent(store.string(SystemTelemetryAlerts.memoryThresholdSettingID), fallback: 90),
             diskLowBytes: SystemTelemetryAlerts.parseDiskLowBytes(store.string(SystemTelemetryAlerts.diskLowGBSettingID)),
             cooldownSeconds: 300,
             sustainedSamples: 3
         )
         alertEngine.setThresholds(thresholds)
+        batteryAlertEvaluator.thresholds = thresholds
     }
 
     func sample() {
         guard !sampling else { return }
         sampling = true
         let priorCPU = previousCPU
+        let priorCores = previousCoreTicks
         let priorNet = previousNetwork
+        let priorDiskIO = previousDiskIO
         let priorProcs = previousProcessCPUTimes
+        let excludedVolumes = SettingsStore.shared.string(SystemTelemetryAlerts.excludedDiskVolumesSettingID)
         let nowUptime = ProcessInfo.processInfo.systemUptime
         let elapsed = previousSampleUptime > 0 ? max(0, nowUptime - previousSampleUptime) : 0
         Task.detached(priority: .utility) { [weak self] in
@@ -158,20 +168,26 @@ final class MachineGlanceModel: ObservableObject {
             let cpu = ticks.flatMap { latest in
                 priorCPU.flatMap { MenuBarCPUTicks.percent(from: $0, to: latest) }
             }
+            let coreTicks = SystemTelemetrySampler.perCoreCPUTicks()
+            let perCore = SystemTelemetrySampler.perCoreCPUPercents(from: priorCores, to: coreTicks)
             let memory = MenuBarMeterSampler.memory()
             let memPct: Int? = memory.flatMap { m in
                 guard m.totalBytes > 0 else { return nil }
                 return min(100, max(0, Int((Double(m.usedBytes) / Double(m.totalBytes) * 100.0).rounded())))
             }
             let memPressure = SystemTelemetrySampler.memoryPressureLevel()
+            let swap = SystemTelemetrySampler.swapUsage()
             let battery = MenuBarMeterSampler.battery()
             let batteryHealth = SystemTelemetrySampler.batteryHealth()
             let gpu = SystemTelemetrySampler.gpuUtilizationPercent()
             let fans = SystemTelemetrySampler.fanReadings()
             let fanRPM = fans.map(\.currentRPM).max() ?? SystemTelemetrySampler.fanRPM()
-            let temp = SystemTelemetrySampler.hardwareTemperatureCelsius()
+            let temps = SystemTelemetrySampler.detailedTemperatures()
+            let temp = temps.hottest ?? SystemTelemetrySampler.thermalTemperatureEstimate()
             let net = SystemTelemetrySampler.networkCounters()
             let disk = SystemTelemetrySampler.diskCapacity()
+            let volumes = SystemTelemetrySampler.mountedDiskVolumes(excludedRaw: excludedVolumes)
+            let diskIO = SystemTelemetrySampler.diskIOCounters()
             let procSnap = SystemTelemetrySampler.topProcesses(
                 limit: 5,
                 previousCPUTimes: priorProcs,
@@ -194,6 +210,16 @@ final class MachineGlanceModel: ObservableObject {
                 upRate = Double(deltaUpBytes) / dt
             }
 
+            var diskReadRate: Double?
+            var diskWriteRate: Double?
+            if let priorDiskIO, diskIO.timestamp > priorDiskIO.timestamp {
+                let dt = diskIO.timestamp - priorDiskIO.timestamp
+                let dR = diskIO.bytesRead >= priorDiskIO.bytesRead ? (diskIO.bytesRead - priorDiskIO.bytesRead) : 0
+                let dW = diskIO.bytesWritten >= priorDiskIO.bytesWritten ? (diskIO.bytesWritten - priorDiskIO.bytesWritten) : 0
+                diskReadRate = Double(dR) / dt
+                diskWriteRate = Double(dW) / dt
+            }
+
             let reading = MenuBarReading(
                 cpuPercent: cpu,
                 memoryUsedBytes: memory?.usedBytes,
@@ -204,12 +230,18 @@ final class MachineGlanceModel: ObservableObject {
             )
             let baseSample = SystemTelemetryAlerts.Sample(
                 cpuPercent: cpu.map { Int($0.rounded()) },
+                perCoreCPU: perCore,
                 gpuPercent: gpu,
                 fanRPM: fanRPM,
                 fans: fans,
                 temperatureCelsius: temp,
+                cpuTemperatureCelsius: temps.cpu,
+                gpuTemperatureCelsius: temps.gpu,
+                batteryTemperatureCelsius: batteryHealth.temperatureCelsius,
                 memoryPercent: memPct,
                 memoryPressureLevel: memPressure,
+                swapUsedBytes: swap?.used,
+                swapTotalBytes: swap?.total,
                 networkDownBytesPerSec: downRate,
                 networkUpBytesPerSec: upRate,
                 networkInterface: net.interfaceName,
@@ -217,6 +249,9 @@ final class MachineGlanceModel: ObservableObject {
                 localIP: net.localIP,
                 diskFreeBytes: disk?.free,
                 diskTotalBytes: disk?.total,
+                diskVolumes: volumes,
+                diskReadBytesPerSec: diskReadRate,
+                diskWriteBytesPerSec: diskWriteRate,
                 batteryHealth: batteryHealth,
                 topProcesses: procSnap.processes
             )
@@ -224,7 +259,9 @@ final class MachineGlanceModel: ObservableObject {
                 guard let self else { return }
                 self.sampling = false
                 if let ticks { self.previousCPU = ticks }
+                self.previousCoreTicks = coreTicks
                 self.previousNetwork = net
+                self.previousDiskIO = diskIO
                 self.previousProcessCPUTimes = procSnap.cpuTimes
                 self.previousSampleUptime = nowUptime
 
@@ -256,7 +293,14 @@ final class MachineGlanceModel: ObservableObject {
 
                 let alertsEnabled = SettingsStore.shared.bool(SystemTelemetryAlerts.alertsSettingID)
                 self.syncAlertThresholds()
-                let alerts = self.alertEngine.evaluate(sample, enabled: alertsEnabled, nowUptime: nowUptime)
+                var alerts = self.alertEngine.evaluate(sample, enabled: alertsEnabled, nowUptime: nowUptime)
+                let batOnlySample = SystemTelemetryAlerts.Sample(
+                    batteryTemperatureCelsius: sample.batteryTemperatureCelsius,
+                    batteryHealth: sample.batteryHealth
+                )
+                let batAlerts = self.batteryAlertEvaluator.evaluate(batOnlySample, enabled: alertsEnabled, at: Date())
+                    .filter { $0.kind == .highBatteryThermal }
+                alerts.append(contentsOf: batAlerts)
                 if !alerts.isEmpty {
                     let summary = alerts.map { "\($0.title): \($0.detail)" }.joined(separator: " · ")
                     self.alertTarget?.show(.usageAlert(summary))
@@ -266,29 +310,95 @@ final class MachineGlanceModel: ObservableObject {
     }
 }
 
-/// Notch tab beside Usage. Shows CPU, GPU, memory + pressure, AppleSMC temperature & multi-fan RPM,
-/// battery health/cycles/watts/time, network live rate + session totals + on-demand speed test,
-/// disk free, 60-sample history graphs, and CPU/Memory/Energy sorted top processes.
+/// Notch tab beside Usage. Shows CPU (with per-core bars), GPU, memory + pressure + swap,
+/// split CPU/GPU/battery temperatures, multi-fan RPM, battery health/watts/time, network live rate
+/// + session totals + sparkline + on-demand speed test, multi-volume disks + R/W rates,
+/// Connected Devices drawer, Displays drawer, and Processes launcher.
 struct MachinePage: View {
+    private enum SubPanel {
+        case overview
+        case displays
+        case devices
+    }
+
     var topBar: TopBarModel?
     @ObservedObject private var model = MachineGlanceModel.shared
-    @State private var showDisplays = false
+    private var devicesSampler: ConnectedDevicesSampler { .shared }
+    @State private var subPanel: SubPanel = .overview
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if showDisplays {
+            if subPanel == .displays {
                 HStack(spacing: 6) {
                     Text("Displays")
                         .font(TopBarStyle.label(11.5, .bold))
                         .foregroundStyle(Theme.cloudPrimary)
                     Spacer()
-                    Button("Back to Machine") { showDisplays = false }
+                    Button("Back to Machine") { subPanel = .overview }
                         .buttonStyle(PressableStyle())
                         .font(TopBarStyle.label(9.5, .semibold))
                         .foregroundStyle(Theme.accent)
                 }
                 ScrollView(.vertical, showsIndicators: false) {
                     DisplayDeskControlsCard(darkSurface: true)
+                }
+            } else if subPanel == .devices {
+                HStack(spacing: 6) {
+                    Text("Connected Devices")
+                        .font(TopBarStyle.label(11.5, .bold))
+                        .foregroundStyle(Theme.cloudPrimary)
+                    Spacer()
+                    Button("Refresh") { devicesSampler.refresh() }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(9.5, .semibold))
+                        .foregroundStyle(Theme.cloudSecondary)
+                    Button("Back") { subPanel = .overview }
+                        .buttonStyle(PressableStyle())
+                        .font(TopBarStyle.label(9.5, .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                if devicesSampler.devices.isEmpty {
+                    Text("No external Bluetooth, USB, Thunderbolt, or audio devices detected.")
+                        .font(TopBarStyle.label(10.5))
+                        .foregroundStyle(Theme.cloudQuiet)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(devicesSampler.devices) { device in
+                                HStack(spacing: 8) {
+                                    Image(systemName: device.kind.symbol)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .frame(width: 16)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(device.name)
+                                            .font(TopBarStyle.label(11, .medium))
+                                            .foregroundStyle(Theme.cloudPrimary)
+                                            .lineLimit(1)
+                                        Text(device.kind.rawValue + (device.vendor.map { " · \($0)" } ?? ""))
+                                            .font(TopBarStyle.label(9))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if let pct = device.batteryPercent {
+                                        Text("\(pct)%")
+                                            .font(TopBarStyle.label(10.5, .semibold).monospacedDigit())
+                                            .foregroundStyle(pct <= 20 ? Theme.ember : Theme.cloudPrimary)
+                                    } else if let details = device.details {
+                                        Text(details)
+                                            .font(TopBarStyle.label(9.5))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.05)))
+                            }
+                        }
+                    }
                 }
             } else {
                 HStack(alignment: .top, spacing: 10) {
@@ -297,11 +407,21 @@ struct MachinePage: View {
                             Text(model.glance.title)
                                 .font(TopBarStyle.label(11.5, .bold))
                                 .foregroundStyle(Theme.cloudPrimary)
-                            Button("Displays") { showDisplays = true }
+                            Button("Displays") { subPanel = .displays }
                                 .buttonStyle(PressableStyle())
                                 .font(TopBarStyle.label(9, .semibold))
                                 .foregroundStyle(Theme.accent)
                                 .accessibilityLabel("Open display brightness and shade controls")
+                            if !TopBarStyle.isSnapshot {
+                                Button("Devices") {
+                                    devicesSampler.refresh()
+                                    subPanel = .devices
+                                }
+                                .buttonStyle(PressableStyle())
+                                .font(TopBarStyle.label(9, .semibold))
+                                .foregroundStyle(Theme.cloudSecondary)
+                                .accessibilityLabel("Open connected devices list")
+                            }
                             Spacer()
                             if let ip = model.telemetry.localIP {
                                 Text(model.telemetry.networkInterface.map { "\($0) · \(ip)" } ?? ip)
@@ -310,15 +430,29 @@ struct MachinePage: View {
                             }
                         }
                         ForEach(model.glance.rows) { row in
-                            let detail = (row.title == "Memory" && !pressureWord.isEmpty) ? pressureWord : row.detail
+                            let detail: String = {
+                                if row.title == "Memory" {
+                                    var parts: [String] = []
+                                    if !pressureWord.isEmpty { parts.append(pressureWord) }
+                                    if let swapUsed = model.telemetry.swapUsedBytes, swapUsed > 0 {
+                                        parts.append("Swap \(SystemTelemetryAlerts.formatBytes(swapUsed))")
+                                    }
+                                    return parts.isEmpty ? row.detail : parts.joined(separator: " · ")
+                                }
+                                return row.detail
+                            }()
                             metricRow(title: row.title, value: row.value, detail: detail, label: row.accessibilityLabel)
+                        }
+                        if !model.telemetry.perCoreCPU.isEmpty {
+                            TelemetrySparkline(values: model.telemetry.perCoreCPU.map { $0 / 100.0 }, tint: Theme.accent)
+                                .frame(height: 10)
+                                .accessibilityHidden(true)
                         }
                         if let gpu = model.telemetry.gpuPercent {
                             metricRow(title: "GPU", value: "\(gpu)%", detail: "", label: "GPU utilization \(gpu) percent")
                         }
-                        if let temp = model.telemetry.temperatureCelsius {
-                            let rounded = Int(temp.rounded())
-                            metricRow(title: "Temp", value: "\(rounded)°C", detail: "", label: "Temperature \(rounded) degrees Celsius")
+                        if let tempLine = temperatureLine {
+                            metricRow(title: "Temp", value: tempLine, detail: "", label: "Temperatures \(tempLine)")
                         }
                         if !model.telemetry.fans.isEmpty {
                             let text = model.telemetry.fans.map { "\($0.currentRPM)" }.joined(separator: " / ") + " RPM"
@@ -335,111 +469,134 @@ struct MachinePage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("NETWORK & DISK")
-                        .font(TopBarStyle.label(9, .bold))
-                        .foregroundStyle(Theme.cloudQuiet)
-                    Spacer()
-                    Button(model.speedTestRunning ? "Testing..." : "Speed test") {
-                        model.runSpeedTest()
-                    }
-                    .buttonStyle(PressableStyle())
-                    .disabled(model.speedTestRunning)
-                    .font(TopBarStyle.label(9, .semibold))
-                    .foregroundStyle(Theme.cloudSecondary)
-                    .accessibilityLabel("Run network speed test")
-                }
-                HStack(spacing: 10) {
-                    Text("↓ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkDownBytesPerSec))")
-                    Text("↑ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkUpBytesPerSec))")
-                }
-                .font(TopBarStyle.label(10.5, .semibold).monospacedDigit())
-                .foregroundStyle(Theme.cloudPrimary)
-
-                HStack(spacing: 6) {
-                    Text("Session ↓ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionDownBytes)) ↑ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionUpBytes))")
-                        .font(TopBarStyle.label(9).monospacedDigit())
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                    Button("Reset") { model.resetNetworkSession() }
-                        .buttonStyle(.plain)
-                        .font(TopBarStyle.label(9, .semibold))
-                        .foregroundStyle(Theme.cloudQuiet)
-                        .accessibilityLabel("Reset network session totals")
-                }
-
-                if let st = model.speedTestResult {
-                    let rpmText = st.responsivenessRPM.map { " · \($0) RPM" } ?? ""
-                    Text(String(format: "Test: ↓ %.0f / ↑ %.0f Mbps%@", st.downloadMbps, st.uploadMbps, rpmText))
-                        .font(TopBarStyle.label(9.5, .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
-                }
-
-                if let free = model.telemetry.diskFreeBytes {
-                    Text("Disk free: \(SystemTelemetryAlerts.formatBytes(free))")
-                        .font(TopBarStyle.label(10).monospacedDigit())
-                        .foregroundStyle(Theme.cloudSecondary)
-                }
-
-                HStack(spacing: 4) {
-                    if !model.cpuHistory.isEmpty {
-                        TelemetrySparkline(values: model.cpuHistory, tint: Theme.accent)
-                            .frame(height: 16)
-                            .accessibilityHidden(true)
-                    }
-                    if !model.gpuHistory.isEmpty {
-                        TelemetrySparkline(values: model.gpuHistory, tint: Theme.sky)
-                            .frame(height: 16)
-                            .accessibilityHidden(true)
-                    }
-                    if !model.memoryHistory.isEmpty {
-                        TelemetrySparkline(values: model.memoryHistory, tint: Theme.cloudSecondary)
-                            .frame(height: 16)
-                            .accessibilityHidden(true)
-                    }
-                }
-
-                if !model.telemetry.topProcesses.isEmpty {
-                    HStack(spacing: 6) {
-                        Text("PROCESSES")
-                            .font(TopBarStyle.label(9, .bold))
-                            .foregroundStyle(Theme.cloudQuiet)
-                        Spacer()
-                        ForEach(MachineGlanceModel.ProcessSort.allCases) { sort in
-                            Button(sort.rawValue) {
-                                model.processSort = sort
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text("NETWORK & DISK")
+                                .font(TopBarStyle.label(9, .bold))
+                                .foregroundStyle(Theme.cloudQuiet)
+                            Spacer()
+                            Button(model.speedTestRunning ? "Testing..." : "Speed test") {
+                                model.runSpeedTest()
                             }
-                            .buttonStyle(.plain)
-                            .font(TopBarStyle.label(8.5, model.processSort == sort ? .bold : .medium))
-                            .foregroundStyle(model.processSort == sort ? Theme.accent : Theme.cloudQuiet)
+                            .buttonStyle(PressableStyle())
+                            .disabled(model.speedTestRunning)
+                            .font(TopBarStyle.label(9, .semibold))
+                            .foregroundStyle(Theme.cloudSecondary)
+                            .accessibilityLabel("Run network speed test")
                         }
-                    }
-                    .padding(.top, 2)
-                    ForEach(model.sortedProcesses.prefix(3)) { proc in
-                        HStack {
-                            Text(proc.name)
-                                .font(TopBarStyle.label(10))
+                        HStack(spacing: 10) {
+                            Text("↓ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkDownBytesPerSec))")
+                            Text("↑ \(SystemTelemetryAlerts.formatRate(model.telemetry.networkUpBytesPerSec))")
+                        }
+                        .font(TopBarStyle.label(10.5, .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.cloudPrimary)
+
+                        HStack(spacing: 6) {
+                            Text("Session ↓ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionDownBytes)) ↑ \(SystemTelemetryAlerts.formatBytes(model.telemetry.networkSessionUpBytes))")
+                                .font(TopBarStyle.label(9).monospacedDigit())
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            Button("Reset") { model.resetNetworkSession() }
+                                .buttonStyle(.plain)
+                                .font(TopBarStyle.label(9, .semibold))
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .accessibilityLabel("Reset network session totals")
+                        }
+
+                        if let st = model.speedTestResult {
+                            let rpmText = st.responsivenessRPM.map { " · \($0) RPM" } ?? ""
+                            Text(String(format: "Test: ↓ %.0f / ↑ %.0f Mbps%@", st.downloadMbps, st.uploadMbps, rpmText))
+                                .font(TopBarStyle.label(9.5, .semibold).monospacedDigit())
+                                .foregroundStyle(Theme.accent)
+                                .lineLimit(1)
+                        }
+
+                        if !model.telemetry.diskVolumes.isEmpty {
+                            let volSummary = model.telemetry.diskVolumes.prefix(2)
+                                .map { "\($0.name): \(SystemTelemetryAlerts.formatBytes($0.freeBytes))" }
+                                .joined(separator: " · ")
+                            Text(volSummary)
+                                .font(TopBarStyle.label(9.5).monospacedDigit())
                                 .foregroundStyle(Theme.cloudSecondary)
                                 .lineLimit(1)
-                            Spacer()
-                            if model.processSort == .memory {
-                                Text(SystemTelemetryAlerts.formatBytes(proc.memoryBytes))
-                                    .font(TopBarStyle.label(10).monospacedDigit())
+                        } else if let free = model.telemetry.diskFreeBytes {
+                            Text("Disk free: \(SystemTelemetryAlerts.formatBytes(free))")
+                                .font(TopBarStyle.label(10).monospacedDigit())
+                                .foregroundStyle(Theme.cloudSecondary)
+                        }
+
+                        if let r = model.telemetry.diskReadBytesPerSec, let w = model.telemetry.diskWriteBytesPerSec, (r > 512 || w > 512) {
+                            Text("Disk R \(SystemTelemetryAlerts.formatRate(r)) · W \(SystemTelemetryAlerts.formatRate(w))")
+                                .font(TopBarStyle.label(9).monospacedDigit())
+                                .foregroundStyle(Theme.cloudQuiet)
+                                .lineLimit(1)
+                        }
+
+                        HStack(spacing: 4) {
+                            if !model.cpuHistory.isEmpty {
+                                TelemetrySparkline(values: model.cpuHistory, tint: Theme.accent)
+                                    .frame(height: 14)
+                                    .accessibilityHidden(true)
+                            }
+                            if !model.gpuHistory.isEmpty {
+                                TelemetrySparkline(values: model.gpuHistory, tint: Theme.sky)
+                                    .frame(height: 14)
+                                    .accessibilityHidden(true)
+                            }
+                            if !model.netDownHistory.isEmpty {
+                                TelemetrySparkline(values: model.netDownHistory, tint: Theme.leaf)
+                                    .frame(height: 14)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+
+                        if !model.telemetry.topProcesses.isEmpty {
+                            HStack(spacing: 6) {
+                                Text("PROCESSES")
+                                    .font(TopBarStyle.label(9, .bold))
                                     .foregroundStyle(Theme.cloudQuiet)
-                            } else {
-                                Text(String(format: "%.0f%% · %@", proc.cpuPercent, SystemTelemetryAlerts.formatBytes(proc.memoryBytes)))
-                                    .font(TopBarStyle.label(9.5).monospacedDigit())
-                                    .foregroundStyle(Theme.cloudQuiet)
+                                if !TopBarStyle.isSnapshot {
+                                    Button("Kill...") {
+                                        MaintenanceController.shared.openWindow(tab: .processes)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(TopBarStyle.label(8.5, .semibold))
+                                    .foregroundStyle(Theme.accent)
+                                }
+                                Spacer()
+                                ForEach(MachineGlanceModel.ProcessSort.allCases) { sort in
+                                    Button(sort.rawValue) {
+                                        model.processSort = sort
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(TopBarStyle.label(8.5, model.processSort == sort ? .bold : .medium))
+                                    .foregroundStyle(model.processSort == sort ? Theme.accent : Theme.cloudQuiet)
+                                }
+                            }
+                            .padding(.top, 2)
+                            ForEach(model.sortedProcesses.prefix(3)) { proc in
+                                HStack {
+                                    Text(proc.name)
+                                        .font(TopBarStyle.label(10))
+                                        .foregroundStyle(Theme.cloudSecondary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if model.processSort == .memory {
+                                        Text(SystemTelemetryAlerts.formatBytes(proc.memoryBytes))
+                                            .font(TopBarStyle.label(10).monospacedDigit())
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                    } else {
+                                        Text(String(format: "%.0f%% · %@", proc.cpuPercent, SystemTelemetryAlerts.formatBytes(proc.memoryBytes)))
+                                            .font(TopBarStyle.label(9.5).monospacedDigit())
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                    }
+                                }
                             }
                         }
                     }
+                    .frame(width: 228, alignment: .topLeading)
                 }
-                }
-                .frame(width: 228, alignment: .topLeading)
-            }
             }
         }
         .padding(12)
@@ -450,6 +607,23 @@ struct MachinePage: View {
         .onDisappear {
             if !TopBarStyle.isSnapshot { model.releaseUI() }
         }
+    }
+
+    private var temperatureLine: String? {
+        var parts: [String] = []
+        if let cpuT = model.telemetry.cpuTemperatureCelsius {
+            parts.append("CPU \(Int(cpuT.rounded()))°")
+        }
+        if let gpuT = model.telemetry.gpuTemperatureCelsius {
+            parts.append("GPU \(Int(gpuT.rounded()))°")
+        }
+        if let batT = model.telemetry.batteryTemperatureCelsius ?? model.telemetry.batteryHealth.temperatureCelsius {
+            parts.append("Bat \(Int(batT.rounded()))°")
+        }
+        if parts.isEmpty, let temp = model.telemetry.temperatureCelsius {
+            return "\(Int(temp.rounded()))°C"
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var pressureWord: String {

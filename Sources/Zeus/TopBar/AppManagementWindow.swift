@@ -19,6 +19,8 @@ struct AppManagementWindowView: View {
     @State private var brewShowInstalled = false
     @State private var portSearchQuery: String = ""
     @State private var portProtocolFilter: MaintenanceModels.PortProtocol?
+    @State private var processSearchQuery: String = ""
+    @State private var processSort: MaintenanceModels.ProcessSort = .cpu
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,6 +34,7 @@ struct AppManagementWindowView: View {
                 case .uninstaller: uninstallerTab
                 case .homebrew: homebrewTab
                 case .ports: portsTab
+                case .processes: processesTab
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -752,6 +755,109 @@ struct AppManagementWindowView: View {
                                         .buttonStyle(GSButtonStyle())
                                     Button("Force Kill") { controller.forceKillPort(pid: item.pid) }
                                         .buttonStyle(GSButtonStyle(destructive: true))
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.04)))
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+        }
+    }
+
+    // MARK: Process Killer
+
+    private var filteredProcesses: [MaintenanceModels.RunningProcessItem] {
+        MaintenanceModels.filterProcesses(
+            controller.runningProcesses,
+            query: processSearchQuery,
+            sort: processSort
+        )
+    }
+
+    private var processesTab: some View {
+        let items = filteredProcesses
+        let hasQuery = !processSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TextField("Search name, PID, command", text: $processSearchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 230)
+                Picker("Sort", selection: $processSort) {
+                    ForEach(MaintenanceModels.ProcessSort.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 110)
+                Button("Scan Processes") { controller.refreshProcesses() }
+                    .buttonStyle(GSButtonStyle())
+                Spacer()
+                Text("\(items.count) processes")
+                    .font(TopBarStyle.label(11).monospacedDigit())
+                    .foregroundStyle(Theme.cloudQuiet)
+            }
+            .padding(12)
+            Divider()
+            if items.isEmpty {
+                if !controller.runningProcesses.isEmpty && hasQuery {
+                    emptyState(
+                        symbol: "line.3.horizontal.decrease.circle",
+                        title: "No processes match your search",
+                        actionTitle: "Clear search"
+                    ) {
+                        processSearchQuery = ""
+                    }
+                } else {
+                    emptyState(
+                        symbol: "cpu",
+                        title: "No processes scanned yet",
+                        actionTitle: "Scan Processes"
+                    ) {
+                        controller.refreshProcesses()
+                    }
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 5) {
+                        ForEach(items) { item in
+                            HStack(spacing: 10) {
+                                Text(String(format: "%.1f%%", item.cpuPercent))
+                                    .font(TopBarStyle.label(10.5, .semibold).monospacedDigit())
+                                    .foregroundStyle(item.cpuPercent >= 50 ? Theme.accent : Theme.cloudSecondary)
+                                    .frame(width: 48, alignment: .trailing)
+                                Text(MaintenanceModels.formatByteCount(item.memoryBytes))
+                                    .font(TopBarStyle.label(10.5).monospacedDigit())
+                                    .foregroundStyle(Theme.cloudQuiet)
+                                    .frame(width: 64, alignment: .trailing)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(item.name)  (PID \(item.pid))")
+                                        .font(TopBarStyle.label(11.5, .medium).monospacedDigit())
+                                        .foregroundStyle(Theme.cloudPrimary)
+                                        .lineLimit(1)
+                                    if !item.commandLine.isEmpty {
+                                        Text(item.commandLine)
+                                            .font(TopBarStyle.label(9.5))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                                if item.canSafelyStop {
+                                    Button("Stop") { controller.stopProcess(pid: item.pid, name: item.name) }
+                                        .buttonStyle(GSButtonStyle())
+                                    Button("Force Kill") { controller.forceKillProcess(pid: item.pid, name: item.name) }
+                                        .buttonStyle(GSButtonStyle(destructive: true))
+                                } else {
+                                    Text("Protected")
+                                        .font(TopBarStyle.label(9.5, .semibold))
+                                        .foregroundStyle(Theme.cloudQuiet)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(Color.white.opacity(0.06)))
                                 }
                             }
                             .padding(.horizontal, 12)

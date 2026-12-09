@@ -286,6 +286,8 @@ final class SettingsStore {
         "todo.reminders", "todo.learning",
         "proactive.brief", "proactive.nudges",
         "meters.menuBar.cpu", "meters.menuBar.memory", "meters.menuBar.battery",
+        "meters.menuBar.fans", "meters.menuBar.network", "meters.menuBar.bars",
+        "meters.menuBar.temp", "meters.menuBar.gpu",
         "sound.menuBar.microphone", "sound.menuBar.apps",
         "focus.menuBar", "brightness.menuBar", "nightShift.menuBar", "trueTone.menuBar",
         "clipboard.menuBar", "appSwitcher.menuBar", "snap.menuBar",
@@ -347,8 +349,8 @@ final class SettingsStore {
         // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
         "clipboard.autoClear", "clipboard.cleanLinks",
         "clipboard.clearOnSleep", "clipboard.clearOnLock", "clipboard.autoCleanURLs", "clipboard.persistHistory",
-        "shelf.nearCursorTray", "quickPanel.enabled",
-        "notch.downloadsSection", "notch.embeddedCamera",
+        "shelf.nearCursorTray", "quickPanel.enabled", "wallpaper.enabled",
+        "notch.downloadsSection", "notch.embeddedCamera", "notch.gestures", "notch.watchRegion",
         "audio.headphoneQuiet", "audio.priorityEnabled",
         "music.blockAutoLaunch", "music.blockMediaKeyOnly", "bluetooth.offDuringSleep",
         "display.cursorKeys", "display.halfStepBrightness", "display.xdrHeadroom",
@@ -369,12 +371,16 @@ final class SettingsStore {
         "utils.cleaner.reminder",
         "machine.alerts",
     ]
-    /// Text/URL options an imported file may never set, because they direct outbound network requests or reference machine-local audio UIDs.
+    /// Text/URL options an imported file may never set, because they direct outbound network requests or reference machine-local paths/UIDs.
     static let neverImportedOptionIDs: Set<String> = [
         "about.updateFeedURL",
         "capture.expiringLink.endpointURL",
         "capture.expiringLink.publicBaseURL",
         "audio.preferredInputUID",
+        "wallpaper.folderPath",
+        "wallpaper.lightImagePath",
+        "wallpaper.darkImagePath",
+        "notch.downloadsFolder",
     ]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = {
@@ -438,6 +444,7 @@ final class SettingsStore {
     /// contains this Mac's account name, and another Mac must not play it.
     static func isExportable(id: String, value: String) -> Bool {
         guard ChimeSettingsExport.includes(id: id) else { return false }
+        guard !Self.neverImportedOptionIDs.contains(id) else { return false }
         return !(id == TalkMicrophoneChoice.settingID && TalkMicrophoneChoice(stored: value).isSpecificDevice)
     }
 
@@ -451,15 +458,42 @@ final class SettingsStore {
             if let value = defaults.string(forKey: Self.key(option.id)) { optionValues[option.id] = value }
         }
         optionValues = optionValues.filter { Self.isExportable(id: $0.key, value: $0.value) }
-        let root: [String: Any] = ["format": "zeus.settings", "version": 1, "options": optionValues, "app": app]
+        var root: [String: Any] = ["format": "zeus.settings", "version": 1, "options": optionValues, "app": app]
+        if !TopBarStyle.isSnapshot && !StartupPolicy.current.isQA {
+            var dotfiles: [String: Any] = [:]
+            let snippets = SnippetStore.shared.snippets.map { ["trigger": $0.trigger, "body": $0.body] }
+            if !snippets.isEmpty { dotfiles["snippets"] = snippets }
+            if let tileData = try? Data(contentsOf: ZeusPaths.supportDirectory.appendingPathComponent("quick-panel.json")),
+               let decodedTiles = QuickPanelPolicy.decodeTiles(tileData) {
+                let safeTiles = QuickPanelPolicy.portableTiles(decodedTiles)
+                if !safeTiles.isEmpty,
+                   let encodedSafe = QuickPanelPolicy.encodeTiles(safeTiles),
+                   let tileObj = try? JSONSerialization.jsonObject(with: encodedSafe) {
+                    dotfiles["quickPanelTiles"] = tileObj
+                }
+            }
+            if let radialData = try? Data(contentsOf: ZeusPaths.supportDirectory.appendingPathComponent("radial-profiles.json")) {
+                let safeProfiles = RadialMenuProfilePolicy.portableProfiles(
+                    RadialMenuProfilePolicy.decodeCustomProfiles(radialData)
+                )
+                if !safeProfiles.isEmpty,
+                   let encodedSafe = RadialMenuProfilePolicy.encodeCustomProfiles(safeProfiles),
+                   let radialObj = try? JSONSerialization.jsonObject(with: encodedSafe) {
+                    dotfiles["radialProfiles"] = radialObj
+                }
+            }
+            if !dotfiles.isEmpty {
+                root["dotfiles"] = dotfiles
+            }
+        }
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
     }
 
     /// Applies a file from `exportJSON`; returns how many values changed. Unknown keys, wrong types, unlisted
     /// choices, out-of-range numbers and privacy switches that would turn on are left out; everything is
-    /// checked before anything is applied.
+    /// checked before anything is applied. Pass `dryRun: true` to preview counts without writing anything.
     @discardableResult
-    func importJSON(_ data: Data) throws -> Int {
+    func importJSON(_ data: Data, dryRun: Bool = false) throws -> Int {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["format"] as? String == "zeus.settings", root["version"] as? Int == 1 else {
             throw CocoaError(.fileReadCorruptFile)
@@ -485,11 +519,63 @@ final class SettingsStore {
             if Self.importWouldSelectCloud(key: key, value: value) { continue }
             appChanges.append((key, value))
         }
+        var dotfilesCount = 0
+        let dotfiles = root["dotfiles"] as? [String: Any]
+        let importedSnippets: [(trigger: String, body: String)] = (dotfiles?["snippets"] as? [[String: Any]] ?? []).compactMap { row in
+            guard let trigger = row["trigger"] as? String, !trigger.isEmpty, trigger.count <= 80,
+                  let body = row["body"] as? String, body.count <= 4000 else { return nil }
+            return (trigger, body)
+        }
+        dotfilesCount += importedSnippets.count
+        var safeTilesData: Data?
+        if let rawTiles = dotfiles?["quickPanelTiles"],
+           let encoded = try? JSONSerialization.data(withJSONObject: rawTiles),
+           let decoded = QuickPanelPolicy.decodeTiles(encoded) {
+            let safeTiles = QuickPanelPolicy.portableTiles(decoded)
+            if !safeTiles.isEmpty, let encodedSafe = QuickPanelPolicy.encodeTiles(safeTiles) {
+                safeTilesData = encodedSafe
+                dotfilesCount += 1
+            }
+        }
+        var safeRadialData: Data?
+        if let rawRadial = dotfiles?["radialProfiles"],
+           let encoded = try? JSONSerialization.data(withJSONObject: rawRadial) {
+            let decoded = RadialMenuProfilePolicy.decodeCustomProfiles(encoded)
+            // Recursively strip machine-local .app paths and .shortcut invocations at every nesting depth.
+            let sanitized = RadialMenuProfilePolicy.portableProfiles(decoded)
+            if !sanitized.isEmpty, let encodedSafe = RadialMenuProfilePolicy.encodeCustomProfiles(sanitized) {
+                safeRadialData = encodedSafe
+                dotfilesCount += 1
+            }
+        }
+
+        guard !dryRun else {
+            return optionChanges.count + appChanges.count + dotfilesCount
+        }
         for change in optionChanges { set(change.id, change.value, origin: .importFile) }
         for change in appChanges where !TopBarStyle.isSnapshot { defaults.set(change.value, forKey: change.key) }
+        if !TopBarStyle.isSnapshot && !StartupPolicy.current.isQA {
+            for snip in importedSnippets {
+                SnippetStore.shared.save(trigger: snip.trigger, body: snip.body)
+            }
+            if let safeTilesData {
+                TopBarServices.writeOwnerOnlyAtomic(
+                    safeTilesData,
+                    to: ZeusPaths.supportDirectory.appendingPathComponent("quick-panel.json")
+                )
+                QuickPanelController.shared.loadTilesIfNeeded(force: true)
+            }
+            if let safeRadialData {
+                TopBarServices.writeOwnerOnlyAtomic(
+                    safeRadialData,
+                    to: ZeusPaths.supportDirectory.appendingPathComponent("radial-profiles.json")
+                )
+                QuickUtilitiesController.shared.reloadCustomRadialProfiles()
+            }
+        }
         if !TopBarStyle.isSnapshot, let style = HaloMigration.run(defaults: defaults) { values["halo.style"] = style.rawValue }
         ExtraPreferences.shared.reload()
-        return optionChanges.count + appChanges.count
+        return optionChanges.count + appChanges.count + dotfilesCount
     }
 }
 

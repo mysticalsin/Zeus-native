@@ -805,8 +805,38 @@ extension CommandCenter {
                 return ZeusCommandReply(id: id, ok: false, text: "Setting '\(key)' cannot be modified over CLI (privacy/security boundary).")
             }
             return applySafeSetting(id: id, key: key, value: value)
+        case "export":
+            do {
+                let data = try SettingsStore.shared.exportJSON()
+                if let rawPath = f["path"], !rawPath.isEmpty {
+                    let expanded = (rawPath as NSString).expandingTildeInPath
+                    let url = URL(fileURLWithPath: expanded)
+                    try TopBarServices.writeOwnerOnlyAtomicThrowing(data, to: url)
+                    return ZeusCommandReply(id: id, ok: true, text: "Exported Zeus settings backup to \(url.path) (\(data.count) bytes).")
+                }
+                let text = String(data: data, encoding: .utf8) ?? "{}"
+                return ZeusCommandReply(id: id, ok: true, text: text)
+            } catch {
+                return ZeusCommandReply(id: id, ok: false, text: "Settings export failed: \(error.localizedDescription)")
+            }
+        case "import":
+            guard let rawPath = f["path"], !rawPath.isEmpty else {
+                return ZeusCommandReply(id: id, ok: false, text: "settings import needs a JSON file path.")
+            }
+            let dryRun = f["dryRun"] == "true"
+            do {
+                let expanded = (rawPath as NSString).expandingTildeInPath
+                let data = try Data(contentsOf: URL(fileURLWithPath: expanded))
+                let count = try SettingsStore.shared.importJSON(data, dryRun: dryRun)
+                if dryRun {
+                    return ZeusCommandReply(id: id, ok: true, text: "Dry run: \(count) safe settings/dotfiles entries would be updated from \(expanded).")
+                }
+                return ZeusCommandReply(id: id, ok: true, text: "Imported \(count) safe settings/dotfiles entries from \(expanded).")
+            } catch {
+                return ZeusCommandReply(id: id, ok: false, text: "Settings import failed: \(error.localizedDescription)")
+            }
         default:
-            return ZeusCommandReply(id: id, ok: false, text: "Use settings list, get <key>, or set <key> <value>.")
+            return ZeusCommandReply(id: id, ok: false, text: "Use settings list, get <key>, set <key> <value>, export [path], or import <path> [--dry-run].")
         }
     }
 
