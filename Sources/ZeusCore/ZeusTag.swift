@@ -273,7 +273,7 @@ public enum ZeusTagParser {
         let trimmed = PointInnerBox.trimmedInner(inner)
         if trimmed.lowercased() == "none" { return .point(nil) }
         let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        let coords = parts[0].split(separator: ",").map { Int(PointCoordBox.trimmedCoord(String($0))) }
+        let coords = parts[0].split(separator: ",").map { parsePixelCoordinate(PointCoordBox.trimmedCoord(String($0))) }
         guard coords.count == 2, let x = coords[0], let y = coords[1] else { return nil }
         let (label, screen) = labelAndScreen(Array(parts.dropFirst()))
         return .point(PointTarget(x: x, y: y, label: label, screen: screen))
@@ -282,11 +282,19 @@ public enum ZeusTagParser {
     static func parseHighlight(_ inner: String) -> ZeusTag? {
         let parts = HighlightTrimBox.trimmedHighlight(inner)
             .split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        let numbers = parts[0].split(separator: ",").map { Int(HighlightNumberBox.trimmedNumber(String($0))) }
+        let numbers = parts[0].split(separator: ",").map { parsePixelCoordinate(HighlightNumberBox.trimmedNumber(String($0))) }
         guard numbers.count == 4, let x = numbers[0], let y = numbers[1], let w = numbers[2], let h = numbers[3],
               w > 0, h > 0 else { return nil }
         let (label, screen) = labelAndScreen(Array(parts.dropFirst()))
         return .highlight(HighlightTarget(x: x, y: y, width: w, height: h, label: label, screen: screen))
+    }
+
+    private static func parsePixelCoordinate(_ text: String) -> Int? {
+        if let integer = Int(text) { return integer }
+        guard !text.isEmpty,
+              text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == "-" || $0 == "+") }),
+              let value = Double(text), value.isFinite else { return nil }
+        return Int(exactly: value.rounded())
     }
 
     /// Optional trailing fields: `label` and/or `screenN`, in that order.

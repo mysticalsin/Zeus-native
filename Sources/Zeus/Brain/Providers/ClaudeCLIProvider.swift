@@ -39,10 +39,10 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     }
 
     func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        // Screenshots go only to a launch that keeps them out of the saved session (`--no-session-persistence`, which
-        // comes with the `--safe-mode` the CLI is feature-detected for). An older claude gets text and an honest note.
+        // Screenshots go only to a launch that keeps them out of the saved session (`--no-session-persistence`,
+        // detected directly or via `--safe-mode`). An older claude gets text and an honest note.
         let request = TalkSightPolicy.launchRequest(original, voice: original.firstTextBudget != nil,
-                                                    supportsNoSessionPersistence: ClaudeFlags.supportsSafeMode,
+                                                    supportsNoSessionPersistence: ClaudeFlags.supportsNoSessionPersistence,
                                                     drawInstructions: ZeusPrompt.drawInstructions())
         return AsyncThrowingStream { continuation in
             guard let path = executable else {
@@ -54,14 +54,16 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             // agent context in the rest of the system prompt go in on stdin.
             let split = Self.splitSystemPrompt(request.systemPrompt, base: ZeusPrompt.system)
             let voice = request.firstTextBudget != nil
-            let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice)
+            let carriesImages = !request.screenshots.isEmpty
+            let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice,
+                                                 carriesImages: carriesImages)
             // A spoken turn reuses a lean `claude` process that is already running (started on the talk
             // key, or by the previous turn), so the turn does not pay process start. Anything else
             // (chat, routines, a busy or dead session) takes the one-shot path below.
             if voice, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
                runner.begin(turn: request.turn, message: Self.userMessage(for: request, context: split.context),
                             continuation: continuation, firstByteBudget: request.firstTextBudget ?? 8,
-                            carriesImage: request.carriesDrawImage) {
+                            carriesImage: carriesImages || request.carriesDrawImage) {
                 VoiceLog.log("brain", "engine=claude persistent=yes turns=\(runner.turnsServed)")
                 continuation.onTermination = { termination in
                     if case .cancelled = termination { runner.cancel(turn: request.turn) }
@@ -143,7 +145,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     }
 
     /// The full argv of one launch. The same list starts a one-shot process and a persistent one.
-    static func launchArguments(base: String, deep: Bool, voice: Bool) -> [String] {
+    static func launchArguments(base: String, deep: Bool, voice: Bool, carriesImages: Bool = false) -> [String] {
         [
             "-p",
             "--input-format", "stream-json",
@@ -153,19 +155,28 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             "--system-prompt", base,
         ] + ModelCap.arguments(for: .claude, tier: deep ? .deep : .fast)
           + (deep ? ["--effort", "medium"] : [])
-          + leanArguments(voice: voice)
+          + leanArguments(voice: voice, carriesImages: carriesImages)
     }
 
-    /// Flags for a launch. A spoken turn runs `--safe-mode`: no hooks, plugins, skills, CLAUDE.md or MCP
-    /// servers and no tools (login and model selection still work). The owner's setup loaded SessionStart
-    /// hooks and claude.ai connectors on every call, and a 1-line prompt took over 45 s with no output.
-    /// Measured here with Claude Code 2.1.322 and Haiku: first streamed text in about 1.4 s. Other jobs
-    /// (chat, routines) keep the person's full setup, minus MCP servers when the CLI supports that.
-    static func leanArguments(voice: Bool) -> [String] {
-        if voice, ClaudeFlags.supportsSafeMode {
-            return ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]
+    /// Flags for a launch. A spoken turn runs `--safe-mode` when available, or strips MCP servers, tools, and
+    /// session persistence directly on standard `claude` CLIs so screenshots never persist to disk and spoken
+    /// turns start quickly. Other jobs keep the person's setup, adding `--no-session-persistence` when carrying images.
+    static func leanArguments(voice: Bool, carriesImages: Bool = false) -> [String] {
+        if voice {
+            if ClaudeFlags.supportsSafeMode {
+                return ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]
+            }
+            var flags: [String] = []
+            if ClaudeFlags.enabled { flags.append("--strict-mcp-config") }
+            if ClaudeFlags.supportsToolsFlag { flags += ["--tools", ""] }
+            if ClaudeFlags.supportsNoSessionPersistence { flags.append("--no-session-persistence") }
+            return flags
         }
-        return ClaudeFlags.enabled ? ["--strict-mcp-config"] : []
+        var flags: [String] = ClaudeFlags.enabled ? ["--strict-mcp-config"] : []
+        if carriesImages, ClaudeFlags.supportsNoSessionPersistence {
+            flags.append("--no-session-persistence")
+        }
+        return flags
     }
 
     /// The part of the system prompt that may go in argv, and the rest (personal context) that
@@ -307,11 +318,13 @@ enum StdinFeeder {
     }
 }
 
-/// Cached `claude --help` check. Warmed at launch so a voice turn does not wait on it.
+/// Cached `claude --help` check. Warmed on key-down so a voice turn does not wait on it.
 enum ClaudeFlags {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cached: Bool?
     nonisolated(unsafe) private static var cachedSafeMode: Bool?
+    nonisolated(unsafe) private static var cachedNoSessionPersistence: Bool?
+    nonisolated(unsafe) private static var cachedToolsFlag: Bool?
     nonisolated(unsafe) private static var lastFailedProbe: Date?
     private static let retryCooldown: TimeInterval = 45
 
@@ -335,6 +348,8 @@ enum ClaudeFlags {
             lastFailedProbe = nil
             cached = value.strictMCP
             cachedSafeMode = value.safeMode
+            cachedNoSessionPersistence = value.noSessionPersistence
+            cachedToolsFlag = value.toolsFlag
             return value.strictMCP
         }
     }
@@ -345,11 +360,24 @@ enum ClaudeFlags {
         return lock.withLock { cachedSafeMode ?? false }
     }
 
-    private static func probe() -> (strictMCP: Bool, safeMode: Bool)? {
+    /// `claude --help` lists `--no-session-persistence` (or `--safe-mode`), allowing private screenshot turns.
+    static var supportsNoSessionPersistence: Bool {
+        _ = enabled
+        return lock.withLock { cachedNoSessionPersistence ?? false }
+    }
+
+    /// `claude --help` lists `--tools` (or `--safe-mode`), allowing lean tool-free voice turns.
+    static var supportsToolsFlag: Bool {
+        _ = enabled
+        return lock.withLock { cachedToolsFlag ?? false }
+    }
+
+    private static func probe() -> (strictMCP: Bool, safeMode: Bool, noSessionPersistence: Bool, toolsFlag: Bool)? {
         let process = Process()
         // A GUI app's PATH has no ~/.local/bin, so `env claude` failed here and the probe wrongly said
         // "no --strict-mcp-config": every claude.ai connector then loaded on each voice turn.
-        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return (false, false) }
+        // Return nil when absent so a later install retries after cooldown instead of poisoning the cache.
+        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return nil }
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["--help"]
         var environment = ProcessInfo.processInfo.environment
@@ -369,6 +397,11 @@ enum ClaudeFlags {
         }
         let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         guard !text.isEmpty else { return nil }
-        return (ClaudeLaunch.supportsStrictMCP(text), ClaudeLaunch.supportsSafeMode(text))
+        return (
+            ClaudeLaunch.supportsStrictMCP(text),
+            ClaudeLaunch.supportsSafeMode(text),
+            ClaudeLaunch.supportsNoSessionPersistence(text),
+            ClaudeLaunch.supportsToolsFlag(text)
+        )
     }
 }

@@ -129,6 +129,23 @@ public enum WhiteboardExplainProtocol {
         "add a reminder", "add a todo", "add to my ", "add event",
     ]
 
+    /// True when the ask is inspecting the live screen or requesting an interactive UI walkthrough
+    /// (`mac.walkthrough` / `[DRAW:]` over live screenshots) rather than a conceptual whiteboard diagram.
+    public static func isLiveScreenOrWalkthroughAsk(_ utterance: String) -> Bool {
+        let lower = utterance.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+        if ScreenAwareness.isScreenQuestion(utterance) { return true }
+        let walkthroughLeads = ["walk me through ", "show me how to ", "guide me through ", "step by step how to "]
+        if walkthroughLeads.contains(where: { lower.hasPrefix($0) }) { return true }
+        let liveScreenCues = [
+            "on my screen", "on the screen", "this screen", "this window",
+            "this error", "this bug", "this warning", "this button",
+            "this page", "this tab", "this code", "this file",
+            "this app", "this chart", "right here", "in this app",
+        ]
+        return liveScreenCues.contains(where: { lower.contains($0) })
+    }
+
     /// True when a spoken or typed ask should trigger an animated LLM whiteboard explanation.
     public static func shouldUseVisualExplain(_ utterance: String) -> Bool {
         let trimmed = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,6 +153,7 @@ public enum WhiteboardExplainProtocol {
         let lower = trimmed.lowercased()
         if nonVisualPrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
         if explicitVisualLeads.contains(where: { lower.hasPrefix($0) }) { return true }
+        if isLiveScreenOrWalkthroughAsk(trimmed) { return false }
         return VoiceVisualExplainRouter.handles(trimmed)
     }
 

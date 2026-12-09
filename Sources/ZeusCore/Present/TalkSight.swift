@@ -98,12 +98,13 @@ extension TalkSightPolicy {
         return !carriesImages || TalkDrawPolicy.accepts(winner: deepID)
     }
 
-    /// Screenshots are attached only to a launch that keeps them out of the saved session: a spoken turn on a `claude`
-    /// that supports `--safe-mode` (which comes with `--no-session-persistence`). Any other launch goes out text only,
-    /// and the model is told it cannot see.
+    /// Screenshots are attached to a `claude` CLI launch only when `--no-session-persistence` is available,
+    /// keeping captured pixels out of saved session logs for both spoken and written turns. Any older CLI
+    /// without `--no-session-persistence` goes out text only, and the model is told it cannot see.
     public static func launchRequest(_ request: BrainRequest, voice: Bool, supportsNoSessionPersistence: Bool,
                                      drawInstructions: String = "") -> BrainRequest {
-        guard !request.screenshots.isEmpty, !(voice && supportsNoSessionPersistence) else { return request }
+        _ = voice
+        guard !request.screenshots.isEmpty, !supportsNoSessionPersistence else { return request }
         // The draw rules go too: with no pixels attached, marks would mean nothing.
         let text = withoutDrawInstructions(request.systemPrompt, drawInstructions: drawInstructions)
         return request.with(screenshots: [], systemPrompt: text, screenReason: .imagesBlocked, carriesDrawImage: false)
@@ -121,14 +122,18 @@ extension TalkSightPolicy {
     /// The text engines answer a screenshot turn only when the image engine failed before saying or doing anything.
     public static func fallbackAllowed(spokeAnything: Bool, actionStarted: Bool) -> Bool { !spokeAnything && !actionStarted }
 
-    /// DRAW marks are accepted only from an engine that sees pixels and only when the launch really carried them
-    /// (an older `claude` strips the images, so its coordinates would mean nothing).
+    /// DRAW marks are accepted only from an engine that sees pixels and only when the launch really carried them.
+    /// Direct API engines (Anthropic, OpenAI) send images directly over HTTPS and do not depend on local CLI flags;
+    /// an older `claude` CLI without `--no-session-persistence` strips images, so its coordinates would mean nothing.
     public static func drawAllowed(winner: String?, request: BrainRequest, supportsNoSessionPersistence: Bool,
                                    drawInstructions: String = "") -> Bool {
         guard TalkDrawPolicy.accepts(winner: winner), request.carriesDrawImage else { return false }
-        let sent = launchRequest(request, voice: true, supportsNoSessionPersistence: supportsNoSessionPersistence,
-                                 drawInstructions: drawInstructions)
-        return !sent.screenshots.isEmpty
+        if winner == "claude" {
+            let sent = launchRequest(request, voice: true, supportsNoSessionPersistence: supportsNoSessionPersistence,
+                                     drawInstructions: drawInstructions)
+            return !sent.screenshots.isEmpty
+        }
+        return !request.screenshots.isEmpty
     }
 }
 

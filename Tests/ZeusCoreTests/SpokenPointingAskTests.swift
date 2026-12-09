@@ -139,4 +139,26 @@ import Testing
         let broken = PointingProposalCandidate(id: "file", isSecure: false, label: "File")
         #expect(SpokenPointingAsk.show(in: "point at File", candidates: [broken]) == nil)
     }
+
+    @Test func trailingUIFillerNounMatchesPlainControlWhileSecretsStayRefused() {
+        let share = PointingProposalCandidate(id: "t11", isSecure: false, label: "Share")
+        let search = PointingProposalCandidate(id: "t12", isSecure: false, label: "Search")
+        let shown = SpokenPointingAsk.show(in: "where is the Share button", candidates: [share, search])
+        #expect(shown?.targetID == "t11")
+        #expect(shown?.bolt == "Point at Share")
+
+        let highlighted = SpokenPointingAsk.show(in: "highlight the Search field", candidates: [share, search])
+        #expect(highlighted?.targetID == "t12")
+
+        // Exact multi-word label still wins over stripped fallback.
+        let exact = SpokenPointingAsk.show(in: "point at the File menu", candidates: [file, fileMenu])
+        #expect(exact?.targetID == "t4")
+
+        // Bare secret with a container noun stays blocked from both local guide and vision model handoff.
+        #expect(SpokenPointingAsk.show(in: "point at the password field", candidates: [password, share]) == nil)
+        #expect(SpokenPointingAsk.held("point at the password field") == SpokenPointingAsk.secret)
+        #expect(SpokenPointingAsk.held("point at the password bar") == SpokenPointingAsk.secret)
+        #expect(SpokenPointingAsk.held("point at the password text field") == SpokenPointingAsk.secret)
+        #expect(SpokenPointingAsk.held("show me the API key box") == SpokenPointingAsk.secret)
+    }
 }

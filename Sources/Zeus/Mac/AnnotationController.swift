@@ -162,7 +162,8 @@ final class AnnotationController {
                                                 pixelWidth: shot.pixelWidth, pixelHeight: shot.pixelHeight)
         var out = shots
         if let cropped = AnnotationCrop.croppedShot(from: shot, pixelRect: pixels) {
-            return (stroke.prompt(question: nil, pixels: pixels, screen: index + 1, shape: shape), [cropped])
+            let croppedPixels = CGRect(x: 0, y: 0, width: cropped.pixelWidth, height: cropped.pixelHeight)
+            return (stroke.prompt(question: nil, pixels: croppedPixels, screen: 1, shape: shape), [cropped])
         }
         if let outlined = outline(shot, pixels: pixels) { out[index] = outlined }
         return (stroke.prompt(question: nil, pixels: pixels, screen: index + 1, shape: shape), out)

@@ -139,6 +139,17 @@ struct BrainRouteTests {
         #expect(ahead.consider("open Safari") == .ignore)
         #expect(ahead.consider("what can you do") == .ignore)
         #expect(ahead.consider("summarize this article") == .ignore)
+        #expect(ahead.consider("what is on my screen") == .ignore)
+        #expect(ahead.consider("fix this error") == .ignore)
+        #expect(ahead.consider("where do I click next") == .ignore)
+        #expect(ahead.consider("point at Share") == .ignore)
+    }
+
+    @Test func pageRouteOnlyDropsScreenshotsWhenRealPageTextExists() {
+        #expect(InstantTable.needsPageTextOnly(route: .page, hasPageText: true))
+        #expect(!InstantTable.needsPageTextOnly(route: .page, hasPageText: false))
+        #expect(!InstantTable.needsPageTextOnly(route: .brain, hasPageText: true))
+        #expect(!InstantTable.needsPageTextOnly(route: .mixed(command: "open Notes", rest: "summarize this"), hasPageText: true))
     }
 
     @Test func warmthAndClaudeFlag() {

@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreGraphics
 import Foundation
 import Observation
 import ZeusCore
@@ -208,6 +209,7 @@ final class GeminiLiveController {
     @ObservationIgnored private var leaseToken: UInt64 = 0
     @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
+    @ObservationIgnored private var screenShareTask: Task<Void, Never>?
 
     var isRunning: Bool { state == .connecting || state == .live }
 
@@ -265,6 +267,7 @@ final class GeminiLiveController {
                     guard controller.state == .connecting else { return }
                     controller.state = .live
                     controller.statusMessage = "Live (\(chosenModel.title), \(chosenVoice))"
+                    controller.startScreenShareIfPermitted(generation: gen)
                     if let input = controller.speechInput {
                         guard VoicePermissions.mic == .authorized else {
                             controller.statusMessage = "Live connected (mic not authorized; use text turns)."
@@ -334,11 +337,21 @@ final class GeminiLiveController {
             }
         )
 
+        let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
+        let effectiveInstruction: String?
+        if let systemInstruction {
+            effectiveInstruction = systemInstruction
+        } else {
+            effectiveInstruction = canSeeScreen
+                ? ZeusPrompt.system
+                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
+        }
+
         let started = liveSession.connect(
             apiKey: apiKey,
             model: chosenModel,
             voiceName: chosenVoice,
-            systemInstruction: systemInstruction,
+            systemInstruction: effectiveInstruction,
             callbacks: callbacks
         )
         if !started {
@@ -376,6 +389,34 @@ final class GeminiLiveController {
         statusMessage = "Idle"
     }
 
+    /// Streams periodic cursor-display JPEG frames while Gemini Live is active and screen sight is permitted.
+    private func startScreenShareIfPermitted(generation gen: UInt64) {
+        screenShareTask?.cancel()
+        screenShareTask = nil
+        let env = ProcessInfo.processInfo.environment
+        let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }
+        guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
+        screenShareTask = Task { @MainActor [weak self] in
+            var lastHash: Int?
+            while !Task.isCancelled {
+                guard let self, self.controllerGeneration == gen, self.state == .live,
+                      FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                let shot = await ScreenCapture.captureAll().first
+                guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
+                      FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                if let shot, !shot.jpegData.isEmpty {
+                    let hash = shot.jpegData.hashValue
+                    if hash != lastHash {
+                        lastHash = hash
+                        self.liveSession.sendImageFrame(jpeg: shot.jpegData)
+                    }
+                }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
+    }
+
     /// FIFO hop onto the main actor so PCM chunks and transcript deltas cannot pass each other.
     private nonisolated static func hop(
         _ controller: GeminiLiveController?,
@@ -392,6 +433,8 @@ final class GeminiLiveController {
     }
 
     private func teardownIO() {
+        screenShareTask?.cancel()
+        screenShareTask = nil
         speechInput?.cancel()
         speechInput = nil
         pendingPCMByte = nil

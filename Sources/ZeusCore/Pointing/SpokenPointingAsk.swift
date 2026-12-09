@@ -158,9 +158,26 @@ public enum SpokenPointingAsk {
         return isBareSecret(asked.phrase)
     }
 
+    private static let trailingUINouns: Set<String> = [
+        "button", "icon", "menu", "tab", "field", "link", "toggle",
+        "switch", "box", "bar", "control", "item", "option",
+    ]
+
     private static func best(_ phrase: String, in candidates: [PointingProposalCandidate]) -> PointingProposalCandidate? {
         let need = tokens(phrase)
         guard !need.isEmpty else { return nil }
+        if let direct = match(need, in: candidates) {
+            return direct
+        }
+        // Only if the exact phrase missed, try stripping a trailing generic UI noun
+        // (e.g. "share button" -> "share") while still blocking bare secrets like "password field".
+        guard need.count >= 2, let last = need.last, trailingUINouns.contains(last) else { return nil }
+        let trimmed = Array(need.dropLast())
+        guard !isBareSecret(trimmed.joined(separator: " ")) else { return nil }
+        return match(trimmed, in: candidates)
+    }
+
+    private static func match(_ need: [String], in candidates: [PointingProposalCandidate]) -> PointingProposalCandidate? {
         let exact = candidates.filter { candidate in
             let name = candidate.label.trimmingCharacters(in: .whitespacesAndNewlines)
             return !name.isEmpty && tokens(name) == need
@@ -182,10 +199,20 @@ public enum SpokenPointingAsk {
         }.first
     }
 
-    /// A label that is only a secret word or a secret phrase. A longer control such as
-    /// "Change password" is not this, so a point at that button can still land.
+    private static let secretContainerNouns: Set<String> = trailingUINouns.union(["input"])
+
+    /// A label that is only a secret word or a secret phrase (with optional trailing UI container
+    /// words such as "field", "text field", "bar", or "box"). A longer control such as "Change
+    /// password" or "Password settings" is not this, so a point at that button can still land.
     private static func isBareSecret(_ label: String) -> Bool {
-        let words = tokens(label)
+        var words = tokens(label)
+        guard !words.isEmpty else { return false }
+        if words.count >= 2, let last = words.last, secretContainerNouns.contains(last) {
+            words.removeLast()
+            if words.count >= 2, words.last == "text" {
+                words.removeLast()
+            }
+        }
         let phrase = words.joined(separator: " ")
         if DriveStep.secretPhrases.contains(phrase) { return true }
         return !words.isEmpty && words.allSatisfy { DriveStep.secretWords.contains($0) }

@@ -52,9 +52,9 @@ public enum PresentPointMapping {
     }
 
     public static func ringTolerancePoints(for shot: ScreenShot) -> Double {
-        let scale = shot.displayFrame.width > 0
+        let ratio = shot.displayFrame.width > 0
             ? Double(shot.pixelWidth) / shot.displayFrame.width
             : 1
-        return PresentTolerance.ringPoints(scale: scale, pixelWidth: shot.pixelWidth)
+        return PresentTolerance.ringPoints(scale: max(1, ratio), pixelWidth: shot.pixelWidth)
     }
 }

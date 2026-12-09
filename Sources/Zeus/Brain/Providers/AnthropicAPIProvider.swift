@@ -17,7 +17,7 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
     }
 
     let id: ProviderID = .anthropicAPI
-    let capabilities: ProviderCapabilities = [.streaming]
+    let capabilities: ProviderCapabilities = [.images, .streaming]
 
     private static let version = "2023-06-01"
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
@@ -65,12 +65,6 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                 continuation.finish(throwing: ProviderError.noKey)
                 return
             }
-            var messages: [[String: String]] = []
-            for exchange in request.history.suffix(6) {
-                messages.append(["role": "user", "content": exchange.user])
-                messages.append(["role": "assistant", "content": exchange.assistant])
-            }
-            messages.append(["role": "user", "content": request.transcript])
             let fastModel = ModelCap.httpModel(.anthropic, tier: .fast) ?? "claude-haiku-4-5"
             let deepModel = ModelCap.httpModel(.anthropic, tier: .deep) ?? "claude-sonnet-4-5"
             // Deep answers keep one plain try on Sonnet; spoken answers try the lean Haiku first.
@@ -79,22 +73,35 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                 : AnthropicVoiceBody.fastAttempts(current: fastModel)
             let timeout: TimeInterval = request.deep ? 45 : (request.firstTextBudget ?? 45)
             let maxTokens = request.deep ? 1024 : 512
-            let finalMessages = messages
-            let system = ScreenSightNote.textOnlySystemPrompt(for: request)
-            func makeRequest(model: String, lean: Bool) -> URLRequest? {
-                let body = AnthropicVoiceBody.make(model: model, system: system, messages: finalMessages, maxTokens: maxTokens, lean: lean)
-                guard JSONSerialization.isValidJSONObject(body), let payload = try? JSONSerialization.data(withJSONObject: body) else { return nil }
-                var urlRequest = URLRequest(url: Self.endpoint, timeoutInterval: timeout)
-                urlRequest.httpMethod = "POST"
-                urlRequest.httpBody = payload
-                urlRequest.setValue(key, forHTTPHeaderField: "x-api-key")
-                urlRequest.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
-                urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
-                return urlRequest
-            }
 
             let started = Date()
             let task = Task {
+                var messages: [[String: Any]] = []
+                for exchange in request.history.suffix(6) {
+                    messages.append(["role": "user", "content": exchange.user])
+                    messages.append(["role": "assistant", "content": exchange.assistant])
+                }
+                let hasContext = !request.screenshots.isEmpty || request.axSummary != nil
+                    || request.activeTab != nil || request.screenReason != nil || request.firstTextBudget != nil
+                let userText = hasContext ? ZeusPrompt.userText(for: request, includeHistory: false) : request.transcript
+                let userContent = AnthropicVoiceBody.userContent(text: userText, screenshots: request.screenshots)
+                messages.append(["role": "user", "content": userContent])
+                let system = request.systemPrompt
+
+                func makeRequest(model: String, lean: Bool) -> URLRequest? {
+                    let body = AnthropicVoiceBody.make(model: model, system: system, contentMessages: messages,
+                                                       maxTokens: maxTokens, lean: lean)
+                    guard JSONSerialization.isValidJSONObject(body),
+                          let payload = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+                    var urlRequest = URLRequest(url: Self.endpoint, timeoutInterval: timeout)
+                    urlRequest.httpMethod = "POST"
+                    urlRequest.httpBody = payload
+                    urlRequest.setValue(key, forHTTPHeaderField: "x-api-key")
+                    urlRequest.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
+                    urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
+                    return urlRequest
+                }
+
                 var firstTokenLogged = false
                 var sawText = false
                 var sawStop = false

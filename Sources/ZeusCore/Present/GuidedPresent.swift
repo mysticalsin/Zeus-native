@@ -33,17 +33,19 @@ public enum GuidedPresent {
     public static func resolve(
         step: Walkthrough.Step,
         shots: [ScreenShot],
-        snapshot: AXSnapshot?
+        snapshot: AXSnapshot?,
+        fallbackDisplays: [DisplayMap] = []
     ) -> ResolvedTarget? {
-        let mapper = PresentPointMapping.mapper(from: shots)
+        let displays = shots.isEmpty ? fallbackDisplays : PresentPointMapping.displays(from: shots)
+        let mapper = ScreenCoordinateMapper(displays: displays)
         let wait = step.waitForClick
         let named = step.screen ?? step.target?.screen
-        if let named, PresentScreenIndex.offset(screen: named, count: shots.count) == nil {
+        if let named, PresentScreenIndex.offset(screen: named, count: displays.count) == nil {
             return nil
         }
         if let label = step.targetLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty,
            let snapshot,
-           let resolved = accessibilityTarget(label: label, snapshot: snapshot, mapper: mapper, shots: shots,
+           let resolved = accessibilityTarget(label: label, snapshot: snapshot, mapper: mapper, displays: displays,
                                               named: named, wait: wait) {
             return resolved
         }
@@ -96,11 +98,19 @@ public enum GuidedPresent {
         }
     }
 
+    public static func displayFrames(from displays: [DisplayMap]) -> [WalkthroughStepDisplay.Frame] {
+        displays.map { display in
+            WalkthroughStepDisplay.Frame(id: display.id,
+                                         minX: Double(display.frame.minX), minY: Double(display.frame.minY),
+                                         maxX: Double(display.frame.maxX), maxY: Double(display.frame.maxY))
+        }
+    }
+
     private static func accessibilityTarget(
         label: String,
         snapshot: AXSnapshot,
         mapper: ScreenCoordinateMapper,
-        shots: [ScreenShot],
+        displays: [DisplayMap],
         named: Int?,
         wait: Bool
     ) -> ResolvedTarget? {
@@ -125,7 +135,7 @@ public enum GuidedPresent {
         let matches = located.map { WalkthroughLabelMatch(displayID: $0.displayID, exact: $0.exact) }
         guard let index = WalkthroughDisplayAdvance.chosenIndex(matches, namedDisplay: named) else { return nil }
         let pick = located[index]
-        guard let frame = PresentPointMapping.displays(from: shots).first(where: { $0.id == pick.displayID })?.frame,
+        guard let frame = displays.first(where: { $0.id == pick.displayID })?.frame,
               let elementLabel = pick.element.label?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         return ResolvedTarget(
             screenPoint: pick.center,

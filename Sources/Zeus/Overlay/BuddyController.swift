@@ -46,6 +46,7 @@ final class BuddyController: NSObject {
         var label: CompanionPointingLabel
         var holdUntil: CFTimeInterval?
         var returnAt: CFTimeInterval?
+        var holdIndefinitely: Bool = false
     }
 
     private var flight: ActiveFlight?
@@ -90,9 +91,11 @@ final class BuddyController: NSObject {
         let dismiss: (NSEvent) -> Void = { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // Walkthrough steps own their ring until the step advances or is cancelled.
+                if self.pointing?.holdIndefinitely == true { return }
                 // A left click while the bolt is showing belongs to the guide. That monitor
                 // advances a hit and keeps a miss on the same step.
-                if event.type == .leftMouseDown, self.model.mode == .pointing { return }
+                if event.type == .leftMouseDown, self.model.mode == .pointing || self.model.mode == .flying { return }
                 self.clearRing()
             }
         }
@@ -219,7 +222,8 @@ final class BuddyController: NSObject {
 
     private func applyVisibility(animated: Bool = true) {
         let now = Date()
-        let target: CGFloat = (hiddenForPanel || !visibility.isVisible(at: now)) ? 0 : 1
+        let holdingGuide = pointing?.holdIndefinitely == true || model.ringFrame != nil
+        let target: CGFloat = (hiddenForPanel || (!visibility.isVisible(at: now) && !holdingGuide)) ? 0 : 1
         if target != shownAlpha {
             shownAlpha = target
             // A hidden buddy leaves the screen: an invisible full-screen window at the screen-saver level made the
@@ -353,9 +357,9 @@ final class BuddyController: NSObject {
     private var pointingClickMonitors: [Any] = []
     private var headlessPointingReset: Task<Void, Never>?
 
-    private func scheduleHeadlessPointingFallbackIfNeeded() {
+    private func scheduleHeadlessPointingFallbackIfNeeded(holdRing: Bool = false) {
         headlessPointingReset?.cancel()
-        guard displayLink == nil else { return }
+        guard displayLink == nil, !holdRing else { return }
         headlessPointingReset = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled, let self, self.displayLink == nil else { return }
@@ -366,17 +370,19 @@ final class BuddyController: NSObject {
     /// Fly to `point` (global AppKit coordinates) and ring it. An accessibility frame that contains
     /// the point wins, so the ring hugs that control. A point between controls keeps the coordinate.
     /// An explicit ring is drawn as given. Decorative: this does not move the system pointer.
-    func point(to point: CGPoint, label: String, ring explicitRing: CGRect? = nil) {
-        guard CompanionSpring.tracksPointer(showPolicy) else { return }
+    /// Set `holdRing: true` for guided walkthrough steps so the ring stays visible until the step advances.
+    func point(to point: CGPoint, label: String, ring explicitRing: CGRect? = nil, holdRing: Bool = false) {
+        // Explicit guidance rings (walkthroughs, spoken pointing) still display even when the idle buddy is hidden.
+        guard CompanionSpring.tracksPointer(showPolicy) || holdRing || explicitRing != nil else { return }
         wake()
         resetPointing()
         startPointingClickMonitor()
         AvatarStatus.shared.set(\.turn, .pointing)
-        scheduleHeadlessPointingFallbackIfNeeded()
+        scheduleHeadlessPointingFallbackIfNeeded(holdRing: holdRing)
         if let explicitRing, explicitRing.width > 0, explicitRing.height > 0 {
             let center = CGPoint(x: explicitRing.midX, y: explicitRing.midY)
             let curve = VisualFlight.plan(from: model.position, to: center, reducedMotion: Motion.reduced)
-            launch(curve, label: label, ring: explicitRing)
+            launch(curve, label: label, ring: explicitRing, holdRing: holdRing)
             return
         }
         let mapper = presentMapper()
@@ -386,12 +392,12 @@ final class BuddyController: NSObject {
            let plan = ShowMeWhere.plan(from: model.position, axFrame: frame, displayID: display.id, mapper: mapper, label: label, reducedMotion: Motion.reduced),
            let screenRect = mapper.convert(plan.ring.frame, from: .overlay, to: .screen, context: MapContext(displayID: display.id)) {
             let curve = VisualFlight.plan(from: model.position, to: plan.screenTarget, reducedMotion: Motion.reduced)
-            launch(curve, label: label, ring: screenRect)
+            launch(curve, label: label, ring: screenRect, holdRing: holdRing)
             return
         }
         let target = clampedToScreen(point)
         let curve = VisualFlight.plan(from: model.position, to: target, reducedMotion: Motion.reduced)
-        launch(curve, label: label, ring: CGRect(x: target.x - 22, y: target.y - 22, width: 44, height: 44))
+        launch(curve, label: label, ring: CGRect(x: target.x - 22, y: target.y - 22, width: 44, height: 44), holdRing: holdRing)
     }
 
     /// The companion's flight and label only. The pointing assistant draws its own ring from the
@@ -413,13 +419,15 @@ final class BuddyController: NSObject {
         return began
     }
 
-    private func launch(_ curve: CompanionFlight, label: String, ring rect: CGRect) {
+    private func launch(_ curve: CompanionFlight, label: String, ring rect: CGRect, holdRing: Bool = false) {
         flight = ActiveFlight(curve: curve, start: CACurrentMediaTime(), returning: false, mouseAtStart: NSEvent.mouseLocation)
         pointing = Pointing(target: curve.to,
-                            label: CompanionPointingLabel(text: label, beganAt: 0, reduceMotion: Motion.reduced))
+                            label: CompanionPointingLabel(text: label, beganAt: 0, reduceMotion: Motion.reduced),
+                            holdIndefinitely: holdRing)
         model.ringFrame = rect
         self.ring.show(TargetRing(displayID: 0, center: CGPoint(x: rect.midX, y: rect.midY), frame: rect, label: label))
         model.mode = .flying
+        applyVisibility()
     }
 
     /// A click while the companion is pointing. Return true when a guide consumed it.
@@ -434,7 +442,10 @@ final class BuddyController: NSObject {
         model.ringFrame = nil
         model.bubbleVisible = false
         pointing = nil
-        guard wasPointing else { return }
+        guard wasPointing else {
+            applyVisibility()
+            return
+        }
         let now = CACurrentMediaTime()
         if model.mode == .flying, let current = flight {
             let curve = current.curve.retarget(to: followTarget(), at: now - current.start)
@@ -541,7 +552,7 @@ final class BuddyController: NSObject {
         if var state = pointing {
             state.label = CompanionPointingLabel(text: state.label.text, beganAt: now, reduceMotion: Motion.reduced)
             model.bubbleText = state.label.visibleText
-            if state.label.isComplete { state.holdUntil = now + 3 }
+            if !state.holdIndefinitely, state.label.isComplete { state.holdUntil = now + 3 }
             pointing = state
         }
         model.bubbleVisible = true
@@ -559,16 +570,20 @@ final class BuddyController: NSObject {
             state.label.advance(at: now, reduceMotion: Motion.reduced, characterDelay: Double.random(in: 0.03...0.06))
             model.bubbleText = state.label.visibleText
         }
-        if state.label.isComplete, state.holdUntil == nil {
-            state.holdUntil = now + 3
-        } else if let hold = state.holdUntil, now >= hold, state.returnAt == nil {
-            model.bubbleVisible = false
-            state.returnAt = now + 0.5
-        } else if let returnAt = state.returnAt, now >= returnAt {
-            pointing = nil
-            startReturn(now: now)
-            onPointingReturnedHome?()
-            return
+        if !state.holdIndefinitely {
+            if state.label.isComplete, state.holdUntil == nil {
+                state.holdUntil = now + 3
+            } else if let hold = state.holdUntil, now >= hold, state.returnAt == nil {
+                model.bubbleVisible = false
+                state.returnAt = now + 0.5
+            } else if let returnAt = state.returnAt, now >= returnAt {
+                pointing = nil
+                startReturn(now: now)
+                onPointingReturnedHome?()
+                return
+            }
+        } else if state.label.isComplete, strikeStart == nil {
+            displayLink?.isPaused = true
         }
         pointing = state
     }
@@ -610,15 +625,20 @@ final class BuddyController: NSObject {
         model.walkthroughStepLabel = nil
         model.onWalkthroughActivate = nil
         model.ringFrame = nil
+        model.bubbleVisible = false
+        pointing = nil
+        stopPointingClickMonitor()
         ring.clearOnUserInput()
+        applyVisibility()
     }
 
     private func startPointingClickMonitor() {
         stopPointingClickMonitor()
         let handle: (NSEvent) -> Void = { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.model.mode == .pointing else { return }
+                guard let self, self.model.mode == .pointing || self.model.mode == .flying else { return }
                 if self.onPointingClick?(NSEvent.mouseLocation) == true { return }
+                if self.pointing?.holdIndefinitely == true { return }
                 self.clearRing()
                 self.stopPointingClickMonitor()
             }
@@ -659,7 +679,7 @@ final class BuddyController: NSObject {
             guard let id = screen.displayID else { return nil }
             return DisplayMap(id: Int(id), frame: screen.frame, scale: Double(screen.backingScaleFactor))
         }
-        let mainID = NSScreen.main?.displayID.map { Int($0) }
+        let mainID = NSScreen.screens.first?.displayID.map { Int($0) }
         return ScreenCoordinateMapper(displays: displays, mainDisplayID: mainID)
     }
 

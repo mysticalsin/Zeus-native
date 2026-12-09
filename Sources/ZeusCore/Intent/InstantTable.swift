@@ -52,6 +52,17 @@ public enum InstantTable {
         }
     }
 
+    /// True when the turn should stay text-only without screenshots. For `.page` routes,
+    /// only drop screenshots when actual page text was extracted (Chrome tab text); in Safari,
+    /// Preview, Slack, Figma, or Mail where `hasPageText` is false, keep screenshots so Zeus can still read it.
+    public static func needsPageTextOnly(route: InstantRoute, hasPageText: Bool) -> Bool {
+        switch route {
+        case .web: return true
+        case .page: return hasPageText
+        default: return false
+        }
+    }
+
     /// One line for `zeus debug brain-route`, with no model call.
     public static func describe(_ text: String, now: Date = Date(), timeZone: TimeZone = .current) -> String {
         switch route(text, now: now, timeZone: timeZone) {

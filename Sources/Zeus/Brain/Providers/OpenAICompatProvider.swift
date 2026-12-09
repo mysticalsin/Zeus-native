@@ -5,7 +5,7 @@ import ZeusCore
 /// A key, when one is set, is read from the Keychain and never logged.
 final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
     let id: ProviderID
-    let capabilities: ProviderCapabilities = [.streaming]
+    let capabilities: ProviderCapabilities
     let baseURL: URL
     let model: String
     let key: String?
@@ -16,6 +16,7 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
 
     init(id: ProviderID, baseURL: URL, model: String, key: String?, keepAlive: String?) {
         self.id = id
+        self.capabilities = id == .openAIAPI ? [.images, .streaming] : [.streaming]
         self.baseURL = baseURL
         self.model = model
         self.key = key
@@ -67,7 +68,8 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                 let started = Date()
                 var firstTokenLogged = false
                 do {
-                    let (bytes, response) = try await BrainHTTP.session.bytes(for: self.urlRequest(prompt: request.transcript, system: ScreenSightNote.textOnlySystemPrompt(for: request), maxTokens: request.deep ? 1024 : 512))
+                    let httpRequest = self.urlRequest(for: request, maxTokens: request.deep ? 1024 : 512)
+                    let (bytes, response) = try await BrainHTTP.session.bytes(for: httpRequest)
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()
                         for try await byte in bytes { data.append(byte); if data.count > 2048 { break } }
@@ -110,6 +112,31 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                 stored?.cancel()
             }
         }
+    }
+
+    private func urlRequest(for brainRequest: BrainRequest, maxTokens: Int) -> URLRequest {
+        let canSee = capabilities.contains(.images)
+        let system = canSee ? brainRequest.systemPrompt : ScreenSightNote.textOnlySystemPrompt(for: brainRequest)
+        let hasContext = !brainRequest.screenshots.isEmpty || brainRequest.axSummary != nil
+            || brainRequest.activeTab != nil || brainRequest.screenReason != nil || brainRequest.firstTextBudget != nil
+        let userText = (canSee && hasContext)
+            ? ZeusPrompt.userText(for: brainRequest, includeHistory: false)
+            : brainRequest.transcript
+        let messages = OpenAICompat.messages(
+            system: system,
+            history: brainRequest.history.suffix(6).map { ($0.user, $0.assistant) },
+            userText: userText,
+            jpegImages: canSee ? brainRequest.screenshots.map(\.jpegData) : []
+        )
+        let url = baseURL.appendingPathComponent("chat/completions")
+        let timeout: TimeInterval = id == .ollama ? 8 : (brainRequest.deep ? 45 : (brainRequest.firstTextBudget ?? 25))
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        let body = OpenAICompat.body(model: model, messages: messages, keepAlive: keepAlive, maxTokens: maxTokens)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return request
     }
 
     private func urlRequest(prompt: String, system: String?, maxTokens: Int) -> URLRequest {

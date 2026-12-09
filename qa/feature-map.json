@@ -8245,7 +8245,7 @@
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
-              "function": "theAnthropicApiEngineIsTextOnlySoItNeverDraws"
+              "function": "sightedEnginesIncludeClaudeAnthropicAPIAndOpenAIWhileBlindCLIsStayExcluded"
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
@@ -8297,7 +8297,7 @@
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
-              "function": "aTurnWithScreenshotsRacesOnlyTheEngineThatSeesThemAndHoldsTextEnginesBack"
+              "function": "aTurnWithScreenshotsRacesOnlySightedEnginesAndHoldsTextEnginesBack"
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
@@ -8321,7 +8321,7 @@
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
-              "function": "aNonSpokenLaunchNeverGetsScreenshotsEvenOnANewClaude"
+              "function": "aNonSpokenLaunchKeepsScreenshotsOnlyWhenNoSessionPersistenceIsSupported"
             },
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
@@ -8330,6 +8330,22 @@
             {
               "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
               "function": "aCopyCanChangeTheReasonAndDropTheImageFlag"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
+              "function": "claudeLaunchFlagDetectionSeparatesNoSessionPersistenceAndToolsFlag"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
+              "function": "drawAllowedPermitsDirectSightedAPIsWithoutLocalClaudeFlags"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
+              "function": "anthropicVoiceBodyEncodesMultimodalImageBlocksAndTextFallback"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
+              "function": "openAICompatEncodesHistoryAndHighDetailImageBlocks"
             }
           ]
         },

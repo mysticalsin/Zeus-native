@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Observation
 import ZeusCore
 
@@ -28,6 +29,10 @@ final class ChatModel {
     var speakChats: () -> Void = {}
     /// The conversation the in-flight answer belongs to.
     private(set) var sendingID: UUID?
+    /// Remembered non-Zeus app that was frontmost just before Chat activated.
+    private(set) var lastExternalAppName: String?
+    /// Explicit composer toggle to attach the current screen on the next Chat message.
+    var attachScreen = false
     /// Set by the app delegate; nil in snapshots and tests.
     var brain: BrainProvider?
     /// Opens (or brings forward) the floating window with the composer focused.
@@ -56,6 +61,11 @@ final class ChatModel {
         self.store = store
         conversations = store.all()
         currentID = conversations.first?.id
+    }
+
+    func rememberExternalApp(name: String?) {
+        guard let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty else { return }
+        lastExternalAppName = clean
     }
 
     var current: ChatConversation {
@@ -179,6 +189,7 @@ final class ChatModel {
         conversation.append(userMessage)
         if let spoken = InstantTable.spokenAnswer(for: text) {
             draft = ""
+            attachScreen = false
             conversation.append(ChatMessage(role: .assistant, text: spoken, engine: "local", engineReason: "Instant"))
             upsert(conversation)
             onExchangeFinished()
@@ -188,6 +199,7 @@ final class ChatModel {
             switch FastActions.shared.resolve(intent) {
             case .plan(let plan):
                 draft = ""
+                attachScreen = false
                 let ack = plan.ack ?? plan.summary
                 conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
@@ -196,6 +208,7 @@ final class ChatModel {
                 return
             case .ask(let question):
                 draft = ""
+                attachScreen = false
                 conversation.append(ChatMessage(role: .assistant, text: question, engine: "local", engineReason: "Instant"))
                 upsert(conversation)
                 onExchangeFinished()
@@ -204,15 +217,33 @@ final class ChatModel {
                 break
             }
         }
+        let taskKind = RouterTask.classify(text)
+        let wantsScreen = attachScreen
+            || (FeatureSettings.talkSeeScreen() && (ScreenAwareness.isScreenQuestion(text) || BrainTurnPrep.usesFrontContext(transcript: text)))
+        let screenPermitted = CGPreflightScreenCaptureAccess()
         // The router picks the engine for this kind of task (Settings › Intelligence).
         let (routed, decision) = RouterSettings.shared.provider(for: text, claude: brain)
         // `provider(for:)` falls back to Claude when the picked CLI isn't installed: label the engine that really answers.
         let picked = decision.engine
         let fellBack = picked != nil && picked != .claude && RouterSettings.shared.installed[picked!] == nil
         let answering = fellBack ? RouterEngine.claude : picked
-        let reply = ChatMessage(role: .assistant, text: "", engine: answering?.rawValue,
-                                engineReason: fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason)
-        guard let brain = routed else {
+        var selectedProvider = routed
+        var replyEngine = answering?.rawValue
+        var replyReason = fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason
+        // Only upgrade text-only cloud CLIs when attaching the screen. Never send .privateLocal or Ollama turns off-device.
+        let keepsLocal = taskKind == .privateLocal || answering == .ollama || routed?.id == .ollama
+        if wantsScreen, screenPermitted, !keepsLocal, let routed, !routed.capabilities.contains(.images) {
+            let upgraded = Self.preferredSightedChatProvider(fallback: routed, appClaude: brain)
+            selectedProvider = upgraded.provider
+            if let upgradedEngine = upgraded.engine {
+                replyEngine = upgradedEngine
+            }
+            if let upgradedReason = upgraded.reason {
+                replyReason = upgradedReason
+            }
+        }
+        let reply = ChatMessage(role: .assistant, text: "", engine: replyEngine, engineReason: replyReason)
+        guard let brain = selectedProvider else {
             let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
             conversation.messages.removeAll { $0.id == userMessage.id }
             conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
@@ -223,15 +254,54 @@ final class ChatModel {
         conversation.append(reply)
         upsert(conversation)
         draft = ""
+        attachScreen = false
         activeBrain = brain
         let turn = UUID()
         self.turn = turn
         isSending = true
         sendingID = conversation.id
-        let request = BrainRequest(turn: turn, transcript: text, axSummary: VoiceTurnController.context(),
-                                   history: history, systemPrompt: ChatPrompt.system)
+        let frontName = NSWorkspace.shared.frontmostApplication?.localizedName
+        let externalApp: String?
+        if let frontName, !frontName.isEmpty, !frontName.localizedCaseInsensitiveContains("Zeus") {
+            externalApp = frontName
+        } else {
+            externalApp = lastExternalAppName
+        }
+        let baseContext = Self.chatContext(externalApp: externalApp)
         let id = conversation.id
         sendTask = Task { [weak self] in
+            var shots: [ScreenShot] = []
+            var screenReason: ScreenSightReason?
+            if wantsScreen {
+                if screenPermitted {
+                    let outcome = await ScreenCapture.captureAllDetailed()
+                    guard !Task.isCancelled, self?.turn == turn else { return }
+                    shots = outcome.shots
+                    if shots.isEmpty {
+                        screenReason = outcome.permissionDenied ? .permissionOff : .notCaptured
+                    }
+                } else {
+                    screenReason = .permissionOff
+                }
+            }
+            let activeTab: TabContext?
+            if wantsScreen, externalApp?.localizedCaseInsensitiveContains("Chrome") == true {
+                activeTab = await ChromeBridge.activeTab(elements: true)
+                guard !Task.isCancelled, self?.turn == turn else { return }
+            } else {
+                activeTab = nil
+            }
+            let request = BrainRequest(
+                turn: turn,
+                transcript: text,
+                screenshots: shots,
+                axSummary: baseContext,
+                activeTab: activeTab,
+                history: history,
+                systemPrompt: ChatPrompt.system,
+                carriesDrawImage: !shots.isEmpty,
+                screenReason: screenReason
+            )
             var parser = ZeusTagStreamParser()
             var written = ""
             func absorb(_ outputs: [ZeusTagStreamParser.Output]) {
@@ -279,6 +349,33 @@ final class ChatModel {
         }
     }
 
+    private static func preferredSightedChatProvider(
+        fallback: BrainProvider,
+        appClaude: BrainProvider?
+    ) -> (provider: BrainProvider, engine: String?, reason: String?) {
+        if AnthropicAPIProvider.hasKey {
+            return (AnthropicAPIProvider(), "anthropic-api", "Used Claude API so Zeus could see your screen.")
+        }
+        if let key = Keychain.get(AssistantAccount.Provider.openAI.account), !key.isEmpty,
+           let model = ModelCap.httpModel(.openAI, tier: .fast) {
+            return (OpenAICompatProvider.openAI(model: model, key: key), "openai", "Used OpenAI so Zeus could see your screen.")
+        }
+        if let appClaude, appClaude.capabilities.contains(.images) {
+            return (appClaude, RouterEngine.claude.rawValue, "Used Claude so Zeus could see your screen.")
+        }
+        return (fallback, nil, nil)
+    }
+
+    private static func chatContext(externalApp: String?) -> String {
+        let base = VoiceTurnController.context()
+        guard let externalApp, !externalApp.isEmpty else { return base }
+        let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        if front.localizedCaseInsensitiveContains("Zeus") {
+            return "\(externalApp) (behind Zeus Chat). \(base)"
+        }
+        return base
+    }
+
     /// A finished exchange that happened elsewhere (a research report, say) saved as its own chat,
     /// so it shows up in the notch Chat tab and the floating window.
     func recordExchange(user: String, assistant: String, engine: String? = nil) {
@@ -316,8 +413,10 @@ enum ChatPrompt {
     static func system(personality: ZeusPersonality) -> String { """
     You are ZEUS, an assistant that lives on Tony's Mac. This conversation is typed in the ZEUS \
     chat window, not spoken. Answer in text: be direct and useful, use short Markdown (bold, \
-    lists, inline code) when it helps, and answer in the language Tony wrote in. Do not use \
-    [POINT], [HIGHLIGHT] or [ACTION] tags here; there is no screen pointing in chat.
+    lists, inline code) when it helps, and answer in the language Tony wrote in. When screenshots \
+    of Tony's screen are attached, inspect them directly and answer about what you see; if none \
+    are attached and Tony asks about his screen, say plainly that you cannot see the screen right \
+    now. Do not use [POINT], [HIGHLIGHT] or [ACTION] tags in typed chat replies.
 
     \(ZeusPersona.instructions(for: personality))
     In chat, length follows the question; the manner stays.

@@ -63,7 +63,11 @@ final class VoiceTurnController {
 
     /// Tests only: the engines a turn races, in place of the router's choice.
     /// Whether the launched `claude` keeps screenshots out of the saved session (so it is sent them). Tests set it.
-    var supportsNoSessionPersistence: () -> Bool = { ClaudeFlags.supportsSafeMode }
+    var supportsNoSessionPersistence: () -> Bool = { ClaudeFlags.supportsNoSessionPersistence }
+
+    private var pressCaptureAt: Date?
+    private var pressCaptureMouse: CGPoint?
+    private var pressCaptureAppPID: pid_t?
 
     var engineCandidatesOverride: (() -> [(engine: BrainEngineID, id: String, provider: BrainProvider)])?
 
@@ -255,7 +259,10 @@ final class VoiceTurnController {
     /// After the words sit still for 0.7 s, start the fastest brain. Commands stay on the instant path.
     private func armAhead(_ text: String) {
         ahead.partial(text) { [weak self] utterance, _ in
-            guard let self, AheadBrain.canStart(utterance) else { return }
+            guard let self,
+                  AheadBrain.canStart(utterance),
+                  !BrainTurnPrep.usesFrontContext(transcript: utterance),
+                  !ScreenAwareness.isScreenQuestion(utterance) else { return }
             // Same privacy rule and provider choice as the real turn, applied before any provider exists.
             // The speculative run is a fast-tier engine launched lean, never a full CLI setup.
             let task = RouterTask.classify(utterance)
@@ -289,7 +296,8 @@ final class VoiceTurnController {
         currentTurn = turn
         defer { if currentTurn == turn { currentTurn = nil } }
         return await runTurn(transcript: transcript, screenshots: screenshots, activeTab: nil, turn: turn, deep: false,
-                             speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen)
+                             speak: true, awaitActions: false, replay: replay, replaySawScreen: replaySawScreen,
+                             allowLazyCapture: false)
     }
 
     /// Hides the marks of the last answer. A turn that never drew makes no presenter call.
@@ -514,6 +522,9 @@ final class VoiceTurnController {
         buddy.listen()
         publishMicLevel(nil)
         // Screens are captured while you talk, so the answer isn't waiting on them.
+        pressCaptureAt = Date()
+        pressCaptureMouse = NSEvent.mouseLocation
+        pressCaptureAppPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         screenshotsTask = Task { await seams.captureScreens() }
         // With Chrome in front, the extension reads the page you're looking at.
         let chromeInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
@@ -540,6 +551,25 @@ final class VoiceTurnController {
         seams.duckEnd()
         handsFreeTask?.cancel()
         handsFreeTask = nil
+        // If the user moved the pointer while talking, switched apps, or spoke for more than 2.5 s,
+        // refresh the screenshot and active tab in parallel with STT finalization so what Zeus sees matches release.
+        if seams.warmsOnPress {
+            let now = Date()
+            let nowMouse = NSEvent.mouseLocation
+            let nowPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let movedFar = pressCaptureMouse.map { hypot(nowMouse.x - $0.x, nowMouse.y - $0.y) > 80 } ?? false
+            let appSwitched = pressCaptureAppPID != nil && nowPID != pressCaptureAppPID
+            let staleCapture = pressCaptureAt.map { now.timeIntervalSince($0) > 2.5 } ?? false
+            if movedFar || appSwitched || staleCapture {
+                screenshotsTask?.cancel()
+                screenshotsTask = Task { await seams.captureScreens() }
+                if appSwitched || staleCapture {
+                    tabTask?.cancel()
+                    let chromeNow = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
+                    tabTask = chromeNow ? Task { await ChromeBridge.activeTab(elements: true) } : nil
+                }
+            }
+        }
         buddy.think()
         let run = turnRun.begin()
         turnTask = Task {
@@ -734,8 +764,8 @@ final class VoiceTurnController {
         currentTurn = turn
         defer { if currentTurn == turn { currentTurn = nil } }
         var screenshots: [ScreenShot] = []
-        if ScreenAwareness.isScreenQuestion(text) {
-            screenshots = await ScreenCapture.captureAll()
+        if !CLIAccess.turnRestricted, seeScreenConsent() || drawConsent() || ScreenAwareness.isScreenQuestion(text) {
+            screenshots = await seams.captureScreens()
         }
         guard currentTurn == turn, !Task.isCancelled else {
             return TurnResult(cancelled: true)
@@ -753,8 +783,10 @@ final class VoiceTurnController {
         currentTurn = turn
         defer { if currentTurn == turn { currentTurn = nil } }
         beginFinishChimeReply(turn)
-        let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: nil, turn: turn,
-                                   deep: false, speak: true, awaitActions: false)
+        let chromeInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
+        let activeTab = chromeInFront ? chrome.prepare(await ChromeBridge.activeTab(elements: true)) : nil
+        let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: activeTab, turn: turn,
+                                   deep: false, speak: true, awaitActions: false, forceSeeScreen: true)
         return result
     }
 
@@ -957,21 +989,31 @@ final class VoiceTurnController {
         }
         if case .mixed(let command, let rest) = route {
             _ = await understand(command, finalAt: finalAt, speak: speak)
-            return await runTurn(transcript: rest, screenshots: [], activeTab: activeTab, turn: turn,
-                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
+            let mixedShots: [ScreenShot]
+            if loadCaptures {
+                mixedShots = await screenshotsTask?.value ?? []
+            } else {
+                mixedShots = screenshots
+            }
+            let mixedTab = loadCaptures ? chrome.prepare(await tabTask?.value) : activeTab
+            return await runTurn(transcript: rest, screenshots: mixedShots, activeTab: mixedTab, turn: turn,
+                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: false)
         }
         if case .web(let query) = route, let url = URL(string: query), let page = await PageFetch.text(from: url) {
             let told = "Page text:\n\(page)\n\n\(transcript)"
             return await runTurn(transcript: told, screenshots: [], activeTab: activeTab, turn: turn,
                                  deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
         }
-        // An explain request is words plus a drawing plan. Drop any speculative model run first.
+        // Explain, screen, front-context, and pointing asks must not be answered by a blind speculative run.
         if ExplainShowcase.blocksModelRace(transcript)
             || VoiceVisualExplainRouter.handles(transcript)
             || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript)
             || WhiteboardExplainProtocol.shouldContinueVisualExplain(
                 transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
-            ) {
+            )
+            || ScreenAwareness.isScreenQuestion(transcript)
+            || BrainTurnPrep.usesFrontContext(transcript: transcript)
+            || SpokenPointingAsk.blocksModel(transcript) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -980,19 +1022,20 @@ final class VoiceTurnController {
                                  pageText: !InstantTable.allowsScreenshots(route))
         }
         if let handled = await understand(transcript, finalAt: finalAt, speak: speak) { return handled }
+        let tab: TabContext? = loadCaptures ? chrome.prepare(await tabTask?.value) : activeTab
+        let hasPageText = !(tab?.text?.isEmpty ?? true) || !(tab?.extract?.isEmpty ?? true)
+        let pageTextOnly = InstantTable.needsPageTextOnly(route: route, hasPageText: hasPageText)
         let shots: [ScreenShot]
-        let tab: TabContext?
-        if loadCaptures {
-            let captured = await screenshotsTask?.value ?? []
-            shots = InstantTable.allowsScreenshots(route) ? captured : []
-            tab = chrome.prepare(await tabTask?.value)
+        if pageTextOnly {
+            shots = []
+        } else if loadCaptures {
+            shots = await screenshotsTask?.value ?? []
         } else {
-            shots = InstantTable.allowsScreenshots(route) ? screenshots : []
-            tab = activeTab
+            shots = screenshots
         }
         return await runTurn(transcript: transcript, screenshots: shots, activeTab: tab, turn: turn,
                              deep: deep, speak: speak, awaitActions: awaitActions,
-                             pageText: !InstantTable.allowsScreenshots(route))
+                             pageText: pageTextOnly)
     }
 
     private func speakInstant(_ answer: String, transcript: String, speak: Bool) -> TurnResult {
@@ -1263,7 +1306,10 @@ final class VoiceTurnController {
                 return visual
             }
         }
-        if VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
+        let liveScreenOrWalkthrough = ScreenAwareness.isScreenQuestion(transcript)
+            || WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk(transcript)
+        if !liveScreenOrWalkthrough,
+           VoiceVisualExplainRouter.handles(transcript) || ExplainShowcase.plan(for: transcript) != nil {
             let placed = await explainOverlayPlacement(for: transcript)
             if let placed, placed.anchored, let revision = placed.captureRevision {
                 return presentExplain(placed.shown(at: revision), transcript: transcript, speak: speak)
@@ -1878,11 +1924,20 @@ final class VoiceTurnController {
     private func runVisualExplainTurn(transcript: String, speak: Bool, continuing: Bool = false) async -> TurnResult? {
         guard !TopBarStyle.isSnapshot else { return nil }
         let taskKind = RouterTask.classify(transcript)
+        let restricted = CLIAccess.turnRestricted
+        let referencesScreen = ScreenAwareness.isScreenQuestion(transcript)
+            || BrainTurnPrep.usesFrontContext(transcript: transcript)
+        var visualShots: [ScreenShot] = []
+        if !restricted, referencesScreen, seeScreenConsent(), screenPermission() {
+            if let captured = await screenshotsTask?.value, !captured.isEmpty {
+                visualShots = Array(captured.prefix(1))
+            }
+        }
         let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
             claude: brain,
-            preferAppClaude: false
+            preferAppClaude: !visualShots.isEmpty
         )
         let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
         guard !ordered.isEmpty else { return nil }
@@ -1890,25 +1945,33 @@ final class VoiceTurnController {
         let fastSet = Set(FastTier.fastRace(order: ordered.map(\.engine), ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
         var raced = ordered.filter { fastSet.contains($0.engine) }
         if raced.isEmpty { raced = Array(ordered.prefix(2)) }
+        let visualGroups = TalkSightPolicy.raceGroups(ids: raced.map(\.id), carriesImages: !visualShots.isEmpty)
+        let visualRaced = raced.filter { visualGroups.primary.contains($0.id) }
+        let finalTiers = visualRaced.isEmpty ? raced : visualRaced
 
         let priorTitle = continuing ? WhiteboardExplainPresenter.shared.activeTitle : nil
         let priorMarks = continuing ? WhiteboardExplainPresenter.shared.activeMarkSummaries() : []
+        let screenHint = (restricted || !referencesScreen) ? nil : Self.context(controls: false)
         let system = WhiteboardExplainProtocol.systemPrompt(
             for: transcript,
+            screenHint: screenHint,
             continuingTitle: priorTitle,
             existingMarks: priorMarks
         )
         let turnID = currentTurn ?? UUID()
+        // Keep axSummary and firstTextBudget nil when no screenshot rides the NDJSON request so API providers
+        // send the raw transcript instead of wrapping it with ZeusPrompt's "Use [POINT:none]." suffix.
         let request = BrainRequest(
             turn: turnID,
             transcript: transcript,
-            screenshots: [],
+            screenshots: visualShots,
             axSummary: nil,
             activeTab: nil,
             history: [],
             systemPrompt: system,
             deep: false,
-            carriesDrawImage: false,
+            firstTextBudget: visualShots.isEmpty ? nil : 18,
+            carriesDrawImage: !visualShots.isEmpty,
             screenReason: nil
         )
 
@@ -1920,8 +1983,8 @@ final class VoiceTurnController {
         var winnerID: String?
 
         let race = FastRaceRun(
-            tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
-            request: request.with(deep: false, firstTextBudget: 18),
+            tiers: finalTiers.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
+            request: request,
             deepTier: nil,
             deepReason: nil,
             callbacks: FastRaceRun.Callbacks(
@@ -2580,7 +2643,9 @@ final class VoiceTurnController {
                          pageText: Bool = false,
                          // The speculative run behind `replay` was started before the screenshots and the draw prompt
                          // were in hand, so its answer never draws (its coordinates would mean nothing).
-                         replaySawScreen: Bool = false) async -> TurnResult {
+                         replaySawScreen: Bool = false,
+                         forceSeeScreen: Bool = false,
+                         allowLazyCapture: Bool = true) async -> TurnResult {
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
         let agentStore = AgentStore()
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
@@ -2627,8 +2692,10 @@ final class VoiceTurnController {
         let includeFront = BrainTurnPrep.usesFrontContext(transcript: spokenTranscript)
         // A CLI turn without 'Allow command-line control': no screen, no window controls, no actions.
         let restricted = CLIAccess.turnRestricted
+        // Single AX walk per turn, keeping controls alongside Chrome activeTab and including Quartz bounds for grounding.
+        let axSummary = includeFront ? Self.context(controls: !restricted, includeFrames: true) : nil
         let awareness = ScreenAwareness.plan(transcript: spokenTranscript,
-                                             axSummary: includeFront ? Self.context(controls: !restricted) : nil,
+                                             axSummary: axSummary,
                                              tab: activeTab)
         if pageText {
             system += "\n\nAnswer from the page text you were given. Do not use a screenshot."
@@ -2639,14 +2706,16 @@ final class VoiceTurnController {
         let memoryBlock = UserMemoryPersistence.shared.load().promptBlock(for: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
-        if !restricted, !pageText, awareness.needsCapture, shots.isEmpty {
+        var attemptedLiveCapture = false
+        if allowLazyCapture, !restricted, !pageText, awareness.needsCapture, shots.isEmpty {
             guard !Task.isCancelled else { return TurnResult(cancelled: true) }
-            shots = await ScreenCapture.captureAll()
+            attemptedLiveCapture = seams.warmsOnPress
+            shots = await seams.captureScreens()
             guard !Task.isCancelled else { return TurnResult(cancelled: true) }
         }
         // Seeing the screen sends one image per display to the image-capable provider and keeps pixels even when window
         // text exists. Drawing marks is a separate consent: it cuts the request to the cursor display.
-        let seeScreen = seeScreenConsent(), drawConsented = drawConsent()
+        let seeScreen = forceSeeScreen || seeScreenConsent(), drawConsented = drawConsent()
         let sight = TalkSightPolicy.plan(
             seeScreen: seeScreen, drawConsent: drawConsented, restricted: restricted, pageRoute: pageText,
             textAnswersIt: awareness.preferPixels == false && !awareness.promptPrefix.isEmpty, captured: shots)
@@ -2661,9 +2730,11 @@ final class VoiceTurnController {
         var owesSightNotice = false
         if requestShots.isEmpty {
             if shots.isEmpty {
-                let granted = screenPermission()
+                let deniedByCapture = (attemptedLiveCapture || (allowLazyCapture && seams.warmsOnPress)) && ScreenCapture.lastPermissionDenied
+                let granted = screenPermission() && !deniedByCapture
                 screenReason = granted ? .notCaptured : .permissionOff
-                owesSightNotice = !granted && !restricted && !pageText && (seeScreen || drawConsented)
+                let wantsNotice = drawConsented || forceSeeScreen || ScreenAwareness.needsVisualSightNotice(transcript: spokenTranscript)
+                owesSightNotice = !granted && !restricted && !pageText && (seeScreen || drawConsented) && wantsNotice
             } else {
                 screenReason = .turnedOff // captured for POINT and drive, but seeing and drawing are both off
             }
@@ -2678,7 +2749,7 @@ final class VoiceTurnController {
             turn: turn,
             transcript: route?.request ?? transcript,
             screenshots: requestShots,
-            axSummary: includeFront ? Self.context(controls: activeTab == nil && !restricted) : nil,
+            axSummary: axSummary,
             activeTab: activeTab,
             history: history,
             systemPrompt: system,
@@ -3034,6 +3105,7 @@ final class VoiceTurnController {
             }
             if !pointed { buddy.idle() }
             if let notice = sightLine {
+                notch.topBar?.show(.permission("Screen Recording is off for Zeus.", pane: "Privacy_ScreenCapture"))
                 let speakNotice = speak && SettingsStore.shared.bool("voice.speakReplies")
                 if let visual = ScreenSightDraw.from(message: notice) {
                     showExplainPlan(visual, speak: speakNotice)
@@ -3123,8 +3195,8 @@ final class VoiceTurnController {
 
     /// Frontmost app and the local time, so "what time is it" and "this app" need no tools.
     /// The frontmost app, the time and, with `controls`, a fresh snapshot of the front window's
-    /// controls with refs a drive plan can aim at (Chrome sends its own page context instead).
-    static func context(controls: Bool = false) -> String {
+    /// controls with refs a drive plan can aim at.
+    static func context(controls: Bool = false, includeFrames: Bool = false) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -3132,7 +3204,7 @@ final class VoiceTurnController {
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown"
         let line = "\(app). Local time: \(formatter.string(from: Date())) (\(TimeZone.current.identifier))."
         guard controls, let snapshot = AXSnapshotter.shared.capture(budget: 0.2) else { return line }
-        return line + "\n" + snapshot.render(limit: 40)
+        return line + "\n" + snapshot.render(limit: 40, includeFrames: includeFrames)
     }
 
     private func globalPoint(x: Int, y: Int, screen: Int?, in shots: [ScreenShot]) -> CGPoint? {
@@ -3155,19 +3227,19 @@ final class VoiceTurnController {
         return ExplainOverlayCapture.place(request: transcript, reading: reading, consent: consent)
     }
 
-    /// A spoken "point at" or "show me" becomes one allowlisted guide. The bolt is drawn
-    /// whether or not captions or spoken replies are on. Speech uses the speak-replies setting.
-    /// A miss stays on this path: the model does not invent a point. A bare secret is not pointed at.
-    /// When the accessibility tree has no match, OCR lines are tried, and a ring ask still draws.
+    /// A spoken "point at" or "show me" tries instant local Accessibility and OCR matching first.
+    /// A bare secret is always refused locally and never sent to any model.
+    /// When local labels miss (for example an icon, chart, or semantic element) and Zeus can see the screen,
+    /// returns nil so the vision brain answers with live screenshots and exact coordinates.
     private func pointSpokenAsk(_ transcript: String, speak: Bool) async -> TurnResult? {
         guard SpokenPointingAsk.blocksModel(transcript) else { return nil }
+        if SpokenPointingAsk.held(transcript) == SpokenPointingAsk.secret {
+            return presentHeld(transcript, speak: speak)
+        }
         var sawLabels = false
         if let guide = accessibilityGuide(for: transcript, sawLabels: &sawLabels) {
             return presentPoint(spoken: guide.show.spoken, bolt: guide.show.bolt, ring: guide.ring,
                                 transcript: transcript, speak: speak)
-        }
-        if SpokenPointingAsk.held(transcript) == SpokenPointingAsk.secret {
-            return presentHeld(transcript, speak: speak)
         }
         if SpokenPointingAsk.isAsk(transcript) {
             let found = await ScreenTextFinder.frontDisplay()
@@ -3183,6 +3255,10 @@ final class VoiceTurnController {
         if PointingRingFallback.usesPointerRing(utterance: transcript, matched: false) {
             return presentPoint(spoken: PointingRingFallback.spoken, bolt: PointingRingFallback.bolt,
                                 ring: pointerRing(), transcript: transcript, speak: speak)
+        }
+        // Let the vision brain see the actual screen rather than circling the user's arbitrary cursor.
+        if seeScreenConsent(), screenPermission(), !CLIAccess.turnRestricted {
+            return nil
         }
         if PointingVisibleMiss.drawsAnyway(isPointAsk: SpokenPointingAsk.isAsk(transcript), sawLabels: sawLabels) {
             return presentPoint(spoken: PointingVisibleMiss.spoken, bolt: PointingVisibleMiss.bolt,
@@ -3263,7 +3339,7 @@ final class VoiceTurnController {
             return DisplayMap(id: Int(id), frame: screen.frame, scale: Double(screen.backingScaleFactor))
         }
         guard !displays.isEmpty else { return nil }
-        let mainID = NSScreen.main?.displayID.map { Int($0) }
+        let mainID = NSScreen.screens.first?.displayID.map { Int($0) }
         let mapper = ScreenCoordinateMapper(displays: displays, mainDisplayID: mainID)
         return mapper.convert(frame, from: .ax, to: .screen, context: MapContext())
     }

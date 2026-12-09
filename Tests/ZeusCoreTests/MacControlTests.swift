@@ -337,4 +337,22 @@ struct AXSnapshotTests {
         #expect(snapshot.render().contains("- securefield \"Password\" [s2:e1]"))
         #expect(!snapshot.render().contains("hunter2"))
     }
+
+    @Test func includeFramesAddsQuartzBoundsForRegularControlsOnly() {
+        let regular = AXSnapshotElement(role: "AXButton", label: "Export", frame: CGRect(x: 120.4, y: 44.6, width: 80.2, height: 28.1))
+        let secure = AXSnapshotElement(role: "AXTextField", subrole: "AXSecureTextField", label: "Password", value: "secret", frame: CGRect(x: 200, y: 300, width: 160, height: 24))
+        let sentinel = AXSnapshotElement(role: "AXButton", label: "Broken", frame: CGRect(x: 1e20, y: 0, width: 80, height: 24))
+        let snapshot = AXSnapshot(id: 4, app: "Preview", elements: [regular, secure, sentinel])
+
+        let withoutFrames = snapshot.render(includeFrames: false)
+        #expect(withoutFrames.contains("- button \"Export\" [s4:e1]"))
+        #expect(!withoutFrames.contains("@("))
+
+        let withFrames = snapshot.render(includeFrames: true)
+        #expect(withFrames.contains("- button \"Export\" [s4:e1] @(120,45,80,28)"))
+        #expect(withFrames.contains("- securefield \"Password\" [s4:e2]"))
+        #expect(withFrames.contains("- button \"Broken\" [s4:e3]"))
+        #expect(!withFrames.contains("@(200,300,160,24)"))
+        #expect(!withFrames.contains("secret"))
+    }
 }

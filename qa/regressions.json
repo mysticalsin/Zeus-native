@@ -7742,14 +7742,14 @@
     },
     {
       "id": "REG-875",
-      "failure": "The direct Anthropic API was treated as an engine that sees the screenshot, although it sends text only, so its drawing coordinates were guesses.",
+      "failure": "Text-only engines must never be treated as seeing screenshots or allowed to draw coordinates, while multimodal engines (Claude CLI, Anthropic API, OpenAI API) send real images.",
       "features": [
         "F11"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/TalkSightPolicyTests.swift",
-        "function": "theAnthropicApiEngineIsTextOnlySoItNeverDraws"
+        "function": "sightedEnginesIncludeClaudeAnthropicAPIAndOpenAIWhileBlindCLIsStayExcluded"
       }
     },
     {

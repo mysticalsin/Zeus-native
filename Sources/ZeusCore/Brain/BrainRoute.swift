@@ -144,11 +144,22 @@ public struct AheadBrain: Equatable, Sendable {
     /// Questions can start early. Commands, page reads, and "on screen" stay put so a dropped run cannot act or answer the wrong picture.
     /// An explain request is answered locally, so a speculative model run must not start.
     public static func canStart(_ text: String) -> Bool {
-        if ExplainShowcase.blocksModelRace(text) || VoiceVisualExplainRouter.handles(text) { return false }
+        if ExplainShowcase.blocksModelRace(text)
+            || VoiceVisualExplainRouter.handles(text)
+            || ScreenAwareness.isScreenQuestion(text)
+            || BrainTurnPrep.usesFrontContext(transcript: text)
+            || SpokenPointingAsk.blocksModel(text) {
+            return false
+        }
         switch InstantTable.route(text) {
         case .brain, .web:
             let key = FastIntent.key(text)
-            let screen = ["on screen", "this screen", "looking at", "over there", "this button", "this window"]
+            let screen = [
+                "on screen", "my screen", "the screen", "this screen",
+                "looking at", "over there", "right here",
+                "this button", "this window", "this error", "this page", "this code",
+                "fix this", "what wrong", "where do i", "how do i", "walk me through",
+            ]
             return !screen.contains { key.contains($0) }
         default:
             return false
@@ -165,6 +176,16 @@ public enum ClaudeLaunch {
     /// `--safe-mode` starts with every customization (hooks, plugins, MCP, CLAUDE.md) off. A spoken turn uses it.
     public static func supportsSafeMode(_ help: String) -> Bool {
         help.contains("--safe-mode")
+    }
+
+    /// `--no-session-persistence` keeps screenshots out of saved CLI session logs. `--safe-mode` implies it.
+    public static func supportsNoSessionPersistence(_ help: String) -> Bool {
+        help.contains("--no-session-persistence") || help.contains("--safe-mode")
+    }
+
+    /// `--tools ""` keeps a spoken turn off interactive tools even when `--safe-mode` is absent.
+    public static func supportsToolsFlag(_ help: String) -> Bool {
+        help.contains("--tools") || help.contains("--safe-mode")
     }
 }
 

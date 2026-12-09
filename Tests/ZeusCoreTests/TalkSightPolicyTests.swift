@@ -67,9 +67,12 @@ import Testing
         #expect(!p.sendsImages && p.keptCount == 0)
     }
 
-    @Test func theAnthropicApiEngineIsTextOnlySoItNeverDraws() {
+    @Test func sightedEnginesIncludeClaudeAnthropicAPIAndOpenAIWhileBlindCLIsStayExcluded() {
         #expect(TalkDrawPolicy.accepts(winner: "claude"))
-        #expect(!TalkDrawPolicy.accepts(winner: "anthropic-api"))
+        #expect(TalkDrawPolicy.accepts(winner: "anthropic-api"))
+        #expect(TalkDrawPolicy.accepts(winner: "openai"))
+        #expect(!TalkDrawPolicy.accepts(winner: "codex"))
+        #expect(!TalkDrawPolicy.accepts(winner: "ollama"))
     }
 
     @Test func seeScreenDefaultsOnAndIsSeparateFromDrawOnScreen() {
@@ -123,10 +126,10 @@ import Testing
 @Suite struct TalkSightRoutingPolicyTests {
     private let shot = ScreenShot(jpegData: Data([1]), label: "screen 1 of 1", pixelWidth: 10, pixelHeight: 10, displayFrame: .zero)
 
-    @Test func aTurnWithScreenshotsRacesOnlyTheEngineThatSeesThemAndHoldsTextEnginesBack() {
-        let groups = TalkSightPolicy.raceGroups(ids: ["anthropic-api", "claude", "codex"], carriesImages: true)
-        #expect(groups.primary == ["claude"])
-        #expect(groups.fallback == ["anthropic-api", "codex"])
+    @Test func aTurnWithScreenshotsRacesOnlySightedEnginesAndHoldsTextEnginesBack() {
+        let groups = TalkSightPolicy.raceGroups(ids: ["anthropic-api", "openai", "claude", "codex", "ollama"], carriesImages: true)
+        #expect(groups.primary == ["anthropic-api", "openai", "claude"])
+        #expect(groups.fallback == ["codex", "ollama"])
     }
 
     @Test func aTurnWithoutScreenshotsRacesEveryEngineTogether() {
@@ -135,13 +138,15 @@ import Testing
     }
 
     @Test func ifNoRacerCanSeeEveryoneRacesEvenWithScreenshots() {
-        let groups = TalkSightPolicy.raceGroups(ids: ["anthropic-api", "codex"], carriesImages: true)
-        #expect(groups.primary == ["anthropic-api", "codex"] && groups.fallback.isEmpty)
+        let groups = TalkSightPolicy.raceGroups(ids: ["ollama", "codex"], carriesImages: true)
+        #expect(groups.primary == ["ollama", "codex"] && groups.fallback.isEmpty)
     }
 
     @Test func theDeepFollowUpIsDroppedOnAScreenshotTurnUnlessItSeesTheScreen() {
-        #expect(TalkSightPolicy.keepsDeepTier(deepID: "anthropic-api", carriesImages: false))
-        #expect(!TalkSightPolicy.keepsDeepTier(deepID: "anthropic-api", carriesImages: true))
+        #expect(TalkSightPolicy.keepsDeepTier(deepID: "codex", carriesImages: false))
+        #expect(!TalkSightPolicy.keepsDeepTier(deepID: "codex", carriesImages: true))
+        #expect(TalkSightPolicy.keepsDeepTier(deepID: "anthropic-api", carriesImages: true))
+        #expect(TalkSightPolicy.keepsDeepTier(deepID: "openai", carriesImages: true))
         #expect(TalkSightPolicy.keepsDeepTier(deepID: "claude", carriesImages: true))
         #expect(!TalkSightPolicy.keepsDeepTier(deepID: nil, carriesImages: false))
     }
@@ -160,10 +165,12 @@ import Testing
         #expect(sent.screenshots.count == 1 && sent.carriesDrawImage && sent.screenReason == nil)
     }
 
-    @Test func aNonSpokenLaunchNeverGetsScreenshotsEvenOnANewClaude() {
+    @Test func aNonSpokenLaunchKeepsScreenshotsOnlyWhenNoSessionPersistenceIsSupported() {
         let request = BrainRequest(transcript: "x", screenshots: [shot], systemPrompt: "s")
-        let sent = TalkSightPolicy.launchRequest(request, voice: false, supportsNoSessionPersistence: true)
-        #expect(sent.screenshots.isEmpty && sent.screenReason == .imagesBlocked)
+        let privateSent = TalkSightPolicy.launchRequest(request, voice: false, supportsNoSessionPersistence: true)
+        #expect(privateSent.screenshots.count == 1 && privateSent.screenReason == nil)
+        let blocked = TalkSightPolicy.launchRequest(request, voice: false, supportsNoSessionPersistence: false)
+        #expect(blocked.screenshots.isEmpty && blocked.screenReason == .imagesBlocked)
         let none = BrainRequest(transcript: "x", systemPrompt: "s")
         #expect(TalkSightPolicy.launchRequest(none, voice: false, supportsNoSessionPersistence: false).screenReason == nil)
     }
@@ -238,5 +245,96 @@ import Testing
         var first = ScreenSightNotice(), second = ScreenSightNotice()
         #expect(first.take(permissionGranted: false) != nil)
         #expect(second.take(permissionGranted: false) != nil)
+    }
+}
+
+@Suite struct MultimodalVisionWireTests {
+    @Test func claudeLaunchFlagDetectionSeparatesNoSessionPersistenceAndToolsFlag() {
+        let modernHelp = "Usage: claude [options]\n  --strict-mcp-config\n  --no-session-persistence\n  --tools <tools>"
+        #expect(ClaudeLaunch.supportsStrictMCP(modernHelp))
+        #expect(ClaudeLaunch.supportsNoSessionPersistence(modernHelp))
+        #expect(ClaudeLaunch.supportsToolsFlag(modernHelp))
+
+        let olderHelp = "Usage: claude -p --strict-mcp-config"
+        #expect(ClaudeLaunch.supportsStrictMCP(olderHelp))
+        #expect(!ClaudeLaunch.supportsNoSessionPersistence(olderHelp))
+        #expect(!ClaudeLaunch.supportsToolsFlag(olderHelp))
+    }
+
+    @Test func drawAllowedPermitsDirectSightedAPIsWithoutLocalClaudeFlags() {
+        let shot = ScreenShot(jpegData: Data([1]), label: "screen 1 of 1", pixelWidth: 1280, pixelHeight: 800, displayFrame: .zero)
+        let drawRequest = BrainRequest(
+            transcript: "where is Export",
+            screenshots: [shot],
+            systemPrompt: "SYS",
+            firstTextBudget: 8,
+            carriesDrawImage: true
+        )
+        let noDrawRequest = BrainRequest(
+            transcript: "where is Export",
+            screenshots: [shot],
+            systemPrompt: "SYS",
+            firstTextBudget: 8,
+            carriesDrawImage: false
+        )
+        #expect(TalkSightPolicy.drawAllowed(winner: "anthropic-api", request: drawRequest, supportsNoSessionPersistence: false))
+        #expect(TalkSightPolicy.drawAllowed(winner: "openai", request: drawRequest, supportsNoSessionPersistence: false))
+        #expect(!TalkSightPolicy.drawAllowed(winner: "claude", request: drawRequest, supportsNoSessionPersistence: false))
+        #expect(TalkSightPolicy.drawAllowed(winner: "claude", request: drawRequest, supportsNoSessionPersistence: true))
+        #expect(!TalkSightPolicy.drawAllowed(winner: "codex", request: drawRequest, supportsNoSessionPersistence: true))
+        #expect(!TalkSightPolicy.drawAllowed(winner: "anthropic-api", request: noDrawRequest, supportsNoSessionPersistence: true))
+    }
+
+    @Test func anthropicVoiceBodyEncodesMultimodalImageBlocksAndTextFallback() throws {
+        let plain = AnthropicVoiceBody.userContent(text: "hello", screenshots: [])
+        #expect(plain as? String == "hello")
+
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let shot = ScreenShot(jpegData: jpeg, label: "screen 1 of 1", pixelWidth: 1920, pixelHeight: 1080, displayFrame: .zero)
+        let blocks = try #require(AnthropicVoiceBody.userContent(text: "what is this", screenshots: [shot]) as? [[String: Any]])
+        #expect(blocks.count == 2)
+        #expect(blocks[0]["type"] as? String == "text")
+        #expect(blocks[0]["text"] as? String == "what is this")
+        #expect(blocks[1]["type"] as? String == "image")
+        let source = try #require(blocks[1]["source"] as? [String: Any])
+        #expect(source["type"] as? String == "base64")
+        #expect(source["media_type"] as? String == "image/jpeg")
+        #expect(source["data"] as? String == jpeg.base64EncodedString())
+
+        let body = AnthropicVoiceBody.make(
+            model: "claude-haiku-4-5",
+            system: "SYS",
+            contentMessages: [["role": "user", "content": blocks]],
+            maxTokens: 512,
+            lean: true
+        )
+        #expect(JSONSerialization.isValidJSONObject(body))
+    }
+
+    @Test func openAICompatEncodesHistoryAndHighDetailImageBlocks() throws {
+        let plain = OpenAICompat.userContent(text: "hello", jpegImages: [])
+        #expect(plain as? String == "hello")
+
+        let jpeg = Data([0xFF, 0xD8, 0xAA, 0xBB])
+        let messages = OpenAICompat.messages(
+            system: "SYS",
+            history: [(user: "prev q", assistant: "prev a")],
+            userText: "what is on screen",
+            jpegImages: [jpeg]
+        )
+        #expect(messages.count == 4)
+        #expect(messages[0]["role"] as? String == "system")
+        #expect(messages[1]["role"] as? String == "user")
+        #expect(messages[2]["role"] as? String == "assistant")
+        let blocks = try #require(messages[3]["content"] as? [[String: Any]])
+        #expect(blocks.count == 2)
+        #expect(blocks[0]["type"] as? String == "text")
+        #expect(blocks[1]["type"] as? String == "image_url")
+        let imageURL = try #require(blocks[1]["image_url"] as? [String: Any])
+        #expect(imageURL["detail"] as? String == "high")
+        #expect(imageURL["url"] as? String == "data:image/jpeg;base64,\(jpeg.base64EncodedString())")
+
+        let body = OpenAICompat.body(model: "gpt-4o", messages: messages, keepAlive: nil, maxTokens: 512)
+        #expect(JSONSerialization.isValidJSONObject(body))
     }
 }
