@@ -20,6 +20,8 @@ final class QuickUtilitiesController {
     private(set) var radialHoveredIndex: Int?
     private(set) var radialActiveSubmenu: [RadialMenuProfilePolicy.Sector]?
     private(set) var radialSubmenuTitle: String?
+    private(set) var customRadialProfiles: [RadialMenuProfilePolicy.CustomProfile] = []
+    @ObservationIgnored private var loadedCustomRadialProfiles = false
     private(set) var scratchpadVisible = false
     private(set) var scratchpadTabs = ScratchpadTabsState()
     private(set) var scratchpadFocusToken = 0
@@ -377,6 +379,11 @@ final class QuickUtilitiesController {
         scratchpadFocusToken &+= 1
     }
 
+    func renameScratchpadTab(_ id: UUID, title: String, topBar: TopBarModel) {
+        scratchpadTabs.renameTab(id: id, to: title)
+        persistScratchpadTabs(syncing: topBar)
+    }
+
     func exportActiveScratchpadTab(ext: String = "md", topBar: TopBarModel? = nil) {
         let tab = scratchpadTabs.activeTab
         let savePanel = NSSavePanel()
@@ -430,7 +437,59 @@ final class QuickUtilitiesController {
         scratchpadPanel?.orderOut(nil)
     }
 
-    // MARK: Radial Menu (profiles + submenus; static list under Reduce Motion)
+    // MARK: Radial Menu (profiles + custom profiles + submenus; static list under Reduce Motion)
+
+    private static var radialProfilesURL: URL {
+        ZeusPaths.supportDirectory.appendingPathComponent("radial-profiles.json")
+    }
+
+    func ensureCustomRadialProfilesLoaded() {
+        guard !loadedCustomRadialProfiles else { return }
+        loadedCustomRadialProfiles = true
+        guard !TopBarStyle.isSnapshot,
+              let data = try? Data(contentsOf: Self.radialProfilesURL) else { return }
+        customRadialProfiles = RadialMenuProfilePolicy.decodeCustomProfiles(data)
+    }
+
+    func reloadCustomRadialProfiles() {
+        loadedCustomRadialProfiles = false
+        ensureCustomRadialProfilesLoaded()
+    }
+
+    private func persistCustomRadialProfiles() {
+        guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA,
+              let data = RadialMenuProfilePolicy.encodeCustomProfiles(customRadialProfiles) else { return }
+        TopBarServices.writeOwnerOnlyAtomic(data, to: Self.radialProfilesURL)
+    }
+
+    func saveCustomRadialProfile(_ profile: RadialMenuProfilePolicy.CustomProfile) {
+        ensureCustomRadialProfilesLoaded()
+        let cleanedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedName.isEmpty, !profile.sectors.isEmpty else { return }
+        var normalized = profile
+        normalized.name = cleanedName
+        if let idx = customRadialProfiles.firstIndex(where: { $0.id == normalized.id || $0.name == cleanedName }) {
+            customRadialProfiles[idx] = normalized
+        } else {
+            customRadialProfiles.append(normalized)
+        }
+        persistCustomRadialProfiles()
+    }
+
+    func deleteCustomRadialProfile(id: String) {
+        ensureCustomRadialProfilesLoaded()
+        let removedName = customRadialProfiles.first(where: { $0.id == id })?.name
+        customRadialProfiles.removeAll { $0.id == id }
+        persistCustomRadialProfiles()
+        if let removedName, SettingsStore.shared.string(RadialMenuGeometry.profileSettingID) == removedName {
+            SettingsStore.shared.set(RadialMenuGeometry.profileSettingID, "Essentials")
+        }
+    }
+
+    var allRadialProfileNames: [String] {
+        ensureCustomRadialProfilesLoaded()
+        return RadialMenuProfilePolicy.allProfileNames(customProfiles: customRadialProfiles)
+    }
 
     struct RadialAction: Identifiable {
         let id: String
@@ -449,8 +508,9 @@ final class QuickUtilitiesController {
 
     var activeRadialSectors: [RadialMenuProfilePolicy.Sector] {
         if let submenu = radialActiveSubmenu { return submenu }
+        ensureCustomRadialProfilesLoaded()
         let profile = SettingsStore.shared.string(RadialMenuGeometry.profileSettingID)
-        return RadialMenuProfilePolicy.sectors(forProfile: profile)
+        return RadialMenuProfilePolicy.sectors(forProfile: profile, customProfiles: customRadialProfiles)
     }
 
     func toggleRadialMenu(topBar: TopBarModel) {
@@ -462,6 +522,7 @@ final class QuickUtilitiesController {
     }
 
     func openRadialMenu(topBar: TopBarModel) {
+        ensureCustomRadialProfilesLoaded()
         radialTopBar = topBar
         radialHoveredIndex = Motion.reduced ? 0 : nil
         radialActiveSubmenu = nil
@@ -581,7 +642,39 @@ final class QuickUtilitiesController {
             radialHoveredIndex = Motion.reduced ? 0 : nil
             return
         }
-        triggerRadialAction(RadialAction(id: sector.id, title: sector.title, symbol: sector.symbol))
+        let topBar = radialTopBar
+        switch sector.kind {
+        case .app:
+            closeRadialMenu()
+            guard let target = sector.target?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return }
+            let appURL: URL?
+            if target.hasPrefix("/") {
+                appURL = FileManager.default.fileExists(atPath: target) ? URL(fileURLWithPath: target) : nil
+            } else {
+                appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target)
+            }
+            guard let appURL else {
+                topBar?.show(.hint("App not found for \(sector.title)."))
+                return
+            }
+            NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
+        case .shortcut:
+            closeRadialMenu()
+            guard let shortcutName = sector.target?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !shortcutName.isEmpty,
+                  !shortcutName.hasPrefix("-"),
+                  !shortcutName.contains("\n"),
+                  !shortcutName.contains("\r") else {
+                topBar?.show(.hint("Invalid Shortcut name."))
+                return
+            }
+            topBar?.show(.hint("Running \(shortcutName)…"))
+            Task.detached(priority: .userInitiated) {
+                await Self.runProcess("/usr/bin/shortcuts", ["run", shortcutName])
+            }
+        case .builtIn, .submenu:
+            triggerRadialAction(RadialAction(id: sector.id, title: sector.title, symbol: sector.symbol))
+        }
     }
 
     func popRadialSubmenu() {
@@ -606,6 +699,8 @@ final class QuickUtilitiesController {
         case "cameraPreview": CameraPreviewController.shared.toggle()
         case "micMute": SoundDeskModel.shared.toggleMicrophoneMute()
         case "outputMute": toggleSystemOutputMute()
+        case "finderNewFile": FinderUtilityController.shared.openNewFilePicker(topBar: topBar)
+        case "nextWallpaper": _ = WallpaperController.shared.nextWallpaper(topBar: topBar)
         case "cycleOutput":
             let devices = OutputDevices.all()
             if devices.count > 1, let cur = devices.firstIndex(where: \.isDefault) {
@@ -962,9 +1057,29 @@ private struct ScratchpadView: View {
     let onClose: () -> Void
     @State private var previewMarkdown = false
     @State private var copiedFeedback = false
+    @State private var renamingTabID: UUID?
+    @State private var renameDraft = ""
     @FocusState private var editorFocused: Bool
+    @FocusState private var renameFocused: Bool
 
     private var activeTab: ScratchpadTab { controller.scratchpadTabs.activeTab }
+
+    private func beginRename(_ tab: ScratchpadTab) {
+        renamingTabID = tab.id
+        renameDraft = tab.title
+        renameFocused = true
+    }
+
+    private func commitRename() {
+        if let id = renamingTabID {
+            let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                controller.renameScratchpadTab(id, title: trimmed, topBar: topBar)
+            }
+        }
+        renamingTabID = nil
+        renameFocused = false
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1020,14 +1135,52 @@ private struct ScratchpadView: View {
                     ForEach(controller.scratchpadTabs.tabs) { tab in
                         let selected = tab.id == activeTab.id
                         HStack(spacing: 2) {
-                            Button(tab.title) {
-                                controller.selectScratchpadTab(tab.id)
+                            if renamingTabID == tab.id {
+                                TextField("Tab title", text: $renameDraft)
+                                    .textFieldStyle(.plain)
+                                    .font(TopBarStyle.label(10, .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 78)
+                                    .focused($renameFocused)
+                                    .onSubmit { commitRename() }
+                                Button {
+                                    commitRename()
+                                } label: {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(Theme.accent)
+                                        .frame(width: 18, height: 18)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Save tab name")
+                            } else {
+                                Button(tab.title) {
+                                    if selected {
+                                        beginRename(tab)
+                                    } else {
+                                        controller.selectScratchpadTab(tab.id)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .font(TopBarStyle.label(10, selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? .white : Theme.cloudSecondary)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                                if selected {
+                                    Button {
+                                        beginRename(tab)
+                                    } label: {
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 8.5, weight: .semibold))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .frame(width: 18, height: 18)
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Rename \(tab.title)")
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .font(TopBarStyle.label(10, selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? .white : Theme.cloudSecondary)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                            if controller.scratchpadTabs.tabs.count > 1 {
+                            if controller.scratchpadTabs.tabs.count > 1 && renamingTabID != tab.id {
                                 Button {
                                     controller.removeScratchpadTab(tab.id, topBar: topBar)
                                 } label: {
@@ -1042,12 +1195,13 @@ private struct ScratchpadView: View {
                             }
                         }
                         .padding(.leading, 8)
-                        .padding(.trailing, controller.scratchpadTabs.tabs.count > 1 ? 3 : 8)
+                        .padding(.trailing, (controller.scratchpadTabs.tabs.count > 1 || selected) ? 3 : 8)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.white.opacity(selected ? 0.16 : 0.06)))
                     }
                     if controller.scratchpadTabs.tabs.count < ScratchpadTabsState.maxTabs {
                         Button {
+                            commitRename()
                             controller.addScratchpadTab(topBar: topBar)
                         } label: {
                             Image(systemName: "plus")
@@ -1066,16 +1220,10 @@ private struct ScratchpadView: View {
 
             if previewMarkdown {
                 ScrollView {
-                    let rendered: AttributedString = (try? AttributedString(
-                        markdown: activeTab.body.isEmpty ? "_Empty note_" : activeTab.body,
-                        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-                    )) ?? AttributedString(activeTab.body)
-                    Text(rendered)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.cloudPrimary)
+                    ScratchpadMarkdownView(markdown: activeTab.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
-                        .padding(8)
+                        .padding(10)
                 }
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
             } else {
@@ -1111,6 +1259,175 @@ private struct ScratchpadView: View {
                 .fill(Color.black.opacity(0.94))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         )
+    }
+}
+
+private struct ScratchpadMarkdownView: View {
+    let markdown: String
+
+    private enum Block: Identifiable {
+        case heading(id: Int, level: Int, text: String)
+        case bullet(id: Int, marker: String, text: String)
+        case quote(id: Int, text: String)
+        case code(id: Int, code: String)
+        case rule(id: Int)
+        case paragraph(id: Int, text: String)
+
+        var id: Int {
+            switch self {
+            case .heading(let id, _, _),
+                 .bullet(let id, _, _),
+                 .quote(let id, _),
+                 .code(let id, _),
+                 .rule(let id),
+                 .paragraph(let id, _):
+                return id
+            }
+        }
+    }
+
+    private var blocks: [Block] {
+        let trimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let lines = markdown.components(separatedBy: .newlines)
+        var out: [Block] = []
+        var idx = 0
+        var nextID = 0
+        while idx < lines.count {
+            let raw = lines[idx]
+            let s = raw.trimmingCharacters(in: .whitespaces)
+            if s.hasPrefix("```") {
+                idx += 1
+                var codeLines: [String] = []
+                while idx < lines.count && !lines[idx].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                    codeLines.append(lines[idx])
+                    idx += 1
+                }
+                if idx < lines.count { idx += 1 }
+                out.append(.code(id: nextID, code: codeLines.joined(separator: "\n")))
+                nextID += 1
+                continue
+            }
+            if s.isEmpty {
+                idx += 1
+                continue
+            }
+            if s == "---" || s == "***" || s == "___" {
+                out.append(.rule(id: nextID))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if s.hasPrefix("### ") {
+                out.append(.heading(id: nextID, level: 3, text: String(s.dropFirst(4))))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if s.hasPrefix("## ") {
+                out.append(.heading(id: nextID, level: 2, text: String(s.dropFirst(3))))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if s.hasPrefix("# ") {
+                out.append(.heading(id: nextID, level: 1, text: String(s.dropFirst(2))))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if s.hasPrefix("- ") || s.hasPrefix("* ") {
+                out.append(.bullet(id: nextID, marker: "•", text: String(s.dropFirst(2))))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if let dotIdx = s.firstIndex(of: "."),
+               dotIdx > s.startIndex,
+               s[s.startIndex..<dotIdx].allSatisfy(\.isNumber),
+               s.index(after: dotIdx) < s.endIndex,
+               s[s.index(after: dotIdx)] == " " {
+                let num = String(s[s.startIndex...dotIdx])
+                let rest = String(s[s.index(dotIdx, offsetBy: 2)...])
+                out.append(.bullet(id: nextID, marker: num, text: rest))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            if s.hasPrefix("> ") {
+                out.append(.quote(id: nextID, text: String(s.dropFirst(2))))
+                nextID += 1
+                idx += 1
+                continue
+            }
+            out.append(.paragraph(id: nextID, text: raw))
+            nextID += 1
+            idx += 1
+        }
+        return out
+    }
+
+    private func inlineText(_ text: String) -> Text {
+        let attributed = (try? AttributedString(
+            markdown: text,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(text)
+        return Text(attributed)
+    }
+
+    var body: some View {
+        if blocks.isEmpty {
+            Text("Empty note")
+                .font(.system(size: 12.5))
+                .italic()
+                .foregroundStyle(Theme.cloudQuiet)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(blocks) { block in
+                    switch block {
+                    case .heading(_, let level, let text):
+                        inlineText(text)
+                            .font(.system(size: level == 1 ? 16 : (level == 2 ? 14 : 13), weight: .bold))
+                            .foregroundStyle(Theme.cloudPrimary)
+                            .padding(.top, level == 1 ? 4 : 2)
+                    case .bullet(_, let marker, let text):
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(marker)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                            inlineText(text)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(Theme.cloudPrimary)
+                        }
+                        .padding(.leading, 4)
+                    case .quote(_, let text):
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(Theme.accent.opacity(0.7))
+                                .frame(width: 2)
+                            inlineText(text)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.cloudSecondary)
+                        }
+                    case .code(_, let code):
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            Text(code)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(Theme.cloudPrimary)
+                                .padding(8)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08)))
+                    case .rule:
+                        Divider().overlay(Color.white.opacity(0.14))
+                    case .paragraph(_, let text):
+                        inlineText(text)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Theme.cloudPrimary)
+                    }
+                }
+            }
+        }
     }
 }
 

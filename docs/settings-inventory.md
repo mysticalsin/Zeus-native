@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 378 of 378 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 378 in scope). 367 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 393 of 393 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 393 in scope). 382 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 327.
+**Before this round:** has 19, partial 27, missing 342.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -377,8 +377,10 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | XDR brightness boost level | menu | - | Target EDR headroom factor when XDR extra brightness is enabled on an XDR panel. | missing | live | `display.xdrBoostLevel` | Zeus addition. |
 | Utilities | Fan control and temperature curves | toggle | - | Controls fan speed using manual RPM or a temperature curve via an opt-in helper; auto-restores macOS fan control on quit, sleep, or high temperature. | missing | live | `fan.controlEnabled` | Zeus addition. Off by default; opt-in helper only. |
 | Utilities | Fan control mode | menu | - | Whether fans follow macOS Auto, manual RPM, or a temperature curve. | missing | live | `fan.mode` | Zeus addition. |
-| Utilities | Fan temperature curve preset | menu | - | Built-in temperature-to-RPM curve preset used in curve mode. | missing | live | `fan.curvePreset` | Zeus addition. |
+| Utilities | Fan temperature curve preset | menu | - | Built-in or custom temperature-to-RPM curve preset used in curve mode. | missing | live | `fan.curvePreset` | Zeus addition. |
 | Utilities | Manual fan target RPM | menu | - | Target fan speed used in Manual RPM mode, clamped to hardware min/max. | missing | live | `fan.manualRPM` | Zeus addition. |
+| Utilities | Custom fan curve points | text | - | Comma-separated temperature:percent pairs (for example 45:0,65:35,80:75,90:100) used when curve preset is Custom. | missing | live | `fan.customCurvePoints` | Zeus addition. |
+| Utilities | Per-fan manual RPM overrides | text | - | Optional comma-separated fanIndex:rpm pairs (for example 0:3200,1:2800) used in Manual RPM mode. | missing | live | `fan.perFanManualRPM` | Zeus addition. |
 | Utilities | Fan thermal safety limit | menu | - | Temperature at which Zeus immediately releases fans back to macOS automatic control. | missing | live | `fan.safetyCutoffC` | Zeus addition. |
 | Utilities | Keep awake while selected apps run | toggle | - | Automatically prevents idle sleep while any listed app is running. | missing | live | `keepAwake.onSelectedApps` | Zeus addition. Off by default; respects battery and thermal guards. |
 | Utilities | Keep-awake trigger apps | text | - | Comma-separated app names or bundle IDs that hold the Mac awake while running. | missing | live | `keepAwake.triggerApps` | Zeus addition. |
@@ -451,16 +453,29 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Utilities | Near-cursor floating Drop Shelf | toggle | - | Enables the floating near-cursor drop tray for files, parked text, and clean links with Share menu support. | missing | live | `shelf.nearCursorTray` | Zeus addition. Off by default. |
 | Utilities | Quick Panel favorites palette | toggle | - | Enables the floating Quick Panel palette for instant 1-8 utility launches. | missing | live | `quickPanel.enabled` | Zeus addition. Off by default. |
 | Utilities | Radial menu profile | menu | - | Chooses the action set and nested submenus shown in the pointer-centered Radial menu. | missing | live | `utilities.radialProfile` | Zeus addition. |
+| Utilities | Wallpaper Manager | toggle | - | Enables local folder wallpapers, per-display scaling, timed rotation, and light/dark wallpaper pairing. | missing | live | `wallpaper.enabled` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Wallpaper library folder | text | - | Machine-local folder scanned for desktop wallpapers. Never imported from settings files. | missing | live | `wallpaper.folderPath` | Zeus addition. Never imported. |
+| Utilities | Wallpaper scaling | menu | - | How wallpapers are fitted onto each display. | missing | live | `wallpaper.scaling` | Zeus addition. |
+| Utilities | Wallpaper rotation interval | menu | - | How often Zeus cycles to the next wallpaper in the library folder. | missing | live | `wallpaper.rotationInterval` | Zeus addition. |
+| Utilities | Light appearance wallpaper path | text | - | Optional machine-local wallpaper applied automatically in macOS Light Mode. Never imported. | missing | live | `wallpaper.lightImagePath` | Zeus addition. Never imported. |
+| Utilities | Dark appearance wallpaper path | text | - | Optional machine-local wallpaper applied automatically in macOS Dark Mode. Never imported. | missing | live | `wallpaper.darkImagePath` | Zeus addition. Never imported. |
 | Utilities | Cleaning lock overlay style | menu | - | Chooses whether Cleaning Lock covers screens in opaque black or shows a compact floating indicator while locking input. | missing | live | `cleaning.overlayStyle` | Zeus addition. |
 | Utilities | Quit All excluded apps | text | - | Comma-separated app names or bundle identifiers kept open when running Quit All. | missing | live | `utilities.quitExcludedApps` | Zeus addition. |
 | Utilities | Recent Downloads strip in Notch Shelf | toggle | - | Shows recent files from ~/Downloads inside the Notch Shelf tab for quick drag, share, or reveal. | missing | live | `notch.downloadsSection` | Zeus addition. Off by default. |
+| Utilities | Custom Downloads folder for Notch | text | - | Optional machine-local downloads folder path watched instead of ~/Downloads. Never imported. | missing | live | `notch.downloadsFolder` | Zeus addition. Never imported. |
 | Utilities | Camera mirror shortcut in Notch Shelf | toggle | - | Shows a one-click camera mirror button in the Notch Shelf tab without opening the camera until clicked. | missing | live | `notch.embeddedCamera` | Zeus addition. Off by default. |
+| Utilities | Notch scroll and swipe gestures | toggle | - | Lets trackpad swipes over the Notch open or close the panel and switch tabs or tracks. | missing | live | `notch.gestures` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Notch screen region watch | toggle | - | Enables user-selected screen-region watching with change, settle, text, and numeric alerts in the Notch. | missing | live | `notch.watchRegion` | Zeus addition. Off by default; never enabled by import. |
+| Utilities | Bluetooth accessory low-battery alert | menu | - | Raises a Notch alert when a connected Bluetooth keyboard, mouse, trackpad, or headset drops to or below this battery percentage. | missing | live | `notch.accessoryLowBattery` | Zeus addition. |
 | Utilities | Extra Codex home directories | text | - | Colon- or comma-separated extra CODEX_HOME folders scanned locally for multi-account usage and banked resets. | missing | live | `usage.extraCodexHomes` | Zeus addition. |
 | Utilities | Machine load, GPU, fan, memory, disk, and network alerts | toggle | - | Raises notch alerts on sustained high CPU/GPU load, memory pressure, low disk space, high fan speed, heat, or lost network. | missing | live | `machine.alerts` | Zeus addition. Off by default. |
 | Utilities | CPU alert threshold | menu | - | Sustained CPU utilization percentage that triggers a high-CPU alert. | missing | live | `machine.alertCPUThreshold` | Zeus addition. |
+| Utilities | GPU alert threshold | menu | - | Sustained GPU utilization percentage that triggers a high-GPU alert. | missing | live | `machine.alertGPUThreshold` | Zeus addition. |
 | Utilities | Memory pressure alert threshold | menu | - | Sustained memory utilization percentage that triggers a memory pressure alert. | missing | live | `machine.alertMemoryThreshold` | Zeus addition. |
 | Utilities | Temperature alert threshold | menu | - | Sustained hardware temperature that triggers a thermal alert. | missing | live | `machine.alertTempThreshold` | Zeus addition. |
+| Utilities | Battery temperature alert threshold | menu | - | Battery temperature that triggers a warm-battery alert. | missing | live | `machine.alertBatteryTempThreshold` | Zeus addition. |
 | Utilities | Low disk space alert threshold | menu | - | Minimum free root-volume disk space before raising a low-disk alert. | missing | live | `machine.alertDiskLowGB` | Zeus addition. |
+| Utilities | Excluded disk volumes | text | - | Comma-separated mounted volume names or paths hidden from the Machine multi-volume disk readout. | missing | live | `machine.excludedDiskVolumes` | Zeus addition. |
 | Utilities | Camera preview window | toggle | - | Opens the live camera mirror preview. Off at launch; asks macOS for Camera only after you turn it on. | missing | live | `camera.preview` | Zeus addition. Off by default and never enabled by import. |
 | Utilities | Upload captures to your own expiring-link endpoint | toggle | - | Enables explicit upload of edited screenshots and exported recordings to your own HTTPS S3, R2, or custom endpoint. Zero built-in cloud uploads. | missing | live | `capture.expiringLink.enabled` | Zeus addition. Off by default; never enabled by import. |
 | Utilities | Expiring-link upload endpoint (HTTPS) | text | - | Your own HTTPS presigned S3/R2 or custom upload endpoint URL. Never imported from settings files. | missing | live | `capture.expiringLink.endpointURL` | Zeus addition. Never imported. |

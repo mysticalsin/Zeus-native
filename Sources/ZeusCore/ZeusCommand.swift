@@ -290,11 +290,12 @@ public enum ZeusCLI {
             if text.isEmpty { throw ZeusCLIError.usage("utility needs list or an action name (e.g. dark-mode, keep-awake, ocr, ports, notch)") }
         case .settings:
             let sub = rest.first?.lowercased() ?? ""
-            guard ["list", "get", "set"].contains(sub) else {
-                throw ZeusCLIError.usage("settings takes list, get <key>, or set <key> <value>")
+            guard ["list", "get", "set", "export", "import"].contains(sub) else {
+                throw ZeusCLIError.usage("settings takes list, get <key>, set <key> <value>, export [path], or import <path> [--dry-run]")
             }
             if sub == "get", rest.count < 2 { throw ZeusCLIError.usage("settings get needs a key") }
             if sub == "set", rest.count < 3 { throw ZeusCLIError.usage("settings set needs <key> <value>") }
+            if sub == "import", rest.count < 2 { throw ZeusCLIError.usage("settings import needs a file path") }
         case .debug:
             if text.isEmpty { throw ZeusCLIError.usage("debug needs a subcommand, e.g. open-settings, onboarding, screenshot, tab, animate") }
         case .todo:
@@ -418,6 +419,20 @@ public enum ZeusCLI {
         } else if sub == "set", tokens.count >= 3 {
             fields["key"] = tokens[1]
             fields["value"] = tokens.dropFirst(2).joined(separator: " ")
+        } else if sub == "export" {
+            let payload = ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "path")
+            let rawPath = payload.fields["out"] ?? payload.fields["path"] ?? ""
+            if !rawPath.isEmpty {
+                fields["path"] = DebugAudioPath.resolve(ZeusCommandBox.trimmedText(rawPath))
+            }
+        } else if sub == "import" {
+            let payload = ZeusSubcommandPayload.fromCLITokens(tokens, positionalKey: "path")
+            if let rawPath = payload.fields["path"], !rawPath.isEmpty {
+                fields["path"] = DebugAudioPath.resolve(ZeusCommandBox.trimmedText(rawPath))
+            }
+            if payload.fields["dry-run"] != nil || payload.fields["dry_run"] != nil {
+                fields["dryRun"] = "true"
+            }
         }
         return ZeusSubcommandPayload(subcommand: sub, fields: fields).encode()
     }

@@ -174,6 +174,8 @@ struct LevelBars: View {
     var active: Bool
     /// When set, bars follow this level (0…1) instead of the built-in rhythm.
     var level: Double?
+    /// Optional per-band FFT levels (0…1) from AudioSpectrumService when live spectrum is active.
+    var bands: [Float]? = nil
     var height: CGFloat = 14
 
     var body: some View {
@@ -191,6 +193,12 @@ struct LevelBars: View {
     }
 
     private func barHeight(index: Int, time: TimeInterval) -> CGFloat {
+        if active, let bands, !bands.isEmpty {
+            let bucket = min(bands.count - 1, Int(Double(index) / Double(max(1, count)) * Double(bands.count)))
+            let energy = Double(max(0, min(1, bands[bucket])))
+            let fraction = CGFloat(max(0.14, min(1.0, 0.14 + energy * 0.86)))
+            return max(CGFloat(3), height * fraction)
+        }
         let phase: Double = sin(time * (5.1 + Double(index) * 1.7) + Double(index) * 1.3)
         let base: Double = level.map { max($0, 0.08) * (0.6 + 0.4 * abs(phase)) } ?? (0.35 + 0.65 * abs(phase))
         let fraction = CGFloat(active ? base : 0.2)
@@ -1044,6 +1052,7 @@ final class LyricsToggle: ObservableObject {
         case lyrics
         case earbuds
         case outputs
+        case queue
     }
 
     /// Snapshots draw the page with the lyrics already showing.
@@ -1076,6 +1085,7 @@ struct MusicPage: View {
     @ObservedObject private var soundDesk = SoundDeskModel.shared
     private var outputList: OutputListController { OutputListController.shared }
     private var listeningMode: ListeningModeController { ListeningModeController.shared }
+    private var queueController: NotchQueueController { NotchQueueController.shared }
     private static let buttonGap: CGFloat = 8
     /// Output, Sound, Lyrics and Open: four 30 pt buttons and the gaps between them.
     private static let trailingWidth: CGFloat = 4 * 30 + 3 * buttonGap
@@ -1091,6 +1101,7 @@ struct MusicPage: View {
         let showLyrics = lyricsToggle.panel == .lyrics && shown.contains(.lyrics)
         let showEarbuds = lyricsToggle.panel == .earbuds && canShowEarbudsPanel
         let showOutputs = lyricsToggle.panel == .outputs
+        let showQueue = lyricsToggle.panel == .queue
         let _ = LyricsToggle.remember(showLyrics)
         HStack(spacing: 14) {
             AlbumTile(playing: topBar.nowPlaying, size: 132, muted: topBar.outputMuted)
@@ -1135,6 +1146,8 @@ struct MusicPage: View {
                             musicOutputsBlock
                         } else if showEarbuds {
                             musicEarbudsBlock
+                        } else if showQueue {
+                            musicQueueBlock
                         } else if showLyrics {
                             Text([topBar.nowPlaying?.title, topBar.nowPlaying?.artist].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " \u{00B7} "))
                                 .font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
@@ -1181,6 +1194,13 @@ struct MusicPage: View {
                                 togglePanel(.earbuds)
                             }
                         }
+                        if !TopBarStyle.isSnapshot {
+                            GlyphButton(symbol: "list.bullet", size: 12, tint: Theme.cloudSecondary, label: "Up Next Queue",
+                                        active: showQueue, value: ToggleOnLook.spoken(showQueue),
+                                        identifier: "music.queue") {
+                                togglePanel(.queue)
+                            }
+                        }
                         if shown.contains(.lyrics) {
                             GlyphButton(symbol: "quote.bubble", size: 12, tint: Theme.cloudSecondary, label: "Lyrics",
                                         active: showLyrics, value: ToggleOnLook.spoken(showLyrics),
@@ -1215,7 +1235,7 @@ struct MusicPage: View {
             LyricsToggle.liveShow = false
             if lyricsToggle.panel == .earbuds { listeningMode.panelClosed() }
             if outputList.isOpen { outputList.close() }
-            if lyricsToggle.panel == .earbuds || lyricsToggle.panel == .outputs {
+            if lyricsToggle.panel == .earbuds || lyricsToggle.panel == .outputs || lyricsToggle.panel == .queue {
                 lyricsToggle.panel = .track
             }
             soundDesk.rest()
@@ -1230,11 +1250,75 @@ struct MusicPage: View {
         }
         let isEarbuds = lyricsToggle.panel == .earbuds
         let isOutputs = lyricsToggle.panel == .outputs
+        let isQueue = lyricsToggle.panel == .queue
         if wasEarbuds && !isEarbuds { listeningMode.panelClosed() }
         if !wasEarbuds && isEarbuds { listeningMode.panelOpened() }
         if wasOutputs && !isOutputs { outputList.close() }
         if !wasOutputs && isOutputs {
             if !outputList.isOpen { outputList.toggle() }
+        }
+        if isQueue {
+            queueController.refresh(for: topBar.nowPlaying)
+        }
+    }
+
+    @ViewBuilder
+    private var musicQueueBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Up Next")
+                    .font(TopBarStyle.label(11, .semibold))
+                    .foregroundStyle(Theme.cloudSecondary)
+                Spacer()
+                Button("Refresh") { queueController.refresh(for: topBar.nowPlaying) }
+                    .buttonStyle(.plain)
+                    .font(TopBarStyle.label(9.5, .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+            if queueController.isLoading {
+                Text("Loading queue…")
+                    .font(TopBarStyle.label(11))
+                    .foregroundStyle(Theme.cloudQuiet)
+            } else if queueController.tracks.isEmpty {
+                Text(queueController.statusNote ?? "No upcoming tracks.")
+                    .font(TopBarStyle.label(10.5))
+                    .foregroundStyle(Theme.cloudQuiet)
+                    .lineLimit(2)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(queueController.tracks) { track in
+                            Button {
+                                queueController.playTrack(track, topBar: topBar)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(track.title)
+                                        .font(TopBarStyle.label(11, .medium))
+                                        .foregroundStyle(Theme.cloudPrimary)
+                                        .lineLimit(1)
+                                    if !track.artist.isEmpty {
+                                        Text(track.artist)
+                                            .font(TopBarStyle.label(10))
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 4)
+                                    if track.durationSeconds > 0 {
+                                        Text(FocusTimer.format(track.durationSeconds))
+                                            .font(TopBarStyle.label(9.5).monospacedDigit())
+                                            .foregroundStyle(Theme.cloudQuiet)
+                                    }
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.05)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 82)
+            }
         }
     }
 
@@ -2493,13 +2577,14 @@ struct ShelfPage: View {
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.white.opacity(0.08)))
                         if SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) {
-                            Button(showDownloads ? "Shelf" : "Downloads") {
+                            let activeCount = floatingShelf.activeDownloads.count
+                            Button(showDownloads ? "Shelf" : (activeCount > 0 ? "Downloads (\(activeCount))" : "Downloads")) {
                                 showDownloads.toggle()
                                 if showDownloads { floatingShelf.refreshRecentDownloads() }
                             }
                             .buttonStyle(PressableStyle())
                             .font(TopBarStyle.label(9.5, .semibold))
-                            .foregroundStyle(showDownloads ? Theme.accent : Theme.cloudPrimary)
+                            .foregroundStyle(showDownloads || activeCount > 0 ? Theme.accent : Theme.cloudPrimary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
                             .background(Capsule().fill(Color.white.opacity(0.08)))
@@ -2524,6 +2609,27 @@ struct ShelfPage: View {
                 if showDownloads && !TopBarStyle.isSnapshot && SettingsStore.shared.bool(NotchDownloadsPolicy.settingID) {
                     PageScroll(.horizontal) {
                         HStack(spacing: 8) {
+                            ForEach(floatingShelf.activeDownloads) { active in
+                                VStack(spacing: 4) {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .font(.system(size: 24, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .frame(width: 44, height: 44)
+                                    Text(NotchDownloadsProgressPolicy.displayName(for: active.fileName))
+                                        .font(TopBarStyle.label(9.5, .semibold))
+                                        .foregroundStyle(Theme.cloudPrimary)
+                                        .lineLimit(1)
+                                        .frame(width: 84)
+                                    Text(NotchDownloadsPolicy.formatSize(UInt64(max(0, active.bytesWritten))))
+                                        .font(TopBarStyle.label(8.5).monospacedDigit())
+                                        .foregroundStyle(Theme.accent)
+                                    Text("Downloading")
+                                        .font(TopBarStyle.label(8, .semibold))
+                                        .foregroundStyle(Theme.cloudQuiet)
+                                }
+                                .padding(6)
+                                .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
                             ForEach(floatingShelf.recentDownloads) { dl in
                                 VStack(spacing: 4) {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: dl.path))
@@ -2550,7 +2656,7 @@ struct ShelfPage: View {
                                 .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .onDrag { NSItemProvider(contentsOf: URL(fileURLWithPath: dl.path)) ?? NSItemProvider() }
                             }
-                            if floatingShelf.recentDownloads.isEmpty {
+                            if floatingShelf.recentDownloads.isEmpty && floatingShelf.activeDownloads.isEmpty {
                                 Text("No recent files in Downloads.")
                                     .font(TopBarStyle.label(10.5))
                                     .foregroundStyle(Theme.cloudQuiet)
@@ -3184,8 +3290,12 @@ struct ClosedWings: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Theme.cloudPrimary)
                             .frame(width: 22, height: 22)
+                        let spectrum = AudioSpectrumService.shared
                         LevelBars(color: ArtworkStore.shared.tint(for: topBar.nowPlaying, saturation: 0.55, brightness: 1),
-                                  active: playing, height: 12)
+                                  active: playing,
+                                  level: (spectrum.running && playing) ? Double(spectrum.overall) : nil,
+                                  bands: (spectrum.running && playing) ? spectrum.levels : nil,
+                                  height: 12)
                             .allowsHitTesting(false)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)

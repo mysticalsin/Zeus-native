@@ -182,6 +182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QuickPanelController.shared.close()
         FloatingShelfController.shared.stop()
         FloatingShelfController.shared.close()
+        WallpaperController.shared.stop()
+        NotchWatchController.shared.stopWatching()
+        ConnectedDevicesSampler.shared.stop()
         AudioPriorityController.shared.stop()
         CommandBarController.shared.close()
         ScreenUtilitiesController.shared.cancelOCRSelection()
@@ -296,6 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menuBarTrueTone = trueTone
         }
         MenuBarToolkitBridge.setMeter = { [weak self] meter, on in self?.menuBarMeters?.set(meter, on: on) }
+        MenuBarToolkitBridge.setShowFans = { [weak self] on in self?.menuBarMeters?.setShowFans(on) }
+        MenuBarToolkitBridge.setShowNetwork = { [weak self] on in self?.menuBarMeters?.setShowNetwork(on) }
+        MenuBarToolkitBridge.setShowBars = { [weak self] on in self?.menuBarMeters?.setShowBars(on) }
+        MenuBarToolkitBridge.setShowTemp = { [weak self] on in self?.menuBarMeters?.setShowTemp(on) }
+        MenuBarToolkitBridge.setShowGPU = { [weak self] on in self?.menuBarMeters?.setShowGPU(on) }
         MenuBarToolkitBridge.setSound = { [weak self] lane, on in self?.menuBarSound?.set(lane, on: on) }
         MenuBarToolkitBridge.setFocus = { [weak self] on in self?.menuBarFocus?.setEnabled(on) }
         MenuBarToolkitBridge.setBrightness = { [weak self] on in self?.menuBarBrightness?.setEnabled(on) }
@@ -471,6 +479,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AudioPriorityController.shared.sync()
             FloatingShelfController.shared.attach(topBar: topBar)
             FloatingShelfController.shared.sync()
+            WallpaperController.shared.sync()
+            NotchWatchController.shared.sync()
+            ConnectedDevicesSampler.shared.start(topBar: topBar)
             SoundDeskModel.shared.onMicFeedback = { [weak self] message in
                 self?.topBar.show(.hint(message))
             }
@@ -2313,6 +2324,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  FanControlPolicy.modeSettingID,
                  FanControlPolicy.presetSettingID,
                  FanControlPolicy.manualRPMSettingID,
+                 FanControlPolicy.customCurvePointsSettingID,
+                 FanControlPolicy.perFanManualRPMSettingID,
                  FanControlPolicy.safetyCutoffSettingID:
                 FanControlController.shared.sync()
             case KeepAwakeTriggersPolicy.onSelectedAppsSettingID,
@@ -2322,9 +2335,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 KeepAwakeSession.shared.syncAutoTriggers()
             case SystemTelemetryAlerts.alertsSettingID,
                  SystemTelemetryAlerts.cpuThresholdSettingID,
+                 SystemTelemetryAlerts.gpuThresholdSettingID,
                  SystemTelemetryAlerts.memoryThresholdSettingID,
                  SystemTelemetryAlerts.tempThresholdSettingID,
-                 SystemTelemetryAlerts.diskLowGBSettingID:
+                 SystemTelemetryAlerts.batteryTempThresholdSettingID,
+                 SystemTelemetryAlerts.diskLowGBSettingID,
+                 SystemTelemetryAlerts.excludedDiskVolumesSettingID:
                 MachineGlanceModel.shared.syncBackgroundAlerts(topBar: self?.topBar)
             case "browserAgent.watchesEnabled":
                 BrowserPageWatchController.shared.syncFromSettings()
@@ -2333,8 +2349,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  ClipboardAutoClearPolicy.persistHistorySettingID,
                  ClipboardAutoClearPolicy.ignoredAppsSettingID:
                 self?.topBarServices?.syncClipboardAutoClear()
-            case NotchDownloadsPolicy.settingID:
-                FloatingShelfController.shared.refreshRecentDownloads()
+            case NotchDownloadsPolicy.settingID,
+                 NotchDownloadsProgressPolicy.customFolderSettingID:
+                FloatingShelfController.shared.syncDownloadsWatcher()
+            case WallpaperPolicy.enabledSettingID,
+                 WallpaperPolicy.folderPathSettingID,
+                 WallpaperPolicy.scalingSettingID,
+                 WallpaperPolicy.rotationSettingID,
+                 WallpaperPolicy.lightImagePathSettingID,
+                 WallpaperPolicy.darkImagePathSettingID:
+                WallpaperController.shared.sync()
+            case NotchWatchPolicy.enabledSettingID:
+                NotchWatchController.shared.sync()
+            case ConnectedDevicesPolicy.lowBatteryThresholdSettingID:
+                ConnectedDevicesSampler.shared.sync(topBar: self?.topBar)
             case QuickPanelPolicy.enabledSettingID:
                 QuickPanelController.shared.sync()
             case FloatingShelfPolicy.nearCursorTraySettingID:

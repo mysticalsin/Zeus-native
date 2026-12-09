@@ -13,18 +13,24 @@ final class MenuBarMetersController {
     static let showFansKey = "meters.menuBar.fans"
     static let showNetworkKey = "meters.menuBar.network"
     static let showBarsKey = "meters.menuBar.bars"
+    static let showTempKey = "meters.menuBar.temp"
+    static let showGPUKey = "meters.menuBar.gpu"
 
     private(set) var readout: MenuBarReadout
     private(set) var switches: MenuBarMeterSwitches
     private(set) var showFans: Bool
     private(set) var showNetwork: Bool
     private(set) var showBars: Bool
+    private(set) var showTemp: Bool
+    private(set) var showGPU: Bool
     private(set) var cpuFraction: Double = 0
     private(set) var memoryFraction: Double = 0
     private(set) var batteryFraction: Double?
     private(set) var batteryTimeRemaining: String?
     private(set) var batteryHealthPercent: Int?
     private(set) var fanRPM: Int?
+    private(set) var gpuPercent: Int?
+    private(set) var temperatureC: Double?
     private(set) var networkDownBPS: Double?
     private(set) var networkUpBPS: Double?
 
@@ -38,7 +44,7 @@ final class MenuBarMetersController {
     @ObservationIgnored private let clicks = MenuBarMetersClicks()
 
     var anyMeterOn: Bool {
-        switches.anyOn || showFans || showNetwork
+        switches.anyOn || showFans || showNetwork || showTemp || showGPU
     }
 
     init() {
@@ -47,6 +53,8 @@ final class MenuBarMetersController {
         self.showFans = UserDefaults.standard.bool(forKey: Self.showFansKey)
         self.showNetwork = UserDefaults.standard.bool(forKey: Self.showNetworkKey)
         self.showBars = UserDefaults.standard.bool(forKey: Self.showBarsKey)
+        self.showTemp = UserDefaults.standard.bool(forKey: Self.showTempKey)
+        self.showGPU = UserDefaults.standard.bool(forKey: Self.showGPUKey)
         self.readout = MenuBarReadout.make(reading: MenuBarReading(), switches: switches)
     }
 
@@ -57,6 +65,8 @@ final class MenuBarMetersController {
         showFans = UserDefaults.standard.bool(forKey: Self.showFansKey)
         showNetwork = UserDefaults.standard.bool(forKey: Self.showNetworkKey)
         showBars = UserDefaults.standard.bool(forKey: Self.showBarsKey)
+        showTemp = UserDefaults.standard.bool(forKey: Self.showTempKey)
+        showGPU = UserDefaults.standard.bool(forKey: Self.showGPUKey)
         if anyMeterOn {
             beginWatching()
         } else {
@@ -94,24 +104,26 @@ final class MenuBarMetersController {
             switch key {
             case Self.showFansKey: self.setShowFans(!self.showFans)
             case Self.showNetworkKey: self.setShowNetwork(!self.showNetwork)
+            case Self.showTempKey: self.setShowTemp(!self.showTemp)
+            case Self.showGPUKey: self.setShowGPU(!self.showGPU)
             default: break
             }
         }
-        let fanItem = NSMenuItem(title: "Show Fans meter", action: #selector(MenuBarMetersClicks.toggleExtra(_:)), keyEquivalent: "")
-        fanItem.target = clicks
-        fanItem.representedObject = Self.showFansKey
-        fanItem.state = showFans ? .on : .off
-        fanItem.setAccessibilityLabel("Show Fans meter in menu bar")
-        fanItem.identifier = NSUserInterfaceItemIdentifier("zeus.meters.fans")
-        items.append(fanItem)
-
-        let netItem = NSMenuItem(title: "Show Network meter", action: #selector(MenuBarMetersClicks.toggleExtra(_:)), keyEquivalent: "")
-        netItem.target = clicks
-        netItem.representedObject = Self.showNetworkKey
-        netItem.state = showNetwork ? .on : .off
-        netItem.setAccessibilityLabel("Show Network meter in menu bar")
-        netItem.identifier = NSUserInterfaceItemIdentifier("zeus.meters.network")
-        items.append(netItem)
+        let extraDefs: [(title: String, key: String, state: Bool, id: String)] = [
+            ("Show GPU meter", Self.showGPUKey, showGPU, "zeus.meters.gpu"),
+            ("Show Temperature meter", Self.showTempKey, showTemp, "zeus.meters.temp"),
+            ("Show Fans meter", Self.showFansKey, showFans, "zeus.meters.fans"),
+            ("Show Network meter", Self.showNetworkKey, showNetwork, "zeus.meters.network"),
+        ]
+        for def in extraDefs {
+            let extra = NSMenuItem(title: def.title, action: #selector(MenuBarMetersClicks.toggleExtra(_:)), keyEquivalent: "")
+            extra.target = clicks
+            extra.representedObject = def.key
+            extra.state = def.state ? .on : .off
+            extra.setAccessibilityLabel("\(def.title) in menu bar")
+            extra.identifier = NSUserInterfaceItemIdentifier(def.id)
+            items.append(extra)
+        }
         return items
     }
 
@@ -144,6 +156,20 @@ final class MenuBarMetersController {
         showBars = on
         if !TopBarStyle.isSnapshot { UserDefaults.standard.set(on, forKey: Self.showBarsKey) }
         publish()
+    }
+
+    func setShowTemp(_ on: Bool) {
+        guard showTemp != on else { return }
+        showTemp = on
+        if !TopBarStyle.isSnapshot { UserDefaults.standard.set(on, forKey: Self.showTempKey) }
+        reconcileWatching()
+    }
+
+    func setShowGPU(_ on: Bool) {
+        guard showGPU != on else { return }
+        showGPU = on
+        if !TopBarStyle.isSnapshot { UserDefaults.standard.set(on, forKey: Self.showGPUKey) }
+        reconcileWatching()
     }
 
     private func reconcileWatching() {
@@ -213,14 +239,19 @@ final class MenuBarMetersController {
         }
         batteryFraction = battery.percent.map { min(1, max(0, Double($0) / 100.0)) }
 
-        let needExtras = showFans || showNetwork || switches.battery || panel?.isVisible == true
+        let panelOpen = panel?.isVisible == true
+        let needExtras = showFans || showNetwork || showTemp || showGPU || switches.battery || panelOpen
         if needExtras {
             let priorNet = previousNet
-            let wantFans = showFans || panel?.isVisible == true
-            let wantNet = showNetwork || panel?.isVisible == true
-            let wantBattery = switches.battery || panel?.isVisible == true
+            let wantFans = showFans || panelOpen
+            let wantNet = showNetwork || panelOpen
+            let wantBattery = switches.battery || panelOpen
+            let wantTemp = showTemp || panelOpen
+            let wantGPU = showGPU || panelOpen
             Task.detached(priority: .utility) { [weak self] in
                 let rpm = wantFans ? SystemTelemetrySampler.fanRPM() : nil
+                let gpu = wantGPU ? SystemTelemetrySampler.gpuUtilizationPercent() : nil
+                let temp = wantTemp ? SystemTelemetrySampler.hardwareTemperatureCelsius() : nil
                 let bh = wantBattery ? SystemTelemetrySampler.batteryHealth() : SystemTelemetryAlerts.BatteryHealth()
                 let net = wantNet ? SystemTelemetrySampler.networkCounters() : nil
                 var down: Double?
@@ -235,6 +266,8 @@ final class MenuBarMetersController {
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     if wantFans { self.fanRPM = rpm }
+                    if wantGPU { self.gpuPercent = gpu }
+                    if wantTemp { self.temperatureC = temp }
                     if wantBattery {
                         self.batteryTimeRemaining = SystemTelemetryAlerts.formatMinutesRemaining(bh.minutesRemaining)
                         self.batteryHealthPercent = bh.maxCapacityPercent
@@ -272,14 +305,29 @@ final class MenuBarMetersController {
             }
             a11ySegments.append(baseA11y)
         }
+        if showGPU, let gpu = gpuPercent {
+            segments.append("GPU \(gpu)%")
+            a11ySegments.append("GPU \(gpu) percent")
+        }
+        if showTemp, let temp = temperatureC {
+            let rounded = Int(temp.rounded())
+            segments.append("\(rounded)°C")
+            a11ySegments.append("Temperature \(rounded) degrees Celsius")
+        }
         if showFans, let rpm = fanRPM {
             segments.append("\(rpm)rpm")
             a11ySegments.append("Fans \(rpm) RPM")
         }
         if showNetwork, let down = networkDownBPS {
-            let formatted = SystemTelemetryAlerts.formatRate(down)
-            segments.append("↓\(formatted)")
-            a11ySegments.append("Network download \(formatted)")
+            let dFmt = SystemTelemetryAlerts.formatRate(down)
+            if let up = networkUpBPS, up >= 1024 {
+                let uFmt = SystemTelemetryAlerts.formatRate(up)
+                segments.append("↓\(dFmt) ↑\(uFmt)")
+                a11ySegments.append("Network download \(dFmt), upload \(uFmt)")
+            } else {
+                segments.append("↓\(dFmt)")
+                a11ySegments.append("Network download \(dFmt)")
+            }
         }
         if showBars && !segments.isEmpty {
             let bar = Self.compactUsageBar(cpuFraction)

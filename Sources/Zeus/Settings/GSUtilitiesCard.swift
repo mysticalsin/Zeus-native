@@ -12,8 +12,72 @@ import ZeusCore
 struct GSUtilitiesCards: View {
     private var store: SettingsStore { .shared }
     private var maintenance: MaintenanceController { .shared }
+    @State private var hubStatusMessage: String?
 
     var body: some View {
+        GSCard("Utilities Hub & Presets") {
+            GSRow(
+                symbol: "square.grid.2x2",
+                title: "Curated utility presets",
+                text: "Applies safe opt-in toggles across groups without erasing your custom shortcuts, exclusions, or saved preferences."
+            ) {
+                HStack(spacing: 6) {
+                    ForEach(UtilityHubPolicy.Preset.allCases) { preset in
+                        Button(preset.rawValue) {
+                            applyHubPreset(preset)
+                        }
+                        .buttonStyle(GSButtonStyle())
+                        .help(preset.subtitle)
+                    }
+                }
+            }
+            GSDivider()
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(UtilityHubPolicy.Group.allCases) { group in
+                    let active = UtilityHubPolicy.activeCount(in: group) { store.bool($0) }
+                    let total = group.toggleSettingIDs.count
+                    HStack(spacing: 8) {
+                        Image(systemName: group.symbol)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(active > 0 ? Theme.accent : GS.secondary)
+                            .frame(width: 18)
+                        Text(group.rawValue)
+                            .font(GS.rowText.weight(.medium))
+                            .foregroundStyle(GS.text)
+                        Spacer()
+                        Text("\(active) / \(total) active")
+                            .font(GS.rowText.monospacedDigit())
+                            .foregroundStyle(GS.secondary)
+                        Button(active > 0 ? "Turn off" : "Turn on") {
+                            let next = active == 0
+                            for id in group.toggleSettingIDs {
+                                store.set(id, next ? "true" : "false")
+                            }
+                            hubStatusMessage = "\(group.rawValue): \(next ? "enabled" : "disabled") \(total) toggles."
+                        }
+                        .buttonStyle(GSButtonStyle())
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+            GSDivider()
+            GSRow(
+                symbol: "arrow.up.arrow.down.circle",
+                title: "Portable settings backup",
+                text: "Exports non-sensitive preferences, snippets, Quick Panel, and custom radial profiles. Excludes API keys, machine paths, and privileged toggles."
+            ) {
+                HStack(spacing: 8) {
+                    Button("Export JSON…") { exportSettingsBackup() }
+                        .buttonStyle(GSButtonStyle())
+                    Button("Import JSON…") { importSettingsBackup() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
+            if let hubStatusMessage {
+                GSInfo(text: hubStatusMessage)
+            }
+        }
+
         GSCard("Clipboard & Sound") {
             GSToggleRow(
                 symbol: "clock.arrow.circlepath",
@@ -214,6 +278,10 @@ struct GSUtilitiesCards: View {
                             label: "Fan curve preset"
                         )
                     }
+                    if store.string(FanControlPolicy.presetSettingID) == FanControlPolicy.Preset.custom.rawValue {
+                        GSDivider()
+                        CustomFanCurveSection()
+                    }
                 } else if store.string(FanControlPolicy.modeSettingID) == FanControlPolicy.Mode.manual.rawValue {
                     GSDivider()
                     GSRow(symbol: "gauge.medium", title: "Manual target RPM") {
@@ -223,6 +291,8 @@ struct GSUtilitiesCards: View {
                             label: "Manual fan RPM"
                         )
                     }
+                    GSDivider()
+                    PerFanManualSection()
                 }
                 GSDivider()
                 GSRow(symbol: "thermometer.high", title: "Auto-restore safety limit") {
@@ -817,6 +887,14 @@ struct GSUtilitiesCards: View {
                     )
                 }
                 GSDivider()
+                GSRow(symbol: "dial.high", title: "GPU alert threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.gpuThresholdSettingID),
+                        options: SystemTelemetryAlerts.gpuThresholdChoices,
+                        label: "GPU alert threshold"
+                    )
+                }
+                GSDivider()
                 GSRow(symbol: "memorychip", title: "Memory pressure threshold") {
                     GSPopup(
                         selection: store.stringBinding(SystemTelemetryAlerts.memoryThresholdSettingID),
@@ -833,12 +911,102 @@ struct GSUtilitiesCards: View {
                     )
                 }
                 GSDivider()
+                GSRow(symbol: "battery.50", title: "Battery temperature threshold") {
+                    GSPopup(
+                        selection: store.stringBinding(SystemTelemetryAlerts.batteryTempThresholdSettingID),
+                        options: SystemTelemetryAlerts.batteryTempThresholdChoices,
+                        label: "Battery temperature alert threshold"
+                    )
+                }
+                GSDivider()
                 GSRow(symbol: "internaldrive", title: "Low disk space threshold") {
                     GSPopup(
                         selection: store.stringBinding(SystemTelemetryAlerts.diskLowGBSettingID),
                         options: SystemTelemetryAlerts.diskLowGBChoices,
                         label: "Low disk space alert threshold"
                     )
+                }
+                GSDivider()
+                GSRow(symbol: "externaldrive.badge.minus", title: "Excluded disk volumes", text: "Comma-separated mounted volume names or paths hidden from Machine.") {
+                    TextField("TimeMachine, Recovery", text: store.stringBinding(SystemTelemetryAlerts.excludedDiskVolumesSettingID))
+                        .textFieldStyle(.roundedBorder)
+                        .snapshotSafeText(store.string(SystemTelemetryAlerts.excludedDiskVolumesSettingID), placeholder: "TimeMachine")
+                        .frame(width: 190)
+                }
+            }
+        }
+
+        GSCard("Wallpaper Manager") {
+            GSToggleRow(
+                symbol: "photo.on.rectangle.angled",
+                title: "Wallpaper Manager",
+                text: "Apply wallpapers from a local folder with scaling, timed rotation, and automatic Light/Dark mode pairing.",
+                isOn: store.boolBinding(WallpaperPolicy.enabledSettingID)
+            )
+            if store.bool(WallpaperPolicy.enabledSettingID) {
+                GSDivider()
+                GSRow(symbol: "folder", title: "Wallpaper library folder") {
+                    HStack(spacing: 6) {
+                        TextField("~/Pictures/Wallpapers", text: store.stringBinding(WallpaperPolicy.folderPathSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(WallpaperPolicy.folderPathSettingID), placeholder: "~/Pictures/Wallpapers")
+                            .frame(width: 170)
+                        Button("Choose…") { pickFolder(for: WallpaperPolicy.folderPathSettingID) }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                }
+                GSDivider()
+                GSRow(symbol: "aspectratio", title: "Wallpaper scaling") {
+                    GSPopup(
+                        selection: store.stringBinding(WallpaperPolicy.scalingSettingID),
+                        options: WallpaperPolicy.Scaling.choices,
+                        label: "Wallpaper scaling"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "clock.arrow.circlepath", title: "Rotation interval") {
+                    GSPopup(
+                        selection: store.stringBinding(WallpaperPolicy.rotationSettingID),
+                        options: WallpaperPolicy.RotationInterval.choices,
+                        label: "Wallpaper rotation interval"
+                    )
+                }
+                GSDivider()
+                GSRow(symbol: "sun.max", title: "Light Mode wallpaper (optional)") {
+                    HStack(spacing: 6) {
+                        TextField("Image path", text: store.stringBinding(WallpaperPolicy.lightImagePathSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(WallpaperPolicy.lightImagePathSettingID), placeholder: "Image path")
+                            .frame(width: 170)
+                        Button("Pick…") { pickImageFile(for: WallpaperPolicy.lightImagePathSettingID) }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                }
+                GSDivider()
+                GSRow(symbol: "moon.fill", title: "Dark Mode wallpaper (optional)") {
+                    HStack(spacing: 6) {
+                        TextField("Image path", text: store.stringBinding(WallpaperPolicy.darkImagePathSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(WallpaperPolicy.darkImagePathSettingID), placeholder: "Image path")
+                            .frame(width: 170)
+                        Button("Pick…") { pickImageFile(for: WallpaperPolicy.darkImagePathSettingID) }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Apply Theme Wallpaper") {
+                        WallpaperController.shared.applyAppearancePairIfConfigured(topBar: NotchControllerBridge.controller?.topBar)
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Next Wallpaper") {
+                        _ = WallpaperController.shared.nextWallpaper(topBar: NotchControllerBridge.controller?.topBar)
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+                .padding(.bottom, 8)
+                if let status = WallpaperController.shared.lastStatus {
+                    GSInfo(text: status)
                 }
             }
         }
@@ -885,9 +1053,22 @@ struct GSUtilitiesCards: View {
             GSToggleRow(
                 symbol: "arrow.down.circle",
                 title: "Recent Downloads strip in Notch Shelf",
-                text: "Shows recent ~/Downloads files inside the Notch Shelf tab for drag, share, or reveal.",
+                text: "Shows recent and active downloads inside the Notch Shelf tab for drag, share, or reveal.",
                 isOn: store.boolBinding(NotchDownloadsPolicy.settingID)
             )
+            if store.bool(NotchDownloadsPolicy.settingID) {
+                GSDivider()
+                GSRow(symbol: "folder", title: "Custom Downloads folder (optional)", text: "Defaults to ~/Downloads when blank.") {
+                    HStack(spacing: 6) {
+                        TextField("~/Downloads", text: store.stringBinding(NotchDownloadsProgressPolicy.customFolderSettingID))
+                            .textFieldStyle(.roundedBorder)
+                            .snapshotSafeText(store.string(NotchDownloadsProgressPolicy.customFolderSettingID), placeholder: "~/Downloads")
+                            .frame(width: 170)
+                        Button("Choose…") { pickFolder(for: NotchDownloadsProgressPolicy.customFolderSettingID) }
+                            .buttonStyle(GSButtonStyle())
+                    }
+                }
+            }
             GSDivider()
             GSToggleRow(
                 symbol: "camera.viewfinder",
@@ -896,13 +1077,43 @@ struct GSUtilitiesCards: View {
                 isOn: store.boolBinding(NotchDownloadsPolicy.embeddedCameraSettingID)
             )
             GSDivider()
+            GSToggleRow(
+                symbol: "hand.draw",
+                title: "Notch scroll and swipe gestures",
+                text: "Swipe down/up on the Notch to open or close, or sideways to switch tabs or skip tracks.",
+                isOn: store.boolBinding(NotchGesturesPolicy.enabledSettingID)
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "viewfinder",
+                title: "Notch screen region watch",
+                text: "Monitor any screen region for visual changes, settle, matching text, or a target number.",
+                isOn: store.boolBinding(NotchWatchPolicy.enabledSettingID)
+            )
+            if store.bool(NotchWatchPolicy.enabledSettingID) {
+                GSDivider()
+                NotchWatchControlsSection()
+            }
+            GSDivider()
+            GSRow(symbol: "battery.25", title: "Bluetooth accessory low-battery alert") {
+                GSPopup(
+                    selection: store.stringBinding(ConnectedDevicesPolicy.lowBatteryThresholdSettingID),
+                    options: ConnectedDevicesPolicy.lowBatteryChoices,
+                    label: "Bluetooth accessory low-battery alert"
+                )
+            }
+            GSDivider()
             GSRow(symbol: "circle.grid.cross", title: "Radial menu profile") {
                 GSPopup(
                     selection: store.stringBinding(RadialMenuGeometry.profileSettingID),
-                    options: RadialMenuProfilePolicy.profileChoices,
+                    options: QuickUtilitiesController.shared.allRadialProfileNames,
                     label: "Radial menu profile"
                 )
             }
+            GSDivider()
+            CustomRadialProfilesSection()
+            GSDivider()
+            SavedScriptsSection()
             GSDivider()
             GSRow(symbol: "lock.rectangle", title: "Cleaning lock overlay style") {
                 GSPopup(
@@ -1155,12 +1366,77 @@ struct GSUtilitiesCards: View {
                     .padding(.vertical, 2)
                 }
             }
+            GSDivider()
+            GSRow(symbol: "cpu", title: "Process Killer", text: "Search running processes by CPU, memory, or PID, stop gracefully or force kill with confirmation.") {
+                Button("Open Processes") {
+                    maintenance.openWindow(tab: .processes)
+                    maintenance.refreshProcesses()
+                }
+                .buttonStyle(GSButtonStyle())
+            }
             if let busy = maintenance.busyMessage {
                 GSInfo(text: busy)
             } else if let status = maintenance.lastStatus {
                 GSInfo(text: status)
             }
         }
+    }
+
+    private func applyHubPreset(_ preset: UtilityHubPolicy.Preset) {
+        let plan = UtilityHubPolicy.plan(applying: preset) { store.bool($0) }
+        for id in plan.toEnable { store.set(id, "true") }
+        for id in plan.toDisable { store.set(id, "false") }
+        hubStatusMessage = "Applied \(preset.rawValue): enabled \(plan.toEnable.count), disabled \(plan.toDisable.count)."
+    }
+
+    private func exportSettingsBackup() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "zeus-settings.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try store.exportJSON()
+            try data.write(to: url, options: .atomic)
+            hubStatusMessage = "Exported settings backup to \(url.lastPathComponent)."
+        } catch {
+            hubStatusMessage = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func importSettingsBackup() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.json]
+        panel.prompt = "Import"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            let count = try store.importJSON(data, dryRun: false)
+            hubStatusMessage = "Imported \(count) settings from \(url.lastPathComponent)."
+        } catch {
+            hubStatusMessage = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func pickFolder(for settingID: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.set(settingID, url.path)
+    }
+
+    private func pickImageFile(for settingID: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.set(settingID, url.path)
     }
 
     private func pickAppToUninstall() {
@@ -1183,6 +1459,360 @@ struct GSUtilitiesCards: View {
         panel.prompt = "Install"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         FinderUtilityController.shared.installDMG(at: url) { _ in }
+    }
+}
+
+/// Interactive 4-point custom temperature-to-fan-percent editor persisted in `fan.customCurvePoints`.
+@MainActor
+private struct CustomFanCurveSection: View {
+    private var store: SettingsStore { .shared }
+
+    private var points: [FanControlPolicy.CurvePoint] {
+        FanControlPolicy.parseCustomCurve(store.string(FanControlPolicy.customCurvePointsSettingID))
+    }
+
+    private func updatePoint(at index: Int, tempC: Double? = nil, fraction: Double? = nil) {
+        var copy = points
+        guard copy.indices.contains(index) else { return }
+        let cur = copy[index]
+        copy[index] = FanControlPolicy.CurvePoint(
+            tempC: tempC ?? cur.tempC,
+            fraction: fraction ?? cur.fraction
+        )
+        store.set(FanControlPolicy.customCurvePointsSettingID, FanControlPolicy.serializeCustomCurve(copy))
+    }
+
+    var body: some View {
+        let pts = points
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Custom temperature curve points")
+                    .font(GS.rowText.weight(.semibold))
+                    .foregroundStyle(GS.text)
+                Spacer()
+                Button("Reset Balanced") {
+                    let defaults = FanControlPolicy.Preset.balanced.points.map {
+                        FanControlPolicy.CurvePoint(tempC: $0.tempC, fraction: $0.fraction)
+                    }
+                    store.set(FanControlPolicy.customCurvePointsSettingID, FanControlPolicy.serializeCustomCurve(defaults))
+                }
+                .buttonStyle(GSButtonStyle())
+            }
+            ForEach(Array(pts.enumerated()), id: \.offset) { idx, pt in
+                HStack(spacing: 8) {
+                    Text("\(Int(pt.tempC.rounded()))°C")
+                        .font(GS.rowText.monospacedDigit())
+                        .foregroundStyle(GS.text)
+                        .frame(width: 42, alignment: .trailing)
+                    Slider(
+                        value: Binding(
+                            get: { pt.tempC },
+                            set: { updatePoint(at: idx, tempC: $0) }
+                        ),
+                        in: 35...92,
+                        step: 1
+                    )
+                    .frame(width: 110)
+                    Slider(
+                        value: Binding(
+                            get: { pt.fraction * 100.0 },
+                            set: { updatePoint(at: idx, fraction: $0 / 100.0) }
+                        ),
+                        in: 0...100,
+                        step: 5
+                    )
+                    .frame(width: 110)
+                    Text("\(Int((pt.fraction * 100).rounded()))%")
+                        .font(GS.rowText.monospacedDigit())
+                        .foregroundStyle(GS.secondary)
+                        .frame(width: 38, alignment: .trailing)
+                }
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 6)
+    }
+}
+
+/// Per-fan manual RPM sliders persisted in `fan.perFanManualRPM`.
+@MainActor
+private struct PerFanManualSection: View {
+    private var store: SettingsStore { .shared }
+    private var fanController: FanControlController { .shared }
+
+    var body: some View {
+        let overrides = FanControlPolicy.parsePerFanManual(store.string(FanControlPolicy.perFanManualRPMSettingID))
+        let fans = fanController.fans
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Per-fan manual overrides")
+                    .font(GS.rowText.weight(.semibold))
+                    .foregroundStyle(GS.text)
+                Spacer()
+                if !overrides.isEmpty {
+                    Button("Clear overrides") {
+                        store.set(FanControlPolicy.perFanManualRPMSettingID, "")
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
+            if fans.isEmpty {
+                TextField("0:3200,1:2800", text: store.stringBinding(FanControlPolicy.perFanManualRPMSettingID))
+                    .textFieldStyle(.roundedBorder)
+                    .snapshotSafeText(store.string(FanControlPolicy.perFanManualRPMSettingID), placeholder: "0:3200,1:2800")
+                    .frame(width: 190)
+            } else {
+                ForEach(fans) { fan in
+                    let minR = Double(max(500, fan.minRPM))
+                    let maxR = max(minR + 500, Double(fan.maxRPM))
+                    let current = Double(overrides[fan.index] ?? Int(fanController.manualRPM.rounded()))
+                    HStack(spacing: 8) {
+                        Text(fan.label)
+                            .font(GS.rowText)
+                            .foregroundStyle(GS.text)
+                            .frame(width: 72, alignment: .leading)
+                        Slider(
+                            value: Binding(
+                                get: { min(maxR, max(minR, current)) },
+                                set: { val in
+                                    var next = overrides
+                                    next[fan.index] = Int(val.rounded())
+                                    store.set(FanControlPolicy.perFanManualRPMSettingID, FanControlPolicy.serializePerFanManual(next))
+                                }
+                            ),
+                            in: minR...maxR,
+                            step: 100
+                        )
+                        .frame(width: 150)
+                        Text("\(Int(current.rounded())) RPM")
+                            .font(GS.rowText.monospacedDigit())
+                            .foregroundStyle(GS.secondary)
+                            .frame(width: 68, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 6)
+    }
+}
+
+/// Interactive controls for Notch Screen Region Watch rule, match text/threshold, and region selection.
+@MainActor
+private struct NotchWatchControlsSection: View {
+    private var watch: NotchWatchController { .shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Watch rule")
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.text)
+                Picker("Watch rule", selection: Binding(
+                    get: { watch.rule },
+                    set: { watch.setRule($0) }
+                )) {
+                    ForEach(NotchWatchPolicy.Rule.allCases, id: \.self) { rule in
+                        Text(rule.rawValue).tag(rule)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                Spacer()
+                if watch.isWatching {
+                    Button("Stop Watching") { watch.stopWatching() }
+                        .buttonStyle(GSButtonStyle(destructive: true))
+                } else {
+                    Button("Select Region…") {
+                        if let tb = NotchControllerBridge.controller?.topBar {
+                            watch.startRegionSelection(topBar: tb)
+                        }
+                    }
+                    .buttonStyle(GSButtonStyle())
+                }
+            }
+            if watch.rule == .contains {
+                HStack(spacing: 8) {
+                    Text("Match text")
+                        .font(GS.rowText)
+                        .foregroundStyle(GS.secondary)
+                    TextField("Build Succeeded", text: Binding(
+                        get: { watch.matchText },
+                        set: { watch.matchText = $0 }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 190)
+                }
+            } else if watch.rule == .reaches {
+                HStack(spacing: 8) {
+                    Text("Target number")
+                        .font(GS.rowText)
+                        .foregroundStyle(GS.secondary)
+                    TextField("100", text: Binding(
+                        get: { watch.thresholdText },
+                        set: { watch.thresholdText = $0 }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 100)
+                }
+            }
+            if watch.isWatching {
+                Text("Watching selected region every 2 s…")
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.secondary)
+            } else if let last = watch.lastTriggerSummary {
+                Text("Last trigger: \(last)")
+                    .font(GS.rowText)
+                    .foregroundStyle(GS.secondary)
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 6)
+    }
+}
+
+/// Custom Radial Menu profile creator and manager persisted in `radial-profiles.json`.
+@MainActor
+private struct CustomRadialProfilesSection: View {
+    private var quick: QuickUtilitiesController { .shared }
+    @State private var newName = ""
+    @State private var sectorTitle = ""
+    @State private var sectorKind: RadialMenuProfilePolicy.SectorKind = .shortcut
+    @State private var sectorTarget = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Custom radial profiles")
+                .font(GS.rowText.weight(.semibold))
+                .foregroundStyle(GS.text)
+            HStack(spacing: 6) {
+                TextField("Profile name", text: $newName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 110)
+                TextField("Action title", text: $sectorTitle)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 100)
+                Picker("Kind", selection: $sectorKind) {
+                    Text("Shortcut").tag(RadialMenuProfilePolicy.SectorKind.shortcut)
+                    Text("App").tag(RadialMenuProfilePolicy.SectorKind.app)
+                }
+                .labelsHidden()
+                .frame(width: 85)
+                TextField(sectorKind == .app ? "com.apple.Safari" : "Shortcut name", text: $sectorTarget)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 130)
+                Button("Add") {
+                    let pName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let sTitle = sectorTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let sTarget = sectorTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !pName.isEmpty, !sTitle.isEmpty, !sTarget.isEmpty else { return }
+                    quick.ensureCustomRadialProfilesLoaded()
+                    var existing = quick.customRadialProfiles.first(where: { $0.name == pName })
+                        ?? RadialMenuProfilePolicy.CustomProfile(name: pName, sectors: [])
+                    let sym = sectorKind == .app ? "app.badge" : "bolt.fill"
+                    existing.sectors.append(RadialMenuProfilePolicy.Sector(
+                        id: "custom-\(UUID().uuidString.prefix(8))",
+                        title: sTitle,
+                        symbol: sym,
+                        kind: sectorKind,
+                        target: sTarget
+                    ))
+                    quick.saveCustomRadialProfile(existing)
+                    sectorTitle = ""
+                    sectorTarget = ""
+                }
+                .buttonStyle(GSButtonStyle())
+            }
+            ForEach(quick.customRadialProfiles) { profile in
+                HStack(spacing: 8) {
+                    Text("\(profile.name) (\(profile.sectors.count) actions)")
+                        .font(GS.rowText)
+                        .foregroundStyle(GS.text)
+                    Spacer()
+                    Button("Use") {
+                        SettingsStore.shared.set(RadialMenuGeometry.profileSettingID, profile.name)
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Delete") {
+                        quick.deleteCustomRadialProfile(id: profile.id)
+                    }
+                    .buttonStyle(GSButtonStyle(destructive: true))
+                }
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 6)
+        .onAppear {
+            if !TopBarStyle.isSnapshot { quick.ensureCustomRadialProfilesLoaded() }
+        }
+    }
+}
+
+/// CRUD manager for Command Bar saved scripts (`saved-scripts.json`, explicit confirmation on run).
+@MainActor
+private struct SavedScriptsSection: View {
+    @State private var scriptName = ""
+    @State private var scriptCommand = ""
+    @State private var revision = 0
+
+    private var scripts: [CommandBarEngine.SavedScript] {
+        _ = revision
+        return CommandBarController.shared.savedScripts()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Command Bar saved scripts")
+                .font(GS.rowText.weight(.semibold))
+                .foregroundStyle(GS.text)
+            HStack(spacing: 6) {
+                TextField("Name", text: $scriptName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 120)
+                TextField("Shell command (e.g. say hello)", text: $scriptCommand)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                Button("Save Script") {
+                    CommandBarController.shared.saveScript(
+                        name: scriptName,
+                        command: scriptCommand,
+                        requiresConfirmation: true
+                    )
+                    scriptName = ""
+                    scriptCommand = ""
+                    revision += 1
+                }
+                .buttonStyle(GSButtonStyle())
+            }
+            ForEach(scripts) { script in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(script.name)
+                            .font(GS.rowText.weight(.medium))
+                            .foregroundStyle(GS.text)
+                        Text(script.command)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(GS.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Run") {
+                        CommandBarController.shared.runSavedScript(
+                            id: script.id.uuidString,
+                            topBar: NotchControllerBridge.controller?.topBar
+                        )
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    Button("Delete") {
+                        CommandBarController.shared.deleteScript(id: script.id)
+                        revision += 1
+                    }
+                    .buttonStyle(GSButtonStyle(destructive: true))
+                }
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 6)
     }
 }
 

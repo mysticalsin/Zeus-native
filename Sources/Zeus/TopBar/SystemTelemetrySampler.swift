@@ -110,12 +110,141 @@ enum SystemTelemetrySampler {
             condition = nil
         }
 
+        let rawTemp = readInt("Temperature") ?? readInt("VirtualTemperature")
+        let batteryTempC: Double? = rawTemp.flatMap { raw in
+            let c = Double(raw) / 100.0
+            return (c >= 5.0 && c <= 95.0) ? c : nil
+        }
+
         return SystemTelemetryAlerts.BatteryHealth(
             cycleCount: cycles,
             maxCapacityPercent: healthPct,
             powerWatts: watts,
             minutesRemaining: minutes,
-            condition: condition
+            condition: condition,
+            temperatureCelsius: batteryTempC
+        )
+    }
+
+    struct PerCoreTicks: Sendable {
+        var active: UInt64
+        var total: UInt64
+    }
+
+    /// Reads per-core CPU ticks via `host_processor_info` (`PROCESSOR_CPU_LOAD_INFO`).
+    nonisolated static func perCoreCPUTicks() -> [PerCoreTicks] {
+        var cpuCount: natural_t = 0
+        var cpuInfo: processor_info_array_t?
+        var infoCount: mach_msg_type_number_t = 0
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        let status = host_processor_info(
+            host,
+            PROCESSOR_CPU_LOAD_INFO,
+            &cpuCount,
+            &cpuInfo,
+            &infoCount
+        )
+        guard status == KERN_SUCCESS, let info = cpuInfo else { return [] }
+        defer {
+            let byteCount = vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
+            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), byteCount)
+        }
+        let stride = Int(CPU_STATE_MAX)
+        var out: [PerCoreTicks] = []
+        out.reserveCapacity(Int(cpuCount))
+        for i in 0..<Int(cpuCount) {
+            let base = i * stride
+            guard base + Int(CPU_STATE_NICE) < Int(infoCount) else { break }
+            let user = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_USER)]))
+            let system = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_SYSTEM)]))
+            let nice = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_NICE)]))
+            let idle = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_IDLE)]))
+            let active = user &+ system &+ nice
+            let total = active &+ idle
+            out.append(PerCoreTicks(active: active, total: total))
+        }
+        return out
+    }
+
+    nonisolated static func perCoreCPUPercents(from prior: [PerCoreTicks], to latest: [PerCoreTicks]) -> [Double] {
+        guard prior.count == latest.count, !latest.isEmpty else { return [] }
+        return zip(prior, latest).map { prev, curr in
+            let dTotal = curr.total >= prev.total ? (curr.total - prev.total) : 0
+            guard dTotal > 0 else { return 0 }
+            let dActive = curr.active >= prev.active ? (curr.active - prev.active) : 0
+            return min(100.0, max(0.0, (Double(dActive) / Double(dTotal)) * 100.0))
+        }
+    }
+
+    /// Reads Darwin VM swap usage (`vm.swapusage` -> `xsw_usage`).
+    nonisolated static func swapUsage() -> (used: UInt64, total: UInt64)? {
+        var usage = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 else { return nil }
+        return (used: usage.xsu_used, total: usage.xsu_total)
+    }
+
+    /// Reads mounted local volumes (filtering excluded names/paths from settings).
+    nonisolated static func mountedDiskVolumes(excludedRaw: String) -> [SystemTelemetryAlerts.DiskVolume] {
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsInternalKey, .volumeIsBrowsableKey]
+        guard let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: keys,
+            options: [.skipHiddenVolumes]
+        ) else { return [] }
+        var volumes: [SystemTelemetryAlerts.DiskVolume] = []
+        for url in urls {
+            let vals = try? url.resourceValues(forKeys: Set(keys))
+            if vals?.volumeIsBrowsable == false && url.path != "/" { continue }
+            var info = statfs()
+            guard statfs(url.path, &info) == 0 else { continue }
+            let block = UInt64(info.f_bsize)
+            let total = UInt64(info.f_blocks) &* block
+            let free = UInt64(info.f_bavail) &* block
+            guard total > 0 else { continue }
+            let name = vals?.volumeName ?? (url.path == "/" ? "Macintosh HD" : url.lastPathComponent)
+            volumes.append(SystemTelemetryAlerts.DiskVolume(
+                name: name,
+                mountPath: url.path,
+                freeBytes: free,
+                totalBytes: total,
+                isInternal: vals?.volumeIsInternal ?? (url.path == "/")
+            ))
+        }
+        return SystemTelemetryAlerts.filterVolumes(volumes, excludedRaw: excludedRaw)
+    }
+
+    struct DiskIOCounters: Sendable {
+        var bytesRead: UInt64
+        var bytesWritten: UInt64
+        var timestamp: TimeInterval
+    }
+
+    /// Reads cumulative block storage read/write bytes via `IOBlockStorageDriver`.
+    nonisolated static func diskIOCounters() -> DiskIOCounters {
+        var totalRead: UInt64 = 0
+        var totalWrite: UInt64 = 0
+        if let matching = IOServiceMatching("IOBlockStorageDriver") {
+            var iterator: io_iterator_t = 0
+            if IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS {
+                defer { IOObjectRelease(iterator) }
+                while case let service = IOIteratorNext(iterator), service != 0 {
+                    defer { IOObjectRelease(service) }
+                    guard let stats = IORegistryEntryCreateCFProperty(
+                        service,
+                        "Statistics" as CFString,
+                        kCFAllocatorDefault,
+                        0
+                    )?.takeRetainedValue() as? [String: Any] else { continue }
+                    if let r = stats["Bytes (Read)"] as? NSNumber { totalRead &+= r.uint64Value }
+                    if let w = stats["Bytes (Write)"] as? NSNumber { totalWrite &+= w.uint64Value }
+                }
+            }
+        }
+        return DiskIOCounters(
+            bytesRead: totalRead,
+            bytesWritten: totalWrite,
+            timestamp: ProcessInfo.processInfo.systemUptime
         )
     }
 
@@ -245,13 +374,41 @@ enum SystemTelemetrySampler {
         return nil
     }
 
-    /// Reads live hardware SoC/CPU temperature in Celsius from AppleSMC sensors (`Tp09`, `Tp0T`, `Tp01`,
-    /// `TC0P`, `TC0D`, `TG0D`, `TB0T`), falling back to `ProcessInfo.thermalState` if SMC sensors are absent.
+    /// Reads live hardware SoC/CPU temperature in Celsius from AppleSMC sensors, falling back to thermalState estimate.
     nonisolated static func hardwareTemperatureCelsius() -> Double? {
-        if let smcTemp = readAppleSMCTemperatureCelsius() {
-            return smcTemp
+        let detail = detailedTemperatures()
+        return detail.hottest ?? thermalTemperatureEstimate()
+    }
+
+    /// Reads separate CPU, GPU, and overall hottest AppleSMC temperatures (M1-M4 + Intel keys).
+    nonisolated static func detailedTemperatures() -> (cpu: Double?, gpu: Double?, hottest: Double?) {
+        guard MemoryLayout<SMCKeyData>.size == 80 else { return (nil, nil, nil) }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return (nil, nil, nil) }
+        defer { IOObjectRelease(service) }
+        var conn: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, 0, &conn) == KERN_SUCCESS else { return (nil, nil, nil) }
+        defer { IOServiceClose(conn) }
+
+        let cpuKeys = ["Tp09", "Tp0T", "Tp01", "Te05", "Tp05", "Tp0D", "Tp0H", "Tp0L", "Tp0P", "Tp0X", "Tp0b", "TC0P", "TC0D", "TC0E", "TC0F"]
+        let gpuKeys = ["Tg05", "Tg0D", "Tg0L", "Tg0T", "Tg0f", "Tg0j", "TG0D", "TG0P"]
+        var cpuMax: Double?
+        for key in cpuKeys {
+            if let temp = readSMCNumber(conn: conn, keyName: key), temp >= 15.0, temp <= 125.0 {
+                cpuMax = max(cpuMax ?? temp, temp)
+            }
         }
-        return thermalTemperatureEstimate()
+        var gpuMax: Double?
+        for key in gpuKeys {
+            if let temp = readSMCNumber(conn: conn, keyName: key), temp >= 15.0, temp <= 125.0 {
+                gpuMax = max(gpuMax ?? temp, temp)
+            }
+        }
+        var hottest = [cpuMax, gpuMax].compactMap { $0 }.max()
+        if hottest == nil, let tb = readSMCNumber(conn: conn, keyName: "TB0T"), tb >= 15.0, tb <= 125.0 {
+            hottest = tb
+        }
+        return (cpuMax, gpuMax, hottest)
     }
 
     /// AppleSMC kernel interface layout (matches Darwin `SMCKeyData_t`, exact 80 bytes).
@@ -326,26 +483,6 @@ enum SystemTelemetrySampler {
             return Double((UInt16(b.0) << 8) | UInt16(b.1))
         }
         return nil
-    }
-
-    private nonisolated static func readAppleSMCTemperatureCelsius() -> Double? {
-        guard MemoryLayout<SMCKeyData>.size == 80 else { return nil }
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
-        guard service != 0 else { return nil }
-        defer { IOObjectRelease(service) }
-        var conn: io_connect_t = 0
-        guard IOServiceOpen(service, mach_task_self_, 0, &conn) == KERN_SUCCESS else { return nil }
-        defer { IOServiceClose(conn) }
-
-        // Apple Silicon SoC cluster sensors (Tp09/Tp0T/Tp01/Te05) + Intel die/package/GPU sensors (TC0P/TC0D/TG0D).
-        let keys = ["Tp09", "Tp0T", "Tp01", "Te05", "TC0P", "TC0D", "TG0D", "TB0T"]
-        var hottest: Double?
-        for key in keys {
-            if let temp = readSMCNumber(conn: conn, keyName: key), temp >= 15.0, temp <= 120.0 {
-                hottest = max(hottest ?? temp, temp)
-            }
-        }
-        return hottest
     }
 
     /// Maps `ProcessInfo.thermalState` into an approximate temperature estimate when direct sensors are absent.

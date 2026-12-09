@@ -114,7 +114,7 @@ class Wave6CanopyMenuBarTests(unittest.TestCase):
 
         card = read("Sources/Zeus/Settings/GSMenuBarToolkitCard.swift")
         self.assertNotIn("defaultValue: true", card)
-        self.assertEqual(card.count("defaultValue: false"), 12)
+        self.assertEqual(card.count("defaultValue: false"), 17)
 
         focus = read("Sources/Zeus/SystemFocus/SystemFocusNotchController.swift")
         self.assertIn("expectedStamps == nil ? nil : lastReaderStamps", focus)

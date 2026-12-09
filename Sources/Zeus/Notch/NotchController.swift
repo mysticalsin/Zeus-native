@@ -962,11 +962,16 @@ final class NotchController {
         return CGPoint(x: x, y: y)
     }
 
+    private var lastGestureAt: TimeInterval = 0
+
     // MARK: Window
 
     func allowKeyboard(_ check: @escaping @MainActor () -> Bool) {
         NotchPanel.acceptsKeyboard = { [weak self] in check() || self?.model.picker != nil }
         NotchPanel.pickerKey = { [weak self] code in self?.pickerKey(code) ?? false }
+        NotchPanel.onScrollWheel = { [weak self] dx, dy, locationY, windowHeight in
+            self?.handleNotchScrollGesture(deltaX: dx, deltaY: dy, locationY: locationY, windowHeight: windowHeight) ?? false
+        }
     }
 
     /// Whether the closed window passes the mouse through right now. It takes it only over a drawn notch's body,
@@ -1313,6 +1318,56 @@ final class NotchController {
                           rightAreaWidth: screen.auxiliaryTopRightArea?.width ?? 0)
     }
 
+    /// Handles opt-in trackpad/mouse scroll gestures over the Notch surface (`notch.gestures`, default false).
+    /// When the Notch panel is open, vertical close gestures are scoped to the top 48pt header strip so
+    /// scrollable lists inside Clipboard, Machine, Shelf, and Up Next Queue keep native vertical scrolling.
+    func handleNotchScrollGesture(
+        deltaX: CGFloat,
+        deltaY: CGFloat,
+        locationY: CGFloat,
+        windowHeight: CGFloat
+    ) -> Bool {
+        guard !TopBarStyle.isSnapshot, SettingsStore.shared.bool(NotchGesturesPolicy.enabledSettingID) else {
+            return false
+        }
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        guard nowUptime - lastGestureAt >= 0.35 else { return false }
+        let isOpen = model.presentation == .panel
+        let hasMedia = topBar?.nowPlaying != nil
+        let action = NotchGesturesPolicy.classify(
+            enabled: true,
+            deltaX: Double(deltaX),
+            deltaY: Double(deltaY),
+            isOpen: isOpen,
+            hasActiveMedia: hasMedia
+        )
+        guard action != .none else { return false }
+        if isOpen, action == .close, windowHeight > 0, locationY < windowHeight - 48 {
+            return false
+        }
+        lastGestureAt = nowUptime
+        switch action {
+        case .open:
+            show(.panel)
+        case .close:
+            show(.closed)
+        case .nextTrack:
+            topBar?.musicCommand(.next)
+        case .previousTrack:
+            topBar?.musicCommand(.previous)
+        case .nextTab, .previousTab:
+            guard let topBar else { return false }
+            let tabs = topBar.layout.tabs
+            guard tabs.count > 1, let idx = tabs.firstIndex(of: topBar.selectedTab) else { return false }
+            let delta = action == .nextTab ? 1 : -1
+            let nextIdx = (idx + delta + tabs.count) % tabs.count
+            topBar.selectedTab = tabs[nextIdx]
+        case .none:
+            return false
+        }
+        return true
+    }
+
 }
 
 /// The notch panel never becomes key (so it never takes the keyboard from your app); its first
@@ -1328,9 +1383,20 @@ private final class NotchPanel: NSPanel {
     @MainActor static var acceptsKeyboard: () -> Bool = { false }
     /// Arrow, Return and Escape keys for the agent picker; true when it used the key.
     @MainActor static var pickerKey: (UInt16) -> Bool = { _ in false }
+    /// Opt-in Notch scroll/swipe gestures (`notch.gestures`, default false).
+    @MainActor static var onScrollWheel: (CGFloat, CGFloat, CGFloat, CGFloat) -> Bool = { _, _, _, _ in false }
     override var canBecomeKey: Bool { NotchPanel.acceptsKeyboard() }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, NotchPanel.pickerKey(event.keyCode) { return }
+        if event.type == .scrollWheel,
+           NotchPanel.onScrollWheel(
+               event.scrollingDeltaX,
+               event.scrollingDeltaY,
+               event.locationInWindow.y,
+               frame.height
+           ) {
+            return
+        }
         super.sendEvent(event)
     }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }

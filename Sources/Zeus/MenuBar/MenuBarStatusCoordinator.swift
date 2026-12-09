@@ -66,6 +66,11 @@ final class MenuBarStatusCoordinator {
 @MainActor
 enum MenuBarToolkitBridge {
     static var setMeter: (MenuBarMeter, Bool) -> Void = { _, _ in }
+    static var setShowFans: (Bool) -> Void = { _ in }
+    static var setShowNetwork: (Bool) -> Void = { _ in }
+    static var setShowBars: (Bool) -> Void = { _ in }
+    static var setShowTemp: (Bool) -> Void = { _ in }
+    static var setShowGPU: (Bool) -> Void = { _ in }
     static var setSound: (MenuBarSoundLane, Bool) -> Void = { _, _ in }
     static var setFocus: (Bool) -> Void = { _ in }
     static var setBrightness: (Bool) -> Void = { _ in }

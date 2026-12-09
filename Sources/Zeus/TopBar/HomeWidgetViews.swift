@@ -217,10 +217,14 @@ struct HomeWidgetCard: View {
 
     private func musicWave(_ playing: NowPlaying?) -> some View {
         let tint = playing.map { ArtworkStore.shared.tint(for: $0, saturation: 0.7, brightness: 0.95) } ?? Color.white.opacity(0.4)
+        let spectrum = AudioSpectrumService.shared
+        let isPlaying = playing?.isPlaying == true
+        let liveLevel: Double? = (spectrum.running && isPlaying) ? Double(spectrum.overall) : nil
+        let liveBands: [Float]? = (spectrum.running && isPlaying) ? spectrum.levels : nil
         return VStack(alignment: .leading, spacing: 0) {
             titles(playing)
             Spacer(minLength: 0)
-            LevelBars(count: 16, color: tint, active: playing?.isPlaying == true, level: nil, height: 30)
+            LevelBars(count: 16, color: tint, active: isPlaying, level: liveLevel, bands: liveBands, height: 30)
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
             transport(playing, size: 24)

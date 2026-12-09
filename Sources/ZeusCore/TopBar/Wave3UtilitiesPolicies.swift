@@ -46,18 +46,38 @@ public enum FloatingShelfPolicy {
 
 public enum QuickPanelPolicy {
     public static let enabledSettingID = "quickPanel.enabled"
+    public static let maxTiles = 12
 
-    public struct Tile: Equatable, Sendable, Identifiable {
+    public enum TileKind: String, Codable, Equatable, Sendable, CaseIterable {
+        case builtIn
+        case app
+        case file
+        case folder
+        case url
+    }
+
+    public struct Tile: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var title: String
         public var symbol: String
         public var shortcutHint: String
+        public var kind: TileKind
+        public var target: String?
 
-        public init(id: String, title: String, symbol: String, shortcutHint: String) {
+        public init(
+            id: String,
+            title: String,
+            symbol: String,
+            shortcutHint: String,
+            kind: TileKind = .builtIn,
+            target: String? = nil
+        ) {
             self.id = id
             self.title = title
             self.symbol = symbol
             self.shortcutHint = shortcutHint
+            self.kind = kind
+            self.target = target
         }
     }
 
@@ -71,20 +91,87 @@ public enum QuickPanelPolicy {
         Tile(id: "cameraPreview", title: "Camera Mirror", symbol: "camera", shortcutHint: "7"),
         Tile(id: "cleaningLock", title: "Cleaning Lock", symbol: "lock.shield", shortcutHint: "8"),
     ]
+
+    public static func renumbered(_ tiles: [Tile]) -> [Tile] {
+        Array(tiles.prefix(maxTiles)).enumerated().map { idx, tile in
+            var copy = tile
+            copy.shortcutHint = idx < 9 ? String(idx + 1) : ""
+            return copy
+        }
+    }
+
+    public static func decodeTiles(_ data: Data) -> [Tile]? {
+        guard let decoded = try? JSONDecoder().decode([Tile].self, from: data), !decoded.isEmpty else {
+            return nil
+        }
+        return renumbered(decoded)
+    }
+
+    public static func encodeTiles(_ tiles: [Tile]) -> Data? {
+        try? JSONEncoder().encode(renumbered(tiles))
+    }
+
+    /// Strips machine-local `.app`, `.file`, and `.folder` paths and non-HTTPS links so
+    /// Quick Panel tiles are safe for portable dotfiles export and untrusted import.
+    public static func portableTiles(_ tiles: [Tile]) -> [Tile] {
+        renumbered(tiles.filter { tile in
+            switch tile.kind {
+            case .builtIn:
+                return true
+            case .url:
+                return (tile.target ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                    .hasPrefix("https://")
+            case .app, .file, .folder:
+                return false
+            }
+        })
+    }
 }
 
 public enum RadialMenuProfilePolicy {
-    public struct Sector: Equatable, Sendable, Identifiable {
+    public enum SectorKind: String, Codable, Equatable, Sendable, CaseIterable {
+        case builtIn
+        case app
+        case shortcut
+        case submenu
+    }
+
+    public struct Sector: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var title: String
         public var symbol: String
+        public var kind: SectorKind
+        public var target: String?
         public var submenu: [Sector]
 
-        public init(id: String, title: String, symbol: String, submenu: [Sector] = []) {
+        public init(
+            id: String,
+            title: String,
+            symbol: String,
+            kind: SectorKind? = nil,
+            target: String? = nil,
+            submenu: [Sector] = []
+        ) {
             self.id = id
             self.title = title
             self.symbol = symbol
+            self.kind = kind ?? (submenu.isEmpty ? .builtIn : .submenu)
+            self.target = target
             self.submenu = submenu
+        }
+    }
+
+    public struct CustomProfile: Codable, Equatable, Sendable, Identifiable {
+        public var id: String
+        public var name: String
+        public var sectors: [Sector]
+
+        public init(id: String = UUID().uuidString, name: String, sectors: [Sector]) {
+            self.id = id
+            self.name = name
+            self.sectors = sectors
         }
     }
 
@@ -94,7 +181,21 @@ public enum RadialMenuProfilePolicy {
         "Capture & Media",
     ]
 
-    public static func sectors(forProfile name: String) -> [Sector] {
+    public static func allProfileNames(customProfiles: [CustomProfile]) -> [String] {
+        var names = profileChoices
+        for profile in customProfiles {
+            let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !names.contains(trimmed) {
+                names.append(trimmed)
+            }
+        }
+        return names
+    }
+
+    public static func sectors(forProfile name: String, customProfiles: [CustomProfile] = []) -> [Sector] {
+        if let custom = customProfiles.first(where: { $0.name == name }), !custom.sectors.isEmpty {
+            return custom.sectors
+        }
         switch name {
         case "Windowing":
             return [
@@ -133,6 +234,40 @@ public enum RadialMenuProfilePolicy {
                 ),
                 Sector(id: "scratchpad", title: "Note", symbol: "square.and.pencil"),
             ]
+        }
+    }
+
+    public static func decodeCustomProfiles(_ data: Data) -> [CustomProfile] {
+        (try? JSONDecoder().decode([CustomProfile].self, from: data)) ?? []
+    }
+
+    public static func encodeCustomProfiles(_ profiles: [CustomProfile]) -> Data? {
+        try? JSONEncoder().encode(profiles)
+    }
+
+    /// Recursively strips `.app` paths and `.shortcut` invocations (including inside submenus)
+    /// so custom radial profiles stay portable on export and cannot execute external apps or
+    /// Shortcuts when imported from an untrusted file.
+    public static func portableSectors(_ sectors: [Sector]) -> [Sector] {
+        sectors.compactMap { sector in
+            switch sector.kind {
+            case .builtIn:
+                return Sector(id: sector.id, title: sector.title, symbol: sector.symbol, kind: .builtIn, target: nil, submenu: [])
+            case .submenu:
+                let cleanedChildren = portableSectors(sector.submenu)
+                guard !cleanedChildren.isEmpty else { return nil }
+                return Sector(id: sector.id, title: sector.title, symbol: sector.symbol, kind: .submenu, target: nil, submenu: cleanedChildren)
+            case .app, .shortcut:
+                return nil
+            }
+        }
+    }
+
+    public static func portableProfiles(_ profiles: [CustomProfile]) -> [CustomProfile] {
+        profiles.compactMap { profile in
+            let cleaned = portableSectors(profile.sectors)
+            guard !cleaned.isEmpty else { return nil }
+            return CustomProfile(id: profile.id, name: profile.name, sectors: cleaned)
         }
     }
 }

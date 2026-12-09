@@ -177,6 +177,51 @@ struct GSMenuBarToolkitCard: View {
             )
             GSDivider()
             GSToggleRow(
+                symbol: "dial.high",
+                title: "GPU meter",
+                text: "Shows live GPU utilization in the Zeus meters item.",
+                isOn: toggleBinding(key: MenuBarMetersController.showGPUKey, defaultValue: false) {
+                    MenuBarToolkitBridge.setShowGPU($0)
+                }
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "thermometer.medium",
+                title: "Temperature meter",
+                text: "Shows live hardware temperature in the Zeus meters item.",
+                isOn: toggleBinding(key: MenuBarMetersController.showTempKey, defaultValue: false) {
+                    MenuBarToolkitBridge.setShowTemp($0)
+                }
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "fan",
+                title: "Fans meter",
+                text: "Shows live fan RPM in the Zeus meters item.",
+                isOn: toggleBinding(key: MenuBarMetersController.showFansKey, defaultValue: false) {
+                    MenuBarToolkitBridge.setShowFans($0)
+                }
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "network",
+                title: "Network meter",
+                text: "Shows live download and upload rates in the Zeus meters item.",
+                isOn: toggleBinding(key: MenuBarMetersController.showNetworkKey, defaultValue: false) {
+                    MenuBarToolkitBridge.setShowNetwork($0)
+                }
+            )
+            GSDivider()
+            GSToggleRow(
+                symbol: "chart.bar.fill",
+                title: "Compact usage bar",
+                text: "Adds a live compact usage bar beside the menu-bar meter readout.",
+                isOn: toggleBinding(key: MenuBarMetersController.showBarsKey, defaultValue: false) {
+                    MenuBarToolkitBridge.setShowBars($0)
+                }
+            )
+            GSDivider()
+            GSToggleRow(
                 symbol: "mic.slash",
                 title: "Microphone mute readout",
                 text: "Shows microphone mute status beside the Zeus icon.",
