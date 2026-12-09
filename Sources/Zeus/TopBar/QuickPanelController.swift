@@ -478,7 +478,7 @@ private struct QuickPanelView: View {
                 Image(systemName: "trash").font(.system(size: 8.5, weight: .semibold))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.rose)
+            .foregroundStyle(Theme.danger)
             .accessibilityLabel("Remove \(tile.title)")
         }
         .padding(.horizontal, 4)
