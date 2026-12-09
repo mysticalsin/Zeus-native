@@ -125,7 +125,8 @@ final class WalkthroughController {
     func regroundCurrentStep() {
         guard isRunning, !isPaused, let session, let step = session.current else { return }
         let fresh = AXSnapshotter.shared.capture() ?? AXSnapshotter.shared.latest
-        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: fresh)
+        let displays = activeDisplays()
+        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: fresh, fallbackDisplays: displays)
         ground = grounded(resolved)
         captureRevisionCounter += 1
         if let state = machineState, let target = resolved, let windowID = target.windowID, !windowID.isEmpty {
@@ -196,10 +197,23 @@ final class WalkthroughController {
     /// A click advances only when a fresh accessibility read still names the grounded control
     /// on this display. A pointer inside the ring is not enough.
     private func clicked(at point: CGPoint) {
-        guard isRunning, !isPaused, let target = resolved, let revision = session?.revision, let ground else { return }
+        guard isRunning, !isPaused, let target = resolved, let revision = session?.revision else { return }
         guard target.waitForClick else { return }
-        guard GuidedPresent.clickHits(point, target: target, displays: GuidedPresent.displayFrames(from: shots)) else {
+        let displays = activeDisplays()
+        let frames = shots.isEmpty ? GuidedPresent.displayFrames(from: displays) : GuidedPresent.displayFrames(from: shots)
+        guard GuidedPresent.clickHits(point, target: target, displays: frames) else {
             NSLog("[ZEUS] walkthrough: ignored click outside target")
+            return
+        }
+        guard let ground else {
+            // Non-AX target (e.g. web canvas or custom Electron control): acknowledge the click cleanly
+            // without silently ignoring it, letting the user confirm or say "next".
+            NSLog("[ZEUS] walkthrough: click inside non-AX target ring; awaiting confirmation")
+            if let state = machineState, state.phase == .guiding {
+                let (next, _) = WalkthroughMachine.reduce(state, .timeout(revision: state.revision))
+                machineState = next
+            }
+            say?("Got it. Say next or press Return for the next step.")
             return
         }
         guard let fresh = AXSnapshotter.shared.capture() else {
@@ -213,9 +227,9 @@ final class WalkthroughController {
         }
         let verdict = WalkthroughAXVerifiedAdvance.decide(
             ground: ground,
-            reads: Self.reads(from: fresh, shots: shots),
+            reads: Self.reads(from: fresh, displays: displays),
             clickDisplay: target.displayID,
-            displaysPresent: Set(PresentPointMapping.displays(from: shots).map(\.id)))
+            displaysPresent: Set(displays.map(\.id)))
         switch verdict {
         case .advance:
             NSLog("[ZEUS] walkthrough: accessibility read matched on display %d", ground.displayID)
@@ -273,8 +287,21 @@ final class WalkthroughController {
         advance(force: true, revision: revision)
     }
 
-    private static func reads(from snapshot: AXSnapshot, shots: [ScreenShot]) -> [WalkthroughAXVerifiedAdvance.Read] {
-        let mapper = PresentPointMapping.mapper(from: shots)
+    private func activeDisplays() -> [DisplayMap] {
+        if !shots.isEmpty {
+            var displays = PresentPointMapping.displays(from: shots)
+            if !displays.contains(where: { $0.frame.origin == .zero }), let primary = NSScreen.screens.first {
+                displays.append(DisplayMap(id: 0, frame: primary.frame, scale: Double(primary.backingScaleFactor)))
+            }
+            return displays
+        }
+        return NSScreen.screens.enumerated().map { index, screen in
+            DisplayMap(id: index + 1, frame: screen.frame, scale: Double(screen.backingScaleFactor))
+        }
+    }
+
+    private static func reads(from snapshot: AXSnapshot, displays: [DisplayMap]) -> [WalkthroughAXVerifiedAdvance.Read] {
+        let mapper = ScreenCoordinateMapper(displays: displays)
         var reads: [WalkthroughAXVerifiedAdvance.Read] = []
         for element in snapshot.elements {
             guard let label = element.label?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -315,8 +342,9 @@ final class WalkthroughController {
 
     private func present() {
         guard let session, let step = session.current else { return }
-        let snapshot = AXSnapshotter.shared.latest
-        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot)
+        let snapshot = AXSnapshotter.shared.capture(budget: 0.35) ?? AXSnapshotter.shared.latest
+        let displays = activeDisplays()
+        resolved = GuidedPresent.resolve(step: step, shots: shots, snapshot: snapshot, fallbackDisplays: displays)
         ground = grounded(resolved)
         if resolved == nil, let state = machineState, state.phase == .guiding {
             let (next, _) = WalkthroughMachine.reduce(state, .timeout(revision: state.revision))
@@ -329,7 +357,7 @@ final class WalkthroughController {
             let label = PointerGuideCaptionSplit.boltText(target.label)
                 ?? PointerGuideCaptionSplit.boltText(step.say)
                 ?? "Here"
-            buddy?.point(to: target.screenPoint, label: label, ring: target.hitRect)
+            buddy?.point(to: target.screenPoint, label: label, ring: target.hitRect, holdRing: step.holdsForClick(found: true))
             if let display = target.displayID, let displayFrame = target.displayFrame {
                 let revision = session.revision
                 let stepLabel = target.label
@@ -348,7 +376,7 @@ final class WalkthroughController {
             buddy?.showCaption(bolt)
         }
         var spoken = cue.spoken
-        if !spoken.contains("Escape") {
+        if session.index == 0, !spoken.contains("Escape") {
             spoken += " Say next, pause, or skip, or press Escape to stop."
         }
         say?(spoken)

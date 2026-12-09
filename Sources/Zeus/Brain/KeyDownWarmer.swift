@@ -32,6 +32,9 @@ enum KeyDownWarmer {
     static func talkKeyDown() {
         Task.detached(priority: .userInitiated) {
             let keys = currentKeys()
+            if keys.claudeCLI {
+                _ = ClaudeFlags.supportsNoSessionPersistence
+            }
             for target in VoiceTurnRoute.brain(keys).warm {
                 switch target {
                 case .anthropicAPI:

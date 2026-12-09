@@ -152,7 +152,7 @@ struct GSPageView: View {
             case .murmure: MurmurePage(context: context, navigation: navigation)
             case .polyglot: PolyglotSettingsPage(navigation: navigation)
             case .dictation: DictationSettingsPage(context: context, navigation: navigation)
-            case .voice: VoicePage(navigation: navigation)
+            case .voice: VoicePage(context: context, navigation: navigation)
             case .engine: EnginePage()
             case .iPhone: IPhonePage()
             case .features: FeaturesSettingsPage()
@@ -1511,6 +1511,7 @@ enum WordButtonVoice {
 }
 
 private struct VoicePage: View {
+    let context: SettingsContext
     let navigation: GSNavigation
     var body: some View {
         GSPageHeading(section: .voice, subtitle: "")
@@ -1527,6 +1528,9 @@ private struct VoicePage: View {
             GSToggleRow(symbol: "eye", title: "Let Zeus see my screen when I talk",
                         text: "Each question can include the screen, so Zeus can see what you see.", detail: "Off answers without looking. The screenshot is never saved.",
                         isOn: bool("talk.seeScreen"))
+            if store.bool("talk.seeScreen") {
+                ScreenSightPermissionRow(permissions: context.permissions)
+            }
             GSDivider()
             GSToggleRow(symbol: "pencil.and.outline", title: "Draw on the screen while Zeus answers",
                         text: "Zeus can ring, arrow, or label what it talks about.", detail: "Off draws nothing. Marks leave a few seconds after the answer.",
@@ -1579,6 +1583,62 @@ private struct VoicePage: View {
 
     private func publishWordButtons() {
         WordButtonVoice.sync(list: wordToken)
+    }
+}
+
+/// Inline macOS Screen Recording status directly beneath "Let Zeus see my screen when I talk"
+/// so the user immediately knows if macOS permission is missing and can grant or open System Settings.
+private struct ScreenSightPermissionRow: View {
+    let permissions: PermissionsModel
+    @State private var refreshTick = 0
+
+    var body: some View {
+        let _ = refreshTick
+        let _ = permissions.granted[.screen]
+        let state = permissions.screenPermissionState
+        GSRow(symbol: state == .authorized ? "checkmark.shield" : "rectangle.dashed.badge.record",
+              title: "Screen Recording access",
+              text: statusCopy(for: state)) {
+            HStack(spacing: 8) {
+                switch state {
+                case .authorized:
+                    GSStatus(ok: true, text: "Allowed")
+                case .notDetermined:
+                    Button("Allow") {
+                        permissions.request(.screen)
+                        refreshTick &+= 1
+                    }
+                    .buttonStyle(GSButtonStyle())
+                    .accessibilityLabel("Allow Screen Recording")
+                case .denied:
+                    HStack(spacing: 10) {
+                        GSStatus(ok: false, text: "Off in macOS")
+                        Button("Open System Settings") { permissions.open(.screen) }
+                            .buttonStyle(GSButtonStyle())
+                            .accessibilityLabel("Open Screen Recording settings")
+                    }
+                }
+            }
+        }
+        .onAppear {
+            permissions.refresh()
+            refreshTick &+= 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            permissions.refresh()
+            refreshTick &+= 1
+        }
+    }
+
+    private func statusCopy(for state: PermissionState) -> String {
+        switch state {
+        case .authorized:
+            return "Zeus can see your screen during voice, chat, and live sessions."
+        case .notDetermined:
+            return "Allow Screen Recording so Zeus can see what is on your display."
+        case .denied:
+            return "Turn on Zeus under Privacy & Security > Screen Recording, then reopen Zeus."
+        }
     }
 }
 

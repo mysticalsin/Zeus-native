@@ -208,4 +208,37 @@ struct OpenAILiveProtocolTests {
         #expect(EngineSelection.resolve(preferred: .whisperKit, availability: [.whisperKit: .notDownloaded, .whisper: .ready, .apple: .ready]) == .whisper)
         #expect(EngineSelection.resolve(preferred: .whisperKit, availability: [.whisperKit: .notDownloaded, .whisper: .notDownloaded, .apple: .ready]) == .apple)
     }
+
+    @Test func openAILiveImageFrameJSONEncodesBase64JPEGAndOptionalLabel() throws {
+        let jpeg = Data([0xFF, 0xD8, 0x11, 0x22])
+        let wire = OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: "screen 1 of 1", itemID: "screen_frame_1")
+        let data = try #require(wire.data(using: .utf8))
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(root["type"] as? String == "conversation.item.create")
+        let item = try #require(root["item"] as? [String: Any])
+        #expect(item["id"] as? String == "screen_frame_1")
+        #expect(item["type"] as? String == "message")
+        #expect(item["role"] as? String == "user")
+        let content = try #require(item["content"] as? [[String: Any]])
+        #expect(content.count == 2)
+        #expect(content[0]["type"] as? String == "input_text")
+        #expect(content[0]["text"] as? String == "Current screen: screen 1 of 1")
+        #expect(content[1]["type"] as? String == "input_image")
+        #expect(content[1]["image_url"] as? String == "data:image/jpeg;base64,\(jpeg.base64EncodedString())")
+
+        let deleteWire = OpenAILiveProtocol.deleteItemJSON(itemID: "screen_frame_1")
+        let deleteData = try #require(deleteWire.data(using: .utf8))
+        let deleteRoot = try #require(try JSONSerialization.jsonObject(with: deleteData) as? [String: Any])
+        #expect(deleteRoot["type"] as? String == "conversation.item.delete")
+        #expect(deleteRoot["item_id"] as? String == "screen_frame_1")
+
+        let noLabelWire = OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg)
+        let noLabelData = try #require(noLabelWire.data(using: .utf8))
+        let noLabelRoot = try #require(try JSONSerialization.jsonObject(with: noLabelData) as? [String: Any])
+        let noLabelItem = try #require(noLabelRoot["item"] as? [String: Any])
+        #expect(noLabelItem["id"] == nil)
+        let noLabelContent = try #require(noLabelItem["content"] as? [[String: Any]])
+        #expect(noLabelContent.count == 1)
+        #expect(noLabelContent[0]["type"] as? String == "input_image")
+    }
 }

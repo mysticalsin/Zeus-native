@@ -39,12 +39,52 @@ public enum OpenAICompat {
     }
 
     public static func body(model: String, prompt: String, system: String? = nil, keepAlive: String? = nil, maxTokens: Int = 512) -> [String: Any] {
-        var messages: [[String: String]] = []
+        var messages: [[String: Any]] = []
         if let system, !system.isEmpty { messages.append(["role": "system", "content": system]) }
         messages.append(["role": "user", "content": prompt])
+        return body(model: model, messages: messages, keepAlive: keepAlive, maxTokens: maxTokens)
+    }
+
+    public static func body(model: String, messages: [[String: Any]], keepAlive: String? = nil, maxTokens: Int = 512) -> [String: Any] {
         var body: [String: Any] = ["model": model, "messages": messages, "stream": true, "max_tokens": maxTokens]
         if let keepAlive { body["keep_alive"] = keepAlive }
         return body
+    }
+
+    /// Builds OpenAI-compatible chat messages including system prompt, recent (user, assistant) history,
+    /// user text, and optional JPEG payloads.
+    public static func messages(
+        system: String?,
+        history: [(user: String, assistant: String)],
+        userText: String,
+        jpegImages: [Data]
+    ) -> [[String: Any]] {
+        var result: [[String: Any]] = []
+        if let system, !system.isEmpty {
+            result.append(["role": "system", "content": system])
+        }
+        for exchange in history {
+            result.append(["role": "user", "content": exchange.user])
+            result.append(["role": "assistant", "content": exchange.assistant])
+        }
+        result.append(["role": "user", "content": userContent(text: userText, jpegImages: jpegImages)])
+        return result
+    }
+
+    /// Plain string when text-only; multimodal `text` + `image_url` blocks when JPEG payloads are attached.
+    public static func userContent(text: String, jpegImages: [Data]) -> Any {
+        guard !jpegImages.isEmpty else { return text }
+        var blocks: [[String: Any]] = [["type": "text", "text": text]]
+        for jpeg in jpegImages {
+            blocks.append([
+                "type": "image_url",
+                "image_url": [
+                    "url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())",
+                    "detail": "high",
+                ],
+            ])
+        }
+        return blocks
     }
 
     private static func errorMessage(in line: String) -> String? {

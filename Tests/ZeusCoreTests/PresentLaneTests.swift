@@ -137,6 +137,41 @@ struct L6PresentTests {
         #expect(point != nil)
     }
 
+    @Test func downscaledRetinaShotDoesNotInflateRingTolerance() {
+        let downscaled2560 = ScreenShot(
+            jpegData: Data(),
+            label: "screen 1 of 1",
+            pixelWidth: 1920,
+            pixelHeight: 1080,
+            displayFrame: CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        )
+        #expect(PresentPointMapping.ringTolerancePoints(for: downscaled2560) == 24)
+    }
+
+    @Test func visualSightNoticeTargetsScreenQuestionsNotGeneralKnowledge() {
+        #expect(ScreenAwareness.needsVisualSightNotice(transcript: "where do I export this as a PDF"))
+        #expect(ScreenAwareness.needsVisualSightNotice(transcript: "what is on my screen"))
+        #expect(ScreenAwareness.needsVisualSightNotice(transcript: "c'est quoi sur mon ecran"))
+        #expect(!ScreenAwareness.needsVisualSightNotice(transcript: "why is the sky blue"))
+        #expect(!ScreenAwareness.needsVisualSightNotice(transcript: "what is a mutex"))
+    }
+
+    @Test func guidedPresentResolvesAXTargetUsingFallbackDisplaysWhenScreenshotsAreEmpty() throws {
+        let displays = [
+            DisplayMap(id: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2),
+            DisplayMap(id: 2, frame: CGRect(x: 1920, y: 0, width: 1920, height: 1080), scale: 2),
+        ]
+        let snapshot = AXSnapshot(id: 1, app: "Preview", elements: [
+            AXSnapshotElement(role: "AXButton", label: "Export", frame: CGRect(x: 2460, y: 560, width: 80, height: 40)),
+        ])
+        let step = Walkthrough.Step(say: "Click Export", targetLabel: "Export", waitForClick: true, screen: 2)
+        let resolved = try #require(GuidedPresent.resolve(step: step, shots: [], snapshot: snapshot, fallbackDisplays: displays))
+        #expect(resolved.displayID == 2)
+        #expect(resolved.displayFrame == displays[1].frame)
+        #expect(abs(resolved.screenPoint.x - 2500) < 0.01)
+        #expect(abs(resolved.screenPoint.y - 500) < 0.01)
+    }
+
     @Test func physicalPointerOffByDefault() {
         #expect(!PhysicalPointerSettings.enabled(storedValue: nil))
         #expect(!PhysicalPointerSettings.enabled(storedValue: false))

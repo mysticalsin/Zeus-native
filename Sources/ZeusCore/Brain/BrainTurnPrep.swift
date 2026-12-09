@@ -7,11 +7,15 @@ public enum BrainTurnPrep {
         if LocalLookup.kind(in: transcript) != nil { return true }
         if FastIntent.parse(transcript) != nil { return true }
         let key = Utterance(transcript).words.joined(separator: " ")
-        if key.contains("this screen") || key.contains("on screen") || key.contains("this button")
-            || key.contains("this window") || key.contains("looking at") {
-            return true
-        }
-        return false
+        let cues = [
+            "this screen", "on screen", "my screen", "the screen",
+            "this button", "this window", "this error", "this bug",
+            "this page", "this code", "this app", "this tab",
+            "looking at", "over there", "right here",
+            "where do i", "where is", "how do i", "click ",
+            "walk me through", "show me ", "fix this",
+        ]
+        return cues.contains(where: { key.contains($0) })
     }
 }
 

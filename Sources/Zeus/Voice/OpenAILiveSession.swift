@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreGraphics
 import Foundation
 import Observation
 import ZeusCore
@@ -121,6 +122,16 @@ final class OpenAILiveSession: @unchecked Sendable {
         for payload in OpenAILiveProtocol.clientTextTurnEvents(clean) {
             sendText(payload)
         }
+    }
+
+    func sendImageFrame(jpeg: Data, label: String? = nil, itemID: String? = nil) {
+        guard !jpeg.isEmpty else { return }
+        sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID))
+    }
+
+    func deleteItem(itemID: String) {
+        guard !itemID.isEmpty else { return }
+        sendText(OpenAILiveProtocol.deleteItemJSON(itemID: itemID))
     }
 
     func cancelResponse() {
@@ -253,6 +264,7 @@ final class OpenAILiveController {
     @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var syntheticSilentSession = false
+    @ObservationIgnored private var screenShareTask: Task<Void, Never>?
 
     init() {}
 
@@ -355,12 +367,21 @@ final class OpenAILiveController {
 
         // Never transmit the Assistant OpenAI key to a custom third-party TTS baseURL.
         let customBase = resolvedKey.fromVoiceSlot ? settings.openAIBaseURL : nil
+        let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
+        let effectiveInstructions: String
+        if let systemInstruction {
+            effectiveInstructions = systemInstruction
+        } else {
+            effectiveInstructions = canSeeScreen
+                ? ZeusPrompt.system
+                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
+        }
         let started = liveSession.connect(
             apiKey: resolvedKey.key,
             model: chosenModel,
             voice: chosenVoice,
             outputMode: chosenMode,
-            instructions: systemInstruction ?? ZeusPrompt.system,
+            instructions: effectiveInstructions,
             baseURL: customBase,
             callbacks: callbacks
         )
@@ -407,6 +428,41 @@ final class OpenAILiveController {
         statusMessage = "Idle"
     }
 
+    /// Streams periodic cursor-display JPEG frames while OpenAI Live is active and screen sight is permitted.
+    /// Deletes the previous screen frame item before inserting the next so Realtime context stays bounded.
+    private func startScreenShareIfPermitted(generation gen: UInt64) {
+        screenShareTask?.cancel()
+        screenShareTask = nil
+        guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
+        guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
+        screenShareTask = Task { @MainActor [weak self] in
+            var lastHash: Int?
+            var lastItemID: String?
+            var sequence: UInt64 = 0
+            while !Task.isCancelled {
+                guard let self, self.controllerGeneration == gen, self.state == .live,
+                      FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                let shot = await ScreenCapture.captureAll().first
+                guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
+                      FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                if let shot, !shot.jpegData.isEmpty {
+                    let hash = shot.jpegData.hashValue
+                    if hash != lastHash {
+                        lastHash = hash
+                        sequence &+= 1
+                        let itemID = "zeus_screen_\(gen)_\(sequence)"
+                        if let priorID = lastItemID {
+                            self.liveSession.deleteItem(itemID: priorID)
+                        }
+                        self.liveSession.sendImageFrame(jpeg: shot.jpegData, label: shot.label, itemID: itemID)
+                        lastItemID = itemID
+                    }
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
     /// Processes one parsed Realtime event; exposed internally for deterministic unit tests.
     func handleEvent(_ event: LiveVoiceServerEvent, generation gen: UInt64) {
         guard controllerGeneration == gen else { return }
@@ -417,6 +473,7 @@ final class OpenAILiveController {
             state = .live
             let voiceLabel = activeOutputMode == .kokoro ? "Kokoro" : activeVoice
             statusMessage = "Live (\(activeModel.title), \(voiceLabel))"
+            startScreenShareIfPermitted(generation: gen)
             if let input = speechInput {
                 guard VoicePermissions.mic == .authorized else {
                     statusMessage = "Live connected (mic not authorized; use text turns)."
@@ -590,6 +647,8 @@ final class OpenAILiveController {
     }
 
     private func teardownIO() {
+        screenShareTask?.cancel()
+        screenShareTask = nil
         speechInput?.cancel()
         speechInput = nil
         flushPlayback(resumePlayer: false)

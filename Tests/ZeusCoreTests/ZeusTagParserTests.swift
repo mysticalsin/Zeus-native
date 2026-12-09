@@ -252,4 +252,23 @@ import Testing
         #expect(result.tags.last == .point(PointTarget(x: 5, y: 6, label: "menu")))
         #expect(result.spoken == "Here.")
     }
+
+    @Test func decimalPointAndHighlightCoordinatesRoundWhileNonASCIIStaysRejected() {
+        let point = ZeusTagParser.parse("[POINT:412.6,88.2:Share] Click Share.")
+        #expect(point.tags == [.point(PointTarget(x: 413, y: 88, label: "Share"))])
+        #expect(point.spokenText == "Click Share.")
+
+        let highlight = ZeusTagParser.parse("[HIGHLIGHT:10.4,20.6,100.2,40.8:Save] Right here.")
+        #expect(highlight.tags == [.highlight(HighlightTarget(x: 10, y: 21, width: 100, height: 41, label: "Save"))])
+        #expect(highlight.spokenText == "Right here.")
+
+        let badPoint = ZeusTagParser.parse("[POINT:412\u{200B},88] Bad.")
+        #expect(badPoint.tags.isEmpty)
+        let badHighlight = ZeusTagParser.parse("[HIGHLIGHT:10,20,NaN,40] Bad.")
+        #expect(badHighlight.tags.isEmpty)
+        let overflowPoint = ZeusTagParser.parse("[POINT:99999999999999999999.5,88] Overflow.")
+        #expect(overflowPoint.tags.isEmpty)
+        let overflowHighlight = ZeusTagParser.parse("[HIGHLIGHT:10,20,1e25,40] Overflow.")
+        #expect(overflowHighlight.tags.isEmpty)
+    }
 }

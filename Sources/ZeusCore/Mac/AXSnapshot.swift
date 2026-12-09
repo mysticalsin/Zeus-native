@@ -98,15 +98,23 @@ public struct AXSnapshotElement: Equatable, Sendable {
     /// Checkboxes, switches and radios report 0, 1 or 2 (mixed).
     public var isOnOff: Bool { ["AXCheckBox", "AXRadioButton", "AXSwitch"].contains(role) || subrole == "AXSwitch" }
 
-    /// One line of the brain's view: `button "New Note" [s3:e7]`, plus state when it matters.
-    func line() -> String {
+    /// One line of the brain's view: `button "New Note" [s3:e7]`, plus state and optional Quartz frame when requested.
+    func line(includeFrames: Bool = false) -> String {
         var text = shortRole
         if let label, !label.isEmpty { text += " \"\(Self.clip(label, 60))\"" }
         if isOnOff, let value { text += value == "1" ? " on" : value == "0" ? " off" : " mixed" }
         else if !isSecure, let value, !value.isEmpty, value != label { text += " = \"\(Self.clip(value, 40))\"" }
         if !enabled { text += " disabled" }
         if focused { text += " focused" }
-        return text + " [\(ref)]"
+        text += " [\(ref)]"
+        if includeFrames, !isSecure, frame.width > 0, frame.height > 0,
+           let x = Int(exactly: Double(frame.minX).rounded()),
+           let y = Int(exactly: Double(frame.minY).rounded()),
+           let w = Int(exactly: Double(frame.width).rounded()),
+           let h = Int(exactly: Double(frame.height).rounded()) {
+            text += " @(\(x),\(y),\(w),\(h))"
+        }
+        return text
     }
 
     static func clip(_ text: String, _ limit: Int) -> String {
@@ -176,9 +184,9 @@ public struct AXSnapshot: Equatable, Sendable {
     }
 
     /// The compact text the brain reads: one line per element, at most `limit` lines.
-    public func render(limit: Int = 40) -> String {
+    public func render(limit: Int = 40, includeFrames: Bool = false) -> String {
         let ranked = ranked
         return AXSnapshotBox.render(
-            app: app, window: window, snapshot: id, body: ranked.map { $0.line() }, limit: limit, truncated: truncated)
+            app: app, window: window, snapshot: id, body: ranked.map { $0.line(includeFrames: includeFrames) }, limit: limit, truncated: truncated)
     }
 }

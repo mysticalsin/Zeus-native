@@ -20,7 +20,15 @@ public enum ScreenAwareness {
         "what's on my screen", "whats on my screen", "what is on my screen",
         "what am i looking at", "what am i looking", "look at my screen",
         "explain this", "what is this", "describe my screen", "read my screen",
-        "what do you see", "what can you see on my screen",
+        "what do you see", "what can you see on my screen", "can you see my screen",
+        "on my screen", "on the screen", "this screen",
+        "what's wrong", "whats wrong", "what is wrong",
+        "fix this", "debug this", "check this", "look at this",
+        "this error", "this bug", "this warning", "this window", "this page",
+        "this code", "this app", "this chart", "this button",
+        "where do i", "how do i", "walk me through",
+        "mon écran", "sur l'écran", "mon ecran", "sur l'ecran",
+        "na tela", "minha tela",
     ]
 
     /// The pointer (AppKit global point, bottom-left origin) as screenshot pixels (top-left origin), clamped
@@ -36,6 +44,16 @@ public enum ScreenAwareness {
         let t = ScreenAwarenessQuestionBox.trimmedQuestion(transcript)
         guard !t.isEmpty else { return false }
         return screenPhrases.contains(where: { t.contains($0) })
+    }
+
+    /// True when the user's question actually depends on seeing the screen, so missing Screen Recording
+    /// permission is worth telling them once instead of burning the notice on general knowledge.
+    public static func needsVisualSightNotice(transcript: String) -> Bool {
+        if isScreenQuestion(transcript) { return true }
+        let t = ScreenAwarenessQuestionBox.trimmedQuestion(transcript)
+        guard !t.isEmpty else { return false }
+        let cues = ["where is", "show me", "point at", "point to", "highlight", "click ", "summarize this", "read this"]
+        return cues.contains(where: { t.contains($0) })
     }
 
     public static func estimateTokens(_ text: String) -> Int {

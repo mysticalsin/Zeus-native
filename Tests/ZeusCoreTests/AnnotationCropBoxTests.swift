@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import ZeusCore
@@ -70,6 +71,7 @@ struct AnnotationCropBoxTests {
     @Test func markedLabelAddsTheCropSuffix() {
         #expect(AnnotationCropBox.markedLabel("screen 1") == "screen 1 (marked crop)")
         #expect(AnnotationCropBox.markedLabel("") == " (marked crop)")
+        #expect(AnnotationCropBox.croppedShotLabel(pixelWidth: 400, pixelHeight: 300) == "screen 1 of 1 (marked crop, image dimensions: 400x300 pixels)")
     }
 
     @Test func jpegQualityStaysAtTheCurrentCompression() {
@@ -87,5 +89,66 @@ struct AnnotationCropBoxTests {
         #expect(clip(0, 0, 4, 0.2) == nil)
         #expect(clip(0, 0, 0.2, 4) == nil)
         #expect(clip(0, 0, -0.2, -4) == nil)
+    }
+
+    @Test func croppedDisplayFrameMapsCropPixelsBackToGlobalAppKitCoordinates() throws {
+        // Negative-X secondary monitor (1920x1080 points), full screenshot captured at 1920x1080 pixels.
+        let fullFrame = CGRect(x: -1920, y: 100, width: 1920, height: 1080)
+        // Top-left pixel crop starting at (480, 270) of size 960x540 (exact center quarter of the display).
+        let cropRect = AnnotationCropBox.Rect(x: 480, y: 270, width: 960, height: 540)
+        let croppedFrame = AnnotationCropBox.croppedDisplayFrame(
+            clip: cropRect,
+            displayFrame: fullFrame,
+            imageWidth: 1920,
+            imageHeight: 1080
+        )
+        #expect(croppedFrame == CGRect(x: -1440, y: 370, width: 960, height: 540))
+
+        // Center pixel of the crop (480, 270) maps to the exact center of the secondary monitor (-960, 640).
+        let croppedShot = ScreenShot(
+            jpegData: Data([1]),
+            label: AnnotationCropBox.croppedShotLabel(pixelWidth: 960, pixelHeight: 540),
+            pixelWidth: 960,
+            pixelHeight: 540,
+            displayFrame: croppedFrame
+        )
+        let mapped = try #require(PresentPointMapping.screenPoint(x: 480, y: 270, screen: 1, in: [croppedShot]))
+        #expect(abs(mapped.x - (-960)) < 0.01)
+        #expect(abs(mapped.y - 640) < 0.01)
+
+        // TalkDrawScene.geometry with the host display frame must produce the exact same global AppKit point.
+        let drawGeo = try TalkDrawScene.geometry(
+            shot: croppedShot,
+            displayID: 2,
+            backingScale: 2,
+            captureID: UUID(),
+            displayFrame: fullFrame
+        )
+        let drawPoint = try #require(drawGeo.globalPoint(fromImage: ExplanationVector3(x: 480, y: 270), current: drawGeo.display))
+        #expect(abs(drawPoint.x - (-960)) < 0.01)
+        #expect(abs(drawPoint.y - 640) < 0.01)
+    }
+
+    @Test func screenCaptureSizingCapsRetinaAt1920WithoutUpscalingSmallDisplays() throws {
+        let retina5K = try #require(ScreenCaptureSizing.pixelSize(displayWidth: 2560, displayHeight: 1440, backingScale: 2))
+        #expect(retina5K.width == 1920)
+        #expect(retina5K.height == 1080)
+
+        let small1X = try #require(ScreenCaptureSizing.pixelSize(displayWidth: 1280, displayHeight: 720, backingScale: 1))
+        #expect(small1X.width == 1280)
+        #expect(small1X.height == 720)
+
+        #expect(ScreenCaptureSizing.pixelSize(displayWidth: 0, displayHeight: 0, backingScale: 2) == nil)
+
+        // Menu-bar top edge and far-right edge stay inclusively inside the display frame.
+        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        #expect(ScreenCaptureSizing.containsCursor(CGPoint(x: 720, y: 900), in: frame))
+        #expect(ScreenCaptureSizing.containsCursor(CGPoint(x: 1440, y: 0), in: frame))
+        #expect(!ScreenCaptureSizing.containsCursor(CGPoint(x: 1441, y: 500), in: frame))
+
+        // ScreenCaptureKit -3801 denial detection.
+        #expect(ScreenCaptureSizing.isPermissionDenied(domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3801))
+        #expect(!ScreenCaptureSizing.isPermissionDenied(domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3808))
+        #expect(!ScreenCaptureSizing.isPermissionDenied(domain: "NSCocoaErrorDomain", code: -3801))
     }
 }

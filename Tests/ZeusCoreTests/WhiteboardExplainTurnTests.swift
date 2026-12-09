@@ -19,6 +19,13 @@ struct WhiteboardExplainTurnTests {
         #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("open Safari"))
         #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("point at the password"))
         #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("draw on screen is on"))
+        #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("what is on my screen"))
+        #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("explain this error"))
+        #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("walk me through exporting a PDF"))
+        #expect(!WhiteboardExplainProtocol.shouldUseVisualExplain("show me how to change the wifi"))
+        #expect(WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk("explain this chart on my screen"))
+        #expect(WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk("guide me through creating a rule"))
+        #expect(!WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk("explain how airplanes fly"))
     }
 
     @Test func streamParserEmitsNDJSONBeatsIncrementally() throws {

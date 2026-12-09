@@ -162,9 +162,9 @@ enum ZeusPrompt {
     }
 
     /// The text block sent alongside the screenshots.
-    static func userText(for request: BrainRequest) -> String {
+    static func userText(for request: BrainRequest, includeHistory: Bool = true) -> String {
         var lines: [String] = []
-        if !request.history.isEmpty {
+        if includeHistory, !request.history.isEmpty {
             lines.append("Earlier in this conversation:")
             for exchange in request.history {
                 lines.append("Tony: \(exchange.user)")

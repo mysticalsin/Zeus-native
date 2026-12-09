@@ -18,8 +18,10 @@ import Testing
     }
 
     @Test func onlyAWinnerThatSawPixelsMayDraw() {
-        #expect(TalkDrawPolicy.accepts(winner: "claude"))
-        for blind in ["anthropic-api", "codex", "gemini", "ollama", "openai", "grok", "cursor-agent", "", nil] as [String?] {
+        for sighted in ["claude", "anthropic-api", "openai"] {
+            #expect(TalkDrawPolicy.accepts(winner: sighted), "\(sighted)")
+        }
+        for blind in ["codex", "gemini", "ollama", "grok", "cursor-agent", "", nil] as [String?] {
             #expect(!TalkDrawPolicy.accepts(winner: blind), "\(blind ?? "nil")")
         }
     }

@@ -1,21 +1,39 @@
+import CoreGraphics
 import Foundation
 
 /// Turns a talk draw into capture-space Explanation objects, grouped by the sentence they appear with.
 /// Pure: no screen, no window. The app supplies the display identity when it builds the geometry.
 public enum TalkDrawScene {
-    /// The geometry of the delivered shot: the whole image, no crop. Pixel (x, y) maps to the same
+    /// The geometry of the delivered shot (full display or Show-Me crop). Pixel (x, y) maps to the same
     /// point `PresentPointMapping.screenPoint` gives.
     public static func geometry(shot: ScreenShot, displayID: UInt32, backingScale: Double,
-                                captureID: UUID) throws -> ExplanationCaptureGeometry {
-        let frame = shot.displayFrame
+                                captureID: UUID, displayFrame: CGRect? = nil) throws -> ExplanationCaptureGeometry {
+        let shotFrame = shot.displayFrame
+        let hostFrame = displayFrame ?? shotFrame
         let display = try ExplanationDisplayContext(
             displayID: displayID,
-            frame: ExplanationRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height),
+            frame: ExplanationRect(x: hostFrame.minX, y: hostFrame.minY, width: hostFrame.width, height: hostFrame.height),
             backingScale: backingScale)
-        let size = ExplanationSize2(width: Double(shot.pixelWidth), height: Double(shot.pixelHeight))
-        return try ExplanationCaptureGeometry(captureID: captureID, display: display, fullImageSize: size,
-                                              crop: ExplanationRect(x: 0, y: 0, width: size.width, height: size.height),
-                                              imageSize: size)
+        let imageSize = ExplanationSize2(width: Double(shot.pixelWidth), height: Double(shot.pixelHeight))
+        let isCropped = abs(hostFrame.minX - shotFrame.minX) >= 1
+            || abs(hostFrame.minY - shotFrame.minY) >= 1
+            || abs(hostFrame.width - shotFrame.width) >= 1
+            || abs(hostFrame.height - shotFrame.height) >= 1
+        guard isCropped else {
+            return try ExplanationCaptureGeometry(captureID: captureID, display: display, fullImageSize: imageSize,
+                                                  crop: ExplanationRect(x: 0, y: 0, width: imageSize.width, height: imageSize.height),
+                                                  imageSize: imageSize)
+        }
+        // Express fullImageSize and crop in display points so globalPoint(fromImage:) maps
+        // shot pixels [0..pixelWidth, 0..pixelHeight] onto shotFrame inside hostFrame.
+        let fullSize = ExplanationSize2(width: Double(hostFrame.width), height: Double(hostFrame.height))
+        let cropX = max(0, min(fullSize.width, Double(shotFrame.minX - hostFrame.minX)))
+        let cropY = max(0, min(fullSize.height, Double(hostFrame.maxY - shotFrame.maxY)))
+        let cropW = max(1e-6, min(fullSize.width - cropX, Double(shotFrame.width)))
+        let cropH = max(1e-6, min(fullSize.height - cropY, Double(shotFrame.height)))
+        return try ExplanationCaptureGeometry(captureID: captureID, display: display, fullImageSize: fullSize,
+                                              crop: ExplanationRect(x: cropX, y: cropY, width: cropW, height: cropH),
+                                              imageSize: imageSize)
     }
 
     /// A talk-draw caption plate: dark fill, light stroke. Diagram cards keep the default blue fill.
@@ -77,9 +95,10 @@ public enum TalkDrawScene {
 
 /// When a talk turn may carry a screenshot for drawing, and whose answer may draw on it.
 public enum TalkDrawPolicy {
-    /// Engines whose request carries the image: the app's own Claude provider. The direct Anthropic API
-    /// and every CLI engine fed on stdin are text only and never see pixels, so their coordinates mean nothing.
-    private static let sighted: Set<String> = ["claude"]
+    /// Engines whose request carries the attached screenshots as multimodal image blocks: the app's own Claude
+    /// provider, the direct Anthropic Messages API, and OpenAI Chat Completions. Plain stdin CLI engines and
+    /// local text-only Ollama never see pixels, so their coordinates mean nothing.
+    private static let sighted: Set<String> = ["claude", "anthropic-api", "openai"]
 
     public static func accepts(winner: String?) -> Bool {
         winner.map(sighted.contains) ?? false

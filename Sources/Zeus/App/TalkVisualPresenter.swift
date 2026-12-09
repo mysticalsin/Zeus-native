@@ -79,10 +79,13 @@ final class TalkVisualPresenter: TalkVisualPresenting {
     @discardableResult
     func begin(_ draw: TalkDraw, shot: ScreenShot, token: UUID) -> Bool {
         clear()
-        // The shot carries no display id: the screen whose frame it was taken from is the one to draw on.
-        guard let screen = screens().first(where: { Self.sameFrame($0.frame, shot.displayFrame) }),
+        // The shot carries no display id: match exact display frame first, else the display containing a cropped shot.
+        let available = screens()
+        let matchedScreen = available.first(where: { Self.sameFrame($0.frame, shot.displayFrame) })
+            ?? available.first(where: { Self.containsFrame($0.frame, shot.displayFrame) })
+        guard let screen = matchedScreen,
               let geometry = try? TalkDrawScene.geometry(shot: shot, displayID: screen.id, backingScale: screen.scale,
-                                                         captureID: UUID()) else {
+                                                         captureID: UUID(), displayFrame: screen.frame) else {
             VoiceLog.log("draw", "skipped: no screen matches the capture")
             return false
         }
@@ -196,5 +199,10 @@ final class TalkVisualPresenter: TalkVisualPresenting {
 
     private static func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1 && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
+    }
+
+    private static func containsFrame(_ host: CGRect, _ sub: CGRect) -> Bool {
+        guard sub.width > 0, sub.height > 0 else { return false }
+        return host.insetBy(dx: -1, dy: -1).contains(sub)
     }
 }

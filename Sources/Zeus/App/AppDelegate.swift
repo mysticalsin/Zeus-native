@@ -1324,7 +1324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // E2E harness compare against Quartz-space pointer positions (top-left origin, same
             // as AXSnapshot and screenshots), so flip before reporting -- see `CursorAnchor.
             // flipToQuartz`.
-            let mainHeight = NSScreen.main?.frame.height ?? NSScreen.screens.first?.frame.height ?? 0
+            let mainHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 0
             let frame = CursorPresenceController.shared.currentFrame().map { CursorAnchor.flipToQuartz($0, mainScreenHeight: mainHeight) }
             let frameText = frame.map { "{\"x\":\($0.origin.x),\"y\":\($0.origin.y),\"w\":\($0.size.width),\"h\":\($0.size.height)}" } ?? "null"
             return "{\"presence.nearCursor\":\(on),\"tracking\":\(tracking),\"frame\":\(frameText)}"

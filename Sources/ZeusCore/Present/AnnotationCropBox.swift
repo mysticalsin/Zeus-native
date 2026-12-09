@@ -49,4 +49,73 @@ public enum AnnotationCropBox {
     public static func markedLabel(_ label: String) -> String {
         label + " (marked crop)"
     }
+
+    /// AppKit global display sub-rectangle (bottom-left origin) covered by a top-left pixel crop
+    /// inside a display image of `imageWidth` x `imageHeight`. Keeps `[POINT]`/`[HIGHLIGHT]`/`[DRAW]`
+    /// aligned to the exact marked pixels on any monitor.
+    public static func croppedDisplayFrame(
+        clip: Rect,
+        displayFrame: CGRect,
+        imageWidth: Int,
+        imageHeight: Int
+    ) -> CGRect {
+        guard imageWidth > 0, imageHeight > 0, displayFrame.width > 0, displayFrame.height > 0 else {
+            return displayFrame
+        }
+        let scaleX = Double(displayFrame.width) / Double(imageWidth)
+        let scaleY = Double(displayFrame.height) / Double(imageHeight)
+        let minX = Double(displayFrame.minX) + clip.x * scaleX
+        let width = clip.width * scaleX
+        let height = clip.height * scaleY
+        let minY = Double(displayFrame.maxY) - (clip.y + clip.height) * scaleY
+        return CGRect(x: minX, y: minY, width: width, height: height)
+    }
+
+    /// Label for a standalone cropped screenshot sent as screen 1 of 1, matching its actual pixel grid.
+    public static func croppedShotLabel(pixelWidth: Int, pixelHeight: Int) -> String {
+        "screen 1 of 1 (marked crop, image dimensions: \(pixelWidth)x\(pixelHeight) pixels)"
+    }
+}
+
+/// Pure sizing, cursor-hit, and error classification helpers for screen capture.
+public enum ScreenCaptureSizing {
+    /// Crisp long-side target for Retina and ultrawide displays while keeping image tokens bounded.
+    public static let defaultMaxLongSide = 1920
+
+    /// Target capture pixel dimensions for a display. Never upscales past native backing pixels and
+    /// rejects zero/negative frames so ScreenCaptureKit never receives invalid dimensions.
+    public static func pixelSize(
+        displayWidth: Double,
+        displayHeight: Double,
+        backingScale: Double,
+        maxLongSide: Int = defaultMaxLongSide
+    ) -> (width: Int, height: Int)? {
+        guard displayWidth.isFinite, displayHeight.isFinite, displayWidth > 0, displayHeight > 0 else {
+            return nil
+        }
+        let safeScale = backingScale.isFinite && backingScale > 0 ? backingScale : 1
+        let nativeWidth = displayWidth * safeScale
+        let nativeHeight = displayHeight * safeScale
+        let longest = max(nativeWidth, nativeHeight)
+        guard longest > 0 else { return nil }
+        let limit = max(1, Double(maxLongSide))
+        let ratio = min(1.0, limit / longest)
+        let width = max(1, Int((nativeWidth * ratio).rounded()))
+        let height = max(1, Int((nativeHeight * ratio).rounded()))
+        return (width, height)
+    }
+
+    /// Inclusive display hit-test so a cursor resting on the top menu bar, notch edge, or far edge
+    /// still resolves to that display.
+    public static func containsCursor(_ point: CGPoint, in frame: CGRect) -> Bool {
+        guard point.x.isFinite, point.y.isFinite, frame.width > 0, frame.height > 0 else { return false }
+        return point.x >= frame.minX && point.x <= frame.maxX
+            && point.y >= frame.minY && point.y <= frame.maxY
+    }
+
+    /// True when a ScreenCaptureKit NSError reports that Screen Recording was declined (`SCStreamError.userDeclined`, -3801),
+    /// which macOS 15+ can throw even when `CGPreflightScreenCaptureAccess()` returned a stale `true`.
+    public static func isPermissionDenied(domain: String, code: Int) -> Bool {
+        code == -3801 && domain.contains("SCStreamError")
+    }
 }

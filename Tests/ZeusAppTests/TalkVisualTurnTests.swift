@@ -527,6 +527,46 @@ struct TalkVisualTurnTests {
         let turnID = UUID()
         host.turnObserver = { [weak host] _ in host?.cancel(turn: turnID) }
         _ = await host.textTurn("where do I export this as a PDF", turn: turnID, deep: false, speak: true)
-        #expect(!log.events.contains { $0.hasPrefix("line ") })
+        let spokeLine = log.events.contains { $0.hasPrefix("line ") }
+        #expect(!spokeLine)
+    }
+
+    @Test func directSightedAPIWinnersDrawEvenWhenLocalClaudeLacksNoSessionPersistence() async {
+        for winner in ["anthropic-api", "openai"] {
+            let log = TurnLog()
+            let host = controller(consent: true, log: log, sees: true)
+            host.supportsNoSessionPersistence = { false }
+            _ = await run(host, winner: winner)
+            let beganDrawing = log.events.contains { $0.hasPrefix("begin marks=") }
+            #expect(beganDrawing, "expected \(winner) to draw without requiring local claude CLI flags")
+        }
+    }
+
+    @Test func generalKnowledgeTurnDoesNotConsumeScreenRecordingNotice() async {
+        let log = TurnLog()
+        let blind = controller(consent: false, log: log, sees: true, permission: false)
+        let priorSpeakReplies = SettingsStore.shared.string("voice.speakReplies")
+        SettingsStore.shared.set("voice.speakReplies", "true")
+        defer { SettingsStore.shared.set("voice.speakReplies", priorSpeakReplies) }
+
+        let generalEvents = AsyncThrowingStream<BrainEvent, Error> { continuation in
+            continuation.yield(.textDelta("Rayleigh scattering."))
+            continuation.yield(.done(nil))
+            continuation.finish()
+        }
+        _ = await blind.runScriptedTurn(
+            transcript: "why is the sky blue",
+            screenshots: [],
+            replay: (id: "claude", events: generalEvents),
+            replaySawScreen: false
+        )
+        let noticedOnGeneral = log.events.contains { $0.contains("Screen Recording") }
+        #expect(!noticedOnGeneral, "general knowledge should not warn about Screen Recording")
+
+        // Next screen-referential turn still receives the one-time notice.
+        log.events.removeAll()
+        _ = await run(blind, winner: "claude", screenshots: [])
+        let notices = log.events.filter { $0.contains("Screen Recording") }
+        #expect(notices == ["line " + ScreenSightNotice.message])
     }
 }

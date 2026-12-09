@@ -22,12 +22,18 @@ public enum AnnotationCrop {
         let rect = CGRect(x: clip.x, y: clip.y, width: clip.width, height: clip.height)
         guard let cropped = source.cropping(to: rect),
               let jpeg = jpegData(from: cropped, quality: AnnotationCropBox.jpegQuality) else { return nil }
+        let croppedFrame = AnnotationCropBox.croppedDisplayFrame(
+            clip: clip,
+            displayFrame: shot.displayFrame,
+            imageWidth: source.width,
+            imageHeight: source.height
+        )
         return ScreenShot(
             jpegData: jpeg,
-            label: AnnotationCropBox.markedLabel(shot.label),
+            label: AnnotationCropBox.croppedShotLabel(pixelWidth: cropped.width, pixelHeight: cropped.height),
             pixelWidth: cropped.width,
             pixelHeight: cropped.height,
-            displayFrame: shot.displayFrame
+            displayFrame: croppedFrame
         )
     }
 }

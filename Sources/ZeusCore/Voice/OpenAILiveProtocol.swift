@@ -306,6 +306,40 @@ public enum OpenAILiveProtocol {
         return [itemCreate, responseCreate]
     }
 
+    /// Adds one screenshot frame as a user `input_image` item without triggering a response on its own,
+    /// so the model has live screen context when the user speaks or sends a message.
+    /// Supply `itemID` to replace previous screen frames via `deleteItemJSON(itemID:)`.
+    public static func imageFrameJSON(jpeg: Data, label: String? = nil, itemID: String? = nil) -> String {
+        var content: [[String: Any]] = []
+        if let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+            content.append(["type": "input_text", "text": "Current screen: \(label)"])
+        }
+        content.append([
+            "type": "input_image",
+            "image_url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())",
+        ])
+        var item: [String: Any] = [
+            "type": "message",
+            "role": "user",
+            "content": content,
+        ]
+        if let itemID = itemID?.trimmingCharacters(in: .whitespacesAndNewlines), !itemID.isEmpty {
+            item["id"] = itemID
+        }
+        return encodeJSON([
+            "type": "conversation.item.create",
+            "item": item,
+        ])
+    }
+
+    /// Removes a previous conversation item (for example, an older screen frame) so context stays bounded.
+    public static func deleteItemJSON(itemID: String) -> String {
+        encodeJSON([
+            "type": "conversation.item.delete",
+            "item_id": itemID,
+        ])
+    }
+
     /// Cancels an in-flight model response (barge-in).
     public static func cancelResponseJSON() -> String {
         encodeJSON(["type": "response.cancel"])

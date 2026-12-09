@@ -48,6 +48,10 @@ final class ChatWindowController {
     }
 
     func show() {
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            chat.rememberExternalApp(name: front.localizedName)
+        }
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
@@ -393,6 +397,17 @@ struct ChatComposer: View {
                 .accessibilityIdentifier("chat.message")
                 .accessibilityLabel("Message Zeus")
                 .onSubmit { chat.send() }
+            if !chat.isSendingHere {
+                GlyphButton(symbol: chat.attachScreen ? "eye.fill" : "eye",
+                            size: 11,
+                            tint: chat.attachScreen ? Theme.bolt : Theme.cloudQuiet,
+                            label: chat.attachScreen ? "Screen attached" : "Attach screen",
+                            active: chat.attachScreen,
+                            value: chat.attachScreen ? "on" : "off",
+                            identifier: "chat.attachScreen") {
+                    chat.attachScreen.toggle()
+                }
+            }
             if chat.isSendingHere {
                 GlyphButton(symbol: "stop.fill", size: 11, tint: Theme.cloudPrimary, label: "Stop") { chat.stop() }
             } else {
