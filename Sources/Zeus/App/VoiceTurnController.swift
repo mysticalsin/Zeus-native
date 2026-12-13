@@ -496,17 +496,8 @@ final class VoiceTurnController {
             talkSession = try seams.speechStart(speech)
             spokenApprovalCardID = SpokenApprovalCapture.atSpeechStart(displayedCardID: notch.model.approval?.id)
         } catch {
-            // SpeechInput.start tears down a running capture before starting a new one, so a failed
-            // cut-in press must release the prior listening state instead of leaving listening stuck true.
-            if listening {
-                listening = false
-                talkSession = nil
-                seams.duckEnd()
-                buddy.idle()
-                wakeConversationActive = false
-                speech.cancel()
-            }
-            speech.onCaptureFailure = nil
+            // A start throws before it touches a running capture, so a live turn keeps its handler and session.
+            if !listening { speech.onCaptureFailure = nil }
             speech.noteDelivered(generation: speechGeneration)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "can't start listening (mic \(VoicePermissions.mic), speech \(VoicePermissions.speech)): ")
             ZeusSound.play(.voiceError)

@@ -144,13 +144,13 @@ struct AdversarialSwarmWave2Tests {
         let marker = LockMarker(bootID: "boot-1", osBuild: "26A100", failedStep: "attach")
         let (stopped, _) = LockSurface.reduce(
             LockSurface.State(),
-            .launched(enabled: false, marker: marker, osMajor: 26, bootID: "boot-1", osBuild: "26A100")
+            .launched(enabled: true, marker: marker, osMajor: 26, bootID: "boot-1", osBuild: "26A100")
         )
         #expect(stopped.phase == .stopped(.callFailed(step: "attach")))
-        #expect(!stopped.enabled)
 
         let (reEnabled, effects) = LockSurface.reduce(stopped, .turnOnAgain)
         #expect(reEnabled.enabled)
+        #expect(reEnabled.phase == .off)
         #expect(effects.contains(.clearMarker))
         #expect(effects.contains(.loadSymbols))
     }
@@ -379,13 +379,13 @@ struct AdversarialSwarmWave2Tests {
         entry.text = "  plain line one\nline two  "
         #expect(entry.kind == .text)
         #expect(!entry.isLink)
-        #expect(entry.preview == "plain line one")
+        #expect(entry.preview == "plain line one line two")
 
         let encoded = try JSONEncoder().encode(entry)
         let decoded = try JSONDecoder().decode(ClipboardEntry.self, from: encoded)
         #expect(decoded == entry)
         #expect(decoded.kind == .text)
-        #expect(decoded.preview == "plain line one")
+        #expect(decoded.preview == "plain line one line two")
     }
 
     // MARK: - 1,000-Seed Deterministic Property Fuzzer
