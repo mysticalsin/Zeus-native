@@ -55,8 +55,10 @@ public struct BrowserUseState: Equatable, Sendable {
             BrowserUseTab(url: $0["url"]?.stringValue ?? "", title: $0["title"]?.stringValue ?? "")
         } ?? []
         let elements: [BrowserUseElement] = value["interactive_elements"]?.arrayValue?.compactMap { item in
-            guard let index = item["index"]?.numberValue.map({ Int($0) }), let tag = item["tag"]?.stringValue else { return nil }
-            return BrowserUseElement(index: index, tag: tag.lowercased(), text: item["text"]?.stringValue ?? "",
+            guard let rawIndex = item["index"]?.numberValue, rawIndex.isFinite,
+                  rawIndex >= 0, rawIndex < 1_000_000,
+                  let tag = item["tag"]?.stringValue else { return nil }
+            return BrowserUseElement(index: Int(rawIndex), tag: tag.lowercased(), text: item["text"]?.stringValue ?? "",
                                      placeholder: item["placeholder"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
                                      href: item["href"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
         } ?? []
@@ -279,25 +281,14 @@ public enum BrowserUseMapping {
         return text.isEmpty ? nil : text
     }
 
-    /// Readable text from page HTML: no scripts, styles or markup, one block per line.
+    /// Readable text from page HTML: no scripts, styles or markup, one block per line, in O(N) time.
     public static func plainText(fromHTML html: String, limit: Int) -> String {
-        var text = html
-        for tag in ["script", "style", "svg", "noscript", "head"] {
-            text = replace("<\(tag)\\b[^>]*>.*?</\(tag)>", in: text, with: " ")
-        }
-        text = replace("<!--.*?-->", in: text, with: " ")
-        text = replace("<(br|/p|/div|/li|/tr|/h[1-6]|/section|/article|/ul|/ol|/table)\\b[^>]*>", in: text, with: "\n")
-        text = replace("<[^>]+>", in: text, with: " ")
+        var text = PageText.stripHTMLTagsLinear(html, preserveBlockNewlines: true)
         text = decodeEntities(text)
         let lines = text.split(whereSeparator: \.isNewline).map {
             $0.split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
         }.filter { !$0.isEmpty }
         return PageText.truncate(lines.joined(separator: "\n"), to: limit)
-    }
-
-    private static func replace(_ pattern: String, in text: String, with template: String) -> String {
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return text }
-        return expression.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
     }
 
     private static func decodeEntities(_ text: String) -> String {
@@ -341,9 +332,16 @@ public enum BrowserUseAllowlist {
     }
 
     /// `example.com` allows itself and its subdomains; `*.example.com` the same.
+    /// Non-http(s) schemes (`file://`, `javascript://`, `data:`) and embedded credentials are always refused.
     public static func allows(url: String, domains: [String]) -> Bool {
+        guard !url.isEmpty, url.count <= 2_048,
+              !url.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7f }),
+              let comps = URLComponents(string: url),
+              let scheme = comps.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              comps.user == nil, comps.password == nil,
+              let host = comps.host?.lowercased(), !host.isEmpty else { return false }
         guard !domains.isEmpty else { return true }
-        guard let host = URL(string: url)?.host?.lowercased() else { return false }
         return domains.contains { domain in
             let bare = domain.hasPrefix("*.") ? String(domain.dropFirst(2)) : domain
             return host == bare || host.hasSuffix("." + bare)

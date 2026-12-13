@@ -100,6 +100,9 @@ impl FanControllerMachine {
         safety_cutoff_c: f64,
         stale_timeout_s: f64,
     ) {
+        if self.mode != mode {
+            self.last_eval_temp_c = None;
+        }
         self.mode = mode;
         self.manual_rpm = if manual_rpm.is_finite() { manual_rpm.max(0.0) } else { 0.0 };
         self.hysteresis_c = if hysteresis_c.is_finite() {
@@ -122,34 +125,47 @@ impl FanControllerMachine {
         }
     }
 
-    /// Installs up to 8 curve points, filtering non-finite entries, clamping fractions to `0..=1`,
-    /// and sorting monotonically by temperature.
+    /// Installs up to 8 finite curve points, filtering non-finite entries, clamping fractions to `0..=1`,
+    /// sorting monotonically by temperature, and taking the safer (higher) fraction on duplicate temperatures.
     pub fn set_curve(&mut self, raw_points: &[CurvePoint]) {
-        let mut clean = [CurvePoint { temp_c: 0.0, fraction: 0.0 }; MAX_CURVE_POINTS];
-        let mut n = 0usize;
-        for p in raw_points {
-            if n >= MAX_CURVE_POINTS {
-                break;
-            }
-            if !p.temp_c.is_finite() || !p.fraction.is_finite() {
-                continue;
-            }
-            clean[n] = CurvePoint {
+        let mut valid: Vec<CurvePoint> = raw_points
+            .iter()
+            .filter(|p| p.temp_c.is_finite() && p.fraction.is_finite())
+            .map(|p| CurvePoint {
                 temp_c: p.temp_c.clamp(20.0, 105.0),
                 fraction: p.fraction.clamp(0.0, 1.0),
-            };
-            n += 1;
-        }
-        // Insertion sort small fixed array by temperature ascending.
-        for i in 1..n {
-            let key = clean[i];
-            let mut j = i;
-            while j > 0 && clean[j - 1].temp_c > key.temp_c {
-                clean[j] = clean[j - 1];
-                j -= 1;
+            })
+            .collect();
+        valid.sort_by(|a, b| a.temp_c.total_cmp(&b.temp_c));
+
+        // Deduplicate identical temperatures keeping the higher (safer) fan fraction.
+        let mut deduped: Vec<CurvePoint> = Vec::with_capacity(valid.len());
+        for p in valid {
+            if let Some(last) = deduped.last_mut() {
+                if (last.temp_c - p.temp_c).abs() <= 1e-6 {
+                    last.fraction = last.fraction.max(p.fraction);
+                    continue;
+                }
             }
-            clean[j] = key;
+            deduped.push(p);
         }
+
+        // If > MAX_CURVE_POINTS, keep the highest-temperature tail plus lowest endpoint for safety.
+        let mut clean = [CurvePoint { temp_c: 0.0, fraction: 0.0 }; MAX_CURVE_POINTS];
+        let n = if deduped.len() <= MAX_CURVE_POINTS {
+            for (i, p) in deduped.iter().enumerate() {
+                clean[i] = *p;
+            }
+            deduped.len()
+        } else {
+            clean[0] = deduped[0];
+            let tail_start = deduped.len() - (MAX_CURVE_POINTS - 1);
+            for (i, p) in deduped[tail_start..].iter().enumerate() {
+                clean[i + 1] = *p;
+            }
+            MAX_CURVE_POINTS
+        };
+
         let changed = self.point_count != n
             || (0..n).any(|i| {
                 self.points[i].temp_c != clean[i].temp_c
@@ -169,11 +185,13 @@ impl FanControllerMachine {
         min_rpm: f64,
         max_rpm: f64,
     ) -> FanEvalResult {
-        let safe_min = if min_rpm.is_finite() { min_rpm.max(0.0) } else { 0.0 };
-        let safe_max = if max_rpm.is_finite() { max_rpm.max(safe_min) } else { safe_min };
+        let a = if min_rpm.is_finite() { min_rpm.clamp(0.0, 20_000.0) } else { 0.0 };
+        let b = if max_rpm.is_finite() { max_rpm.clamp(0.0, 20_000.0) } else { a };
+        let (safe_min, safe_max) = if a <= b { (a, b) } else { (b, a) };
 
         if self.mode == FanControlMode::Auto {
             self.safety_latched = false;
+            self.last_eval_temp_c = None;
             return FanEvalResult {
                 target_rpm: 0.0,
                 fraction: 0.0,
@@ -182,13 +200,16 @@ impl FanControllerMachine {
             };
         }
 
-        // Fail-safe thermal & stale-sensor guard: release to macOS automatic control immediately.
+        // Fail-safe thermal & stale-sensor guard: reject non-finite, impossible <=0 C sentinel,
+        // or stale readings by releasing to macOS automatic control immediately.
         let sensor_invalid = !temp_c.is_finite()
+            || temp_c <= 0.0
             || !sensor_age_s.is_finite()
             || sensor_age_s < 0.0
             || sensor_age_s > self.stale_timeout_s;
         if sensor_invalid || temp_c >= self.safety_cutoff_c {
             self.safety_latched = true;
+            self.last_eval_temp_c = None;
             return FanEvalResult {
                 target_rpm: safe_max,
                 fraction: 1.0,
@@ -228,13 +249,22 @@ impl FanControllerMachine {
                 };
                 self.last_fraction = frac;
                 FanEvalResult {
-                    target_rpm: target.round(),
+                    target_rpm: target.round().clamp(safe_min, safe_max),
                     fraction: frac,
                     release_to_auto: false,
                     safety_tripped: false,
                 }
             }
             FanControlMode::Curve => {
+                if self.point_count == 0 {
+                    // Fail safe on empty/all-NaN curve: hand back to macOS Auto instead of pinning 0% RPM.
+                    return FanEvalResult {
+                        target_rpm: safe_max,
+                        fraction: 1.0,
+                        release_to_auto: true,
+                        safety_tripped: false,
+                    };
+                }
                 // Apply deadband hysteresis when cooling down; rising heat always responds promptly.
                 let effective_temp = match self.last_eval_temp_c {
                     Some(prev) if temp_c < prev && (prev - temp_c) < self.hysteresis_c => prev,
@@ -247,7 +277,7 @@ impl FanControllerMachine {
                 self.last_fraction = frac;
                 let target = (safe_min + frac * (safe_max - safe_min)).clamp(safe_min, safe_max);
                 FanEvalResult {
-                    target_rpm: target.round(),
+                    target_rpm: target.round().clamp(safe_min, safe_max),
                     fraction: frac,
                     release_to_auto: false,
                     safety_tripped: false,
@@ -258,7 +288,7 @@ impl FanControllerMachine {
 
     fn sample_curve(&self, temp_c: f64) -> f64 {
         if self.point_count == 0 {
-            return 0.0;
+            return 1.0;
         }
         let first = self.points[0];
         if temp_c <= first.temp_c || self.point_count == 1 {
@@ -274,7 +304,7 @@ impl FanControllerMachine {
             if temp_c >= a.temp_c && temp_c <= b.temp_c {
                 let dx = b.temp_c - a.temp_c;
                 if dx <= 1e-6 {
-                    return b.fraction;
+                    return a.fraction.max(b.fraction);
                 }
                 let t = ((temp_c - a.temp_c) / dx).clamp(0.0, 1.0);
                 return (a.fraction + t * (b.fraction - a.fraction)).clamp(0.0, 1.0);

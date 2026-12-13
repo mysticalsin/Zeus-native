@@ -151,7 +151,10 @@ static EMOJIS: &[EmojiEntry] = &[
 /// Searches the built-in emoji table and returns up to `limit` matches ordered by relevance.
 /// Accepts optional leading `emoji ` or `:` prefix.
 pub fn search_emoji(raw_query: &str, limit: usize) -> Vec<&'static EmojiEntry> {
-    let limit = limit.clamp(1, 32);
+    if limit == 0 {
+        return Vec::new();
+    }
+    let limit = limit.min(32);
     let mut q = raw_query.trim().to_ascii_lowercase();
     if let Some(rest) = q.strip_prefix("emoji ") {
         q = rest.trim().to_string();
@@ -163,29 +166,29 @@ pub fn search_emoji(raw_query: &str, limit: usize) -> Vec<&'static EmojiEntry> {
     if q.is_empty() {
         return EMOJIS.iter().take(limit).collect();
     }
-    let tokens: Vec<&str> = q.split_whitespace().collect();
+    let tokens: Vec<&str> = q.split_whitespace().take(64).collect();
     let mut scored: Vec<(i32, usize, &'static EmojiEntry)> = Vec::new();
     for (idx, entry) in EMOJIS.iter().enumerate() {
         let name_l = entry.name.to_ascii_lowercase();
         let kw_l = entry.keywords;
         let cat_l = entry.category.to_ascii_lowercase();
         let mut all_match = true;
-        let mut score = 0;
+        let mut score: i32 = 0;
         for tok in &tokens {
             if name_l == *tok {
-                score += 120;
+                score = score.saturating_add(120);
             } else if name_l.starts_with(tok) {
-                score += 80;
+                score = score.saturating_add(80);
             } else if name_l.contains(tok) {
-                score += 50;
+                score = score.saturating_add(50);
             } else if kw_l.split(' ').any(|w| w == *tok) {
-                score += 70;
+                score = score.saturating_add(70);
             } else if kw_l.split(' ').any(|w| w.starts_with(tok)) {
-                score += 45;
+                score = score.saturating_add(45);
             } else if kw_l.contains(tok) {
-                score += 25;
+                score = score.saturating_add(25);
             } else if cat_l.contains(tok) {
-                score += 15;
+                score = score.saturating_add(15);
             } else {
                 all_match = false;
                 break;

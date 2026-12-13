@@ -10,6 +10,9 @@ pub mod ink;
 pub mod showcase;
 pub use zeus_utils;
 
+#[cfg(test)]
+mod fuzz_tests;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub x: f64,

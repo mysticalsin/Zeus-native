@@ -1,6 +1,6 @@
 //! Panic-free C-ABI exports for `zeus-utils` consumed by Swift through `CZeusVisual`.
 
-use crate::fans::{CurvePoint, FanControlMode, FanControllerMachine, MAX_CURVE_POINTS};
+use crate::fans::{CurvePoint, FanControlMode, FanControllerMachine};
 use crate::input::{
     scroll_zoom_step, transform_scroll, ButtonGestureMachine, FocusFollowsMouseMachine,
     KeyDebounce, MultiButtonDebounce, QuitProtectMode, QuitProtectionMachine, ScrollConfig,
@@ -509,6 +509,9 @@ pub unsafe extern "C" fn zeus_utils_snippet_ring_match(
     triggers_len: usize,
     out_chars: *mut i32,
 ) -> i32 {
+    if let Some(out) = out_chars.as_mut() {
+        *out = 0;
+    }
     if triggers_len == 0 || triggers_len > isize::MAX as usize {
         return -1;
     }
@@ -520,8 +523,11 @@ pub unsafe extern "C" fn zeus_utils_snippet_ring_match(
         return -1;
     };
     if let Some((idx, char_len)) = b.0.match_longest_iter(joined.split('\0')) {
+        if idx > i32::MAX as usize {
+            return -1;
+        }
         if let Some(out) = out_chars.as_mut() {
-            *out = char_len as i32;
+            *out = char_len.min(i32::MAX as usize) as i32;
         }
         return idx as i32;
     }
@@ -557,10 +563,10 @@ pub extern "C" fn zeus_utils_move_frame_display(
 
 #[no_mangle]
 pub extern "C" fn zeus_utils_dock_cycle_next(count: i32, current: i32) -> i32 {
-    if count <= 0 {
+    if count <= 0 || current < 0 {
         return 0;
     }
-    dock_cycle_next_index(count as usize, current.max(0) as usize) as i32
+    dock_cycle_next_index(count as usize, current as usize) as i32
 }
 
 // MARK: Fan Curve DSP & Thermal Safety
@@ -631,16 +637,16 @@ pub unsafe extern "C" fn zeus_utils_fan_set_curve(
         b.0.set_curve(&[]);
         return;
     }
-    let clamped = count.min(MAX_CURVE_POINTS);
+    let clamped = count.min(64);
     let raw = core::slice::from_raw_parts(points, clamped);
-    let mut buf = [CurvePoint { temp_c: 0.0, fraction: 0.0 }; MAX_CURVE_POINTS];
-    for (i, item) in raw.iter().enumerate() {
-        buf[i] = CurvePoint {
+    let mut buf = Vec::with_capacity(clamped);
+    for item in raw {
+        buf.push(CurvePoint {
             temp_c: item.temp_c,
             fraction: item.fraction,
-        };
+        });
     }
-    b.0.set_curve(&buf[..clamped]);
+    b.0.set_curve(&buf);
 }
 
 #[no_mangle]

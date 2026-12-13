@@ -41,7 +41,7 @@ enum ZeusRustToolsBridge {
 
     nonisolated static func evaluateQuery(_ query: String) -> CalcHit? {
         let input = Array(query.utf8)
-        var out = [UInt8](repeating: 0, count: 512)
+        var out = [UInt8](repeating: 0, count: 2048)
         var written: Int = 0
         var value: Double = 0
         let matched = input.withUnsafeBufferPointer { inBuf in
@@ -49,7 +49,7 @@ enum ZeusRustToolsBridge {
                 zeus_utils_calc_eval(inBuf.baseAddress, inBuf.count, outBuf.baseAddress, outBuf.count, &written, &value)
             }
         }
-        guard matched != 0, written > 0, written <= out.count else { return nil }
+        guard matched != 0, value.isFinite, written > 0, written <= out.count else { return nil }
         let str = String(decoding: out[0..<written], as: UTF8.self)
         let parts = str.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
         let formatted = parts.first.map(String.init) ?? str
@@ -59,7 +59,7 @@ enum ZeusRustToolsBridge {
 
     nonisolated static func convertUnit(_ query: String) -> CalcHit? {
         let input = Array(query.utf8)
-        var out = [UInt8](repeating: 0, count: 512)
+        var out = [UInt8](repeating: 0, count: 2048)
         var written: Int = 0
         var value: Double = 0
         let matched = input.withUnsafeBufferPointer { inBuf in
@@ -67,7 +67,7 @@ enum ZeusRustToolsBridge {
                 zeus_utils_unit_convert(inBuf.baseAddress, inBuf.count, outBuf.baseAddress, outBuf.count, &written, &value)
             }
         }
-        guard matched != 0, written > 0, written <= out.count else { return nil }
+        guard matched != 0, value.isFinite, written > 0, written <= out.count else { return nil }
         let str = String(decoding: out[0..<written], as: UTF8.self)
         let parts = str.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
         let formatted = parts.first.map(String.init) ?? str
@@ -76,11 +76,12 @@ enum ZeusRustToolsBridge {
     }
 
     nonisolated static func searchEmoji(_ query: String, limit: Int = 12) -> [EmojiHit] {
+        guard limit > 0 else { return [] }
         let input = Array(query.utf8)
         var out = [UInt8](repeating: 0, count: 4096)
         let written = input.withUnsafeBufferPointer { inBuf in
             out.withUnsafeMutableBufferPointer { outBuf in
-                zeus_utils_emoji_search(inBuf.baseAddress, inBuf.count, max(1, limit), outBuf.baseAddress, outBuf.count)
+                zeus_utils_emoji_search(inBuf.baseAddress, inBuf.count, limit, outBuf.baseAddress, outBuf.count)
             }
         }
         guard written > 0, written <= out.count else { return [] }
@@ -98,7 +99,7 @@ enum ZeusRustToolsBridge {
 
     nonisolated static func cleanURL(_ raw: String) -> CleanURLHit? {
         let input = Array(raw.utf8)
-        let cap = max(512, input.count + 256)
+        let cap = max(512, min(input.count + 256, 1 << 20))
         var out = [UInt8](repeating: 0, count: cap)
         var written: Int = 0
         var stripped: Int = 0
@@ -131,10 +132,10 @@ enum ZeusRustToolsBridge {
                 timestamp: String(cols[0]),
                 model: String(cols[1]),
                 project: String(cols[2]),
-                inputTokens: Int(cols[3]) ?? 0,
-                outputTokens: Int(cols[4]) ?? 0,
-                cacheWriteTokens: Int(cols[5]) ?? 0,
-                cacheReadTokens: Int(cols[6]) ?? 0
+                inputTokens: UInt64(cols[3]).map { Int(clamping: $0) } ?? 0,
+                outputTokens: UInt64(cols[4]).map { Int(clamping: $0) } ?? 0,
+                cacheWriteTokens: UInt64(cols[5]).map { Int(clamping: $0) } ?? 0,
+                cacheReadTokens: UInt64(cols[6]).map { Int(clamping: $0) } ?? 0
             )
         }
     }

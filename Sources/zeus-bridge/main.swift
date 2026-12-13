@@ -87,7 +87,7 @@ final class Relay: @unchecked Sendable {
     }
 
     /// A request from the app: reserve once, then admit its complete frame before scheduling I/O.
-    func forward(_ line: Data, reply: @escaping UnixSocketServer.Reply) {
+    func forward(_ line: Data, peer: PeerContext, reply: @escaping UnixSocketServer.Reply) {
         guard let request = try? JSONDecoder().decode(BridgeRequest.self, from: line) else {
             reply(Self.encode(.failure("unknown", BridgeError(code: "bad_request", message: "Could not decode request"))))
             return
@@ -101,6 +101,10 @@ final class Relay: @unchecked Sendable {
             return
         }
         guard let token = pending.reserve(id: request.id, reply: reply) else { return }
+        let requestID = request.id
+        peer.whenPeerCloses { [weak self] in
+            self?.pending.cancel(id: requestID, token: token)
+        }
         switch enqueue(line) {
         case .accepted:
             pending.armTimeout(id: request.id, token: token, after: requestTimeout)
@@ -149,9 +153,10 @@ do {
     let relay = try Relay(lifetime: lifetime)
     let input = try NativeMessageInput(handle: .standardInput)
     let server = UnixSocketServer(path: ZeusPaths.chromeSocket.path, peerPolicy: ChromeSocketPeers.policy(environment: ProcessInfo.processInfo.environment),
-                                  peerVerifier: ChromeSocketPeers.verifier) { [relay] line, reply in
-        relay.forward(line, reply: reply)
-    }
+                                  peerVerifier: ChromeSocketPeers.verifier,
+                                  contextHandler: { [relay] line, peer, reply in
+        relay.forward(line, peer: peer, reply: reply)
+    })
     lifetime.attach(input: input, server: server)
     // Without a socket the extension still connects; the app reports Chrome as unreachable.
     try? server.start()

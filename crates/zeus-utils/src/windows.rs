@@ -73,44 +73,83 @@ pub fn snap_frame(zone: SnapZone, visible: Rect, gap: f64) -> Rect {
     if !visible.is_valid() {
         return Rect::ZERO;
     }
-    let g = if gap.is_finite() { gap.clamp(0.0, 48.0) } else { 0.0 };
+    let vis_right = visible.x + visible.width;
+    let vis_bottom = visible.y + visible.height;
+    if !vis_right.is_finite() || !vis_bottom.is_finite() {
+        return Rect::ZERO;
+    }
+    let max_gap_w = ((visible.width - 3.0) / 4.0).max(0.0);
+    let max_gap_h = ((visible.height - 2.0) / 3.0).max(0.0);
+    let raw_g = if gap.is_finite() { gap.clamp(0.0, 48.0) } else { 0.0 };
+    let g = raw_g.min(max_gap_w).min(max_gap_h);
+
     let vx = visible.x + g;
     let vy = visible.y + g;
-    let vw = (visible.width - 2.0 * g).max(1.0);
-    let vh = (visible.height - 2.0 * g).max(1.0);
+    let vw = (visible.width - 2.0 * g).max(1.0).min(visible.width);
+    let vh = (visible.height - 2.0 * g).max(1.0).min(visible.height);
     let half_w = ((vw - g) / 2.0).max(1.0);
     let half_h = ((vh - g) / 2.0).max(1.0);
     let third_w = ((vw - 2.0 * g) / 3.0).max(1.0);
     let two_thirds_w = (third_w * 2.0 + g).min(vw);
 
-    let r = |x: f64, y: f64, w: f64, h: f64| Rect {
-        x: x.round(),
-        y: y.round(),
-        width: w.round().max(1.0),
-        height: h.round().max(1.0),
+    let r = |x: f64, y: f64, w: f64, h: f64| -> Rect {
+        let clamped_x = x.round().clamp(visible.x, vis_right);
+        let clamped_y = y.round().clamp(visible.y, vis_bottom);
+        let avail_w = (vis_right - clamped_x).max(0.0);
+        let avail_h = (vis_bottom - clamped_y).max(0.0);
+        let max_w = if avail_w >= 1.0 { avail_w } else { visible.width };
+        let max_h = if avail_h >= 1.0 { avail_h } else { visible.height };
+        let final_x = if avail_w >= 1.0 { clamped_x } else { visible.x };
+        let final_y = if avail_h >= 1.0 { clamped_y } else { visible.y };
+        let final_w = if max_w >= 1.0 {
+            w.round().clamp(1.0, max_w)
+        } else {
+            visible.width
+        };
+        let final_h = if max_h >= 1.0 {
+            h.round().clamp(1.0, max_h)
+        } else {
+            visible.height
+        };
+        let rect = Rect {
+            x: final_x,
+            y: final_y,
+            width: final_w,
+            height: final_h,
+        };
+        if rect.is_valid() && (rect.x + rect.width).is_finite() && (rect.y + rect.height).is_finite() {
+            rect
+        } else {
+            Rect::ZERO
+        }
     };
 
     match zone {
         SnapZone::None => Rect::ZERO,
         SnapZone::Fill => r(vx, vy, vw, vh),
         SnapZone::LeftHalf => r(vx, vy, half_w, vh),
-        SnapZone::RightHalf => r(vx + half_w + g, vy, vw - half_w - g, vh),
+        SnapZone::RightHalf => r(vx + half_w + g, vy, (vw - half_w - g).max(1.0), vh),
         SnapZone::TopHalf => r(vx, vy, vw, half_h),
-        SnapZone::BottomHalf => r(vx, vy + half_h + g, vw, vh - half_h - g),
+        SnapZone::BottomHalf => r(vx, vy + half_h + g, vw, (vh - half_h - g).max(1.0)),
         SnapZone::Center => {
             let cw = (vw * 0.72).max(320.0).min(vw);
             let ch = (vh * 0.80).max(240.0).min(vh);
             r(vx + (vw - cw) / 2.0, vy + (vh - ch) / 2.0, cw, ch)
         }
         SnapZone::TopLeft => r(vx, vy, half_w, half_h),
-        SnapZone::TopRight => r(vx + half_w + g, vy, vw - half_w - g, half_h),
-        SnapZone::BottomLeft => r(vx, vy + half_h + g, half_w, vh - half_h - g),
-        SnapZone::BottomRight => r(vx + half_w + g, vy + half_h + g, vw - half_w - g, vh - half_h - g),
+        SnapZone::TopRight => r(vx + half_w + g, vy, (vw - half_w - g).max(1.0), half_h),
+        SnapZone::BottomLeft => r(vx, vy + half_h + g, half_w, (vh - half_h - g).max(1.0)),
+        SnapZone::BottomRight => r(
+            vx + half_w + g,
+            vy + half_h + g,
+            (vw - half_w - g).max(1.0),
+            (vh - half_h - g).max(1.0),
+        ),
         SnapZone::LeftThird => r(vx, vy, third_w, vh),
         SnapZone::CenterThird => r(vx + third_w + g, vy, third_w, vh),
-        SnapZone::RightThird => r(vx + (third_w + g) * 2.0, vy, vw - (third_w + g) * 2.0, vh),
+        SnapZone::RightThird => r(vx + (third_w + g) * 2.0, vy, (vw - (third_w + g) * 2.0).max(1.0), vh),
         SnapZone::LeftTwoThirds => r(vx, vy, two_thirds_w, vh),
-        SnapZone::RightTwoThirds => r(vx + third_w + g, vy, vw - third_w - g, vh),
+        SnapZone::RightTwoThirds => r(vx + third_w + g, vy, (vw - third_w - g).max(1.0), vh),
     }
 }
 
@@ -126,6 +165,9 @@ pub fn edge_snap_zone(px: f64, py: f64, visible: Rect, edge_margin: f64, corner_
 
     let right = visible.x + visible.width;
     let bottom = visible.y + visible.height;
+    if !right.is_finite() || !bottom.is_finite() {
+        return SnapZone::None;
+    }
     if px < visible.x - margin || px > right + margin || py < visible.y - margin || py > bottom + margin {
         return SnapZone::None;
     }
@@ -165,7 +207,13 @@ pub fn edge_snap_zone(px: f64, py: f64, visible: Rect, edge_margin: f64, corner_
 /// Rebases a window frame proportionally from `from_display` to `to_display`, clamping its
 /// dimensions and origin inside `to_display` even across mixed aspect ratios or negative origins.
 pub fn move_frame_between_displays(window: Rect, from_display: Rect, to_display: Rect) -> Rect {
-    if !window.is_valid() || !from_display.is_valid() || !to_display.is_valid() {
+    if !to_display.is_valid()
+        || !(to_display.x + to_display.width).is_finite()
+        || !(to_display.y + to_display.height).is_finite()
+    {
+        return Rect::ZERO;
+    }
+    if !window.is_valid() || !from_display.is_valid() {
         return to_display;
     }
     let rel_w = (window.width / from_display.width).clamp(0.1, 1.0);
@@ -175,18 +223,38 @@ pub fn move_frame_between_displays(window: Rect, from_display: Rect, to_display:
 
     let from_span_x = (from_display.width - window.width).max(1.0);
     let from_span_y = (from_display.height - window.height).max(1.0);
-    let frac_x = ((window.x - from_display.x) / from_span_x).clamp(0.0, 1.0);
-    let frac_y = ((window.y - from_display.y) / from_span_y).clamp(0.0, 1.0);
+    let raw_frac_x = (window.x - from_display.x) / from_span_x;
+    let raw_frac_y = (window.y - from_display.y) / from_span_y;
+    let frac_x = if raw_frac_x.is_finite() { raw_frac_x.clamp(0.0, 1.0) } else { 0.0 };
+    let frac_y = if raw_frac_y.is_finite() { raw_frac_y.clamp(0.0, 1.0) } else { 0.0 };
 
     let to_span_x = (to_display.width - new_w).max(0.0);
     let to_span_y = (to_display.height - new_h).max(0.0);
 
-    Rect {
-        x: (to_display.x + frac_x * to_span_x).round(),
-        y: (to_display.y + frac_y * to_span_y).round(),
-        width: new_w.round(),
-        height: new_h.round(),
-    }
+    let out_w = if to_display.width >= 1.0 {
+        new_w.round().clamp(1.0, to_display.width)
+    } else {
+        to_display.width
+    };
+    let out_h = if to_display.height >= 1.0 {
+        new_h.round().clamp(1.0, to_display.height)
+    } else {
+        to_display.height
+    };
+    let max_x = to_display.x + (to_display.width - out_w).max(0.0);
+    let max_y = to_display.y + (to_display.height - out_h).max(0.0);
+    let raw_x = to_display.x + frac_x * to_span_x;
+    let raw_y = to_display.y + frac_y * to_span_y;
+    let out_x = if raw_x.is_finite() { raw_x.round().clamp(to_display.x, max_x) } else { to_display.x };
+    let out_y = if raw_y.is_finite() { raw_y.round().clamp(to_display.y, max_y) } else { to_display.y };
+
+    let out = Rect {
+        x: out_x,
+        y: out_y,
+        width: out_w,
+        height: out_h,
+    };
+    if out.is_valid() { out } else { to_display }
 }
 
 /// Computes the next window index when cycling through an active app's windows on Dock click.
@@ -194,7 +262,7 @@ pub fn dock_cycle_next_index(count: usize, current: usize) -> usize {
     if count <= 1 {
         return 0;
     }
-    (current + 1) % count
+    ((current % count) + 1) % count
 }
 
 #[cfg(test)]

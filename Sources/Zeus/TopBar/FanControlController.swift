@@ -338,21 +338,29 @@ final class FanControlController {
                 }
                 return
             }
+            let safeTargetRPM = result.targetRPM.isFinite
+                ? Int(min(max(result.targetRPM.rounded(), 0), 20_000))
+                : 0
             guard self.helperInstalled else {
-                self.lastTargetRPM = Int(result.targetRPM.rounded())
-                self.statusNote = "Install the opt-in fan helper to apply \(Int(result.targetRPM.rounded())) RPM."
+                self.lastTargetRPM = safeTargetRPM
+                self.statusNote = "Install the opt-in fan helper to apply \(safeTargetRPM) RPM."
                 return
             }
             self.controlActive = true
-            self.lastTargetRPM = Int(result.targetRPM.rounded())
+            self.lastTargetRPM = safeTargetRPM
             self.statusNote = nil
             let executor = self.helperExecutor
             let applyGen = self.helperGate.current()
+            let safeFraction = result.fraction.isFinite ? min(max(result.fraction, 0), 1) : 0
+            let safeManualRPM = currentManual.isFinite
+                ? Int(min(max(currentManual.rounded(), 0), 20_000))
+                : safeTargetRPM
             for fan in self.fans {
-                let target = Int(round(Double(fan.minRPM) + result.fraction * Double(max(0, fan.maxRPM - fan.minRPM))))
+                let interpolated = Double(fan.minRPM) + safeFraction * Double(max(0, fan.maxRPM - fan.minRPM))
+                let target = interpolated.isFinite ? Int(min(max(interpolated.rounded(), 0), 20_000)) : fan.minRPM
                 let rpm: Int
                 if currentMode == .manual {
-                    rpm = perFanOverrides[fan.index] ?? Int(currentManual.rounded())
+                    rpm = perFanOverrides[fan.index] ?? safeManualRPM
                 } else {
                     rpm = target
                 }

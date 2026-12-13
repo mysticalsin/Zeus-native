@@ -36,9 +36,9 @@ public enum BrowserAgentMode: String, Codable, Equatable, Hashable, Sendable, Ca
         switch self {
         case .ask:
             switch op {
-            case .extract, .scroll, .switchTab, .wait, .done, .blocked, .askUser:
+            case .extract, .scroll, .wait, .done, .blocked, .askUser:
                 return true
-            case .click, .type, .select, .back, .forward, .open, .inspect:
+            case .click, .type, .select, .back, .forward, .open, .switchTab, .inspect:
                 return false
             }
         case .act:
@@ -53,7 +53,7 @@ public enum BrowserAgentMode: String, Codable, Equatable, Hashable, Sendable, Ca
     public func refusal(for op: BrowserAgentOp) -> String? {
         guard !allows(op) else { return nil }
         if self == .ask {
-            return "Ask mode is read-only, so \"\(op.name)\" isn't allowed. Use extract, scroll, switch_tab, wait, done, blocked, or ask_user."
+            return "Ask mode is read-only, so \"\(op.name)\" isn't allowed. Use extract, scroll, wait, done, blocked, or ask_user."
         }
         if case .inspect = op {
             return "\"inspect\" is only available in Dev mode."
@@ -114,11 +114,13 @@ public enum BrowserAgentModeSetting: String, Equatable, Sendable, CaseIterable {
         "html structure", "form fields", "accessibility landmarks",
     ]
 
-    private static let readOnlyPrefixes: [String] = [
-        "what ", "what's ", "whats ", "who ", "when ", "where ", "why ", "how ",
-        "is ", "are ", "does ", "do ", "can ", "summarize", "summarise", "explain",
-        "read ", "extract ", "list ", "compare ", "check ", "tell me", "find out",
+    private static let interrogativePrefixes: [String] = [
+        "what ", "what's ", "whats ", "who ", "when ", "where ", "why ",
+        "is ", "are ", "does ", "summarize", "summarise", "explain",
+        "read ", "extract ", "list ", "compare ", "tell me", "find out",
     ]
+
+    private static let readOnlyPrefixes: [String] = interrogativePrefixes + ["how ", "do ", "can ", "check "]
 
     private static func inferMode(for goal: String) -> BrowserAgentMode {
         let trimmed = goal.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,6 +130,11 @@ public enum BrowserAgentModeSetting: String, Equatable, Sendable, CaseIterable {
 
         if devPhrases.contains(where: { BrowserAgentSafety.has(padded, $0) }) {
             return .dev
+        }
+        // Pure informational questions (e.g. "What is the cancel policy?") stay read-only in Ask mode
+        // even when they mention a policy noun like "cancel" or "order".
+        if interrogativePrefixes.contains(where: { lowered.hasPrefix($0) }) {
+            return .ask
         }
         if actionVerbs.contains(where: { BrowserAgentSafety.has(padded, $0) }) {
             return .act
@@ -568,11 +575,13 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
         }
         for step in workflow.steps {
             if let problem = sensitiveProblem(in: step.op) { return "step contains \(problem)" }
-            if step.op.hasPrefix("type(") && !isPlaceholderTypeOp(step.op) {
+            let trimmedOp = step.op.trimmingCharacters(in: .whitespacesAndNewlines)
+            let loweredOp = trimmedOp.lowercased()
+            if loweredOp.hasPrefix("type(") && !isPlaceholderTypeOp(trimmedOp) {
                 return "type step contains a raw literal instead of a {{placeholder}}"
             }
-            if step.op.hasPrefix("open(") {
-                let inner = String(step.op.dropFirst("open(".count).dropLast(step.op.hasSuffix(")") ? 1 : 0))
+            if loweredOp.hasPrefix("open(") {
+                let inner = String(trimmedOp.dropFirst("open(".count).dropLast(trimmedOp.hasSuffix(")") ? 1 : 0))
                 if sanitizeWorkflowURL(inner) != inner {
                     return "open step URL contains query parameters or credentials"
                 }
@@ -583,13 +592,14 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
 
     private static func isPlaceholderTypeOp(_ op: String) -> Bool {
         // Must match type(<digits>,"{{<word>}}"[,submit]) with no extra literal characters.
-        guard op.hasPrefix("type("), op.hasSuffix(")") else { return false }
+        let lowered = op.lowercased()
+        guard lowered.hasPrefix("type("), op.hasSuffix(")") else { return false }
         let inner = op.dropFirst("type(".count).dropLast()
         guard let comma = inner.firstIndex(of: ",") else { return false }
         let idxPart = inner[..<comma]
         guard !idxPart.isEmpty, idxPart.allSatisfy(\.isNumber) else { return false }
         var rest = inner[inner.index(after: comma)...]
-        if rest.hasSuffix(",submit") { rest = rest.dropLast(",submit".count) }
+        if rest.lowercased().hasSuffix(",submit") { rest = rest.dropLast(",submit".count) }
         guard rest.hasPrefix("\"{{"), rest.hasSuffix("}}\"") else { return false }
         let placeholder = rest.dropFirst(3).dropLast(3)
         return !placeholder.isEmpty && placeholder.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
@@ -658,8 +668,9 @@ public struct BrowserAgentWorkflowStore: Sendable {
 
     public func load() -> [BrowserAgentWorkflow] {
         guard let data = try? Data(contentsOf: fileURL),
+              data.count <= Self.maxImportBytes,
               let items = try? Self.decoder().decode([BrowserAgentWorkflow].self, from: data) else { return [] }
-        return Array(items.prefix(Self.maxWorkflows))
+        return Array(items.filter { BrowserAgentWorkflow.validateSafe($0) == nil }.prefix(Self.maxWorkflows))
     }
 
     @discardableResult
@@ -829,13 +840,14 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
                                 needle: cleanNeedle, intervalMinutes: intervalMinutes, enabled: enabled)
     }
 
-    /// Strict HTTPS-only public URL check: rejects http, credentials, trailing-dot/empty-label bypasses,
+    /// Strict HTTPS-only public URL check: rejects http, non-443 ports, credentials, trailing-dot/empty-label bypasses,
     /// cloud metadata hosts, IPv6 literals, shorthand/octal/hex IPv4, and private/loopback/reserved IP ranges.
     public static func validatedURL(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= maxURLLength,
               let components = URLComponents(string: trimmed),
               components.scheme?.lowercased() == "https",
+              components.port == nil || components.port == 443,
               components.user == nil, components.password == nil,
               let rawHost = components.host, !rawHost.isEmpty else { return nil }
 

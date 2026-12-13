@@ -66,8 +66,8 @@ pub fn transform_scroll(
     modifiers: u32,
     cfg: ScrollConfig,
 ) -> ScrollOutput {
-    let ry = sanitize_finite(raw_y, 0.0);
-    let rx = sanitize_finite(raw_x, 0.0);
+    let ry = sanitize_finite(raw_y, 0.0).clamp(-1e6, 1e6);
+    let rx = sanitize_finite(raw_x, 0.0).clamp(-1e6, 1e6);
     if is_continuous || cfg.excluded_app {
         return ScrollOutput {
             delta_y: ry,
@@ -107,25 +107,31 @@ pub fn transform_scroll(
         && (modifiers & cfg.sideways_modifier_mask) == cfg.sideways_modifier_mask
         && y.abs() > 0.0
     {
-        x += y;
+        let sum = x + y;
+        x = if sum.is_finite() { sum } else { y.signum() * 1_000_000.0 };
         y = 0.0;
         changed = true;
     }
 
-    // Standalone scroll speed multiplier when smooth scrolling is off (smooth scroll applies speed in SmoothScroll2D).
-    if !cfg.smooth_scroll {
+    // Apply scroll speed multiplier when smooth scrolling is off or Reduce Motion bypasses smooth easing.
+    if !cfg.smooth_scroll || cfg.reduce_motion {
         let speed = sanitize_finite(cfg.smooth_speed, 1.0).clamp(0.25, 4.0);
         if (speed - 1.0).abs() > 1e-6 {
             if y.abs() > 0.0 {
-                y *= speed;
+                let prod = y * speed;
+                y = if prod.is_finite() { prod } else { y.signum() * 1_000_000.0 };
                 changed = true;
             }
             if x.abs() > 0.0 {
-                x *= speed;
+                let prod = x * speed;
+                x = if prod.is_finite() { prod } else { x.signum() * 1_000_000.0 };
                 changed = true;
             }
         }
     }
+
+    y = sanitize_finite(y, 0.0).clamp(-1_000_000.0, 1_000_000.0);
+    x = sanitize_finite(x, 0.0).clamp(-1_000_000.0, 1_000_000.0);
 
     ScrollOutput {
         delta_y: y,
@@ -187,7 +193,7 @@ impl SmoothScroll2D {
     }
 
     pub fn is_active(&self) -> bool {
-        self.rem_y.abs() >= Self::STOP_EPSILON || self.rem_x.abs() >= Self::STOP_EPSILON
+        self.rem_y.abs() > 0.0 || self.rem_x.abs() > 0.0
     }
 
     pub fn reset(&mut self) {
@@ -198,8 +204,10 @@ impl SmoothScroll2D {
     /// Adds a 2D notched wheel impulse (in ticks/lines). Returns `Some((px_y, px_x))`
     /// when Reduce Motion is enabled so the caller emits an immediate non-animated scroll.
     pub fn add_impulse(&mut self, ticks_y: f64, ticks_x: f64, reduce_motion: bool) -> Option<(f64, f64)> {
-        let py = sanitize_finite(ticks_y, 0.0) * Self::BASE_PIXELS_PER_NOTCH * self.speed;
-        let px = sanitize_finite(ticks_x, 0.0) * Self::BASE_PIXELS_PER_NOTCH * self.speed;
+        let ty = sanitize_finite(ticks_y, 0.0).clamp(-1_000.0, 1_000.0);
+        let tx = sanitize_finite(ticks_x, 0.0).clamp(-1_000.0, 1_000.0);
+        let py = (ty * Self::BASE_PIXELS_PER_NOTCH * self.speed).clamp(-Self::MAX_REMAINING, Self::MAX_REMAINING);
+        let px = (tx * Self::BASE_PIXELS_PER_NOTCH * self.speed).clamp(-Self::MAX_REMAINING, Self::MAX_REMAINING);
         if py.abs() == 0.0 && px.abs() == 0.0 {
             return None;
         }
@@ -219,10 +227,9 @@ impl SmoothScroll2D {
     }
 
     /// Advances the 2D integrator by `dt` seconds and returns `(emit_y, emit_x)`.
+    /// Non-positive or non-finite `dt` returns `(0, 0)` without wiping pending scroll distance.
     pub fn step(&mut self, dt: f64) -> (f64, f64) {
-        let dt = sanitize_finite(dt, 0.0);
-        if dt <= 0.0 || !self.is_active() {
-            self.reset();
+        if !dt.is_finite() || dt <= 0.0 || !self.is_active() {
             return (0.0, 0.0);
         }
         let clamped_dt = dt.min(0.05);
@@ -270,6 +277,8 @@ impl Default for MultiButtonDebounce {
 }
 
 impl MultiButtonDebounce {
+    pub const MAX_WINDOW_MS: f64 = 5000.0;
+
     pub fn reset(&mut self) {
         self.last_down = [None; 8];
         self.suppress_up = [false; 8];
@@ -279,10 +288,10 @@ impl MultiButtonDebounce {
     /// Returns `true` if the event is a bounce and MUST be dropped.
     pub fn on_down(&mut self, button: u8, now_s: f64, window_ms: f64) -> bool {
         let idx = button as usize;
-        if idx >= self.last_down.len() || !now_s.is_finite() {
+        if idx >= self.last_down.len() || !now_s.is_finite() || now_s.abs() >= 1e12 {
             return false;
         }
-        let win = sanitize_finite(window_ms, 0.0);
+        let win = sanitize_finite(window_ms, 0.0).clamp(0.0, Self::MAX_WINDOW_MS);
         if win <= 0.0 {
             self.last_down[idx] = Some(now_s);
             self.suppress_up[idx] = false;
@@ -290,7 +299,7 @@ impl MultiButtonDebounce {
         }
         if let Some(prev) = self.last_down[idx] {
             let elapsed_ms = (now_s - prev) * 1000.0;
-            if elapsed_ms >= 0.0 && elapsed_ms < win {
+            if elapsed_ms.is_finite() && elapsed_ms >= 0.0 && elapsed_ms < win {
                 self.suppress_up[idx] = true;
                 return true;
             }
@@ -331,16 +340,18 @@ impl Default for KeyDebounce {
 }
 
 impl KeyDebounce {
+    pub const MAX_WINDOW_MS: f64 = 5000.0;
+
     pub fn reset(&mut self) {
         self.last_down = [None; 256];
     }
 
     /// Returns `true` if this key-down is hardware chatter and should be dropped.
     pub fn should_drop(&mut self, keycode: u16, is_autorepeat: bool, now_s: f64, window_ms: f64) -> bool {
-        if is_autorepeat || keycode >= 256 || !now_s.is_finite() {
+        if is_autorepeat || keycode >= 256 || !now_s.is_finite() || now_s.abs() >= 1e12 {
             return false;
         }
-        let win = sanitize_finite(window_ms, 0.0);
+        let win = sanitize_finite(window_ms, 0.0).clamp(0.0, Self::MAX_WINDOW_MS);
         let idx = keycode as usize;
         if win <= 0.0 {
             self.last_down[idx] = Some(now_s);
@@ -348,7 +359,7 @@ impl KeyDebounce {
         }
         if let Some(prev) = self.last_down[idx] {
             let elapsed_ms = (now_s - prev) * 1000.0;
-            if elapsed_ms >= 0.0 && elapsed_ms < win {
+            if elapsed_ms.is_finite() && elapsed_ms >= 0.0 && elapsed_ms < win {
                 return true;
             }
         }
@@ -402,9 +413,12 @@ impl SuperKeyMachine {
             self.reset();
             return SuperKeyDecision::PassThrough;
         }
+        if !now_s.is_finite() {
+            return SuperKeyDecision::ConsumeTrigger;
+        }
         if self.phase == SuperKeyPhase::Idle {
             self.phase = SuperKeyPhase::HeldPending;
-            self.pressed_at = sanitize_finite(now_s, 0.0);
+            self.pressed_at = now_s;
         }
         SuperKeyDecision::ConsumeTrigger
     }
@@ -424,7 +438,7 @@ impl SuperKeyMachine {
 
     pub fn on_trigger_up(&mut self, now_s: f64, excluded_app: bool) -> SuperKeyDecision {
         let prev = self.phase;
-        let elapsed_ms = (sanitize_finite(now_s, self.pressed_at) - self.pressed_at) * 1000.0;
+        let pressed = self.pressed_at;
         self.reset();
         if excluded_app {
             return SuperKeyDecision::PassThrough;
@@ -433,7 +447,11 @@ impl SuperKeyMachine {
             SuperKeyPhase::Idle => SuperKeyDecision::PassThrough,
             SuperKeyPhase::ChordActive => SuperKeyDecision::ConsumeTrigger,
             SuperKeyPhase::HeldPending => {
-                if elapsed_ms >= 0.0 && elapsed_ms <= self.tap_max_ms {
+                if !now_s.is_finite() || !pressed.is_finite() {
+                    return SuperKeyDecision::ConsumeTrigger;
+                }
+                let elapsed_ms = (now_s - pressed) * 1000.0;
+                if elapsed_ms.is_finite() && elapsed_ms >= 0.0 && elapsed_ms <= self.tap_max_ms {
                     SuperKeyDecision::EmitTapAction
                 } else {
                     SuperKeyDecision::ConsumeTrigger
@@ -498,7 +516,6 @@ impl QuitProtectionMachine {
         double_window_ms: f64,
         required_extra_mod: u32,
     ) -> QuitProtectVerdict {
-        let now = sanitize_finite(now_s, 0.0);
         match mode {
             QuitProtectMode::ExtraModifier => {
                 self.hold_started_at = None;
@@ -511,22 +528,30 @@ impl QuitProtectionMachine {
                 }
             }
             QuitProtectMode::DoublePress => {
+                self.hold_started_at = None;
+                self.completed_until_key_up = false;
+                if !now_s.is_finite() {
+                    return QuitProtectVerdict { action: 1, progress: 0.0 };
+                }
                 if is_autorepeat {
                     return QuitProtectVerdict { action: 1, progress: 0.5 };
                 }
                 let win = sanitize_finite(double_window_ms, 500.0).clamp(150.0, 2000.0);
                 if let Some(prev) = self.last_tap_at {
-                    let elapsed = (now - prev) * 1000.0;
-                    if self.last_tap_keycode == keycode && elapsed >= 0.0 && elapsed <= win {
+                    let elapsed = (now_s - prev) * 1000.0;
+                    if self.last_tap_keycode == keycode && elapsed.is_finite() && elapsed >= 0.0 && elapsed <= win {
                         self.last_tap_at = None;
                         return QuitProtectVerdict { action: 2, progress: 1.0 };
                     }
                 }
-                self.last_tap_at = Some(now);
+                self.last_tap_at = Some(now_s);
                 self.last_tap_keycode = keycode;
                 QuitProtectVerdict { action: 1, progress: 0.5 }
             }
             QuitProtectMode::Hold => {
+                if !now_s.is_finite() {
+                    return QuitProtectVerdict { action: 1, progress: 0.0 };
+                }
                 if self.completed_until_key_up && self.completed_keycode == keycode && is_autorepeat {
                     // Swallow trailing autorepeats after completion until physical keyUp.
                     return QuitProtectVerdict { action: 3, progress: 1.0 };
@@ -534,14 +559,14 @@ impl QuitProtectionMachine {
                 let target = sanitize_finite(hold_ms, 650.0).clamp(200.0, 3000.0);
                 if !is_autorepeat || self.hold_started_at.is_none() || self.hold_keycode != keycode {
                     self.completed_until_key_up = false;
-                    self.hold_started_at = Some(now);
+                    self.hold_started_at = Some(now_s);
                     self.hold_keycode = keycode;
                     return QuitProtectVerdict { action: 1, progress: 0.0 };
                 }
-                let start = self.hold_started_at.unwrap_or(now);
-                let elapsed = ((now - start) * 1000.0).max(0.0);
-                let progress = (elapsed / target).clamp(0.0, 1.0);
-                if elapsed >= target {
+                let start = self.hold_started_at.unwrap_or(now_s);
+                let elapsed = ((now_s - start) * 1000.0).max(0.0);
+                let progress = if elapsed.is_finite() { (elapsed / target).clamp(0.0, 1.0) } else { 0.0 };
+                if elapsed.is_finite() && elapsed >= target {
                     self.hold_started_at = None;
                     self.completed_until_key_up = true;
                     self.completed_keycode = keycode;
@@ -567,10 +592,13 @@ impl QuitProtectionMachine {
         let Some(start) = self.hold_started_at else {
             return QuitProtectVerdict { action: 0, progress: 0.0 };
         };
+        if !now_s.is_finite() {
+            return QuitProtectVerdict { action: 1, progress: 0.0 };
+        }
         let target = sanitize_finite(hold_ms, 650.0).clamp(200.0, 3000.0);
-        let elapsed = ((sanitize_finite(now_s, start) - start) * 1000.0).max(0.0);
-        let progress = (elapsed / target).clamp(0.0, 1.0);
-        if elapsed >= target {
+        let elapsed = ((now_s - start) * 1000.0).max(0.0);
+        let progress = if elapsed.is_finite() { (elapsed / target).clamp(0.0, 1.0) } else { 0.0 };
+        if elapsed.is_finite() && elapsed >= target {
             let code = self.hold_keycode;
             self.hold_started_at = None;
             self.completed_until_key_up = true;
@@ -609,22 +637,26 @@ impl ButtonGestureMachine {
     }
 
     pub fn on_down(&mut self, button: u8, x: f64, y: f64) {
+        if !x.is_finite() || !y.is_finite() {
+            self.reset();
+            return;
+        }
         self.active_button = Some(button);
-        self.start_x = sanitize_finite(x, 0.0);
-        self.start_y = sanitize_finite(y, 0.0);
+        self.start_x = x;
+        self.start_y = y;
         self.fired = false;
     }
 
     /// Evaluates pointer movement while extra button is held. Fires once when displacement
     /// crosses `threshold_pt`.
     pub fn on_drag(&mut self, button: u8, x: f64, y: f64, threshold_pt: f64) -> DragGestureDirection {
-        if self.active_button != Some(button) || self.fired {
+        if self.active_button != Some(button) || self.fired || !x.is_finite() || !y.is_finite() {
             return DragGestureDirection::None;
         }
         let thresh = sanitize_finite(threshold_pt, 48.0).clamp(16.0, 240.0);
-        let dx = sanitize_finite(x, self.start_x) - self.start_x;
-        let dy = sanitize_finite(y, self.start_y) - self.start_y;
-        if dx.hypot(dy) < thresh {
+        let dx = x - self.start_x;
+        let dy = y - self.start_y;
+        if !dx.is_finite() || !dy.is_finite() || dx.hypot(dy) < thresh {
             return DragGestureDirection::None;
         }
         self.fired = true;
@@ -677,6 +709,7 @@ impl FocusFollowsMouseMachine {
             self.candidate_window = 0;
             return 0;
         }
+        let delay = sanitize_finite(delay_ms, 200.0).clamp(0.0, 2000.0);
         if hovered_window == self.raised_window {
             self.candidate_window = hovered_window;
             return 0;
@@ -684,15 +717,14 @@ impl FocusFollowsMouseMachine {
         if hovered_window != self.candidate_window {
             self.candidate_window = hovered_window;
             self.entered_at = now_s;
-            if delay_ms <= 0.0 {
+            if delay <= 0.0 {
                 self.raised_window = hovered_window;
                 return hovered_window;
             }
             return 0;
         }
-        let delay = sanitize_finite(delay_ms, 200.0).clamp(0.0, 2000.0);
         let elapsed_ms = (now_s - self.entered_at) * 1000.0;
-        if elapsed_ms >= delay {
+        if elapsed_ms.is_finite() && elapsed_ms >= delay {
             self.raised_window = hovered_window;
             return hovered_window;
         }

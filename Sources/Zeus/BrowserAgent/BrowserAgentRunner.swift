@@ -45,19 +45,34 @@ final class BrowserAgentRunner {
     func start(goal rawGoal: String, speak: Bool, maxSteps: Int = BrowserAgentLoop.configuredMaxSteps,
                separate: Bool = false, modeOverride: BrowserAgentMode? = nil,
                planOverride: Bool? = nil, continuation: BrowserAgentContinuation? = nil,
-               workflowName: String? = nil, saveWorkflowName: String? = nil) async -> BrowserAgentOutcome? {
+               workflowName: String? = nil, saveWorkflowName: String? = nil,
+               fromModel: Bool = false) async -> BrowserAgentOutcome? {
         guard !isRunning else { return nil }
         guard FeatureSettings.browserAgentEnabled() else {
             return finish(.failed("the browser agent is off. Turn it on in Settings, Features."), speak: speak)
         }
 
+        let configuredSetting = FeatureSettings.browserAgentMode()
         let effectiveGoal: String
         let effectiveMode: BrowserAgentMode
         let effectivePlanBeforeAct: Bool
         let initialLoop: BrowserAgentLoop
 
         if let continuation {
-            guard let resumed = BrowserAgentLoop.resume(from: continuation, additionalSteps: maxSteps) else {
+            let clampedContinuation: BrowserAgentContinuation
+            if configuredSetting == .ask, modeOverride == nil, continuation.mode != .ask {
+                clampedContinuation = BrowserAgentContinuation(
+                    goal: continuation.goal,
+                    mode: .ask,
+                    approvedPlan: continuation.approvedPlan,
+                    history: continuation.history,
+                    stepsTaken: continuation.stepsTaken,
+                    lastURL: continuation.lastURL
+                )
+            } else {
+                clampedContinuation = continuation
+            }
+            guard let resumed = BrowserAgentLoop.resume(from: clampedContinuation, additionalSteps: maxSteps) else {
                 return finish(.failed("I've already reached the \(BrowserAgentContinuation.maxTotalSteps)-step limit for this task."), speak: speak)
             }
             effectiveGoal = resumed.goal
@@ -71,7 +86,13 @@ final class BrowserAgentRunner {
             let extra = rawGoal.trimmingCharacters(in: .whitespacesAndNewlines)
             let baseGoal = workflow.renderGoal()
             effectiveGoal = extra.isEmpty ? baseGoal : "\(baseGoal)\nAdditional context: \(extra)"
-            effectiveMode = modeOverride ?? workflow.mode
+            if let modeOverride {
+                effectiveMode = modeOverride
+            } else if configuredSetting == .ask {
+                effectiveMode = .ask
+            } else {
+                effectiveMode = workflow.mode
+            }
             effectivePlanBeforeAct = planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()
             initialLoop = BrowserAgentLoop(goal: effectiveGoal, maxSteps: maxSteps, mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
         } else {
@@ -79,8 +100,16 @@ final class BrowserAgentRunner {
             let cleanGoal = directive.goal.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !cleanGoal.isEmpty else { return finish(.failed("there was no goal."), speak: speak) }
             effectiveGoal = cleanGoal
-            effectiveMode = modeOverride ?? directive.modeOverride ?? FeatureSettings.browserAgentMode().resolve(goal: cleanGoal)
-            effectivePlanBeforeAct = (planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()) || directive.forcePlan
+            let directiveMode = fromModel ? nil : directive.modeOverride
+            if let modeOverride {
+                effectiveMode = modeOverride
+            } else if configuredSetting == .ask {
+                effectiveMode = .ask
+            } else {
+                effectiveMode = directiveMode ?? configuredSetting.resolve(goal: cleanGoal)
+            }
+            let basePlan = planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()
+            effectivePlanBeforeAct = basePlan || (!fromModel && directive.forcePlan)
             initialLoop = BrowserAgentLoop(goal: effectiveGoal, maxSteps: maxSteps, mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
         }
 
@@ -462,6 +491,7 @@ final class BrowserAgentRunner {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         final class PipeDrain: @unchecked Sendable {
+            private static var maxBytes: Int { 4 * 1024 * 1024 }
             private let lock = NSLock()
             private let handle: FileHandle
             private var data = Data()
@@ -479,8 +509,9 @@ final class BrowserAgentRunner {
                     let chunk = handle.availableData
                     if chunk.isEmpty {
                         handle.readabilityHandler = nil
-                    } else {
-                        data.append(chunk)
+                    } else if data.count < Self.maxBytes {
+                        let remaining = Self.maxBytes - data.count
+                        data.append(chunk.prefix(remaining))
                     }
                 }
             }
@@ -490,7 +521,10 @@ final class BrowserAgentRunner {
                     finished = true
                     handle.readabilityHandler = nil
                     let tail = handle.readDataToEndOfFile()
-                    if !tail.isEmpty { data.append(tail) }
+                    if !tail.isEmpty, data.count < Self.maxBytes {
+                        let remaining = Self.maxBytes - data.count
+                        data.append(tail.prefix(remaining))
+                    }
                     return data
                 }
             }

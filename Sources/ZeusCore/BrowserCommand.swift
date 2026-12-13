@@ -58,17 +58,183 @@ public enum PageText {
         return cut + "…"
     }
 
-    /// Visible words from HTML. Scripts and tags are dropped so a read is text, not a picture of the page.
+    /// Visible words from HTML. Scripts and tags are dropped in O(N) linear time so adversarial HTML cannot ReDoS.
     public static func plain(_ html: String) -> String {
-        var text = html
-        for pattern in ["(?is)<script[^>]*>.*?</script>", "(?is)<style[^>]*>.*?</style>"] {
-            text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
+        let stripped = stripHTMLTagsLinear(html, preserveBlockNewlines: false)
+        // Ordered array so &amp; always decodes last and &amp;lt; never double-decodes non-deterministically.
+        let entities: [(String, String)] = [
+            ("&nbsp;", " "),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", "\""),
+            ("&#39;", "'"),
+            ("&apos;", "'"),
+            ("&amp;", "&"),
+        ]
+        var decoded = stripped
+        for (entity, mark) in entities { decoded = decoded.replacingOccurrences(of: entity, with: mark) }
+        var collapsed = String()
+        collapsed.reserveCapacity(decoded.count)
+        var lastWasSpace = false
+        for ch in decoded {
+            if ch.isWhitespace && ch != "\u{200B}" {
+                if !lastWasSpace {
+                    collapsed.append(" ")
+                    lastWasSpace = true
+                }
+            } else {
+                collapsed.append(ch)
+                lastWasSpace = false
+            }
         }
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-        let entities = ["&amp;": "&", "&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'"]
-        for (entity, mark) in entities { text = text.replacingOccurrences(of: entity, with: mark) }
-        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        return PageTextPlainBox.trimmedText(text)
+        return PageTextPlainBox.trimmedText(collapsed)
+    }
+
+    /// Single-pass O(N) HTML stripper that drops comments, raw-text blocks (`script`, `style`,
+    /// `svg`, `noscript`, `head`), and markup tags without backtracking regexes.
+    public static func stripHTMLTagsLinear(_ html: String, preserveBlockNewlines: Bool) -> String {
+        let bytes = Array(html.utf8)
+        let count = bytes.count
+        var out: [UInt8] = []
+        out.reserveCapacity(min(count, 131_072))
+        var i = 0
+
+        @inline(__always)
+        func asciiLower(_ b: UInt8) -> UInt8 { (b >= 65 && b <= 90) ? (b + 32) : b }
+
+        @inline(__always)
+        func isIdent(_ b: UInt8) -> Bool {
+            (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 45
+        }
+
+        func matchesLiteralCI(_ pos: Int, _ target: [UInt8]) -> Bool {
+            guard pos + target.count <= count else { return false }
+            for k in 0..<target.count {
+                if asciiLower(bytes[pos + k]) != target[k] { return false }
+            }
+            return true
+        }
+
+        let skipTags: [[UInt8]] = [
+            Array("script".utf8),
+            Array("style".utf8),
+            Array("svg".utf8),
+            Array("noscript".utf8),
+            Array("head".utf8),
+        ]
+        let blockTags: Set<String> = [
+            "br", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6",
+            "/section", "/article", "/ul", "/ol", "/table",
+        ]
+
+        let lastGT = bytes.lastIndex(of: 62) ?? -1
+
+        while i < count {
+            if bytes[i] == 60 && i < lastGT { // '<' with at least one '>' ahead
+                // HTML comment <!-- ... -->
+                if i + 3 < count, bytes[i + 1] == 33, bytes[i + 2] == 45, bytes[i + 3] == 45 {
+                    var j = i + 4
+                    var foundEnd = false
+                    while j + 2 < count {
+                        if bytes[j] == 45 && bytes[j + 1] == 45 && bytes[j + 2] == 62 {
+                            i = j + 3
+                            foundEnd = true
+                            break
+                        }
+                        j += 1
+                    }
+                    out.append(32)
+                    if !foundEnd { break }
+                    continue
+                }
+                let nextByte = bytes[i + 1]
+                let isTagStart = (nextByte >= 65 && nextByte <= 90) || (nextByte >= 97 && nextByte <= 122)
+                    || nextByte == 47 || nextByte == 33 || nextByte == 63
+                if !isTagStart {
+                    out.append(bytes[i])
+                    i += 1
+                    continue
+                }
+                // Parse optional single leading '/' followed by identifier bytes (never consuming '/' inside tag names,
+                // so `<script/src=x>` parses as "script" and `<br/>` parses as "br").
+                var nameStart = i + 1
+                let hasLeadingSlash = nextByte == 47
+                if hasLeadingSlash { nameStart += 1 }
+                var nameEnd = nameStart
+                while nameEnd < count && isIdent(bytes[nameEnd]) && (nameEnd - nameStart) < 24 {
+                    nameEnd += 1
+                }
+                var tagBytes: [UInt8] = []
+                if hasLeadingSlash { tagBytes.append(47) }
+                if nameStart < nameEnd {
+                    tagBytes.append(contentsOf: bytes[nameStart..<nameEnd].map(asciiLower))
+                }
+                // Advance to closing '>' of opening tag. Stopping on unquoted '<' ensures strict O(N) worst case.
+                let scanLimit = min(count, nameEnd + 4_096)
+                var closeTag = nameEnd
+                var quote: UInt8 = 0
+                var foundClose = false
+                while closeTag < scanLimit {
+                    let b = bytes[closeTag]
+                    if quote != 0 {
+                        if b == quote { quote = 0 }
+                    } else if b == 34 || b == 39 {
+                        quote = b
+                    } else if b == 60 { // unquoted '<' means previous '<' was unclosed
+                        break
+                    } else if b == 62 { // '>'
+                        foundClose = true
+                        break
+                    }
+                    closeTag += 1
+                }
+                if !foundClose {
+                    // Unclosed '<' or malformed tag: treat literally and move past it.
+                    out.append(bytes[i])
+                    i += 1
+                    continue
+                }
+                // Check raw skip blocks (script, style, svg, noscript, head)
+                if let matchedSkip = skipTags.first(where: { $0 == tagBytes }) {
+                    // Self-closing e.g. <svg/>
+                    let selfClosing = closeTag > i + 1 && bytes[closeTag - 1] == 47
+                    i = closeTag + 1
+                    if !selfClosing {
+                        let closingSeq: [UInt8] = [60, 47] + matchedSkip
+                        var k = i
+                        var closedBlock = false
+                        while k < count {
+                            if bytes[k] == 60 && matchesLiteralCI(k, closingSeq) {
+                                var endIdx = k + closingSeq.count
+                                // Ensure boundary after tag name
+                                if endIdx == count || !isIdent(bytes[endIdx]) {
+                                    while endIdx < count && bytes[endIdx] != 62 { endIdx += 1 }
+                                    i = min(endIdx + 1, count)
+                                    closedBlock = true
+                                    break
+                                }
+                            }
+                            k += 1
+                        }
+                        if !closedBlock { i = count }
+                    }
+                    out.append(32)
+                    continue
+                }
+                if preserveBlockNewlines, !tagBytes.isEmpty,
+                   let tagName = String(bytes: tagBytes, encoding: .ascii),
+                   blockTags.contains(tagName) {
+                    out.append(10) // '\n'
+                } else {
+                    out.append(32) // ' '
+                }
+                i = closeTag + 1
+            } else {
+                out.append(bytes[i])
+                i += 1
+            }
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 }
 
@@ -140,8 +306,14 @@ public enum BrowserCommand: Equatable, Sendable {
                 self = .closeTab(nil)
             }
         case .browserExtract:
-            let limit = payload["limit"]?.numberValue.map { Int($0) } ?? PageText.defaultExtractLimit
-            self = .extract(limit: min(max(limit, PageText.extractLimits.lowerBound), PageText.extractLimits.upperBound))
+            let limit: Int
+            if let raw = payload["limit"]?.numberValue, raw.isFinite {
+                let clamped = min(max(raw, Double(PageText.extractLimits.lowerBound)), Double(PageText.extractLimits.upperBound))
+                limit = Int(clamped)
+            } else {
+                limit = PageText.defaultExtractLimit
+            }
+            self = .extract(limit: limit)
         default:
             return nil
         }
@@ -270,12 +442,12 @@ public enum BrowserCommand: Equatable, Sendable {
     }
 
     static func index(_ value: JSONValue?) -> Int? {
-        guard let number = value?.numberValue, number >= 1, number.rounded() == number, number < 100_000 else { return nil }
+        guard let number = value?.numberValue, number.isFinite, number >= 1, number.rounded() == number, number < 100_000 else { return nil }
         return Int(number)
     }
 
     static func tabMatch(_ payload: [String: JSONValue]) -> TabMatch? {
-        if let id = payload["tabId"]?.numberValue, id.rounded() == id, id >= 0 { return .id(Int(id)) }
+        if let id = payload["tabId"]?.numberValue, id.isFinite, id.rounded() == id, id >= 0, id < 1_000_000 { return .id(Int(id)) }
         if let title = payload["title"]?.stringValue.map(TabMatchBox.trimmedTitle), !title.isEmpty { return .title(title) }
         return nil
     }

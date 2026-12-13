@@ -5,6 +5,8 @@ import { pageContext, clickElement, typeInto, fillComposer, indexElements, actOn
 
 const HOST = "com.zeus.bridge";
 const RECONNECT_MS = 5_000;
+const MAX_RESPONSE_BYTES = 512 * 1024;
+const MAX_TABS_LIST = 100;
 
 type BridgeRequest = { id: string; type: string; params: Record<string, unknown> };
 type BridgeResponse = {
@@ -24,25 +26,55 @@ class BridgeFailure extends Error {
 }
 
 /** The AI web apps ZEUS can hand a prompt to. They run in your own logged-in tabs. */
-const ASSISTANTS: Record<string, { url: string }> = {
-  chatgpt: { url: "https://chatgpt.com/" },
-  claude: { url: "https://claude.ai/new" },
-  dust: { url: "https://dust.tt/home" },
+const ASSISTANTS: Record<string, { url: string; allowedOrigins: string[] }> = {
+  chatgpt: { url: "https://chatgpt.com/", allowedOrigins: ["https://chatgpt.com", "https://chat.openai.com"] },
+  claude: { url: "https://claude.ai/new", allowedOrigins: ["https://claude.ai"] },
+  dust: { url: "https://dust.tt/home", allowedOrigins: ["https://dust.tt"] },
 };
 
 let port: chrome.runtime.Port | null = null;
 let hostInfo: { version?: string } | null = null;
 let lastError: string | undefined;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleReconnect(): void {
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, RECONNECT_MS);
+}
+
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
 
 function connect(): void {
   if (port) return;
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   let connection: chrome.runtime.Port;
   try {
     connection = chrome.runtime.connectNative(HOST);
     port = connection;
   } catch (error) {
     console.warn("[ZEUS] connectNative failed", error);
-    setTimeout(connect, RECONNECT_MS);
+    scheduleReconnect();
     return;
   }
   connection.onMessage.addListener((message: BridgeRequest | BridgeResponse) => {
@@ -65,7 +97,7 @@ function connect(): void {
     hostInfo = null;
     lastError = chrome.runtime.lastError?.message ?? "The native bridge connection closed.";
     void chrome.storage.local.set({ bridgeConnected: false });
-    setTimeout(connect, RECONNECT_MS);
+    scheduleReconnect();
   };
   connection.onDisconnect.addListener(disconnected);
   try { connection.postMessage({ id: "hello", type: "ping", params: {} }); }
@@ -78,7 +110,24 @@ async function answer(request: BridgeRequest, connection: chrome.runtime.Port): 
     response = { id: request.id, ok: true, result: await handle(request) };
   } catch (error) {
     const code = error instanceof BridgeFailure ? error.code : "failed";
-    response = { id: request.id, ok: false, error: { code, message: String((error as Error).message ?? error) } };
+    response = { id: request.id, ok: false, error: { code, message: String((error as Error).message ?? error).slice(0, 500) } };
+  }
+  // Never exceed the native messaging bridge ceiling (~1 MB); cap responses cleanly at 512 KB.
+  try {
+    const serialized = JSON.stringify(response);
+    if (serialized && utf8ByteLength(serialized) > MAX_RESPONSE_BYTES) {
+      response = {
+        id: request.id,
+        ok: false,
+        error: { code: "response_too_large", message: "The page returned too much data for the bridge." },
+      };
+    }
+  } catch {
+    response = {
+      id: request.id,
+      ok: false,
+      error: { code: "serialization_failed", message: "The page returned data that could not be serialized." },
+    };
   }
   // Work already dispatched may finish after disconnect. Its outcome belongs only to that
   // session; never replay the request or settle a reused ID on a replacement native port.
@@ -112,23 +161,27 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
         seconds = params.seconds;
       }
       const target = await validatedTarget(params, true);
-      if ((await chrome.tabs.get(target.tabId)).incognito) {
-        throw new BridgeFailure("stale_target", "Zeus doesn't read private windows. Nothing was changed.");
-      }
       return runTarget(target, mediaCommand, [action, seconds, fingerprint, target.url]);
     }
 
     case "tabs.list": {
-      const tabs = await chrome.tabs.query({});
-      return tabs.map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, active: tab.active, windowId: tab.windowId }));
+      const tabs = (await chrome.tabs.query({})).filter((tab) => !tab.incognito).slice(0, MAX_TABS_LIST);
+      return tabs.map((tab) => ({
+        id: tab.id,
+        title: (tab.title ?? "").slice(0, 200),
+        url: (tab.url ?? "").slice(0, 2_048),
+        active: tab.active,
+        windowId: tab.windowId,
+      }));
     }
 
     case "page.context": {
       const target = params.pageTarget ? await validatedTarget(params) : await captureTarget(await activeTab());
       const tab = await chrome.tabs.get(target.tabId);
-      const base = { tabId: tab.id, url: target.url, title: tab.title ?? "", target };
+      assertNotIncognito(tab);
+      const base = { tabId: tab.id, url: target.url, title: (tab.title ?? "").slice(0, 500), target };
       if (!scriptable(tab.url)) return base;
-      const limit = typeof params.limit === "number" ? params.limit : 6_000;
+      const limit = Math.round(clamp(params.limit, 0, 20_000, 6_000));
       return { ...base, ...(await runTarget(target, pageContext, [limit, target.url])) };
     }
 
@@ -136,12 +189,12 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
     case "page.target": {
       const explicit = params.tabId !== undefined || params.title !== undefined;
       const tab = explicit ? await findTab(params) : await activeTab();
-      return { ...(await captureTarget(tab, !explicit)), title: tab.title ?? "" };
+      assertNotIncognito(tab);
+      return { ...(await captureTarget(tab, !explicit)), title: (tab.title ?? "").slice(0, 500) };
     }
 
     case "tab.open": {
-      const url = requireString(params.url, "url");
-      if (!/^https?:\/\//i.test(url)) throw new BridgeFailure("bad_url", "Only http and https links can be opened");
+      const url = validateOpenURL(requireString(params.url, "url"));
       const tab = await chrome.tabs.create({ url, active: true });
       await focus(tab);
       return { tabId: tab.id };
@@ -163,9 +216,10 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
     case "page.elements": {
       const target = params.pageTarget ? await validatedTarget(params) : await captureTarget(await activeTab());
       const tab = await chrome.tabs.get(target.tabId);
-      const base = { tabId: tab.id, url: target.url, title: tab.title ?? "", target };
+      assertNotIncognito(tab);
+      const base = { tabId: tab.id, url: target.url, title: (tab.title ?? "").slice(0, 500), target };
       if (!scriptable(tab.url)) return { ...base, state: "", total: 0, elements: [] };
-      return { ...base, ...(await runTarget(target, indexElements, [clamp(params.max, 1, 150, 150), target.url])) };
+      return { ...base, ...(await runTarget(target, indexElements, [Math.round(clamp(params.max, 1, 150, 150)), target.url])) };
     }
 
     case "page.click_index": {
@@ -186,19 +240,34 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
     }
 
     case "page.scroll": {
+      if (params.pageTarget) {
+        const target = await validatedTarget(params, true);
+        if (params.index !== undefined) {
+          return runTarget(target, actOnElement, ["scroll", requireIndex(params.index), stateOf(params), {}, target.url]);
+        }
+        const direction = params.direction === "up" ? "up" : "down";
+        return runTarget(target, scrollPage, [direction, clamp(params.pages, 0.1, 10, 1), target.url]);
+      }
       const tab = await activeTab();
+      assertNotIncognito(tab);
       ensureScriptable(tab);
       if (params.index !== undefined) {
-        return run(tab.id!, actOnElement, ["scroll", requireIndex(params.index), stateOf(params), {}]);
+        return run(tab.id!, actOnElement, ["scroll", requireIndex(params.index), stateOf(params), {}, tab.url]);
       }
       const direction = params.direction === "up" ? "up" : "down";
-      return run(tab.id!, scrollPage, [direction, clamp(params.pages, 0.1, 10, 1)]);
+      return run(tab.id!, scrollPage, [direction, clamp(params.pages, 0.1, 10, 1), tab.url]);
     }
 
     case "page.extract": {
+      const limit = Math.round(clamp(params.limit, 200, 20_000, 4_000));
+      if (params.pageTarget) {
+        const target = await validatedTarget(params, true);
+        return { tabId: target.tabId, ...(await runTarget(target, extractText, [limit, target.url])) };
+      }
       const tab = await activeTab();
+      assertNotIncognito(tab);
       ensureScriptable(tab);
-      return { tabId: tab.id, ...(await run(tab.id!, extractText, [Math.round(clamp(params.limit, 200, 20_000, 4_000))])) };
+      return { tabId: tab.id, ...(await run(tab.id!, extractText, [limit, tab.url])) };
     }
 
     case "page.inspect": {
@@ -211,16 +280,14 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
         let preTab: chrome.tabs.Tab;
         try { preTab = await chrome.tabs.get(rawTarget.tabId!); }
         catch { throw new BridgeFailure("stale_target", "The approved tab was closed. Nothing was changed."); }
-        if (preTab.incognito) {
-          throw new BridgeFailure("stale_target", "Zeus doesn't inspect private windows.");
-        }
+        if (preTab.incognito) assertNotIncognito(preTab);
+        assertNotIncognito(preTab);
         ensureScriptable(preTab);
         target = await validatedTarget(params, true);
       } else {
         const active = await activeTab();
-        if (active.incognito) {
-          throw new BridgeFailure("stale_target", "Zeus doesn't inspect private windows.");
-        }
+        if (active.incognito) assertNotIncognito(active);
+        assertNotIncognito(active);
         ensureScriptable(active);
         target = await captureTarget(active);
       }
@@ -243,14 +310,14 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
 
     case "tab.find": {
       const tab = await findTab(params);
-      return { tabId: tab.id, title: tab.title ?? "", url: tab.url ?? "" };
+      return { tabId: tab.id, title: (tab.title ?? "").slice(0, 500), url: (tab.url ?? "").slice(0, 2_048) };
     }
 
     case "tab.switch": {
       const tab = await findTab(params);
       await chrome.tabs.update(tab.id!, { active: true });
       await focus(tab);
-      return { tabId: tab.id, title: tab.title ?? "", url: tab.url ?? "" };
+      return { tabId: tab.id, title: (tab.title ?? "").slice(0, 500), url: (tab.url ?? "").slice(0, 2_048) };
     }
 
     case "tab.close": {
@@ -268,7 +335,17 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
       await focus(tab);
       await loaded(tab.id!);
       if (!prompt) return { tabId: tab.id, filled: false };
-      const result = await run(tab.id!, fillComposer, [prompt, params.send !== false]);
+      let current: chrome.tabs.Tab;
+      try { current = await chrome.tabs.get(tab.id!); }
+      catch { throw new BridgeFailure("stale_target", "The assistant tab was closed before Zeus could send your prompt."); }
+      assertNotIncognito(current);
+      let currentOrigin = "";
+      try { currentOrigin = current.url ? new URL(current.url).origin : ""; }
+      catch { currentOrigin = ""; }
+      if (!assistant.allowedOrigins.includes(currentOrigin)) {
+        throw new BridgeFailure("unexpected_origin", `The ${which} tab redirected to another site, so Zeus did not send your prompt.`);
+      }
+      const result = await run(tab.id!, fillComposer, [prompt, params.send !== false, assistant.allowedOrigins]);
       return { tabId: tab.id, ...result };
     }
 
@@ -395,7 +472,31 @@ function pickArtwork(images: { src: string; sizes: string }[], base: string): st
 
 // MARK: helpers
 
+function assertNotIncognito(tab: chrome.tabs.Tab): void {
+  if (tab.incognito) {
+    throw new BridgeFailure("stale_target", "Zeus doesn't read or act in private windows. Nothing was changed.");
+  }
+}
+
+function validateOpenURL(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2_048 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new BridgeFailure("bad_url", "Only http and https links can be opened");
+  }
+  let parsed: URL;
+  try { parsed = new URL(trimmed); }
+  catch { throw new BridgeFailure("bad_url", "Only valid http and https links can be opened"); }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new BridgeFailure("bad_url", "Only http and https links can be opened");
+  }
+  if (!parsed.hostname || parsed.username || parsed.password) {
+    throw new BridgeFailure("bad_url", "Links with embedded credentials or missing hosts cannot be opened");
+  }
+  return parsed.href;
+}
+
 async function captureTarget(tab: chrome.tabs.Tab, requiresActive = true): Promise<ActionTarget> {
+  assertNotIncognito(tab);
   if (tab.id === undefined || !tab.url) throw new BridgeFailure("stale_target", "The selected tab is no longer available.");
   if (!scriptable(tab.url)) return { tabId: tab.id, url: tab.url, requiresActive };
   const [frame] = await chrome.scripting.executeScript({
@@ -418,6 +519,7 @@ async function validatedTarget(params: Record<string, unknown>, requiresDocument
   let tab: chrome.tabs.Tab;
   try { tab = await chrome.tabs.get(target.tabId); }
   catch { throw new BridgeFailure("stale_target", "The approved tab was closed. Nothing was changed."); }
+  assertNotIncognito(tab);
   if (tab.url !== target.url || (target.requiresActive && (await activeTab()).id !== target.tabId)) {
     throw new BridgeFailure("stale_target", "The active tab or approved page changed. Nothing was changed.");
   }
@@ -449,6 +551,7 @@ async function runTarget<A extends unknown[], R>(target: ActionTarget, func: (..
 async function activeTab(): Promise<chrome.tabs.Tab> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new BridgeFailure("no_tab", "No active Chrome tab");
+  assertNotIncognito(tab);
   return tab;
 }
 
@@ -464,19 +567,27 @@ async function focus(tab: chrome.tabs.Tab): Promise<void> {
   if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
 }
 
-/** Resolves when the tab finishes loading (or after 15 s). */
+/** Resolves when the tab finishes loading, is removed, or after 15 s. */
 function loaded(tabId: number): Promise<void> {
   return new Promise((resolve) => {
+    let settled = false;
     const done = () => {
-      chrome.tabs.onUpdated.removeListener(listener);
+      if (settled) return;
+      settled = true;
+      chrome.tabs.onUpdated?.removeListener(updateListener);
+      chrome.tabs.onRemoved?.removeListener(removeListener);
       clearTimeout(timer);
       resolve();
     };
-    const listener = (id: number, info: chrome.tabs.TabChangeInfo) => {
+    const updateListener = (id: number, info: chrome.tabs.TabChangeInfo) => {
       if (id === tabId && info.status === "complete") done();
     };
+    const removeListener = (id: number) => {
+      if (id === tabId) done();
+    };
     const timer = setTimeout(done, 15_000);
-    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.onUpdated?.addListener(updateListener);
+    chrome.tabs.onRemoved?.addListener(removeListener);
     void chrome.tabs.get(tabId).then((tab) => {
       if (tab.status === "complete") done();
     }).catch(done);
@@ -496,9 +607,9 @@ function checkedResult<R>(value: R): R {
   return result as R;
 }
 
-/** A tab by id, or by title (exact, then contains), then by URL containing the text. */
+/** A non-incognito tab by id, or by title (exact, then contains), then by URL containing the text. */
 async function findTab(params: Record<string, unknown>): Promise<chrome.tabs.Tab> {
-  const tabs = (await chrome.tabs.query({})).filter((tab) => tab.id !== undefined);
+  const tabs = (await chrome.tabs.query({})).filter((tab) => tab.id !== undefined && !tab.incognito);
   let found: chrome.tabs.Tab | undefined;
   if (typeof params.tabId === "number") {
     found = tabs.find((tab) => tab.id === params.tabId);

@@ -1,5 +1,6 @@
 import CZeusVisual
 import Foundation
+import os
 import ZeusCore
 
 /// Safe Swift RAII wrappers over the zero-dependency Rust `zeus-utils` C-ABI
@@ -48,6 +49,7 @@ enum ZeusRustScroll {
 }
 
 final class RustSmoothScroll2D: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -59,28 +61,37 @@ final class RustSmoothScroll2D: @unchecked Sendable {
     }
 
     func configure(speed: Double, response: Double) {
-        zeus_utils_smooth_configure(handle, speed, response)
+        lock.withLockUnchecked {
+            zeus_utils_smooth_configure(handle, speed, response)
+        }
     }
 
     func reset() {
-        zeus_utils_smooth_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_smooth_reset(handle)
+        }
     }
 
     func addImpulse(ticksY: Double, ticksX: Double, reduceMotion: Bool) -> (immediate: (Double, Double)?, needsTimer: Bool) {
-        let res = zeus_utils_smooth_add(handle, ticksY, ticksX, reduceMotion ? 1 : 0)
-        if res.still_active == 2 {
-            return ((res.delta_y, res.delta_x), false)
+        lock.withLockUnchecked { () -> (immediate: (Double, Double)?, needsTimer: Bool) in
+            let res = zeus_utils_smooth_add(handle, ticksY, ticksX, reduceMotion ? 1 : 0)
+            if res.still_active == 2 {
+                return ((res.delta_y, res.delta_x), false)
+            }
+            return (nil, res.still_active != 0)
         }
-        return (nil, res.still_active != 0)
     }
 
     func step(dt: Double) -> (deltaY: Double, deltaX: Double, stillActive: Bool) {
-        let res = zeus_utils_smooth_step(handle, dt)
-        return (res.delta_y, res.delta_x, res.still_active != 0)
+        lock.withLockUnchecked { () -> (deltaY: Double, deltaX: Double, stillActive: Bool) in
+            let res = zeus_utils_smooth_step(handle, dt)
+            return (res.delta_y, res.delta_x, res.still_active != 0)
+        }
     }
 }
 
 final class RustMouseDebounce: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -92,19 +103,26 @@ final class RustMouseDebounce: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_mouse_debounce_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_mouse_debounce_reset(handle)
+        }
     }
 
     func shouldDropDown(button: UInt8, now: TimeInterval, windowMs: Double) -> Bool {
-        zeus_utils_mouse_debounce_down(handle, button, now, windowMs) != 0
+        lock.withLockUnchecked { () -> Bool in
+            zeus_utils_mouse_debounce_down(handle, button, now, windowMs) != 0
+        }
     }
 
     func shouldDropUp(button: UInt8) -> Bool {
-        zeus_utils_mouse_debounce_up(handle, button) != 0
+        lock.withLockUnchecked { () -> Bool in
+            zeus_utils_mouse_debounce_up(handle, button) != 0
+        }
     }
 }
 
 final class RustKeyDebounce: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -116,11 +134,15 @@ final class RustKeyDebounce: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_key_debounce_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_key_debounce_reset(handle)
+        }
     }
 
     func shouldDrop(keyCode: UInt16, isAutorepeat: Bool, now: TimeInterval, windowMs: Double) -> Bool {
-        zeus_utils_key_debounce_check(handle, keyCode, isAutorepeat ? 1 : 0, now, windowMs) != 0
+        lock.withLockUnchecked { () -> Bool in
+            zeus_utils_key_debounce_check(handle, keyCode, isAutorepeat ? 1 : 0, now, windowMs) != 0
+        }
     }
 }
 
@@ -132,6 +154,7 @@ final class RustSuperKey: @unchecked Sendable {
         case emitTapAction = 3
     }
 
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -143,23 +166,32 @@ final class RustSuperKey: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_super_key_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_super_key_reset(handle)
+        }
     }
 
     func onTriggerDown(now: TimeInterval, excludedApp: Bool) -> Decision {
-        Decision(rawValue: zeus_utils_super_key_trigger_down(handle, now, excludedApp ? 1 : 0)) ?? .passThrough
+        lock.withLockUnchecked { () -> Decision in
+            Decision(rawValue: zeus_utils_super_key_trigger_down(handle, now, excludedApp ? 1 : 0)) ?? .passThrough
+        }
     }
 
     func onOtherKeyDown(excludedApp: Bool) -> Decision {
-        Decision(rawValue: zeus_utils_super_key_other_down(handle, excludedApp ? 1 : 0)) ?? .passThrough
+        lock.withLockUnchecked { () -> Decision in
+            Decision(rawValue: zeus_utils_super_key_other_down(handle, excludedApp ? 1 : 0)) ?? .passThrough
+        }
     }
 
     func onTriggerUp(now: TimeInterval, excludedApp: Bool) -> Decision {
-        Decision(rawValue: zeus_utils_super_key_trigger_up(handle, now, excludedApp ? 1 : 0)) ?? .passThrough
+        lock.withLockUnchecked { () -> Decision in
+            Decision(rawValue: zeus_utils_super_key_trigger_up(handle, now, excludedApp ? 1 : 0)) ?? .passThrough
+        }
     }
 }
 
 final class RustQuitProtection: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -171,7 +203,9 @@ final class RustQuitProtection: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_quit_protect_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_quit_protect_reset(handle)
+        }
     }
 
     func onKeyDown(
@@ -184,24 +218,32 @@ final class RustQuitProtection: @unchecked Sendable {
         doubleWindowMs: Double = 500,
         requiredExtraMod: UInt32 = UtilityShortcutRegistry.modOption
     ) -> (action: Int32, progress: Double) {
-        let v = zeus_utils_quit_protect_down(
-            handle, keyCode, isAutorepeat ? 1 : 0, modifiers, now,
-            mode.rawValue, holdMs, doubleWindowMs, requiredExtraMod
-        )
-        return (v.action, v.progress)
+        lock.withLockUnchecked { () -> (action: Int32, progress: Double) in
+            let v = zeus_utils_quit_protect_down(
+                handle, keyCode, isAutorepeat ? 1 : 0, modifiers, now,
+                mode.rawValue, holdMs, doubleWindowMs, requiredExtraMod
+            )
+            return (v.action, v.progress)
+        }
     }
 
     func onKeyUp(keyCode: UInt16) {
-        zeus_utils_quit_protect_up(handle, keyCode)
+        lock.withLockUnchecked {
+            zeus_utils_quit_protect_up(handle, keyCode)
+        }
     }
 
     func cancelHold() {
-        zeus_utils_quit_protect_cancel_hold(handle)
+        lock.withLockUnchecked {
+            zeus_utils_quit_protect_cancel_hold(handle)
+        }
     }
 
     func tickHold(now: TimeInterval, holdMs: Double = 650) -> (action: Int32, progress: Double) {
-        let v = zeus_utils_quit_protect_tick(handle, now, holdMs)
-        return (v.action, v.progress)
+        lock.withLockUnchecked { () -> (action: Int32, progress: Double) in
+            let v = zeus_utils_quit_protect_tick(handle, now, holdMs)
+            return (v.action, v.progress)
+        }
     }
 }
 
@@ -215,6 +257,7 @@ final class RustButtonGesture: @unchecked Sendable {
         case down = 5
     }
 
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -226,19 +269,26 @@ final class RustButtonGesture: @unchecked Sendable {
     }
 
     func onDown(button: UInt8, x: Double, y: Double) {
-        zeus_utils_button_gesture_down(handle, button, x, y)
+        lock.withLockUnchecked {
+            zeus_utils_button_gesture_down(handle, button, x, y)
+        }
     }
 
     func onDrag(button: UInt8, x: Double, y: Double, thresholdPt: Double = 48) -> Direction {
-        Direction(rawValue: zeus_utils_button_gesture_drag(handle, button, x, y, thresholdPt)) ?? .none
+        lock.withLockUnchecked { () -> Direction in
+            Direction(rawValue: zeus_utils_button_gesture_drag(handle, button, x, y, thresholdPt)) ?? .none
+        }
     }
 
     func onUp(button: UInt8) -> Direction {
-        Direction(rawValue: zeus_utils_button_gesture_up(handle, button)) ?? .none
+        lock.withLockUnchecked { () -> Direction in
+            Direction(rawValue: zeus_utils_button_gesture_up(handle, button)) ?? .none
+        }
     }
 }
 
 final class RustFocusFollowsMouse: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -250,15 +300,20 @@ final class RustFocusFollowsMouse: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_focus_mouse_reset(handle)
+        lock.withLockUnchecked {
+            zeus_utils_focus_mouse_reset(handle)
+        }
     }
 
     func update(hoveredWindow: UInt64, now: TimeInterval, delayMs: Double, suppressed: Bool) -> UInt64 {
-        zeus_utils_focus_mouse_update(handle, hoveredWindow, now, delayMs, suppressed ? 1 : 0)
+        lock.withLockUnchecked { () -> UInt64 in
+            zeus_utils_focus_mouse_update(handle, hoveredWindow, now, delayMs, suppressed ? 1 : 0)
+        }
     }
 }
 
 final class RustSnippetRing: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
     private let handle: OpaquePointer
 
     init() {
@@ -270,27 +325,35 @@ final class RustSnippetRing: @unchecked Sendable {
     }
 
     func clear() {
-        zeus_utils_snippet_ring_clear(handle)
+        lock.withLockUnchecked {
+            zeus_utils_snippet_ring_clear(handle)
+        }
     }
 
     func push(scalar: UInt32) {
-        zeus_utils_snippet_ring_push(handle, scalar)
+        lock.withLockUnchecked {
+            zeus_utils_snippet_ring_push(handle, scalar)
+        }
     }
 
     /// Zero-allocation trigger match against a pre-encoded NUL-separated UTF-8 buffer.
     func matchLongest(encodedUTF8: [UInt8]) -> (index: Int, charCount: Int)? {
         guard !encodedUTF8.isEmpty else { return nil }
-        var chars: Int32 = 0
-        let idx = encodedUTF8.withUnsafeBufferPointer { buf -> Int32 in
-            zeus_utils_snippet_ring_match(handle, buf.baseAddress, buf.count, &chars)
+        return lock.withLockUnchecked { () -> (index: Int, charCount: Int)? in
+            var chars: Int32 = 0
+            let idx = encodedUTF8.withUnsafeBufferPointer { buf -> Int32 in
+                zeus_utils_snippet_ring_match(handle, buf.baseAddress, buf.count, &chars)
+            }
+            guard idx >= 0, chars > 0 else { return nil }
+            return (Int(idx), Int(chars))
         }
-        guard idx >= 0, chars > 0 else { return nil }
-        return (Int(idx), Int(chars))
     }
 
     func matchLongest(triggers: [String]) -> (index: Int, charCount: Int)? {
         guard !triggers.isEmpty else { return nil }
-        return matchLongest(encodedUTF8: Array(triggers.joined(separator: "\0").utf8))
+        // Preserve 1:1 indices while preventing embedded NUL bytes from splitting a trigger.
+        let safe = triggers.map { $0.contains("\0") ? "" : $0 }
+        return matchLongest(encodedUTF8: Array(safe.joined(separator: "\0").utf8))
     }
 }
 
@@ -324,6 +387,8 @@ enum ZeusRustWindows {
     }
 
     static func dockCycleNext(count: Int, current: Int) -> Int {
-        Int(zeus_utils_dock_cycle_next(Int32(count), Int32(current)))
+        guard count > 1 else { return 0 }
+        let normalized = current >= 0 ? (current % count) : 0
+        return Int(zeus_utils_dock_cycle_next(Int32(clamping: count), Int32(clamping: normalized)))
     }
 }
