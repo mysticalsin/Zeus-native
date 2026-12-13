@@ -15,8 +15,8 @@ struct VisualizeEngineCView: View {
 
     @State private var animator = EngineCSpringAnimator()
 
-    static let virtualWidth: Double = 1000
-    static let virtualHeight: Double = 640
+    nonisolated static let virtualWidth: Double = 1000
+    nonisolated static let virtualHeight: Double = 640
 
     var body: some View {
         Canvas(opaque: true, rendersAsynchronously: false) { ctx, size in

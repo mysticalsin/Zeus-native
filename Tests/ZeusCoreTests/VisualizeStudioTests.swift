@@ -180,7 +180,8 @@ struct VisualizeStudioTests {
         #expect(flushed.count == 1)
         events.append(contentsOf: flushed)
 
-        let scene = try #require(parser.finish())
+        let finishedScene = parser.finish()
+        let scene = try #require(finishedScene)
         #expect(scene.header.engine == .engineA)
         #expect(scene.header.title == "Test Thruster")
         // Slider step must be clamped to >= span / 200 to protect macOS NSSlider
@@ -196,14 +197,16 @@ struct VisualizeStudioTests {
         var mismatched = VisualizeStreamParser()
         _ = mismatched.feed(#"{"op":"header","engine":"A","title":"Bad"}"# + "\n")
         _ = mismatched.feed(#"{"op":"element","id":"e1","kind":"stageNode","label":"Node"}"# + "\n")
-        #expect(mismatched.finish() == nil)
+        let mismatchedScene = mismatched.finish()
+        #expect(mismatchedScene == nil)
 
         // Monolithic JSON fallback
         let encoded = try JSONEncoder().encode(scene)
         let rawJSON = try #require(String(data: encoded, encoding: .utf8))
         var mono = VisualizeStreamParser()
         _ = mono.feed(rawJSON)
-        let recovered = try #require(mono.finish())
+        let recoveredScene = mono.finish()
+        let recovered = try #require(recoveredScene)
         #expect(recovered.header.title == "Test Thruster")
         #expect(recovered.parts.count == 2)
     }
