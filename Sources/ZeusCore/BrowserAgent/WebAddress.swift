@@ -19,9 +19,16 @@ public enum WebAddress {
             text = "https://" + text
         }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.user == nil, url.password == nil,
               url.host?.isEmpty == false else { return nil }
         return text
+    }
+
+    /// An http(s) page address safe for automated browser navigation: rejects embedded URL credentials (`user:pass@`).
+    public static func navigablePage(_ raw: String) -> String? {
+        guard let candidate = page(raw),
+              let url = URL(string: candidate),
+              url.user == nil, url.password == nil else { return nil }
+        return candidate
     }
 
     /// Words for an address field. An unoffered field stays quiet.

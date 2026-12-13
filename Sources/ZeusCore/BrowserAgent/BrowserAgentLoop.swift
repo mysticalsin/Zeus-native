@@ -228,9 +228,9 @@ public enum BrowserAgentOp: Equatable, Sendable {
         return op.map { (op: $0, confidence: confidence) }
     }
 
-    /// An http(s) URL, with https:// added when the scheme is missing. Anything else is nil.
+    /// An http(s) URL safe for automated navigation, with https:// added when the scheme is missing. Rejects credentials.
     public static func webURL(_ raw: String) -> String? {
-        WebAddress.page(raw)
+        WebAddress.navigablePage(raw)
     }
 }
 

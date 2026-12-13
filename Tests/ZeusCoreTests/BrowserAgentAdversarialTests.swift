@@ -29,11 +29,14 @@ struct BrowserAgentAdversarialTests {
             "https://example.com/\r\nX-Injected: 1",
         ]
         for url in forbidden {
-            #expect(WebAddress.page(url) == nil, "WebAddress must reject \(url)")
+            #expect(BrowserAgentOp.webURL(url) == nil, "BrowserAgentOp.webURL must reject \(url)")
             #expect(!BrowserUseAllowlist.allows(url: url, domains: []), "empty allowlist must reject \(url)")
             #expect(!BrowserUseAllowlist.allows(url: url, domains: ["example.com"]), "allowlist must reject \(url)")
         }
-        #expect(WebAddress.page("user:pass@example.com") == nil)
+        #expect(BrowserAgentOp.webURL("user:pass@example.com") == nil)
+        #expect(WebAddress.page("file:///etc/passwd") == nil)
+        #expect(WebAddress.page("javascript:alert(1)") == nil)
+        #expect(WebAddress.page("https://example.com/\r\nX-Injected: 1") == nil)
         #expect(BrowserUseAllowlist.allows(url: "https://sub.example.com/ok", domains: ["example.com"]))
     }
 
@@ -110,17 +113,20 @@ struct BrowserAgentAdversarialTests {
     @Test func htmlStrippersRunInLinearTimeOnAdversarialUnclosedTags() {
         let hostile1 = String(repeating: "<script><", count: 10_000) + "<p>Hello</p>"
         let hostile2 = String(repeating: "<", count: 40_000) + "tail"
+        let hostileShort = String(repeating: "<", count: 500) + "tail"
 
         let start = Date()
         let p1 = PageText.plain(hostile1)
         let p2 = PageText.plain(hostile2)
         let m1 = BrowserUseMapping.plainText(fromHTML: hostile1, limit: 1_000)
         let m2 = BrowserUseMapping.plainText(fromHTML: hostile2, limit: 1_000)
+        let mShort = BrowserUseMapping.plainText(fromHTML: hostileShort, limit: 1_000)
         let elapsed = Date().timeIntervalSince(start)
 
         #expect(elapsed < 2.0, "HTML stripping must remain linear, took \(elapsed)s")
         #expect(p2.hasSuffix("tail"))
-        #expect(m2.hasSuffix("tail"))
+        #expect(m2.count <= 1_001)
+        #expect(mShort.hasSuffix("tail"))
         _ = (p1, m1)
 
         // <script/src=x> must still strip script body; <br/> must preserve newline; &amp;lt; must not double-decode.
@@ -201,7 +207,7 @@ struct BrowserAgentAdversarialTests {
             for _ in 0..<parts {
                 raw += fragments[Int(nextU64() % UInt64(fragments.count))]
             }
-            if let page = WebAddress.page(raw) {
+            if let page = BrowserAgentOp.webURL(raw) {
                 let lower = page.lowercased()
                 #expect(lower.hasPrefix("http://") || lower.hasPrefix("https://"))
                 #expect(URL(string: page)?.user == nil)
