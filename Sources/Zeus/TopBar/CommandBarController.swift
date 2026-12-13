@@ -537,16 +537,16 @@ final class CommandBarController {
         if AccessibilityGate.trusted, frontAppPID > 0, frontAppPID != ProcessInfo.processInfo.processIdentifier {
             let pid = frontAppPID
             let gen = menuScanGeneration
-            menuScanTask = Task.detached(priority: .userInitiated) { [weak self] in
-                let found = Self.readFrontAppMenuItemsOffMain(pid: pid)
-                await MainActor.run {
-                    guard let self, self.menuScanGeneration == gen, self.isVisible else { return }
-                    for entry in found {
-                        self.menuElementsByID[entry.item.id] = entry.element.raw
-                    }
-                    self.baseItems.append(contentsOf: found.map(\.item))
-                    self.refreshResults()
+            menuScanTask = Task { @MainActor [weak self] in
+                let found = await Task.detached(priority: .userInitiated) {
+                    Self.readFrontAppMenuItemsOffMain(pid: pid)
+                }.value
+                guard !Task.isCancelled, let self, self.menuScanGeneration == gen, self.isVisible else { return }
+                for entry in found {
+                    self.menuElementsByID[entry.item.id] = entry.element.raw
                 }
+                self.baseItems.append(contentsOf: found.map(\.item))
+                self.refreshResults()
             }
         }
     }

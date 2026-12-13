@@ -268,39 +268,37 @@ final class DockUtilityController {
         hoverProbeGeneration &+= 1
         let gen = hoverProbeGeneration
         hoverProbeTask?.cancel()
-        hoverProbeTask = Task.detached(priority: .userInitiated) { [weak self] in
-            guard let target = Self.dockAppAtAX(axPoint) else {
-                await MainActor.run {
-                    guard let self, self.hoverProbeGeneration == gen else { return }
-                    self.hidePreview()
-                }
+        hoverProbeTask = Task { @MainActor [weak self] in
+            let probe = await Task.detached(priority: .userInitiated) {
+                () -> (target: (pid: pid_t, name: String), windows: [(summary: DockUtilityPolicy.WindowSummary, element: SendableAXElement?)])? in
+                guard let target = Self.dockAppAtAX(axPoint) else { return nil }
+                let windows = Self.readWindowsAcrossSpacesOffMain(of: target.pid)
+                return (target, windows)
+            }.value
+            guard !Task.isCancelled, let self, self.hoverProbeGeneration == gen else { return }
+            guard let probe, !probe.windows.isEmpty else {
+                self.hidePreview()
                 return
             }
-            let windows = Self.readWindowsAcrossSpacesOffMain(of: target.pid)
-            await MainActor.run {
-                guard let self, self.hoverProbeGeneration == gen else { return }
-                guard !windows.isEmpty else {
-                    self.hidePreview()
-                    return
-                }
-                let changedApp = self.hoveredAppPID != target.pid
-                if changedApp {
-                    self.thumbnailTask?.cancel()
-                    self.thumbnailTask = nil
-                    if !self.thumbnails.isEmpty { self.thumbnails = [:] }
-                }
-                self.hoveredAppName = target.name
-                self.hoveredAppPID = target.pid
-                self.hoveredWindows = windows.map(\.summary)
-                self.windowElements = Dictionary(
-                    windows.compactMap { item in item.element.map { (item.summary.id, $0.raw) } },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                self.showPreview(near: screenPoint)
-                if CGPreflightScreenCaptureAccess(), changedApp || self.thumbnailsAttemptedPID != target.pid {
-                    self.thumbnailsAttemptedPID = target.pid
-                    self.capturePreviewThumbnails(for: self.hoveredWindows, pid: target.pid)
-                }
+            let target = probe.target
+            let windows = probe.windows
+            let changedApp = self.hoveredAppPID != target.pid
+            if changedApp {
+                self.thumbnailTask?.cancel()
+                self.thumbnailTask = nil
+                if !self.thumbnails.isEmpty { self.thumbnails = [:] }
+            }
+            self.hoveredAppName = target.name
+            self.hoveredAppPID = target.pid
+            self.hoveredWindows = windows.map(\.summary)
+            self.windowElements = Dictionary(
+                windows.compactMap { item in item.element.map { (item.summary.id, $0.raw) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+            self.showPreview(near: screenPoint)
+            if CGPreflightScreenCaptureAccess(), changedApp || self.thumbnailsAttemptedPID != target.pid {
+                self.thumbnailsAttemptedPID = target.pid
+                self.capturePreviewThumbnails(for: self.hoveredWindows, pid: target.pid)
             }
         }
     }

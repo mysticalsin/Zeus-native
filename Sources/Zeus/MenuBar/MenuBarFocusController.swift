@@ -105,21 +105,21 @@ final class MenuBarFocusController: NSObject {
         guard running, choice.enabled, !sampleInFlight else { return }
         sampleInFlight = true
         let priorStamps = readerStamps
-        Task.detached(priority: .utility) { [weak self] in
-            let result = MenuBarFocusReader.sample(ifChangedFrom: priorStamps)
-            await MainActor.run {
-                guard let self else { return }
-                self.sampleInFlight = false
-                guard self.running, self.choice.enabled else { return }
-                self.readerStamps = result.stamps
-                let shouldPublish = self.needsInitialPublish || (result.state != nil && result.state != self.state)
-                if let next = result.state {
-                    self.state = next
-                }
-                if shouldPublish {
-                    self.needsInitialPublish = false
-                    self.publish()
-                }
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                MenuBarFocusReader.sample(ifChangedFrom: priorStamps)
+            }.value
+            guard let self else { return }
+            self.sampleInFlight = false
+            guard self.running, self.choice.enabled else { return }
+            self.readerStamps = result.stamps
+            let shouldPublish = self.needsInitialPublish || (result.state != nil && result.state != self.state)
+            if let next = result.state {
+                self.state = next
+            }
+            if shouldPublish {
+                self.needsInitialPublish = false
+                self.publish()
             }
         }
     }
