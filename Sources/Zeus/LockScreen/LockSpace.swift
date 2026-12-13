@@ -97,7 +97,11 @@ public final class LiveLockSpace: LockSpaceHosting {
         #if os(macOS)
         guard let handle = dlopen(LockSpaceCatalog.frameworkPath, RTLD_NOW) else { return false }
         let loaded = LiveLockSpace.hosting { name in dlsym(handle, name) }
-        guard let table = loaded.table, loaded.symbolsLoaded else { return false }
+        guard let table = loaded.table, loaded.symbolsLoaded else {
+            missing = loaded.missing
+            dlclose(handle)
+            return false
+        }
         self.table = table
         missing = loaded.missing
         removalFound = loaded.removalFound

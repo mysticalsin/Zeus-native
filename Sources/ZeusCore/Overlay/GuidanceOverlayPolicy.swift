@@ -33,13 +33,6 @@ public enum GuidanceMarkScope: String, Sendable, Equatable {
     case user
 }
 
-public enum GuidanceMarkKind: String, Sendable, Equatable {
-    /// Rounded frame. The local name for the spec's frame kind. This slice draws it directly.
-    case roundedFrame
-    /// Instruction pill. The local name for the spec's pill kind.
-    case pill
-}
-
 /// One window a capture might photograph.
 public struct GuidanceCaptureWindow: Equatable, Sendable {
     public var windowID: Int

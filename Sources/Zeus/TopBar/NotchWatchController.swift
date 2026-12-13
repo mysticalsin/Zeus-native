@@ -31,6 +31,8 @@ final class NotchWatchController {
     @ObservationIgnored private var watchedBackingScale: CGFloat = 2
     @ObservationIgnored private var selectionOverlay: OCRRegionOverlay?
     @ObservationIgnored private var pollTimer: Timer?
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var watchGeneration: UInt64 = 0
     @ObservationIgnored private var pollInFlight = false
     @ObservationIgnored private var previousHash: UInt64?
     @ObservationIgnored private var previousText: String?
@@ -49,6 +51,10 @@ final class NotchWatchController {
     }
 
     func setRule(_ newRule: NotchWatchPolicy.Rule) {
+        watchGeneration &+= 1
+        pollTask?.cancel()
+        pollTask = nil
+        pollInFlight = false
         rule = newRule
         previousHash = nil
         previousText = nil
@@ -57,12 +63,12 @@ final class NotchWatchController {
 
     func startRegionSelection(topBar: TopBarModel) {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
-        if !enabled {
-            SettingsStore.shared.set(NotchWatchPolicy.enabledSettingID, "true")
-        }
         guard CGPreflightScreenCaptureAccess() else {
             topBar.show(.permission("Screen Recording is needed for Region Watch.", pane: "Privacy_ScreenCapture"))
             return
+        }
+        if !enabled {
+            SettingsStore.shared.set(NotchWatchPolicy.enabledSettingID, "true")
         }
         cancelSelection()
         activeTopBar = topBar
@@ -100,6 +106,9 @@ final class NotchWatchController {
     }
 
     func stopWatching() {
+        watchGeneration &+= 1
+        pollTask?.cancel()
+        pollTask = nil
         cancelSelection()
         pollTimer?.invalidate()
         pollTimer = nil
@@ -128,11 +137,13 @@ final class NotchWatchController {
         lastTriggerSummary = nil
         topBar.show(.hint("Watching region (\(rule.rawValue))."))
 
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
             MainActor.assumeIsolated {
                 NotchWatchController.shared.pollOnce()
             }
         }
+        timer.tolerance = 0.4
+        pollTimer = timer
         pollOnce()
     }
 
@@ -142,6 +153,7 @@ final class NotchWatchController {
             return
         }
         pollInFlight = true
+        let generation = watchGeneration
         let rect = watchedRect
         let displayID = watchedDisplayID
         let screenFrame = watchedScreenFrame
@@ -153,7 +165,7 @@ final class NotchWatchController {
         let prevText = previousText
         let curSettled = settledCount
 
-        Task { @MainActor [weak self] in
+        pollTask = Task { @MainActor [weak self] in
             let sample = await Self.captureAndAnalyze(
                 globalRect: rect,
                 displayID: displayID,
@@ -161,7 +173,8 @@ final class NotchWatchController {
                 scale: scale,
                 needsOCR: currentRule == .contains || currentRule == .reaches || currentRule == .changes
             )
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.watchGeneration == generation else { return }
+            self.pollTask = nil
             self.pollInFlight = false
             guard self.isWatching, let sample else { return }
             let evaluation = NotchWatchPolicy.evaluate(

@@ -257,7 +257,7 @@ enum MenuBarSnapWindow {
         write(frame, on: element)
     }
 
-    static func cgWindowID(of element: AXUIElement) -> CGWindowID? {
+    nonisolated static func cgWindowID(of element: AXUIElement) -> CGWindowID? {
         guard let fn = axGetWindowID else { return nil }
         var wid: CGWindowID = 0
         guard fn(element, &wid) == .success, wid != 0 else { return nil }

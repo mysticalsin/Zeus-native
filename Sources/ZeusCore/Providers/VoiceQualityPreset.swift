@@ -499,17 +499,6 @@ public enum VoiceQualityRequestBuilder {
     }
 }
 
-/// Reads a provider key from the seam's credential store. On macOS that store is
-/// `KeychainCredentialStore` (generic password, this device only) under `com.zeus.app`.
-/// The key is not written to UserDefaults, the meter file, logs, or error text.
-public enum VoiceQualityKeychain {
-    public static func credential(providerID: String, store: any CredentialStore) -> ProviderCredential? {
-        guard let key = store.read(service: VoiceProviderAccounts.service, account: VoiceProviderAccounts.keyAccount(for: providerID)),
-              VoiceProviderKeyPolicy.accepts(key) else { return nil }
-        return ProviderCredential(fields: [ProviderCredentialLocation.account: key])
-    }
-}
-
 /// How `VoiceProviderSession.fallback` already treats these failures.
 /// Kokoro, then the Mac voice. A 401 or 429 leaves the provider in error. A 5xx leaves it ready.
 public struct VoiceQualityFallbackPlan: Equatable, Sendable {

@@ -87,6 +87,27 @@ public enum InsomniaAdminScript {
         ].joined(separator: " && ")
     }
 
+    /// TOCTOU-free install: writes the validated rule directly inside root-owned `/etc/sudoers.d`
+    /// under `umask 0377` via `mktemp`, checks with `visudo -cf`, and atomically renames into place.
+    public static func install(ruleContent: String, plist: String, uid: UInt32) -> String {
+        let encoded = Data(ruleContent.utf8).base64EncodedString()
+        let target = shellQuote(InsomniaSudoers.path)
+        let agent = shellQuote(plist)
+        return [
+            "umask 0377",
+            "tmp=$(/usr/bin/mktemp /etc/sudoers.d/.zeus-insomnia.XXXXXX)",
+            "trap '/bin/rm -f \"$tmp\"' EXIT",
+            "/usr/bin/printf %s \(shellQuote(encoded)) | /usr/bin/base64 -D > \"$tmp\"",
+            "/bin/chmod 0440 \"$tmp\"",
+            "/usr/sbin/chown root:wheel \"$tmp\"",
+            "\(InsomniaCommand.visudo) -cf \"$tmp\"",
+            "/bin/mv -f \"$tmp\" \(target)",
+            "\(InsomniaCommand.visudo) -cf \(target)",
+            "(\(InsomniaCommand.launchctl) bootout gui/\(uid)/\(InsomniaBackstop.label) 2>/dev/null || true)",
+            "\(InsomniaCommand.launchctl) bootstrap gui/\(uid) \(agent)",
+        ].joined(separator: " && ")
+    }
+
     /// Unload the agent, remove its plist and the rule. Each step runs even if one before failed.
     public static func uninstall(plist: String, uid: UInt32) -> String {
         [

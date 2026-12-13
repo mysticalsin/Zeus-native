@@ -89,18 +89,15 @@ struct InsomniaInstaller: Sendable {
         do { rule = try InsomniaSudoers.rule(user: user) } catch {
             return .failed("Your account name \(user) cannot go into a sudoers rule.")
         }
-        let ruleFile = temporaryDirectory.appendingPathComponent("zeus-insomnia-\(UUID().uuidString).sudoers")
-        defer { try? FileManager.default.removeItem(at: ruleFile) }
         do {
-            try Data(rule.utf8).write(to: ruleFile, options: .atomic)
-            // The plist needs no admin: it goes in Tony's own LaunchAgents folder.
+            // The plist needs no admin: it goes in the owner's own LaunchAgents folder.
             try FileManager.default.createDirectory(at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: URL(fileURLWithPath: logPath).deletingLastPathComponent(), withIntermediateDirectories: true)
             try InsomniaBackstop.plist(cliPath: cliPath, logPath: logPath).write(to: plistURL, options: .atomic)
         } catch {
             return .failed("Could not prepare the files: \(error.localizedDescription)")
         }
-        let script = InsomniaAdminScript.install(ruleFile: ruleFile.path, plist: plistURL.path, uid: uid)
+        let script = InsomniaAdminScript.install(ruleContent: rule, plist: plistURL.path, uid: uid)
         let result = runner.run(InsomniaCommand.osascript, InsomniaAdminScript.osascriptArguments(
             script, prompt: "Zeus wants to set up lid-closed mode: four pmset commands without a password."))
         if let outcome = Self.failure(result) {

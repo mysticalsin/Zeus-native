@@ -2314,7 +2314,8 @@ struct ClipboardPage: View {
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
                 }
-                if filtered.isEmpty && !topBar.clipboard.entries.isEmpty {
+                let items = filtered
+                if items.isEmpty && !topBar.clipboard.entries.isEmpty {
                     VStack(spacing: 6) {
                         Text("No clips match your filter.")
                             .font(TopBarStyle.label(11))
@@ -2333,8 +2334,8 @@ struct ClipboardPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     PageScroll(.vertical) {
-                        VStack(spacing: 4) {
-                            ForEach(Array(filtered.enumerated()), id: \.element.id) { index, entry in
+                        LazyVStack(spacing: 4) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
                                 ClipboardRow(
                                     entry: entry,
                                     shortcutSlot: index < 9 ? (index + 1) : nil,
@@ -2347,7 +2348,7 @@ struct ClipboardPage: View {
                 }
                 if !TopBarStyle.isSnapshot {
                     HStack(spacing: 0) {
-                        ForEach(0..<min(9, filtered.count), id: \.self) { idx in
+                        ForEach(0..<min(9, items.count), id: \.self) { idx in
                             Button("") { instantPaste(at: idx) }
                                 .keyboardShortcut(KeyEquivalent(Character("\(idx + 1)")), modifiers: .command)
                                 .frame(width: 0, height: 0)
@@ -2358,7 +2359,7 @@ struct ClipboardPage: View {
                     .frame(height: 0)
                 }
                 HStack(spacing: 8) {
-                    Text("\(filtered.count) of \(topBar.clipboard.entries.count) clips")
+                    Text("\(items.count) of \(topBar.clipboard.entries.count) clips")
                         .font(TopBarStyle.label(10).monospacedDigit())
                         .foregroundStyle(Theme.cloudQuiet)
                     Spacer()
@@ -2386,6 +2387,7 @@ private struct ClipboardRow: View {
     var shortcutSlot: Int? = nil
     let topBar: TopBarModel
     var onPreview: () -> Void = {}
+    @State private var isHovered = false
 
     private var hasThumb: Bool { entry.kind == .image || entry.kind == .file }
     private var symbol: String {
@@ -2448,7 +2450,7 @@ private struct ClipboardRow: View {
                 }
             }
             Spacer(minLength: 6)
-            if (topBar.hovered == "c\(entry.id)") {
+            if isHovered {
                 GlyphButton(symbol: "eye", size: 10, tint: Theme.cloudSecondary, label: "Preview clip") {
                     onPreview()
                 }
@@ -2470,9 +2472,9 @@ private struct ClipboardRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: hasThumb ? 40 : 30)
-        .background(Color.white.opacity((topBar.hovered == "c\(entry.id)") ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(Color.white.opacity(isHovered ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .contentShape(Rectangle())
-        .onHover { topBar.hovered = $0 ? "c\(entry.id)" : (topBar.hovered == "c\(entry.id)" ? nil : topBar.hovered) }
+        .onHover { isHovered = $0 }
         .onTapGesture { copyBack() }
         .live { $0.onDrag { ClipboardMedia.dragProvider(for: entry) } }
         .accessibilityElement(children: .combine)

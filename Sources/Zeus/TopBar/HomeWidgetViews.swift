@@ -702,50 +702,9 @@ struct HomeWidgetCard: View {
         }
     }
 
-    private func sayNote() {
-        let text = topBar.note
-        if NoteAsk.refuses(text) {
-            topBar.speakSecretNote()
-        } else if NoteAsk.line(text) == nil {
-            topBar.speakNoNote()
-        } else {
-            topBar.speakNote(text)
-        }
-    }
-
     private func sayTheDate() {
         let parts = DateAsk.parts(now: Date(), timeZone: .current)
         topBar.speakDate(parts.weekday, parts.date)
-    }
-
-    private func sayWorld(at now: Date) {
-        let readings = WorldClockZones.parse(SettingsStore.shared.string("home.worldClock.zones")).prefix(3).map { zone in
-            let parts = CityTimeAsk.parts(now: now, timeZone: zone)
-            return CityTimeReading(city: CityTimeAsk.placeName(for: zone), time: parts.time, period: parts.period)
-        }
-        topBar.speakWorldClock(Array(readings))
-    }
-
-    private func sayClock() {
-        let parts = ClockAsk.parts(now: Date(), timeZone: .current)
-        topBar.speakClock(parts.time, parts.period)
-    }
-
-    private func sayNext() {
-        guard let event = topBar.nextEvent() else {
-            topBar.speakNoNextEvent()
-            return
-        }
-        let when = NextEventAsk.whenLine(event.start, allDay: event.isAllDay)
-        topBar.speakNextEvent(event.title, when, event.isAllDay)
-    }
-
-    private func sayBattery() {
-        if let battery = topBar.battery {
-            topBar.speakBattery(battery.level, battery.charging, battery.pluggedIn)
-        } else {
-            topBar.speakNoBattery()
-        }
     }
 }
 

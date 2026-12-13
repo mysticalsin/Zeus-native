@@ -1377,38 +1377,6 @@ enum JoinButtonVoice {
     @MainActor static var read: () -> (claude: String, codex: String) = { ("Connect", "Connect") }
 }
 
-private struct IntegrationsPage: View {
-    let context: GSContext
-    var body: some View {
-        GSPageHeading(section: .integrations, subtitle: "")
-            .padding(.bottom, -GS.cardGap)
-        GSCard("Connections") {
-            connection("Claude Code", symbol: "asterisk", agent: .claude)
-            GSDivider()
-            connection("Codex", symbol: "chevron.left.forwardslash.chevron.right", agent: .codex)
-            if let message = context.services.connectMessage {
-                GSInfo(text: message)
-            }
-        }
-        GSCard("Available apps") {
-            GSToggleRow(symbol: "plus.bubble", title: "Offer Claude Code for new chats", isOn: bool("integrations.offerClaude"))
-            GSDivider()
-            GSToggleRow(symbol: "plus.bubble", title: "Offer Codex for new chats", isOn: bool("integrations.offerCodex"))
-        }
-    }
-
-    private func connection(_ name: String, symbol: String, agent: OnboardingFlow.AgentChoice) -> some View {
-        let connected = context.services.isConnected(agent)
-        return GSRow(symbol: symbol, title: name, text: connected ? "Activity and approvals reach the notch." : "Connection to finish") {
-            HStack(spacing: 10) {
-                if connected { GSStatus(ok: true, text: "Connected") }
-                Button(connected ? "Repair" : "Connect") { context.services.connect(agent) }.buttonStyle(GSButtonStyle(prominent: !connected))
-                Button("Check again") { context.refresh() }.buttonStyle(GSButtonStyle())
-            }
-        }
-    }
-}
-
 // MARK: Murmure
 
 /// Copy and Show on the Murmure page, and whether dictation sounds are on. Nothing is copied.

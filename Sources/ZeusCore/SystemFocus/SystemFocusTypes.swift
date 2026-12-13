@@ -76,18 +76,6 @@ public enum SystemFocusShown: Equatable, Sendable {
     case on(label: String, symbol: String)
 }
 
-public struct SystemFocusCue: Equatable, Sendable {
-    public var label: String
-    public var symbol: String
-    public var on: Bool
-
-    public init(label: String, symbol: String, on: Bool) {
-        self.label = label
-        self.symbol = symbol
-        self.on = on
-    }
-}
-
 public enum SystemFocusRowStatus: Equatable, Sendable {
     case off
     case checking

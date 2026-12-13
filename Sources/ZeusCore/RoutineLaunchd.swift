@@ -23,14 +23,6 @@ public enum RoutineLaunchAgent {
             "EnvironmentVariables": ["ZEUS_ROUTINE_UID": "\(uid)"],
         ]
     }
-
-    public static func writePlist(routine: Routine, agentsDirectory: URL, zeusBinary: String) throws -> URL {
-        let url = agentsDirectory.appendingPathComponent("\(label(for: routine)).plist")
-        let data = try PropertyListSerialization.data(fromPropertyList: plist(routine: routine, zeusBinary: zeusBinary), format: .xml, options: 0)
-        try FileManager.default.createDirectory(at: agentsDirectory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
-        return url
-    }
 }
 
 /// In-memory launchctl for unit tests and silent eval.

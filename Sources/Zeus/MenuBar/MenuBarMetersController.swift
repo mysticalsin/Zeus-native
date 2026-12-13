@@ -217,54 +217,59 @@ final class MenuBarMetersController {
         }
     }
 
-    func sample() {
-        let ticks = MenuBarMeterSampler.cpuTicks()
-        let cpu = ticks.flatMap { latest in
-            previousCPU.flatMap { MenuBarCPUTicks.percent(from: $0, to: latest) }
-        }
-        if let ticks { previousCPU = ticks }
-        let memory = MenuBarMeterSampler.memory()
-        let battery = MenuBarMeterSampler.battery()
-        reading = MenuBarReading(
-            cpuPercent: cpu,
-            memoryUsedBytes: memory?.usedBytes,
-            memoryTotalBytes: memory?.totalBytes,
-            batteryPercent: battery.percent,
-            batteryCharging: battery.charging,
-            onBattery: battery.onBattery
-        )
-        cpuFraction = min(1, max(0, (cpu ?? 0) / 100.0))
-        if let mem = memory, mem.totalBytes > 0 {
-            memoryFraction = min(1, max(0, Double(mem.usedBytes) / Double(mem.totalBytes)))
-        }
-        batteryFraction = battery.percent.map { min(1, max(0, Double($0) / 100.0)) }
+    @ObservationIgnored private var sampleInFlight = false
 
+    func sample() {
+        guard !sampleInFlight else { return }
+        sampleInFlight = true
+        let priorCPU = previousCPU
+        let priorNet = previousNet
         let panelOpen = panel?.isVisible == true
-        let needExtras = showFans || showNetwork || showTemp || showGPU || switches.battery || panelOpen
-        if needExtras {
-            let priorNet = previousNet
-            let wantFans = showFans || panelOpen
-            let wantNet = showNetwork || panelOpen
-            let wantBattery = switches.battery || panelOpen
-            let wantTemp = showTemp || panelOpen
-            let wantGPU = showGPU || panelOpen
-            Task.detached(priority: .utility) { [weak self] in
-                let rpm = wantFans ? SystemTelemetrySampler.fanRPM() : nil
-                let gpu = wantGPU ? SystemTelemetrySampler.gpuUtilizationPercent() : nil
-                let temp = wantTemp ? SystemTelemetrySampler.hardwareTemperatureCelsius() : nil
-                let bh = wantBattery ? SystemTelemetrySampler.batteryHealth() : SystemTelemetryAlerts.BatteryHealth()
-                let net = wantNet ? SystemTelemetrySampler.networkCounters() : nil
-                var down: Double?
-                var up: Double?
-                if let net, let priorNet, net.timestamp > priorNet.timestamp {
-                    let dt = net.timestamp - priorNet.timestamp
-                    let dIn = net.bytesIn >= priorNet.bytesIn ? (net.bytesIn - priorNet.bytesIn) : 0
-                    let dOut = net.bytesOut >= priorNet.bytesOut ? (net.bytesOut - priorNet.bytesOut) : 0
-                    down = Double(dIn) / dt
-                    up = Double(dOut) / dt
+        let wantFans = showFans || panelOpen
+        let wantNet = showNetwork || panelOpen
+        let wantBattery = switches.battery || panelOpen
+        let wantTemp = showTemp || panelOpen
+        let wantGPU = showGPU || panelOpen
+        let needExtras = wantFans || wantNet || wantBattery || wantTemp || wantGPU
+        Task.detached(priority: .utility) { [weak self] in
+            let ticks = MenuBarMeterSampler.cpuTicks()
+            let memory = MenuBarMeterSampler.memory()
+            let battery = MenuBarMeterSampler.battery()
+            let rpm = (needExtras && wantFans) ? SystemTelemetrySampler.fanRPM() : nil
+            let gpu = (needExtras && wantGPU) ? SystemTelemetrySampler.gpuUtilizationPercent() : nil
+            let temp = (needExtras && wantTemp) ? SystemTelemetrySampler.hardwareTemperatureCelsius() : nil
+            let bh = (needExtras && wantBattery) ? SystemTelemetrySampler.batteryHealth() : SystemTelemetryAlerts.BatteryHealth()
+            let net = (needExtras && wantNet) ? SystemTelemetrySampler.networkCounters() : nil
+            var down: Double?
+            var up: Double?
+            if let net, let priorNet, net.timestamp > priorNet.timestamp {
+                let dt = net.timestamp - priorNet.timestamp
+                let dIn = net.bytesIn >= priorNet.bytesIn ? (net.bytesIn - priorNet.bytesIn) : 0
+                let dOut = net.bytesOut >= priorNet.bytesOut ? (net.bytesOut - priorNet.bytesOut) : 0
+                down = Double(dIn) / dt
+                up = Double(dOut) / dt
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.sampleInFlight = false
+                let cpu = ticks.flatMap { latest in
+                    priorCPU.flatMap { MenuBarCPUTicks.percent(from: $0, to: latest) }
                 }
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
+                if let ticks { self.previousCPU = ticks }
+                self.reading = MenuBarReading(
+                    cpuPercent: cpu,
+                    memoryUsedBytes: memory?.usedBytes,
+                    memoryTotalBytes: memory?.totalBytes,
+                    batteryPercent: battery.percent,
+                    batteryCharging: battery.charging,
+                    onBattery: battery.onBattery
+                )
+                self.cpuFraction = min(1, max(0, (cpu ?? 0) / 100.0))
+                if let mem = memory, mem.totalBytes > 0 {
+                    self.memoryFraction = min(1, max(0, Double(mem.usedBytes) / Double(mem.totalBytes)))
+                }
+                self.batteryFraction = battery.percent.map { min(1, max(0, Double($0) / 100.0)) }
+                if needExtras {
                     if wantFans { self.fanRPM = rpm }
                     if wantGPU { self.gpuPercent = gpu }
                     if wantTemp { self.temperatureC = temp }
@@ -277,11 +282,10 @@ final class MenuBarMetersController {
                         self.networkDownBPS = down
                         self.networkUpBPS = up
                     }
-                    self.applyButton()
                 }
+                self.publish()
             }
         }
-        publish()
     }
 
     private func publish() {

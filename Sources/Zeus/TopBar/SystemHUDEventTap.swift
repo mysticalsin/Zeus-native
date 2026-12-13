@@ -48,8 +48,15 @@ final class SystemHUDEventTap: @unchecked Sendable {
         CGEvent.tapEnable(tap: tap, enable: true)
     }
 
+    deinit {
+        stop()
+    }
+
     func stop() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil

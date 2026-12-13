@@ -71,7 +71,7 @@ final class MenuBarBrightnessController: NSObject {
     private func beginWatching() {
         timer?.invalidate()
         publish()
-        timer = MenuBarBrightnessClock.repeating(every: MenuBarBrightness.refreshInterval) { [weak self] in
+        timer = MenuBarClock.repeating(every: MenuBarBrightness.refreshInterval) { [weak self] in
             self?.publish()
         }
     }
@@ -132,19 +132,5 @@ enum MenuBarBrightnessReader {
     static func percent() -> Int? {
         guard let unit = DisplayBrightness.main() else { return nil }
         return BrightnessLevelAsk.percent(of: unit)
-    }
-}
-
-/// Timers are system callbacks. This one is created in nonisolated code and only hops to the
-/// main actor, so the system does not call a closure written inside a main-actor type.
-enum MenuBarBrightnessClock {
-    nonisolated static func repeating(every interval: TimeInterval,
-                                      _ tick: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: interval, repeats: true) { _ in
-            MainActor.assumeIsolated { tick() }
-        }
-        timer.tolerance = interval / 4
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
     }
 }

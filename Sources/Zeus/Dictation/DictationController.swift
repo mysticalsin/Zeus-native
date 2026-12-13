@@ -342,6 +342,8 @@ final class DictationController {
     private var turnEngine: (any TranscriptionEngine)?
     /// The live session of a streaming engine (ElevenLabs) for this turn.
     private var turnStream: (any TranscriptionStream)?
+    /// Active Apple on-device file recognition task, cancelled on `cancel()` or replacement.
+    private var appleFileTask: OffMainAudioCallbacks.SpeechRecognitionHandle?
     private let insertionTracker = DictationInsertionTracker()
 
     /// Every engine ZEUS offers, by kind.
@@ -958,6 +960,8 @@ final class DictationController {
     }
 
     func cancel() {
+        appleFileTask?.cancel()
+        appleFileTask = nil
         guard flow.isActive else { return }
         apply(.cancelRequested)
         endClassicHold()
@@ -1583,8 +1587,8 @@ final class DictationController {
         if let engine, let samples = persistenceQueue.sync(execute: { store.audio(for: id) }) {
             raw = try? await router.transcribe(samples: samples, preferred: engine, hints: hints, language: settings.language.localeIdentifier).text
         }
-        let isStillCurrent = { [ownership, topBar] in ownership.owns(generation: turn) && !topBar.isDictating }
-        guard isStillCurrent() else { return nil }
+        let isStillCurrent = { [ownership] in ownership.owns(generation: turn) }
+        guard isStillCurrent(), !topBar.isDictating else { return nil }
         let text = await process(raw ?? record.rawResult, mode: newMode, selection: nil, appName: record.appName,
                                  turn: turn, source: .history,
                                  isCurrent: isStillCurrent,
@@ -1764,8 +1768,11 @@ final class DictationController {
         request.requiresOnDeviceRecognition = true
         let started = Date()
         let vocabulary = fullVocabulary
-        OffMainAudioCallbacks.recognizeFinal(recognizer, request: request) { [weak self] text, message in
-            guard let self, self.flow.turn == turn else { return }
+        appleFileTask?.cancel()
+        appleFileTask = OffMainAudioCallbacks.recognizeFinal(recognizer, request: request) { [weak self] text, message in
+            guard let self else { return }
+            if self.flow.turn == turn { self.appleFileTask = nil }
+            guard self.flow.turn == turn else { return }
             guard !text.isEmpty else {
                 self.apply(.failed(turn: turn, reason: message ?? "No speech found in the file."))
                 self.topBar.show(.dictation("No speech found in the file"))

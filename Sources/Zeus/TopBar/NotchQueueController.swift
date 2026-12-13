@@ -134,77 +134,13 @@ final class NotchQueueController {
         return (parsed, "Spotify exposes the current track via AppleScript; click to open Spotify queue.")
     }
 
-    private final class PipeCollector: @unchecked Sendable {
-        private let lock = NSLock()
-        private let handle: FileHandle
-        private var buffer = Data()
-        private var finished = false
-
-        init(handle: FileHandle) {
-            self.handle = handle
-        }
-
-        func start() {
-            handle.readabilityHandler = { [weak self] _ in
-                self?.readAvailable()
-            }
-        }
-
-        private func readAvailable() {
-            lock.withLock {
-                guard !finished else { return }
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    handle.readabilityHandler = nil
-                } else {
-                    buffer.append(chunk)
-                }
-            }
-        }
-
-        func finish() -> Data {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-                let tail = handle.readDataToEndOfFile()
-                if !tail.isEmpty { buffer.append(tail) }
-                try? handle.close()
-                return buffer
-            }
-        }
-
-        func cancel() {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-                try? handle.close()
-            }
-        }
-    }
-
     private nonisolated static func runOsascript(_ source: String) async -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", source]
-        let outPipe = Pipe()
-        process.standardOutput = outPipe
-        process.standardError = FileHandle.nullDevice
-        let collector = PipeCollector(handle: outPipe.fileHandleForReading)
-        collector.start()
-        let result: (status: Int32, data: Data) = await withCheckedContinuation { continuation in
-            process.terminationHandler = { finished in
-                let data = collector.finish()
-                continuation.resume(returning: (finished.terminationStatus, data))
-            }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                collector.cancel()
-                continuation.resume(returning: (-1, Data()))
-            }
-        }
-        guard result.status == 0 else { return nil }
+        guard let result = await TopBarProcessRunner.run(
+            executable: "/usr/bin/osascript",
+            arguments: ["-e", source],
+            captureStdout: true,
+            timeoutSeconds: 15
+        ), result.status == 0 else { return nil }
         return String(data: result.data, encoding: .utf8)
     }
 }

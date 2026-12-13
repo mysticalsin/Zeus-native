@@ -89,14 +89,28 @@ final class WakeWordController {
                 }
             })
         }
-        // A few booleans and, every 2 s, one Core Audio query: cheap enough to poll.
-        timer = Timer.scheduledTimer(withTimeInterval: TickRules.wakeGateSeconds, repeats: true) { _ in // gate checks (mic in use, lock)
-            MainActor.assumeIsolated { WakeWordController.shared.evaluate() }
-        }
+        updateGateTimer()
         evaluate()
         // Launch never asks macOS for anything: permissions are requested only from the explicit
         // enable action (`enabled.didSet`) or the talk key. Just record the current state.
         VoiceLog.log("launch", "wake word \(enabled ? "on" : "off"), voice access \(VoicePermissions.access)")
+    }
+
+    /// Runs the gate poll only while wake word is enabled and the screen is unlocked (zero idle wakeups when off).
+    private func updateGateTimer() {
+        guard !TopBarStyle.isSnapshot, voice != nil else { return }
+        if enabled, !screenLocked {
+            if timer == nil {
+                let scheduled = Timer.scheduledTimer(withTimeInterval: TickRules.wakeGateSeconds, repeats: true) { _ in
+                    MainActor.assumeIsolated { WakeWordController.shared.evaluate() }
+                }
+                scheduled.tolerance = 0.5
+                timer = scheduled
+            }
+        } else {
+            timer?.invalidate()
+            timer = nil
+        }
     }
 
     /// Copies the held flag onto the top bar in this call. A feed tick that repeats it writes nothing.
@@ -113,10 +127,12 @@ final class WakeWordController {
 
     private func setLocked(_ locked: Bool) {
         screenLocked = locked
+        updateGateTimer()
         evaluate()
     }
 
     func evaluate() {
+        updateGateTimer()
         let gate = currentGate()
         lastGate = gate
         let missing = !(gate.micAllowed && gate.speechAllowed)
@@ -185,6 +201,14 @@ final class WakeWordController {
         }
         listener.onWake = { request in
             Task { @MainActor in WakeWordController.shared.handleWakeFromListener(request) }
+        }
+        listener.onInterrupted = { [weak listener] in
+            Task { @MainActor in
+                let controller = WakeWordController.shared
+                guard let listener, controller.listener === listener else { return }
+                controller.stopListener()
+                controller.evaluate()
+            }
         }
         do {
             try listener.start()

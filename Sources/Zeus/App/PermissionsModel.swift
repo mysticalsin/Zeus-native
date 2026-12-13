@@ -147,6 +147,7 @@ final class PermissionsModel {
                 || store.bool("mouse.reverseHorizontal")
                 || store.bool("mouse.smoothScroll")
                 || store.bool("mouse.linearScroll")
+                || store.bool("mouse.scrollZoom")
                 || store.bool("mouse.sideButtons")
                 || store.bool("mouse.buttonShortcuts")
                 || store.bool("mouse.buttonDragGestures")
@@ -158,11 +159,15 @@ final class PermissionsModel {
                 || store.bool("snippets.autoExpand")
                 || store.bool("shortcuts.takeoverMacOS")
                 || anyUtilShortcut
+                || store.bool("windows.appSwitcher")
                 || store.bool("windows.edgeSnap")
                 || store.bool("windows.modifierDrag")
                 || store.bool("windows.greenButtonMaximize")
+                || store.bool("windows.fixedSpaceOrder")
                 || store.bool("windows.focusFollowsMouse")
+                || store.bool("windows.quitOnClose")
                 || store.bool("windows.quitProtection")
+                || store.bool("lights.shortcutPeeks")
                 || store.bool("finder.cutPaste")
                 || store.bool(FinderCutPastePolicy.f2RenameSettingID)
                 || store.bool(FinderCutPastePolicy.pasteImageAsPNGSettingID)
@@ -203,7 +208,7 @@ final class PermissionsModel {
             recordlyFeatures: visibleTabs.contains(.recordly),
             teleprompterFeatures: visibleTabs.contains(.teleprompter),
             liveSpectrumFeatures: store.bool("lights.liveSpectrum"),
-            bannerAutoDismisserFeatures: store.bool("notifications.autoDismiss"),
+            bannerAutoDismisserFeatures: store.bool("notify.replaceBanners"),
             notchWatchFeatures: store.bool(NotchWatchPolicy.enabledSettingID)
         )
     }
@@ -792,13 +797,15 @@ enum AccessibilityGate {
             case .run(let key):
                 work.removeValue(forKey: key)?()
             case .startPolling:
-                timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+                let poll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
                     MainActor.assumeIsolated {
                         guard trusted else { return }
                         NSLog("[ZEUS] permissions: Accessibility granted, starting %d key features", wait.waiting.count)
                         perform(apply(.becameTrusted))
                     }
                 }
+                poll.tolerance = 1.0
+                timer = poll
             case .stopPolling:
                 timer?.invalidate()
                 timer = nil

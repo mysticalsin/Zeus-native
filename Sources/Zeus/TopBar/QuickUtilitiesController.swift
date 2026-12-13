@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import Darwin
 import Observation
 import SwiftUI
 import ZeusCore
@@ -210,20 +211,7 @@ final class QuickUtilitiesController {
     }
 
     private nonisolated static func runProcess(_ path: String, _ arguments: [String]) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = arguments
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { _ in continuation.resume() }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                continuation.resume()
-            }
-        }
+        _ = await TopBarProcessRunner.runStatus(executable: path, arguments: arguments)
     }
 
     // MARK: Quit Apps & Quit All
@@ -649,7 +637,16 @@ final class QuickUtilitiesController {
             guard let target = sector.target?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return }
             let appURL: URL?
             if target.hasPrefix("/") {
-                appURL = FileManager.default.fileExists(atPath: target) ? URL(fileURLWithPath: target) : nil
+                let candidate = URL(fileURLWithPath: target).standardizedFileURL
+                var st = stat()
+                if candidate.pathExtension.lowercased() == "app",
+                   lstat(candidate.path, &st) == 0,
+                   (st.st_mode & S_IFMT) == S_IFDIR,
+                   Bundle(url: candidate)?.bundleIdentifier != nil {
+                    appURL = candidate
+                } else {
+                    appURL = nil
+                }
             } else {
                 appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target)
             }

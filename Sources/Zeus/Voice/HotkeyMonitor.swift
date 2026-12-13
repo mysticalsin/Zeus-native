@@ -35,7 +35,7 @@ enum KeyListenAccess {
         if granted { work(); return }
         waiting.append(work)
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+        let poll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             MainActor.assumeIsolated {
                 guard granted else { return }
                 timer?.invalidate(); timer = nil
@@ -44,6 +44,8 @@ enum KeyListenAccess {
                 ready.forEach { $0() }
             }
         }
+        poll.tolerance = 1.0
+        timer = poll
     }
 
     /// Raises the Input Monitoring prompt (once ever per build identity) or opens its pane.
@@ -136,6 +138,7 @@ final class HotkeyMonitor {
     private var keyMonitors: [Any] = []
     private var consumedKeys: NSObjectProtocol?
     private var sleepObservers: [NSObjectProtocol] = []
+    private var sleepCenter: NotificationCenter?
     private var pair = TalkKeyPair()
     /// Right Option's bar and listen decision. The voice machine still opens and closes the microphone.
     private var rightOptionHold = RightOptionHold()
@@ -157,6 +160,25 @@ final class HotkeyMonitor {
     /// A talk hold opened after the permission prompt, outside the key machine. Release still stops it.
     private var recoveredHold = false
     private var recoveredPoll = false
+
+    isolated deinit {
+        stop()
+    }
+
+    func stop() {
+        for monitor in keyMonitors { NSEvent.removeMonitor(monitor) }
+        keyMonitors.removeAll()
+        if let consumedKeys { NotificationCenter.default.removeObserver(consumedKeys) }
+        consumedKeys = nil
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        activeObserver = nil
+        let center = sleepCenter ?? NSWorkspace.shared.notificationCenter
+        for observer in sleepObservers { center.removeObserver(observer) }
+        sleepObservers.removeAll()
+        sleepCenter = nil
+        globalArmed = false
+        started = false
+    }
 
     /// Keys the tiling tap consumes never reach the event monitors; the tap posts each one as the event a monitor would
     /// have seen. It goes through the same `feed` as the monitors' own events, so a consumed key and the same key
@@ -189,16 +211,18 @@ final class HotkeyMonitor {
                 self.performListen(self.listenRecovery.send(.granted))
             }
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp], handler: { [weak self] event in
-            let converted = Self.convert(event)
-            let time = event.timestamp
-            MainActor.assumeIsolated { if let converted { self?.feed(converted, at: time) } }
-            return event
-        }) { keyMonitors.append(local) }
-        if let localMouse = NSEvent.addLocalMonitorForEvents(matching: Self.mouseDowns, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.mouseDown(at: event.timestamp) }
-            return event
-        }) { keyMonitors.append(localMouse) }
+        if keyMonitors.isEmpty {
+            if let local = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp], handler: { [weak self] event in
+                let converted = Self.convert(event)
+                let time = event.timestamp
+                MainActor.assumeIsolated { if let converted { self?.feed(converted, at: time) } }
+                return event
+            }) { keyMonitors.append(local) }
+            if let localMouse = NSEvent.addLocalMonitorForEvents(matching: Self.mouseDowns, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.mouseDown(at: event.timestamp) }
+                return event
+            }) { keyMonitors.append(localMouse) }
+        }
     }
 
     private static let mouseDowns: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
@@ -327,6 +351,7 @@ final class HotkeyMonitor {
     /// Sleep and wake tell the machine to drop an open turn. Idempotent.
     func observeSleep(center: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         guard sleepObservers.isEmpty else { return }
+        sleepCenter = center
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
             sleepObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.interrupt() }

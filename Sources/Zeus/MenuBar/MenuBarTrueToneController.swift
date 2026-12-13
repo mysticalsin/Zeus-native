@@ -70,7 +70,7 @@ final class MenuBarTrueToneController: NSObject {
     private func beginWatching() {
         timer?.invalidate()
         publish()
-        timer = MenuBarTrueToneClock.repeating(every: MenuBarTrueTone.refreshInterval) { [weak self] in
+        timer = MenuBarClock.repeating(every: MenuBarTrueTone.refreshInterval) { [weak self] in
             self?.publish()
         }
     }
@@ -164,19 +164,5 @@ enum MenuBarTrueToneReader {
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         let getter = unsafeBitCast(method_getImplementation(method), to: Getter.self)
         return getter(object, selector)
-    }
-}
-
-/// Timers are system callbacks. This one is created in nonisolated code and only hops to the
-/// main actor, so the system does not call a closure written inside a main-actor type.
-enum MenuBarTrueToneClock {
-    nonisolated static func repeating(every interval: TimeInterval,
-                                      _ tick: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: interval, repeats: true) { _ in
-            MainActor.assumeIsolated { tick() }
-        }
-        timer.tolerance = interval / 4
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
     }
 }

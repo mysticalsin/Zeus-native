@@ -184,7 +184,7 @@ final class NotchController {
                     }
                 }
             }
-            lid.start()
+            lid.start(pollTimer: false)
             lidMonitor = lid
         }
         // Stalled agents: a quiet check every 20 seconds, nothing while no session works.
@@ -388,7 +388,11 @@ final class NotchController {
     /// the same `mouseMoved()` the monitors call, so it closes with the owner's delay and respects a pin.
     private var panelWatch: Timer?
     private func updatePanelWatch() {
-        guard model.presentation == .panel || model.presentation == .peek else {
+        let needsWatch = model.presentation == .panel
+            || model.presentation == .peek
+            || !clickThrough
+            || topBar?.isDraggingFiles == true
+        guard needsWatch else {
             panelWatch?.invalidate()
             panelWatch = nil
             return
@@ -397,8 +401,17 @@ final class NotchController {
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // A peek only re-reads what the window should take; the hover-open in mouseMoved is not for it.
-                if self.model.presentation == .peek { self.refreshClickThrough() } else { self.mouseMoved() }
+                if self.topBar?.isDraggingFiles == true, (NSEvent.pressedMouseButtons & 1) == 0 {
+                    self.dragEnded()
+                }
+                switch self.model.presentation {
+                case .peek:
+                    self.refreshClickThrough()
+                case .closed:
+                    self.setIgnoresMouse(self.ignoresMouseWhileClosed())
+                case .panel:
+                    self.mouseMoved()
+                }
             }
         }
         timer.tolerance = 0.05
@@ -913,6 +926,7 @@ final class NotchController {
                 MainActor.assumeIsolated { self?.dragEnded() }
                 return event
             }
+            updatePanelWatch()
         }
         let mouse = NSEvent.mouseLocation
         let near = abs(mouse.x - anchorFrame(screen).midX) < 330 && mouse.y > screen.frame.maxY - 110
@@ -931,6 +945,7 @@ final class NotchController {
         dragEndMonitor = nil
         if let localDragEndMonitor { NSEvent.removeMonitor(localDragEndMonitor) }
         localDragEndMonitor = nil
+        updatePanelWatch()
     }
 
     /// Where the Approve or Accept button sits on screen while an approval peek is open.
@@ -1011,12 +1026,14 @@ final class NotchController {
     }
 
     private func setIgnoresMouse(_ ignore: Bool) {
+        let changed = clickThrough != ignore
         clickThrough = ignore
         for entry in panels {
             // Only the window on the active display ever takes the mouse.
             let want = ignore || entry.screen != screen
             if entry.panel.ignoresMouseEvents != want { entry.panel.ignoresMouseEvents = want }
         }
+        if changed { updatePanelWatch() }
     }
 
     // MARK: Displays
@@ -1348,8 +1365,10 @@ final class NotchController {
         lastGestureAt = nowUptime
         switch action {
         case .open:
+            guard !drawnNotch.isCalibrating else { return false }
             show(.panel)
         case .close:
+            guard model.approval == nil else { return false }
             show(.closed)
         case .nextTrack:
             topBar?.musicCommand(.next)

@@ -278,11 +278,13 @@ final class OpenAILiveController {
         withMicrophone: Bool = true
     ) -> Result<String, ZeusMessageError> {
         guard let resolvedKey = OpenAILiveKey.resolved() else {
+            stop(releaseLease: true)
             state = .error
             statusMessage = "Save an OpenAI API key in Settings > Voice first."
             return .failure(ZeusMessageError(statusMessage))
         }
         if withMicrophone, VoicePermissions.mic != .authorized {
+            stop(releaseLease: true)
             state = .error
             statusMessage = "Microphone access is not granted. Enable microphone permission in System Settings first."
             return .failure(ZeusMessageError(statusMessage))

@@ -348,6 +348,14 @@ final class VoiceTurnController {
         cancelFinishChime()
         clearDrawingForNewTurn()
         fastRace?.cancel()
+        handsFreeTask?.cancel()
+        handsFreeTask = nil
+        if listening {
+            listening = false
+            talkSession = nil
+            speech.onCaptureFailure = nil
+            speech.cancel()
+        }
         PersistentClaudeSession.shared.abortBusy()
         turnRun.invalidate()
         turnTask?.cancel()
@@ -1260,7 +1268,7 @@ final class VoiceTurnController {
         if let memoryReply = handleMemory(transcript, speak: speak) {
             return memoryReply
         }
-        if let brainReply = handleSecondBrain(transcript, speak: speak) {
+        if let brainReply = await handleSecondBrain(transcript, speak: speak) {
             return brainReply
         }
         if let watchReply = handleWatch(transcript, speak: speak) {
@@ -2464,10 +2472,13 @@ final class VoiceTurnController {
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
 
-    private func handleSecondBrain(_ transcript: String, speak: Bool) -> TurnResult? {
-        guard let topic = BrainRecall.topic(from: transcript), let vault = connectedBrainVault(),
-              SecondBrain.looksLikeVault(vault) else { return nil }
-        let answer = BrainRecall.spokenAnswer(vault: vault, topic: topic)
+    private func handleSecondBrain(_ transcript: String, speak: Bool) async -> TurnResult? {
+        guard let topic = BrainRecall.topic(from: transcript), let vault = connectedBrainVault() else { return nil }
+        let answer: String? = await Task.detached(priority: .userInitiated) {
+            guard SecondBrain.looksLikeVault(vault) else { return nil }
+            return BrainRecall.spokenAnswer(vault: vault, topic: topic)
+        }.value
+        guard !Task.isCancelled, let answer else { return nil }
         VoiceLog.log("route", "second-brain")
         if let plan = VaultMissDraw.from(line: answer) {
             buddy.idle()
@@ -3452,89 +3463,6 @@ final class VoiceTurnController {
         var collapsed: [String] = []
         for word in words where collapsed.last?.lowercased() != word.lowercased() { collapsed.append(word) }
         return collapsed.joined(separator: " ")
-    }
-
-    private struct OpenedBrain {
-        var engine: () -> String
-        var events: AsyncThrowingStream<BrainEvent, Error>
-    }
-
-    /// Races the front two brains at once. Later brains in the slice start 1.5 s apart.
-    private static func openBrains(_ slice: [(id: String, provider: BrainProvider)], request: BrainRequest) -> OpenedBrain {
-        guard slice.count >= 2 else {
-            let only = slice[0]
-            return OpenedBrain(engine: { only.id }, events: only.provider.send(request))
-        }
-        let turns = slice.map { _ in UUID() }
-        let lazy = LazyRacers()
-        let lead = 2
-        // Only the front two requests are created now. Each later engine's request is created
-        // after its stagger delay, and only if the race is still undecided, so a slow first
-        // token never sends the prompt to every provider in the slice.
-        let racers: [(id: String, events: AsyncThrowingStream<BrainEvent, Error>)] = slice.enumerated().map { index, item in
-            let turn = turns[index]
-            let provider = item.provider
-            let turned = request.with(turn: turn)
-            if index < lead { return (item.id, provider.send(turned)) }
-            let wait = BrainRace.staggerMs * (index - lead + 1)
-            return (item.id, lazy.stream(id: item.id, waitMs: wait) { provider.send(turned) })
-        }
-        let race = BrainRace.compete(racers) { id in
-            lazy.stop(id)
-            guard let index = slice.firstIndex(where: { $0.id == id }) else { return }
-            let provider = slice[index].provider
-            let turn = turns[index]
-            Task { await provider.cancel(turn: turn) }
-        }
-        lazy.setWinner(race.winner)
-        return OpenedBrain(engine: { race.winner.winnerID ?? slice[0].id }, events: race.events)
-    }
-
-    /// Delayed race entries whose provider request is created only when their turn comes.
-    private final class LazyRacers: @unchecked Sendable {
-        private let lock = NSLock()
-        private var stopped = Set<String>()
-        private var tasks: [String: Task<Void, Never>] = [:]
-        private var winner: BrainRace.Winner?
-
-        func setWinner(_ value: BrainRace.Winner) { lock.withLock { winner = value } }
-
-        func stop(_ id: String) {
-            let task: Task<Void, Never>? = lock.withLock {
-                stopped.insert(id)
-                return tasks.removeValue(forKey: id)
-            }
-            task?.cancel()
-        }
-
-        private func shouldSkip(_ id: String) -> Bool {
-            lock.withLock {
-                if stopped.contains(id) { return true }
-                if let decided = winner?.winnerID, decided != id { return true }
-                return false
-            }
-        }
-
-        func stream(id: String, waitMs: Int,
-                    make: @escaping @Sendable () -> AsyncThrowingStream<BrainEvent, Error>) -> AsyncThrowingStream<BrainEvent, Error> {
-            AsyncThrowingStream { continuation in
-                let task = Task {
-                    try? await Task.sleep(for: .milliseconds(waitMs))
-                    if Task.isCancelled || self.shouldSkip(id) { continuation.finish(); return }
-                    do {
-                        for try await event in make() {
-                            if Task.isCancelled { break }
-                            continuation.yield(event)
-                        }
-                        continuation.finish()
-                    } catch {
-                        continuation.finish(throwing: error)
-                    }
-                }
-                self.lock.withLock { self.tasks[id] = task }
-                continuation.onTermination = { _ in task.cancel() }
-            }
-        }
     }
 
     private static func consume(_ events: AsyncThrowingStream<BrainEvent, Error>, engine: @escaping () -> String,

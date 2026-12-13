@@ -30,11 +30,26 @@ enum OffMainAudioCallbacks {
         }
     }
 
+    /// Sendable cancellation handle wrapping `SFSpeechRecognitionTask` so timeout timers
+    /// and callers can cancel safely under Swift 6 region-based isolation.
+    final class SpeechRecognitionHandle: @unchecked Sendable {
+        private let task: SFSpeechRecognitionTask
+
+        init(_ task: SFSpeechRecognitionTask) {
+            self.task = task
+        }
+
+        func cancel() {
+            task.cancel()
+        }
+    }
+
     /// Runs one recognition and reports it on the main actor.
     /// A final is delivered at once. At the give-up the task is cancelled and the latest
     /// partial is delivered. The text is empty only when no partial arrived.
+    @discardableResult
     nonisolated static func recognizeFinal(_ recognizer: SFSpeechRecognizer, request: SFSpeechRecognitionRequest,
-                                           completion: @escaping @MainActor @Sendable (String, String?) -> Void) {
+                                           completion: @escaping @MainActor @Sendable (String, String?) -> Void) -> SpeechRecognitionHandle {
         let gate = STTOnce()
         let heard = STTFileRecognition()
         let task = recognizer.recognitionTask(with: request) { result, error in
@@ -47,14 +62,16 @@ enum OffMainAudioCallbacks {
                 DispatchQueue.main.async { MainActor.assumeIsolated { completion(text, message) } }
             }
         }
+        let handle = SpeechRecognitionHandle(task)
         let giveUp = STTFileGiveUp.seconds(audioMs: STTFileGiveUp.standInAudioMs)
         DispatchQueue.global().asyncAfter(deadline: .now() + giveUp) {
             let text = heard.giveUp()
-            task.cancel()
+            handle.cancel()
             guard let text else { return }
             gate.run {
                 DispatchQueue.main.async { MainActor.assumeIsolated { completion(text, nil) } }
             }
         }
+        return handle
     }
 }

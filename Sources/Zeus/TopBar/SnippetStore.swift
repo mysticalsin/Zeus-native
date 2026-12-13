@@ -61,6 +61,22 @@ final class SnippetStore {
         return SnippetDesk.saveReadout(trigger: trigger, body: body)
     }
 
+    /// Saves multiple imported snippets in one disk write and one trigger-table refresh.
+    func saveBatch(_ entries: [(trigger: String, body: String)]) {
+        guard !entries.isEmpty else { return }
+        loadIfNeeded()
+        let before = state
+        var next = before
+        for entry in entries {
+            next = SnippetDesk.reduce(next, .save(trigger: entry.trigger, body: entry.body))
+        }
+        state = next
+        if next != before {
+            persist()
+            KeyboardUtilityController.shared.refreshSnippetTriggers()
+        }
+    }
+
     func remove(trigger: String) {
         loadIfNeeded()
         let before = state

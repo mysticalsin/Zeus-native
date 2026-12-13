@@ -545,8 +545,13 @@ final class CaptureEditorController {
 
         let imageRect = CGRect(x: pad, y: pad, width: working.width, height: working.height)
         ctx.saveGState()
-        if state.cornerRadius > 0 {
-            let clip = CGPath(roundedRect: imageRect, cornerWidth: CGFloat(state.cornerRadius), cornerHeight: CGFloat(state.cornerRadius), transform: nil)
+        let safeRadius = CGFloat(CaptureEditorPolicy.clampedCornerRadius(
+            state.cornerRadius,
+            width: Double(imageRect.width),
+            height: Double(imageRect.height)
+        ))
+        if safeRadius > 0 {
+            let clip = CGPath(roundedRect: imageRect, cornerWidth: safeRadius, cornerHeight: safeRadius, transform: nil)
             ctx.addPath(clip)
             ctx.clip()
         }

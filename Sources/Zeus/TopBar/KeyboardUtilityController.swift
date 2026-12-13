@@ -923,6 +923,7 @@ private final class KeyboardTapRunner: @unchecked Sendable {
             callback: Self.callback,
             userInfo: refcon
         ) else { return }
+        defer { CFMachPortInvalidate(createdTap) }
 
         let loop = CFRunLoopGetCurrent()
         let alreadyStopped: Bool = lock.withLock {
@@ -943,21 +944,11 @@ private final class KeyboardTapRunner: @unchecked Sendable {
     }
 
     private static func cgFlagsMask(_ flags: CGEventFlags) -> UInt32 {
-        var mask: UInt32 = 0
-        if flags.contains(.maskShift) { mask |= UtilityShortcutRegistry.modShift }
-        if flags.contains(.maskControl) { mask |= UtilityShortcutRegistry.modControl }
-        if flags.contains(.maskAlternate) { mask |= UtilityShortcutRegistry.modOption }
-        if flags.contains(.maskCommand) { mask |= UtilityShortcutRegistry.modCommand }
-        return mask
+        TopBarCGEventHelpers.cgFlagsMask(flags)
     }
 
     static func cgFlags(fromMask mask: UInt32) -> CGEventFlags {
-        var flags: CGEventFlags = []
-        if (mask & UtilityShortcutRegistry.modShift) != 0 { flags.insert(.maskShift) }
-        if (mask & UtilityShortcutRegistry.modControl) != 0 { flags.insert(.maskControl) }
-        if (mask & UtilityShortcutRegistry.modOption) != 0 { flags.insert(.maskAlternate) }
-        if (mask & UtilityShortcutRegistry.modCommand) != 0 { flags.insert(.maskCommand) }
-        return flags
+        TopBarCGEventHelpers.cgFlags(fromMask: mask)
     }
 
     private static let callback: CGEventTapCallBack = { _, type, event, refcon in

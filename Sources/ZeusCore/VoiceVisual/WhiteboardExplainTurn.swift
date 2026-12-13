@@ -227,6 +227,11 @@ public enum WhiteboardExplainProtocol {
         return decodeBeat(object)
     }
 
+    private static func clampFinite(_ value: Double, lo: Double, hi: Double, fallback: Double) -> Double {
+        guard value.isFinite else { return fallback }
+        return min(hi, max(lo, value))
+    }
+
     /// Projects one beat's marks onto `display` coordinates as assistant, turn-scoped `WhiteboardMark`s.
     public static func buildMarks(
         for beat: Beat,
@@ -241,10 +246,11 @@ public enum WhiteboardExplainProtocol {
         for (offset, spec) in beat.marks.prefix(maxMarksPerBeat).enumerated() {
             let safeID = sanitizeID(spec.id, fallback: "b\(beatIndex)-m\(offset)")
             let color = sanitizeColor(spec.color)
-            let lineWidth = min(max(spec.lineWidth, 1.5), 6.0)
-            let roughness = min(max(spec.roughness, 0), 1.0)
+            let lineWidth = Self.clampFinite(spec.lineWidth, lo: 1.5, hi: 6.0, fallback: 2.5)
+            let roughness = Self.clampFinite(spec.roughness, lo: 0, hi: 1.0, fallback: 0.45)
             let defaultFillOpacity: Double = (spec.kind == .card || spec.kind == .badge || spec.kind == .pill) ? 0.22 : (spec.kind.drawsClosedOutline ? 0.12 : 0)
-            let fillOpacity = min(max(spec.fillOpacity > 0 ? spec.fillOpacity : defaultFillOpacity, 0), WhiteboardLimits.maxFillOpacity)
+            let rawFill = (spec.fillOpacity.isFinite && spec.fillOpacity > 0) ? spec.fillOpacity : defaultFillOpacity
+            let fillOpacity = Self.clampFinite(rawFill, lo: 0, hi: WhiteboardLimits.maxFillOpacity, fallback: defaultFillOpacity)
             let fillColor = fillOpacity > 0 ? color : WhiteboardInkColor.clear.rawValue
             let style = WhiteboardStyle(
                 stroke: color,
@@ -257,8 +263,8 @@ public enum WhiteboardExplainProtocol {
             )
 
             let origin = WhiteboardPoint(x: clampCoord(spec.x) * width, y: clampCoord(spec.y) * height)
-            let rawW = min(max(spec.w, 0.04), 0.65) * width
-            let rawH = min(max(spec.h, 0.03), 0.55) * height
+            let rawW = Self.clampFinite(spec.w, lo: 0.04, hi: 0.65, fallback: 0.18) * width
+            let rawH = Self.clampFinite(spec.h, lo: 0.03, hi: 0.55, fallback: 0.12) * height
             let size: WhiteboardSize
             switch spec.kind {
             case .label:
@@ -293,7 +299,7 @@ public enum WhiteboardExplainProtocol {
                 continue
             }
 
-            let radius = spec.kind == .ring ? min(max(spec.radius, 14), 80) : 0
+            let radius = spec.kind == .ring ? Self.clampFinite(spec.radius, lo: 14, hi: 80, fallback: 28) : 0
             let seed = stableSeed(safeID)
             let mark = WhiteboardMark(
                 id: safeID,

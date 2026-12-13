@@ -659,12 +659,6 @@ final class PointingController {
         log(line)
     }
 
-    /// A cancelled or interrupted turn is finished once its work is stopped.
-    private func finishCancel(_ outcome: PointingTraceSpans.Outcome) {
-        mark(.cancelComplete)
-        emitTrace(outcome)
-    }
-
     /// Writes the cancel mark and returns the trace line. No AppKit and no log, so the
     /// exclusive borrow of `metrics` ends before the caller reaches `releaseHold`.
     @inline(never)
@@ -1009,6 +1003,7 @@ final class PointingController {
         if metrics.spans.times[.firstMic] == nil, explanation.microphone.state == .listening { mark(.firstMic) }
         let location = point ?? services.mouseLocation()
         let now = services.now()
+        guard location.x.isFinite, location.y.isFinite, now.isFinite else { return }
         let display = services.displays().first { $0.frame.contains(location) }?.id ?? 0
         let step = inkTrail.add(location, at: now)
         if step == .began {
@@ -1025,7 +1020,9 @@ final class PointingController {
         }
         if inkOwner {
             let painted = step != .dropped ? inkTrail.smoothed : nil
-            afterTurn {
+            let generation = session.generation
+            afterTurn { [weak self] in
+                guard let self, self.inkOwner, self.session.isCurrent(generation) else { return }
                 MarkModel.shared.pointerMarker = location
                 if let painted { MarkModel.shared.strokes = painted }
             }

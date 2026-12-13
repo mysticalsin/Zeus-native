@@ -108,33 +108,3 @@ final class ChatHotkeyMonitor {
         }
     }
 }
-
-/// Settings › General › Chat.
-struct ChatHotkeySection: View {
-    let monitor = ChatHotkeyMonitor.shared
-    let state = ChatHotkeySectionState.shared
-
-    var body: some View {
-        Section("Chat") {
-            Picker("Open the chat window", selection: Binding(get: { state.hotkey }, set: { state.hotkey = $0; monitor.set($0); state.problem = monitor.problem })) {
-                ForEach(ChatHotkey.allCases) { key in
-                    Text(key.symbols).tag(key).accessibilityLabel(key.spoken)
-                }
-            }
-            if let problem = state.problem {
-                Text(problem).font(.callout).foregroundStyle(.red)
-            } else {
-                Text("Works from any app. Press Escape to hide the window again.").font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-/// Mirrors the monitor for SwiftUI (the monitor itself is not observable).
-@MainActor
-@Observable
-final class ChatHotkeySectionState {
-    static let shared = ChatHotkeySectionState()
-    var hotkey = ChatHotkeyMonitor.shared.hotkey
-    var problem = ChatHotkeyMonitor.shared.problem
-}

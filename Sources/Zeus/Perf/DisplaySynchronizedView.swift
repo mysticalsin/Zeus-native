@@ -173,7 +173,8 @@ final class DisplayAnimationProbeView: NSView {
         guard let clock, let window else { return false }
         return DisplayAnimationPolicy.mayPublish(appeared: clock.appeared, paused: clock.paused,
             reduceMotion: clock.reduceMotion, attached: true, hidden: isHiddenOrHasHiddenAncestor,
-            windowVisible: window.isVisible && !closing, miniaturized: window.isMiniaturized,
+            windowVisible: window.isVisible && !closing && window.occlusionState.contains(.visible),
+            miniaturized: window.isMiniaturized,
             windowAlpha: window.alphaValue)
     }
 
@@ -198,9 +199,10 @@ final class DisplayAnimationProbeView: NSView {
         }
         // NSView's display link itself suppresses callbacks while ordered out/off-display, then
         // resumes on that view's display. Keeping it attached avoids a hidden polling timer.
-        // Alpha/miniaturization are explicit because transparent panels can remain ordered in.
+        // Alpha, miniaturization, and occlusion are explicit because transparent or covered panels stay ordered in.
         link?.isPaused = isHiddenOrHasHiddenAncestor || window.isMiniaturized
             || !window.alphaValue.isFinite || window.alphaValue <= 0.01
+            || (window.isVisible && !window.occlusionState.contains(.visible))
     }
 
     func invalidateLink() {

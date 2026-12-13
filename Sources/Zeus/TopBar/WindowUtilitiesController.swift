@@ -145,15 +145,10 @@ final class WindowUtilitiesController {
         if enabled {
             if moveMonitor == nil {
                 moveMonitor = Self.installGlobalMoveMonitor { [weak self] in
-                    self?.lastPointerMoveAt = ProcessInfo.processInfo.systemUptime
+                    guard let self else { return }
+                    self.lastPointerMoveAt = ProcessInfo.processInfo.systemUptime
+                    self.armFocusFollowsMouseTimerIfNeeded()
                 }
-            }
-            if focusTimer == nil {
-                let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.tickFocusFollowsMouse() }
-                }
-                RunLoop.main.add(timer, forMode: .common)
-                focusTimer = timer
             }
         } else {
             focusTimer?.invalidate()
@@ -164,9 +159,23 @@ final class WindowUtilitiesController {
         }
     }
 
+    private func armFocusFollowsMouseTimerIfNeeded() {
+        guard focusTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tickFocusFollowsMouse() }
+        }
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)
+        focusTimer = timer
+    }
+
     private func tickFocusFollowsMouse() {
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastPointerMoveAt < 2.0 else { return }
+        guard now - lastPointerMoveAt < 2.0 else {
+            focusTimer?.invalidate()
+            focusTimer = nil
+            return
+        }
         let pressed = NSEvent.pressedMouseButtons != 0
         let mods = NSEvent.modifierFlags.intersection([.command, .control, .option, .shift])
         let suppressed = pressed || !mods.isEmpty || AppWindowSwitcherController.shared.isVisible || CommandBarController.shared.isVisible
@@ -682,6 +691,7 @@ private final class WindowInteractionTapRunner: @unchecked Sendable {
             callback: Self.callback,
             userInfo: refcon
         ) else { return }
+        defer { CFMachPortInvalidate(createdTap) }
 
         let loop = CFRunLoopGetCurrent()
         let alreadyStopped: Bool = lock.withLock {

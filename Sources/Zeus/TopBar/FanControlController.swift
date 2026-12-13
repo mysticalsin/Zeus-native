@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Observation
 import ZeusCore
@@ -169,11 +170,7 @@ final class FanControlController {
         controlActive = false
         lastTargetRPM = nil
         if immediate {
-            for idx in indices {
-                if let args = FanControlPolicy.automaticRestoreArguments(fanIndex: idx) {
-                    Self.spawnHelperImmediate(args: args)
-                }
-            }
+            Self.spawnHelperImmediate(args: ["set-auto-all"])
         } else {
             let executor = helperExecutor
             Task.detached(priority: .utility) {
@@ -393,12 +390,15 @@ final class FanControlController {
         guard FileManager.default.isExecutableFile(atPath: clangPath) else {
             return "Xcode Command Line Tools (/usr/bin/clang) are needed. Run `xcode-select --install` in Terminal, then click Install again."
         }
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-smc-\(UUID().uuidString)")
+        let fm = FileManager.default
+        let stagingBase = ZeusPaths.supportDirectory.appendingPathComponent("Staging", isDirectory: true)
+        let tempDir = stagingBase.appendingPathComponent("zeus-smc-\(UUID().uuidString)", isDirectory: true)
         let srcURL = tempDir.appendingPathComponent("zeus_smc_helper.c")
         let binURL = tempDir.appendingPathComponent("app.zeus.smc-helper")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        defer { try? fm.removeItem(at: tempDir) }
         do {
-            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try fm.createDirectory(at: stagingBase, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.createDirectory(at: tempDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try helperCSource.write(to: srcURL, atomically: true, encoding: .utf8)
         } catch {
             return "Could not stage fan helper source."
@@ -407,19 +407,22 @@ final class FanControlController {
             path: clangPath,
             args: ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", srcURL.path, "-o", binURL.path]
         )
-        guard compiled else {
+        guard compiled, let binData = try? Data(contentsOf: binURL), !binData.isEmpty else {
             return "Could not compile fan helper. Ensure Command Line Tools are installed (`xcode-select --install`)."
         }
+        let expectedSHA256 = SHA256.hash(data: binData).map { String(format: "%02x", $0) }.joined()
         let script = """
         on run argv
             set srcPath to quoted form of (item 1 of argv)
             set dstPath to quoted form of (item 2 of argv)
-            do shell script "mkdir -p /Library/PrivilegedHelperTools && install -o root -g wheel -m 4755 " & srcPath & " " & dstPath with administrator privileges
+            set expectedHash to quoted form of (item 3 of argv)
+            set cmd to "umask 077 && /bin/mkdir -p /Library/PrivilegedHelperTools && tmp=$(/usr/bin/mktemp /Library/PrivilegedHelperTools/.app.zeus.smc-helper.XXXXXX) && trap '/bin/rm -f \\"$tmp\\"' EXIT && /bin/cp " & srcPath & " \\"$tmp\\" && actual=$(/usr/bin/shasum -a 256 \\"$tmp\\" | /usr/bin/awk '{print $1}') && [ \\"$actual\\" = " & expectedHash & " ] && /usr/sbin/chown root:wheel \\"$tmp\\" && /bin/chmod 4755 \\"$tmp\\" && /bin/mv -f \\"$tmp\\" " & dstPath
+            do shell script cmd with administrator privileges
         end run
         """
         let installed = await runAsyncProcess(
             path: "/usr/bin/osascript",
-            args: ["-e", script, "--", binURL.path, helperPath]
+            args: ["-e", script, "--", binURL.path, helperPath, expectedSHA256]
         )
         guard installed else {
             return "Administrator authorization cancelled; macOS automatic fan control unchanged."
@@ -431,7 +434,7 @@ final class FanControlController {
         let script = """
         on run argv
             set dstPath to quoted form of (item 1 of argv)
-            do shell script "rm -f " & dstPath with administrator privileges
+            do shell script "/bin/rm -f " & dstPath with administrator privileges
         end run
         """
         let removed = await runAsyncProcess(
@@ -464,18 +467,21 @@ final class FanControlController {
     }
 
     /// Minimal, strictly scoped AppleSMC fan helper C source.
-    /// Accepts ONLY `set-auto <fan 0..7>` or `set-rpm <fan 0..7> <rpm>` (clamped to hardware `F{i}Mn`..`F{i}Mx`).
+    /// Accepts ONLY `set-auto-all`, `set-auto <fan 0..7>`, or `set-rpm <fan 0..7> <rpm>` (clamped to hardware `F{i}Mn`..`F{i}Mx`, min 1200 RPM).
     /// Automatic restore attempts both the mode byte and this fan's force bit (`FanControlPolicy.automaticRestoreWrites`).
-    /// A proximity reading at or above `FanControlPolicy.helperHeatBackstopC` turns `set-rpm` into that restore.
+    /// A proximity reading at or above `FanControlPolicy.helperHeatBackstopC` (or zero readable thermal sensors) turns `set-rpm` into that restore.
     private nonisolated static let helperCSource = #"""
     #include <CoreFoundation/CoreFoundation.h>
     #include <IOKit/IOKitLib.h>
     #include <errno.h>
+    #include <fcntl.h>
     #include <math.h>
     #include <stdint.h>
     #include <stdio.h>
     #include <stdlib.h>
     #include <string.h>
+    #include <sys/file.h>
+    #include <unistd.h>
 
     typedef struct { uint8_t major, minor, build, reserved; uint16_t release; } SMCVers;
     typedef struct { uint16_t version, length; uint32_t cpuPLimit, gpuPLimit, memPLimit; } SMCPLimit;
@@ -607,21 +613,39 @@ final class FanControlController {
         return engaged ? 0 : -1;
     }
 
-    /* FanControlPolicy.helperHeatBackstopC. Covers Intel and Apple Silicon M1-M4 sensors. Missing keys do not invent a trip. */
+    /* FanControlPolicy.helperHeatBackstopC. Covers Intel and Apple Silicon M1-M4 CPU+GPU sensors. Fails closed when zero sensors read. */
     static int heat_at_or_above_backstop(io_connect_t conn) {
+        int validReadings = 0;
         static const char *keys[] = {"TC0P", "TC0D", "TG0P"};
         for (int i = 0; i < 3; i++) {
             double val = 0.0;
-            if (smc_read_val(conn, keys[i], &val) == 0 && isfinite(val) && val >= 95.0 && val <= 135.0) return 1;
+            if (smc_read_val(conn, keys[i], &val) == 0 && isfinite(val) && val > 0.0 && val <= 135.0) {
+                validReadings++;
+                if (val >= 95.0 && val <= 135.0) return 1;
+            }
+        }
+        static const char *extraIntelKeys[] = {"TC0E", "TC0F", "TG0D"};
+        for (int i = 0; i < (int)(sizeof(extraIntelKeys) / sizeof(extraIntelKeys[0])); i++) {
+            double val = 0.0;
+            if (smc_read_val(conn, extraIntelKeys[i], &val) == 0 && isfinite(val) && val > 0.0 && val <= 135.0) {
+                validReadings++;
+                if (val >= 95.0 && val <= 135.0) return 1;
+            }
         }
         static const char *appleSiliconKeys[] = {
-            "Tp09", "Tp0T", "Tp01", "Te05", "Tp05", "Tp0D", "Tp0H", "Tp0L", "Tp0P", "Tp0X", "Tp0b"
+            "Tp09", "Tp0T", "Tp01", "Te05", "Tp05", "Tp0D", "Tp0H", "Tp0L", "Tp0P", "Tp0X", "Tp0b",
+            "Tp0g", "Tp0j", "Tp0r", "Tp0z", "Tp1h", "Tp1t", "Tp1p", "Tp1l",
+            "Te09", "Te0H", "Te0L", "Te0P", "Te0S",
+            "Tg05", "Tg0D", "Tg0L", "Tg0T", "Tg0U", "Tg0X", "Tg0d", "Tg0e", "Tg0f", "Tg0g", "Tg0j", "Tg0k"
         };
         for (int i = 0; i < (int)(sizeof(appleSiliconKeys) / sizeof(appleSiliconKeys[0])); i++) {
             double val = 0.0;
-            if (smc_read_val(conn, appleSiliconKeys[i], &val) == 0 && isfinite(val) && val >= 95.0 && val <= 135.0) return 1;
+            if (smc_read_val(conn, appleSiliconKeys[i], &val) == 0 && isfinite(val) && val > 0.0 && val <= 135.0) {
+                validReadings++;
+                if (val >= 95.0 && val <= 135.0) return 1;
+            }
         }
-        return 0;
+        return validReadings == 0 ? 1 : 0;
     }
 
     static int parse_fan_index(const char *s, int *outFan) {
@@ -644,48 +668,78 @@ final class FanControlController {
         return 0;
     }
 
+    static int acquire_helper_lock(void) {
+        int fd = open("/var/run/app.zeus.smc-helper.lock", O_CREAT | O_NOFOLLOW | O_RDWR, 0600);
+        if (fd < 0) return -1;
+        if (flock(fd, LOCK_EX) != 0) {
+            close(fd);
+            return -1;
+        }
+        return fd;
+    }
+
     int main(int argc, char **argv) {
-        if (argc < 3) return 2;
+        if (argc < 2) return 2;
+        int isAutoAll = (strcmp(argv[1], "set-auto-all") == 0 && argc == 2);
         int fan = 0;
-        if (parse_fan_index(argv[2], &fan) != 0) return 2;
+        if (!isAutoAll) {
+            if (argc < 3 || parse_fan_index(argv[2], &fan) != 0) return 2;
+        }
+
+        int lockFd = acquire_helper_lock();
 
         io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
-        if (!svc) return 1;
+        if (!svc) {
+            if (lockFd >= 0) { flock(lockFd, LOCK_UN); close(lockFd); }
+            return 1;
+        }
         io_connect_t conn = 0;
-        if (IOServiceOpen(svc, mach_task_self(), 0, &conn) != KERN_SUCCESS) { IOObjectRelease(svc); return 1; }
-
-        char mdKey[5], tgKey[5], mnKey[5], mxKey[5];
-        snprintf(mdKey, sizeof(mdKey), "F%dMd", fan);
-        snprintf(tgKey, sizeof(tgKey), "F%dTg", fan);
-        snprintf(mnKey, sizeof(mnKey), "F%dMn", fan);
-        snprintf(mxKey, sizeof(mxKey), "F%dMx", fan);
+        if (IOServiceOpen(svc, mach_task_self(), 0, &conn) != KERN_SUCCESS) {
+            IOObjectRelease(svc);
+            if (lockFd >= 0) { flock(lockFd, LOCK_UN); close(lockFd); }
+            return 1;
+        }
 
         int rc = 0;
-        if (strcmp(argv[1], "set-auto") == 0 && argc == 3) {
-            rc = release_auto(conn, fan, mdKey);
-        } else if (strcmp(argv[1], "set-rpm") == 0 && argc == 4) {
-            double req = 0.0;
-            if (parse_rpm(argv[3], &req) != 0) {
-                IOServiceClose(conn);
-                IOObjectRelease(svc);
-                return 2;
+        if (isAutoAll) {
+            int anyReleased = 0;
+            for (int i = 0; i < 8; i++) {
+                char key[5];
+                snprintf(key, sizeof(key), "F%dMd", i);
+                if (release_auto(conn, i, key) == 0) anyReleased = 1;
             }
-            if (heat_at_or_above_backstop(conn)) {
-                rc = release_auto(conn, fan, mdKey);
-            } else {
-                double mn = 1000.0, mx = 6000.0;
-                if (smc_read_val(conn, mnKey, &mn) != 0 || !isfinite(mn) || mn < 0.0) mn = 1000.0;
-                if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
-                if (req < mn) req = mn;
-                if (req > mx) req = mx;
-                rc = (engage_manual(conn, fan, mdKey) == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
-            }
+            rc = anyReleased ? 0 : -1;
         } else {
-            rc = 2;
+            char mdKey[5], tgKey[5], mnKey[5], mxKey[5];
+            snprintf(mdKey, sizeof(mdKey), "F%dMd", fan);
+            snprintf(tgKey, sizeof(tgKey), "F%dTg", fan);
+            snprintf(mnKey, sizeof(mnKey), "F%dMn", fan);
+            snprintf(mxKey, sizeof(mxKey), "F%dMx", fan);
+
+            if (strcmp(argv[1], "set-auto") == 0 && argc == 3) {
+                rc = release_auto(conn, fan, mdKey);
+            } else if (strcmp(argv[1], "set-rpm") == 0 && argc == 4) {
+                double req = 0.0;
+                if (parse_rpm(argv[3], &req) != 0) {
+                    rc = 2;
+                } else if (heat_at_or_above_backstop(conn)) {
+                    rc = release_auto(conn, fan, mdKey);
+                } else {
+                    double mn = 1200.0, mx = 6000.0;
+                    if (smc_read_val(conn, mnKey, &mn) != 0 || !isfinite(mn) || mn < 1200.0) mn = 1200.0;
+                    if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
+                    if (req < mn) req = mn;
+                    if (req > mx) req = mx;
+                    rc = (engage_manual(conn, fan, mdKey) == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
+                }
+            } else {
+                rc = 2;
+            }
         }
 
         IOServiceClose(conn);
         IOObjectRelease(svc);
+        if (lockFd >= 0) { flock(lockFd, LOCK_UN); close(lockFd); }
         return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
     }
     """#

@@ -112,6 +112,7 @@ final class MenuBarSoundController: NSObject {
     }
 
     private func beginWatching() {
+        needsInitialPublish = true
         timer?.invalidate()
         sampleNow()
         timer = PointingTimers.repeating(every: MenuBarSound.refreshInterval) { [weak self] in
@@ -119,10 +120,27 @@ final class MenuBarSoundController: NSObject {
         }
     }
 
+    private var sampleInFlight = false
+    private var needsInitialPublish = false
+
     private func sampleNow() {
-        guard running, switches.anyOn else { return }
-        sample = MenuBarSoundSampler.sample(hiding: hiding)
-        publish()
+        guard running, switches.anyOn, !sampleInFlight else { return }
+        sampleInFlight = true
+        let hiding = self.hiding
+        let appNames = MenuBarSoundSampler.snapshotApplicationNames()
+        Task { @MainActor [weak self] in
+            let next = await Task.detached(priority: .utility) {
+                MenuBarSoundSampler.sample(hiding: hiding, appNames: appNames)
+            }.value
+            guard let self else { return }
+            self.sampleInFlight = false
+            guard self.running, self.switches.anyOn else { return }
+            if self.needsInitialPublish || next != self.sample {
+                self.needsInitialPublish = false
+                self.sample = next
+                self.publish()
+            }
+        }
     }
 
     private func publish() {

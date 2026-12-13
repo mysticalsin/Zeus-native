@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Darwin
 import Foundation
 import Observation
 import os
@@ -525,82 +526,15 @@ final class FinderUtilityController {
         }
     }
 
-    private final class PipeCollector: @unchecked Sendable {
-        private let lock = NSLock()
-        private let handle: FileHandle
-        private var buffer = Data()
-        private var finished = false
-
-        init(handle: FileHandle) {
-            self.handle = handle
-        }
-
-        func start() {
-            handle.readabilityHandler = { [weak self] _ in
-                self?.readAvailable()
-            }
-        }
-
-        private func readAvailable() {
-            lock.withLock {
-                guard !finished else { return }
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    handle.readabilityHandler = nil
-                } else {
-                    buffer.append(chunk)
-                }
-            }
-        }
-
-        func finish() -> Data {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-                let tail = handle.readDataToEndOfFile()
-                if !tail.isEmpty { buffer.append(tail) }
-                return buffer
-            }
-        }
-
-        func cancel() {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-            }
-        }
-    }
-
     private nonisolated static func runProcess(_ executable: String, _ arguments: [String], captureStdout: Bool) async -> (status: Int32, stdout: Data) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        let collector: PipeCollector?
-        if captureStdout {
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            let created = PipeCollector(handle: pipe.fileHandleForReading)
-            created.start()
-            collector = created
-        } else {
-            process.standardOutput = FileHandle.nullDevice
-            collector = nil
+        guard let out = await TopBarProcessRunner.run(
+            executable: executable,
+            arguments: arguments,
+            captureStdout: captureStdout
+        ) else {
+            return (-1, Data())
         }
-        return await withCheckedContinuation { continuation in
-            process.terminationHandler = { finished in
-                let data = collector?.finish() ?? Data()
-                continuation.resume(returning: (finished.terminationStatus, data))
-            }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                collector?.cancel()
-                continuation.resume(returning: (-1, Data()))
-            }
-        }
+        return (out.status, out.data)
     }
 
     private nonisolated static func performDMGInstall(dmgURL: URL, trashDMG: Bool) async -> String {
@@ -634,8 +568,41 @@ final class FinderUtilityController {
             return "No application found in disk image."
         }
         let sourcePath = (mountPoint as NSString).appendingPathComponent(appBundle)
+        var srcStat = stat()
+        guard lstat(sourcePath, &srcStat) == 0,
+              (srcStat.st_mode & S_IFMT) == S_IFDIR else {
+            await detach()
+            return "Disk image app bundle is not a regular application directory."
+        }
+        let infoPlistPath = (sourcePath as NSString).appendingPathComponent("Contents/Info.plist")
+        guard fm.fileExists(atPath: infoPlistPath),
+              let sourceBundle = Bundle(path: sourcePath),
+              let bundleID = sourceBundle.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleID.isEmpty else {
+            await detach()
+            return "Disk image app is missing a valid Info.plist bundle identifier."
+        }
+        if bundleID.lowercased().hasPrefix("com.apple.") || bundleID == Bundle.main.bundleIdentifier {
+            await detach()
+            return "Refusing to overwrite system or Zeus application bundle."
+        }
         let destDir = "/Applications"
-        let destExists = fm.fileExists(atPath: (destDir as NSString).appendingPathComponent(appBundle))
+        let destCandidatePath = (destDir as NSString).appendingPathComponent(appBundle)
+        var dstStat = stat()
+        if lstat(destCandidatePath, &dstStat) == 0, (dstStat.st_mode & S_IFMT) == S_IFLNK {
+            await detach()
+            return "Destination in Applications is a symbolic link; refusing to overwrite."
+        }
+        let destExists = fm.fileExists(atPath: destCandidatePath)
+        if destExists {
+            let running = await MainActor.run {
+                NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
+            }
+            if running {
+                await detach()
+                return "Quit \((appBundle as NSString).deletingPathExtension) before replacing it."
+            }
+        }
         let tag = String(Int(Date().timeIntervalSince1970))
         guard let plan = DMGInstallPolicy.makePlan(
             mountedAppPath: sourcePath,
@@ -1019,6 +986,7 @@ private final class FinderCutTapRunner: @unchecked Sendable {
             callback: Self.callback,
             userInfo: refcon
         ) else { return }
+        defer { CFMachPortInvalidate(createdTap) }
 
         let loop = CFRunLoopGetCurrent()
         let alreadyStopped: Bool = lock.withLock {

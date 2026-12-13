@@ -900,29 +900,6 @@ struct ZeusVoiceCards: View {
         return until > Date()
     }
 
-    private var effectiveEngineDescription: String {
-        let chain = VoiceTTSChain.providers(
-            chosen: voice.ttsProvider,
-            availability: voice.ttsAvailability(elevenLabsPaused: isElevenLabsPaused),
-            isPaused: { voice.isProviderPaused($0) }
-        )
-        guard let first = chain.first else {
-            return voice.kokoroReady ? "Kokoro \(voice.kokoroVoice)" : "Mac voice"
-        }
-        switch first {
-        case .kokoro: return "Kokoro \(voice.kokoroVoice)"
-        case .chatterbox: return "Local Chatterbox Turbo"
-        case .elevenLabs:
-            if isElevenLabsPaused, voice.kokoroReady {
-                return "Kokoro \(ElevenLabsVoice.offlineKokoroVoice) (ElevenLabs key rejected)"
-            }
-            return "ElevenLabs"
-        case .openAICompatible: return "OpenAI-compatible TTS"
-        case .gemini: return "Google Gemini TTS"
-        case .googleCloud: return "Google Cloud Text-to-Speech"
-        }
-    }
-
     /// A voice popup with a Preview button. Rows read "Name, tone"; the id is what gets saved.
     private func voicePicker(provider: VoiceTTSProvider, voices: [CatalogVoice], selected: String, label: String,
                              choose: @escaping (String) -> Void) -> some View {
