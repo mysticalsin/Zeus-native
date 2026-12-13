@@ -72,7 +72,7 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                 ? [(deepModel, false)]
                 : AnthropicVoiceBody.fastAttempts(current: fastModel)
             let timeout: TimeInterval = request.deep ? 45 : (request.firstTextBudget ?? 45)
-            let maxTokens = request.deep ? 1024 : 512
+            let maxTokens = request.maxTokens ?? (request.deep ? 1024 : 512)
 
             let started = Date()
             let task = Task {
