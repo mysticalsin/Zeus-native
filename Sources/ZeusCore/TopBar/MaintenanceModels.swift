@@ -50,10 +50,7 @@ public enum MaintenanceModels {
         }
 
         public func canSafelyStop(ownPID: Int32) -> Bool {
-            pid > 1
-                && pid != ownPID
-                && processName.lowercased() != "launchd"
-                && processName.lowercased() != "kernel_task"
+            RunningProcessItem.canSafelyStop(pid: pid, name: processName, ownPID: ownPID)
         }
     }
 

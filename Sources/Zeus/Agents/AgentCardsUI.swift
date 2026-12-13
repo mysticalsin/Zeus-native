@@ -149,12 +149,20 @@ final class AgentTerminals {
     @discardableResult
     func jump(to session: String?) -> Bool {
         guard let session, let info = bySession[session], let bundleID = info.targetBundleID else { return false }
-        if let source = TerminalTabScript.script(for: info),
-           NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first != nil {
-            var error: NSDictionary?
-            if NSAppleScript(source: source)?.executeAndReturnError(&error).booleanValue == true { return true }
-        }
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
+            if let source = TerminalTabScript.script(for: info) {
+                let targetPID = app.processIdentifier
+                Task.detached(priority: .userInitiated) {
+                    var error: NSDictionary?
+                    let ok = NSAppleScript(source: source)?.executeAndReturnError(&error).booleanValue == true
+                    if !ok {
+                        await MainActor.run {
+                            _ = NSRunningApplication(processIdentifier: targetPID)?.activate()
+                        }
+                    }
+                }
+                return true
+            }
             return app.activate()
         }
         // Launching is limited to known terminals and editors: the ID came from the hook client.

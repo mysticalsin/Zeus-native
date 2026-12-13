@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import ZeusCore
 
@@ -57,17 +58,20 @@ public enum FolderAccess {
         let path = target.url.path
         return status(asked: UserDefaults.standard.bool(forKey: target.askedKey),
                       exists: FileManager.default.fileExists(atPath: path),
-                      listable: (try? FileManager.default.contentsOfDirectory(atPath: path)) != nil)
+                      listable: Self.canOpenDirectory(atPath: path))
     }
 
     @discardableResult
     public static func request(for target: Target) -> Status {
         UserDefaults.standard.set(true, forKey: target.askedKey)
         let path = target.url.path
-        if (try? FileManager.default.contentsOfDirectory(atPath: path)) != nil {
-            return .granted
-        }
-        return .denied
+        return Self.canOpenDirectory(atPath: path) ? .granted : .denied
+    }
+
+    private nonisolated static func canOpenDirectory(atPath path: String) -> Bool {
+        guard let dir = opendir(path) else { return false }
+        closedir(dir)
+        return true
     }
 
     public static func openSettings() {

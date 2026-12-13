@@ -220,11 +220,13 @@ final class GeminiLiveController {
         withMicrophone: Bool = true
     ) -> Result<String, ZeusMessageError> {
         guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
+            stop(releaseLease: true)
             state = .error
             statusMessage = "Save a Gemini API key in Settings > Voice first."
             return .failure(ZeusMessageError(statusMessage))
         }
         if withMicrophone, VoicePermissions.mic != .authorized {
+            stop(releaseLease: true)
             state = .error
             statusMessage = "Microphone access is not granted. Enable microphone permission in System Settings first."
             return .failure(ZeusMessageError(statusMessage))

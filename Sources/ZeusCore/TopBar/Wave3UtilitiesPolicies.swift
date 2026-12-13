@@ -111,22 +111,32 @@ public enum QuickPanelPolicy {
         try? JSONEncoder().encode(renumbered(tiles))
     }
 
-    /// Strips machine-local `.app`, `.file`, and `.folder` paths and non-HTTPS links so
+    /// Strips machine-local `.app`, `.file`, and `.folder` paths and non-HTTPS or local/private links so
     /// Quick Panel tiles are safe for portable dotfiles export and untrusted import.
     public static func portableTiles(_ tiles: [Tile]) -> [Tile] {
-        renumbered(tiles.filter { tile in
+        let sanitized: [Tile] = tiles.prefix(40).compactMap { tile in
+            let safeTitle = String(tile.title.prefix(80))
+            let safeSymbol = String(tile.symbol.prefix(80))
             switch tile.kind {
             case .builtIn:
-                return true
+                return Tile(id: String(tile.id.prefix(80)), title: safeTitle, symbol: safeSymbol, shortcutHint: tile.shortcutHint, kind: .builtIn, target: nil)
             case .url:
-                return (tile.target ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                    .hasPrefix("https://")
+                let raw = (tile.target ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !raw.isEmpty, raw.count <= 2_048,
+                      !raw.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7f }),
+                      let comps = URLComponents(string: raw),
+                      comps.scheme?.lowercased() == "https",
+                      comps.user == nil, comps.password == nil,
+                      let host = comps.host, !host.isEmpty,
+                      !ExpiringLinkPolicy.isDisallowedMetadataHost(host) else {
+                    return nil
+                }
+                return Tile(id: String(tile.id.prefix(80)), title: safeTitle, symbol: safeSymbol, shortcutHint: tile.shortcutHint, kind: .url, target: raw)
             case .app, .file, .folder:
-                return false
+                return nil
             }
-        })
+        }
+        return renumbered(sanitized)
     }
 }
 
@@ -238,25 +248,36 @@ public enum RadialMenuProfilePolicy {
     }
 
     public static func decodeCustomProfiles(_ data: Data) -> [CustomProfile] {
-        (try? JSONDecoder().decode([CustomProfile].self, from: data)) ?? []
+        guard data.count <= 1_048_576 else { return [] }
+        return (try? JSONDecoder().decode([CustomProfile].self, from: data)) ?? []
     }
 
     public static func encodeCustomProfiles(_ profiles: [CustomProfile]) -> Data? {
         try? JSONEncoder().encode(profiles)
     }
 
+    public static let maxPortableProfiles = 16
+    public static let maxPortableSectorsPerLevel = 12
+    public static let maxPortableDepth = 3
+    public static let maxPortableTextLength = 80
+
     /// Recursively strips `.app` paths and `.shortcut` invocations (including inside submenus)
-    /// so custom radial profiles stay portable on export and cannot execute external apps or
-    /// Shortcuts when imported from an untrusted file.
-    public static func portableSectors(_ sectors: [Sector]) -> [Sector] {
-        sectors.compactMap { sector in
+    /// and bounds depth/width/string lengths so untrusted dotfiles cannot DoS or invoke local apps.
+    public static func portableSectors(_ sectors: [Sector], depth: Int = 0) -> [Sector] {
+        guard depth <= maxPortableDepth else { return [] }
+        return sectors.prefix(maxPortableSectorsPerLevel).compactMap { sector in
+            let safeID = String(sector.id.prefix(maxPortableTextLength))
+            let safeTitle = String(sector.title.prefix(maxPortableTextLength))
+            let safeSymbol = String(sector.symbol.prefix(maxPortableTextLength))
+            guard !safeID.isEmpty, !safeTitle.isEmpty else { return nil }
             switch sector.kind {
             case .builtIn:
-                return Sector(id: sector.id, title: sector.title, symbol: sector.symbol, kind: .builtIn, target: nil, submenu: [])
+                return Sector(id: safeID, title: safeTitle, symbol: safeSymbol, kind: .builtIn, target: nil, submenu: [])
             case .submenu:
-                let cleanedChildren = portableSectors(sector.submenu)
+                guard depth < maxPortableDepth else { return nil }
+                let cleanedChildren = portableSectors(sector.submenu, depth: depth + 1)
                 guard !cleanedChildren.isEmpty else { return nil }
-                return Sector(id: sector.id, title: sector.title, symbol: sector.symbol, kind: .submenu, target: nil, submenu: cleanedChildren)
+                return Sector(id: safeID, title: safeTitle, symbol: safeSymbol, kind: .submenu, target: nil, submenu: cleanedChildren)
             case .app, .shortcut:
                 return nil
             }
@@ -264,10 +285,13 @@ public enum RadialMenuProfilePolicy {
     }
 
     public static func portableProfiles(_ profiles: [CustomProfile]) -> [CustomProfile] {
-        profiles.compactMap { profile in
-            let cleaned = portableSectors(profile.sectors)
+        profiles.prefix(maxPortableProfiles).compactMap { profile in
+            let safeID = String(profile.id.prefix(maxPortableTextLength))
+            let safeName = String(profile.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxPortableTextLength))
+            guard !safeID.isEmpty, !safeName.isEmpty else { return nil }
+            let cleaned = portableSectors(profile.sectors, depth: 0)
             guard !cleaned.isEmpty else { return nil }
-            return CustomProfile(id: profile.id, name: profile.name, sectors: cleaned)
+            return CustomProfile(id: safeID, name: safeName, sectors: cleaned)
         }
     }
 }

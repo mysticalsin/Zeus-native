@@ -36,10 +36,12 @@ public struct AudioQuiet: Sendable, Equatable {
         return target
     }
 
-    /// Volume to restore after ducking. Never above the snapshot and never forces unmute.
+    /// Volume to restore after ducking. Never above the snapshot, never forces unmute,
+    /// and respects manual user volume adjustments made while ducked.
     public func restoreVolume(currentVolume: Float, currentMuted: Bool) -> Float? {
         guard applied else { return nil }
-        if snapshotMuted || snapshotVolume <= 0.0001 { return nil }
+        if snapshotMuted || currentMuted || snapshotVolume <= 0.0001 { return nil }
+        if let ducked = duckedVolume, abs(currentVolume - ducked) > 0.02 { return nil }
         return snapshotVolume
     }
 

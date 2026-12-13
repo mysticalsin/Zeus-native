@@ -135,9 +135,13 @@ final class MicrophoneListCache: @unchecked Sendable {
     private var refreshing = false
     private var onChange: (@Sendable (Snapshot) -> Void)?
     private let queue = DispatchQueue(label: "zeus.microphone-list", qos: .utility)
-    private var listenerBlocks: [AudioObjectPropertyListenerBlock] = []
+    private var listenerEntries: [(selector: AudioObjectPropertySelector, block: AudioObjectPropertyListenerBlock)] = []
 
     init(enumerate: @escaping @Sendable () -> Snapshot) { self.enumerate = enumerate }
+
+    deinit {
+        stopListening()
+    }
 
     /// The cached snapshot, or nil before the first enumeration. Never enumerates.
     func peek() -> Snapshot? { lock.withLock { cached } }
@@ -207,7 +211,7 @@ final class MicrophoneListCache: @unchecked Sendable {
     /// Watches the system device list and default input for the life of the app. Each selector registers on its own.
     func startListening() {
         lock.withLock {
-            guard listenerBlocks.isEmpty else { return }
+            guard listenerEntries.isEmpty else { return }
             for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
                 let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
                     self?.invalidate()
@@ -217,11 +221,24 @@ final class MicrophoneListCache: @unchecked Sendable {
                                                          mElement: kAudioObjectPropertyElementMain)
                 let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
                 if status == noErr {
-                    listenerBlocks.append(block)
+                    listenerEntries.append((selector: selector, block: block))
                 } else {
                     VoiceLog.log("mic", "microphone list watch not registered for selector \(selector) (OSStatus \(status))")
                 }
             }
+        }
+    }
+
+    func stopListening() {
+        let entries = lock.withLock { () -> [(selector: AudioObjectPropertySelector, block: AudioObjectPropertyListenerBlock)] in
+            let current = listenerEntries
+            listenerEntries.removeAll()
+            return current
+        }
+        for entry in entries {
+            var address = AudioObjectPropertyAddress(mSelector: entry.selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            _ = AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, entry.block)
         }
     }
 }

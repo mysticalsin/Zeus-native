@@ -355,7 +355,6 @@ BLOCKING_PATTERNS = {
 AUDITED_BLOCKING_FILES = {
     "Zeus/App/PermissionsModel.swift": "Automation checks wait on global queues, bounded by a 1 s timeout, never on main.",
     "Zeus/Prompter/PresenterNotesController.swift": "OsascriptRunner and PPTXArchive run only inside Task.detached.",
-    "Zeus/Brain/SpotlightClient.swift": "mdfind runs only inside Task.detached (VoiceTurnController).",
     "Zeus/Insomnia/InsomniaController.swift": "Quit-time wait for the Insomnia queue, bounded to 3 s.",
     "Zeus/Voice/KokoroWorkerSession.swift": "Child reaping on the worker's own queue and awaited tasks.",
     "Zeus/Watch/ZeusWatchRunner.swift": "Child wait inside a continuation on a global queue, killed after 3 s.",

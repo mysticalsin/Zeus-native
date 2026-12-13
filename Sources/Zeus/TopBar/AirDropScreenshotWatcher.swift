@@ -42,20 +42,14 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
         let screenshotURL = ScreenshotDetector.location()
 
-        if watchDownloads && FileManager.default.fileExists(atPath: downloadsURL.path) {
-            paths.append(downloadsURL.path)
-            if let files = try? FileManager.default.contentsOfDirectory(atPath: downloadsURL.path) {
-                knownDownloads = Set(files)
-            }
-        }
+        let downloadsPath = (watchDownloads && FileManager.default.fileExists(atPath: downloadsURL.path)) ? downloadsURL.path : nil
+        let screenshotPath = (watchScreenshots && FileManager.default.fileExists(atPath: screenshotURL.path)) ? screenshotURL.path : nil
 
-        if watchScreenshots && FileManager.default.fileExists(atPath: screenshotURL.path) {
-            if !paths.contains(screenshotURL.path) {
-                paths.append(screenshotURL.path)
-            }
-            if let files = try? FileManager.default.contentsOfDirectory(atPath: screenshotURL.path) {
-                knownScreenshots = Set(files)
-            }
+        if let downloadsPath {
+            paths.append(downloadsPath)
+        }
+        if let screenshotPath, !paths.contains(screenshotPath) {
+            paths.append(screenshotPath)
         }
 
         guard !paths.isEmpty else { return nil }
@@ -107,7 +101,25 @@ final class AirDropScreenshotWatcher: @unchecked Sendable {
         self.stream = stream
         isInitialized = true
         FSEventStreamSetDispatchQueue(stream, queue)
-        FSEventStreamStart(stream)
+        queue.async { [weak self] in
+            guard let self else { return }
+            let alreadyStopped: Bool = self.lock.withLock { self.stopped }
+            guard !alreadyStopped else { return }
+            let initialDownloads: Set<String>? = downloadsPath.flatMap {
+                (try? FileManager.default.contentsOfDirectory(atPath: $0)).map(Set.init)
+            }
+            let initialScreenshots: Set<String>? = screenshotPath.flatMap {
+                (try? FileManager.default.contentsOfDirectory(atPath: $0)).map(Set.init)
+            }
+            self.lock.withLock {
+                guard !self.stopped else { return }
+                if let initialDownloads { self.knownDownloads = initialDownloads }
+                if let initialScreenshots { self.knownScreenshots = initialScreenshots }
+                if let activeStream = self.stream {
+                    FSEventStreamStart(activeStream)
+                }
+            }
+        }
     }
 
     func stop() {

@@ -21,12 +21,4 @@ public enum VoiceTTSChain {
         case offline
         case other(String)
     }
-
-    /// Whether a failure should move to the next provider and start a cooldown.
-    public static func shouldFallback(for reason: FailureReason) -> Bool {
-        switch reason {
-        case .http401, .quota, .timeout, .missingModel, .offline: true
-        case .other: true
-        }
-    }
 }

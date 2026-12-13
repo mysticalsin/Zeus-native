@@ -208,6 +208,7 @@ extension LockSurface.State {
 
     private mutating func turnOnAgain() -> [LockSurface.Effect] {
         guard case .stopped = phase else { return [] }
+        enabled = true
         let armed = arm()
         if awaitingSymbols { phase = .off }
         return [.clearMarker] + armed

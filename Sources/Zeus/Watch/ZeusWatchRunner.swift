@@ -63,7 +63,21 @@ final class ZeusWatchRunner {
             if !ok { armedShell.insert(watch.id) }
             shellResults[command] = ok && armedShell.contains(watch.id)
         }
-        let mac = Self.snapshot(shellTests: shellResults)
+        let front = NSWorkspace.shared.frontmostApplication
+        let frontInfo: (pid: pid_t, name: String)? = front.map { ($0.processIdentifier, $0.localizedName ?? "") }
+        let regularApps: [(pid: pid_t, name: String)] = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .map { ($0.processIdentifier, $0.localizedName ?? "") }
+        let trusted = AXIsProcessTrusted()
+        let capturedShellResults = shellResults
+        let mac = await Task.detached(priority: .utility) {
+            Self.snapshotOffMain(
+                shellTests: capturedShellResults,
+                front: frontInfo,
+                regularApps: regularApps,
+                axTrusted: trusted
+            )
+        }.value
         var remaining: [ZeusWatch] = []
         for watch in watches {
             let result = ZeusWatchEvaluator.evaluate(watch, mac: mac)
@@ -93,26 +107,29 @@ final class ZeusWatchRunner {
     /// the Accessibility permission Zeus already asks for. Without it, or when any app does not
     /// answer, the snapshot is marked unobserved, so a watch waits rather than reporting "gone"
     /// from titles it could not read.
-    private static func snapshot(shellTests: [String: Bool]) -> FakeMacSnapshot {
-        let front = NSWorkspace.shared.frontmostApplication
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        var titles = apps.compactMap(\.localizedName)
-        var observed = AXIsProcessTrusted()
+    private nonisolated static func snapshotOffMain(
+        shellTests: [String: Bool],
+        front: (pid: pid_t, name: String)?,
+        regularApps: [(pid: pid_t, name: String)],
+        axTrusted: Bool
+    ) -> FakeMacSnapshot {
+        var titles = regularApps.map(\.name).filter { !$0.isEmpty }
+        var observed = axTrusted
         if observed {
-            for app in apps {
-                guard let windowTitles = windowTitles(of: app) else { observed = false; break }
+            for app in regularApps {
+                guard let windowTitles = windowTitles(of: app.pid) else { observed = false; break }
                 titles.append(contentsOf: windowTitles)
             }
         }
-        let frontTitle = front.flatMap { app in observed ? focusedTitle(of: app) : nil } ?? ""
-        return FakeMacSnapshot(frontApp: front?.localizedName ?? "", frontWindowTitle: frontTitle,
+        let frontTitle = front.flatMap { app in observed ? focusedTitle(of: app.pid) : nil } ?? ""
+        return FakeMacSnapshot(frontApp: front?.name ?? "", frontWindowTitle: frontTitle,
                                shellTests: shellTests, openTitles: titles, windowsObserved: observed)
     }
 
     /// Titles of all of one app's windows, or nil when the app could not be read.
-    private static func windowTitles(of app: NSRunningApplication) -> [String]? {
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.5)
+    private nonisolated static func windowTitles(of pid: pid_t) -> [String]? {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.2)
         var windows: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &windows)
         // An app with no window list (menu-bar style apps) simply has no windows to match.
@@ -121,6 +138,7 @@ final class ZeusWatchRunner {
         // One unreadable title makes the whole app unobserved, so a watch never reads it as "gone".
         var titles: [String] = []
         for window in list {
+            AXUIElementSetMessagingTimeout(window, 0.2)
             var title: CFTypeRef?
             let read = AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
             if read == .noValue || read == .attributeUnsupported { continue }
@@ -130,13 +148,14 @@ final class ZeusWatchRunner {
         return titles
     }
 
-    private static func focusedTitle(of app: NSRunningApplication) -> String {
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.5)
+    private nonisolated static func focusedTitle(of pid: pid_t) -> String {
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.2)
         var window: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &window) == .success,
               let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return "" }
         let axWindow = window as! AXUIElement
+        AXUIElementSetMessagingTimeout(axWindow, 0.2)
         var title: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axWindow, kAXTitleAttribute as CFString, &title) == .success else { return "" }
         return title as? String ?? ""

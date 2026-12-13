@@ -84,13 +84,6 @@ public struct MeetingArchive: Sendable {
     }
 }
 
-public enum MeetingPanelVisibility {
-    /// Hidden from screen share unless the person turned on "Show in screen sharing" (lane N).
-    public static func isHiddenFromCapture(meetingActive: Bool, showInScreenShare: Bool) -> Bool {
-        meetingActive && !showInScreenShare
-    }
-}
-
 /// The fixture trim in `MeetingCopilotEngine.transcribeFixture`.
 /// This type does not read a vault, a file, or a clock.
 public enum MeetingFixtureBox {

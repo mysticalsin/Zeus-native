@@ -42,26 +42,6 @@ public enum VoiceTTSProvider: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-public enum VoiceProviderStatus: Equatable, Sendable {
-    case ready
-    case needsKey
-    case quotaOr401(String)
-    case offline
-    case notInstalled
-    case pausedUntil(Date)
-
-    public var label: String {
-        switch self {
-        case .ready: "Ready"
-        case .needsKey: "Needs key"
-        case .quotaOr401(let detail): detail
-        case .offline: "Offline"
-        case .notInstalled: "Not installed"
-        case .pausedUntil: "Paused"
-        }
-    }
-}
-
 /// Which provider to try next after failures (K4). Pure logic for unit tests.
 public enum VoiceProviderFallback {
     public struct Availability: Sendable {

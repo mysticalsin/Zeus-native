@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Darwin
 import Observation
 import ZeusCore
 
@@ -65,22 +66,64 @@ enum BeamerInstaller {
             }
     }
 
-    /// hdiutil attach, ditto to /Applications, hdiutil detach. Returns a problem to show, or nil.
+    /// hdiutil attach (with verification), validate bundle ID, save rollback copy, ditto to /Applications, hdiutil detach.
     static func install(from image: URL) async -> String? {
-        let mount = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("zeus-beamer-\(UUID().uuidString.prefix(6))")
-        do { try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true) } catch { return "Couldn't prepare a place to open the disk image." }
-        guard await run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noverify", "-mountpoint", mount.path, image.path]) else {
-            return "The disk image wouldn't open."
+        let fm = FileManager.default
+        let mount = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("zeus-beamer-\(UUID().uuidString)")
+        do {
+            try fm.createDirectory(
+                at: mount,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            return "Couldn't prepare a place to open the disk image."
+        }
+        defer { try? fm.removeItem(at: mount) }
+        guard await run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount.path, image.path]) else {
+            return "The disk image wouldn't open or failed verification."
         }
         let app = mount.appendingPathComponent("Beamer.app")
         var problem: String?
-        if FileManager.default.fileExists(atPath: app.path) {
-            if !(await run("/usr/bin/ditto", [app.path, BeamerFiles.appPath])) { problem = "Copying Beamer to Applications failed." }
+        var st = stat()
+        if lstat(app.path, &st) != 0 || (st.st_mode & S_IFMT) != S_IFDIR {
+            problem = "That disk image has no valid Beamer.app directory."
+        } else if Bundle(url: app)?.bundleIdentifier != BeamerFiles.bundleID {
+            problem = "The app inside that disk image does not match Beamer's bundle identifier."
         } else {
-            problem = "That disk image has no Beamer.app."
+            let destURL = URL(fileURLWithPath: BeamerFiles.appPath)
+            var dstStat = stat()
+            if lstat(destURL.path, &dstStat) == 0 && (dstStat.st_mode & S_IFMT) == S_IFLNK {
+                problem = "Destination \(BeamerFiles.appPath) is a symbolic link; refusing to overwrite."
+            } else {
+                var rollbackURL: URL?
+                var movedExisting = false
+                if fm.fileExists(atPath: destURL.path) {
+                    let rollbacksDir = ZeusPaths.supportDirectory.appendingPathComponent("Rollbacks", isDirectory: true)
+                    try? fm.createDirectory(at: rollbacksDir, withIntermediateDirectories: true)
+                    let tag = String(Int(Date().timeIntervalSince1970))
+                    let target = rollbacksDir.appendingPathComponent("Beamer-\(tag).app")
+                    do {
+                        if fm.fileExists(atPath: target.path) { try? fm.removeItem(at: target) }
+                        try fm.moveItem(at: destURL, to: target)
+                        rollbackURL = target
+                        movedExisting = true
+                    } catch {
+                        problem = "Couldn't create rollback copy of existing Beamer.app."
+                    }
+                }
+                if problem == nil {
+                    if !(await run("/usr/bin/ditto", [app.path, destURL.path])) {
+                        if movedExisting, let rollbackURL {
+                            if fm.fileExists(atPath: destURL.path) { try? fm.removeItem(at: destURL) }
+                            try? fm.moveItem(at: rollbackURL, to: destURL)
+                        }
+                        problem = "Copying Beamer to Applications failed."
+                    }
+                }
+            }
         }
         _ = await run("/usr/bin/hdiutil", ["detach", mount.path])
-        try? FileManager.default.removeItem(at: mount)
         return problem
     }
 

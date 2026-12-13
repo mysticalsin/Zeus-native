@@ -223,7 +223,7 @@ final class CommandCenter {
         case .utility:
             return await handleUtility(id: command.id, rawText: text)
         case .settings:
-            return handleSettings(id: command.id, rawText: text)
+            return await handleSettings(id: command.id, rawText: text)
         case .tasks:
             return ZeusCommandReply(id: command.id, ok: true,
                                     text: entries.isEmpty ? "No tasks yet." : "\(entries.count) recent task(s):",

@@ -703,8 +703,12 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
 
     func start() -> Bool {
         lock.lock()
-        defer { lock.unlock() }
-        guard !active else { return true }
+        if active {
+            lock.unlock()
+            return true
+        }
+        lock.unlock()
+
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { return false }
@@ -733,9 +737,20 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         } else {
             audioConverter = nil
         }
+
+        lock.lock()
+        guard !active else {
+            lock.unlock()
+            return true
+        }
         self.file = outFile
         self.converter = audioConverter
+        self.wroteFrames = false
         let peakReporter = onPeak
+        lock.unlock()
+
+        // Never hold `lock` across installBufferTap/engine.start/removeTap: CoreAudio tap callbacks
+        // acquire `lock` and could otherwise AB-BA deadlock with the audio I/O queue.
         OffMainAudioCallbacks.installBufferTap(on: input, bufferSize: 2048, format: inputFormat) { [weak self] buffer in
             guard let self else { return }
             if let peakReporter {
@@ -777,12 +792,17 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         }
         do {
             try engine.start()
+            lock.lock()
             active = true
+            lock.unlock()
             return true
         } catch {
             input.removeTap(onBus: 0)
+            lock.lock()
+            active = false
             file = nil
             converter = nil
+            lock.unlock()
             try? FileManager.default.removeItem(at: outputURL)
             return false
         }

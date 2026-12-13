@@ -330,17 +330,6 @@ final class RouterSettings {
         exhausted.filter { $0.value > now }.map(\.key)
     }
 
-    /// The next installed CLI to try after `failed` ones, skipping out-of-quota engines.
-    func fallbackProvider(after failed: Set<RouterEngine>, task: RouterTask? = nil) -> (BrainProvider, RouterEngine)? {
-        let out = Set(exhaustedEngines()).union(failed)
-        // Codex, Gemini, Claude, Ollama, Grok, Cursor last. HTTP brains are chosen before this chain.
-        // A private task only ever falls back to a local engine.
-        for engine in ModelRouter.voiceOrder where !out.contains(engine) && (task != .privateLocal || engine.isLocal) {
-            if let path = installed[engine] { return (CLIEngineProvider(engine: engine, path: path), engine) }
-        }
-        return nil
-    }
-
     /// The provider for a prompt, with the decision (for the answer's badge).
     func provider(for prompt: String, claude: BrainProvider?) -> (BrainProvider?, RouterDecision) {
         let decision = decide(RouterTask.classify(prompt))
@@ -436,63 +425,6 @@ struct RouterEngineBadge: View {
             .help(reason ?? engine.title)
             .accessibilityLabel("Answered by \(engine.title)")
             .accessibilityHint(reason ?? "")
-    }
-}
-
-/// Settings › Intelligence.
-struct RouterSettingsView: View {
-    let settings = RouterSettings.shared
-    @AppStorage(CodingTool.preferenceKey) private var codingTool = CodingTool.claude.rawValue
-    @AppStorage(TerminalApp.preferenceKey) private var terminalApp = "auto"
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(RouterTask.allCases) { task in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Picker(task.title, selection: Binding(get: { settings.choices[task] ?? .auto }, set: { settings.set($0, for: task) })) {
-                            Text("Auto").tag(RouterChoice.auto)
-                            ForEach(task.ranking) { engine in
-                                Text(settings.installed[engine] == nil ? "\(engine.title) (not installed)" : engine.title)
-                                    .tag(RouterChoice.engine(engine))
-                            }
-                        }
-                        Text(settings.decide(task).reason).font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Which AI answers")
-            } footer: {
-                Text("Auto picks the best installed tool for each kind of task and skips one that is close to its usage limit (from the Usage tab). Private tasks only ever run on this Mac.")
-            }
-            Section {
-                Picker("Coding agent", selection: $codingTool) {
-                    ForEach(CodingTool.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
-                }
-                Picker("Terminal app", selection: $terminalApp) {
-                    Text("Automatic").tag("auto")
-                    ForEach(TerminalApp.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
-                }
-            } header: {
-                Text("Coding in a terminal")
-            } footer: {
-                Text("\"Fix the login bug in Zeus\" opens this terminal in that project and starts the agent on it. The agent runs with its own settings, as in any terminal you open yourself; the model limits above are for Zeus's own answers only.")
-            }
-            Section("Installed") {
-                ForEach(RouterEngine.allCases) { engine in
-                    LabeledContent(engine.title) {
-                        if let path = settings.installed[engine] {
-                            Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).foregroundStyle(.secondary).textSelection(.enabled)
-                        } else {
-                            Text("Not found").foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                Button("Look Again") { settings.refresh() }
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear { settings.refresh() }
     }
 }
 

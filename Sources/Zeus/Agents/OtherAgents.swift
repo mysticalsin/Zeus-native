@@ -364,6 +364,7 @@ final class CodexSessionWatcher {
     private var generation: UInt64 = 0
     /// A finished session leaves the notch after this long without new lines.
     static let idleTimeout: TimeInterval = 20 * 60
+    private let sessionsRoot: URL
     private let worker: CodexPollWorker
 
     init(ingest: @escaping (HookEvent) -> Void) {
@@ -371,6 +372,7 @@ final class CodexSessionWatcher {
         let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
         let root = codexHome.appendingPathComponent("sessions", isDirectory: true)
+        self.sessionsRoot = root
         self.worker = CodexPollWorker(root: root, idleTimeout: Self.idleTimeout)
     }
 
@@ -385,12 +387,17 @@ final class CodexSessionWatcher {
             guard let self, self.generation == gen else { return }
             self.pollTask = nil
         }
-        let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+        armTimer(interval: FileManager.default.fileExists(atPath: sessionsRoot.path) ? 4 : 30)
+    }
+
+    private func armTimer(interval: TimeInterval) {
+        timer?.invalidate()
+        let nextTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.schedulePoll() }
         }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        nextTimer.tolerance = min(interval * 0.25, 5)
+        RunLoop.main.add(nextTimer, forMode: .common)
+        self.timer = nextTimer
     }
 
     func stop() {
@@ -403,6 +410,12 @@ final class CodexSessionWatcher {
 
     private func schedulePoll() {
         guard pollTask == nil else { return }
+        let exists = FileManager.default.fileExists(atPath: sessionsRoot.path)
+        let desiredInterval: TimeInterval = exists ? 4 : 30
+        if let current = timer, abs(current.timeInterval - desiredInterval) > 0.5 {
+            armTimer(interval: desiredInterval)
+        }
+        guard exists else { return }
         let gen = generation
         let worker = self.worker
         pollTask = Task(priority: .utility) { [weak self] in

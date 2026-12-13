@@ -32,6 +32,8 @@ final class DockUtilityController {
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var host: FirstMouseHostingView<DockPreviewStripView>?
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var hoverProbeTask: Task<Void, Never>?
+    @ObservationIgnored private var hoverProbeGeneration: UInt64 = 0
     @ObservationIgnored private var thumbnailsAttemptedPID: pid_t = 0
     @ObservationIgnored private var lastProbeAt: TimeInterval = 0
     @ObservationIgnored private var lastScrollPID: pid_t = 0
@@ -74,6 +76,9 @@ final class DockUtilityController {
         if let localHoverMonitor { NSEvent.removeMonitor(localHoverMonitor) }
         hoverMonitor = nil
         localHoverMonitor = nil
+        hoverProbeGeneration &+= 1
+        hoverProbeTask?.cancel()
+        hoverProbeTask = nil
         clickTapRunner?.stop()
         clickTapRunner = nil
         hidePreview()
@@ -181,9 +186,9 @@ final class DockUtilityController {
     }
 
     private func resolveAXWindow(pid: pid_t, cgWindowID: CGWindowID) -> AXUIElement? {
-        for item in readAXWindows(of: pid) {
+        for item in Self.readAXWindowsOffMain(of: pid) {
             if item.summary.cgWindowID == cgWindowID {
-                return item.element
+                return item.element.raw
             }
         }
         return nil
@@ -226,6 +231,19 @@ final class DockUtilityController {
         }
     }
 
+    private static func isNearAnyDockEdge(_ point: NSPoint) -> Bool {
+        let margin: CGFloat = 132
+        for screen in NSScreen.screens {
+            let f = screen.frame
+            guard point.x >= f.minX - 8 && point.x <= f.maxX + 8
+                && point.y >= f.minY - 8 && point.y <= f.maxY + 8 else { continue }
+            if point.y - f.minY <= margin || point.x - f.minX <= margin || f.maxX - point.x <= margin {
+                return true
+            }
+        }
+        return false
+    }
+
     private func handlePointerMove(at screenPoint: NSPoint) {
         guard previewEnabled, AccessibilityGate.trusted else {
             hidePreview()
@@ -234,36 +252,56 @@ final class DockUtilityController {
         if let panel, panel.isVisible, panel.frame.insetBy(dx: -24, dy: -24).contains(screenPoint) {
             return
         }
+        guard Self.isNearAnyDockEdge(screenPoint) else {
+            hidePreview()
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastProbeAt >= 0.12 else { return }
         lastProbeAt = now
 
-        guard let target = dockAppUnder(screenPoint: screenPoint) else {
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else {
             hidePreview()
             return
         }
-        let windows = readWindowsAcrossSpaces(of: target.pid)
-        guard !windows.isEmpty else {
-            hidePreview()
-            return
-        }
-        let changedApp = hoveredAppPID != target.pid
-        if changedApp {
-            thumbnailTask?.cancel()
-            thumbnailTask = nil
-            if !thumbnails.isEmpty { thumbnails = [:] }
-        }
-        hoveredAppName = target.name
-        hoveredAppPID = target.pid
-        hoveredWindows = windows.map(\.summary)
-        windowElements = Dictionary(
-            windows.compactMap { item in item.element.map { (item.summary.id, $0) } },
-            uniquingKeysWith: { first, _ in first }
-        )
-        showPreview(near: screenPoint)
-        if CGPreflightScreenCaptureAccess(), changedApp || thumbnailsAttemptedPID != target.pid {
-            thumbnailsAttemptedPID = target.pid
-            capturePreviewThumbnails(for: hoveredWindows, pid: target.pid)
+        let axPoint = CGPoint(x: screenPoint.x, y: primaryHeight - screenPoint.y)
+        hoverProbeGeneration &+= 1
+        let gen = hoverProbeGeneration
+        hoverProbeTask?.cancel()
+        hoverProbeTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let target = Self.dockAppAtAX(axPoint) else {
+                await MainActor.run {
+                    guard let self, self.hoverProbeGeneration == gen else { return }
+                    self.hidePreview()
+                }
+                return
+            }
+            let windows = Self.readWindowsAcrossSpacesOffMain(of: target.pid)
+            await MainActor.run {
+                guard let self, self.hoverProbeGeneration == gen else { return }
+                guard !windows.isEmpty else {
+                    self.hidePreview()
+                    return
+                }
+                let changedApp = self.hoveredAppPID != target.pid
+                if changedApp {
+                    self.thumbnailTask?.cancel()
+                    self.thumbnailTask = nil
+                    if !self.thumbnails.isEmpty { self.thumbnails = [:] }
+                }
+                self.hoveredAppName = target.name
+                self.hoveredAppPID = target.pid
+                self.hoveredWindows = windows.map(\.summary)
+                self.windowElements = Dictionary(
+                    windows.compactMap { item in item.element.map { (item.summary.id, $0.raw) } },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                self.showPreview(near: screenPoint)
+                if CGPreflightScreenCaptureAccess(), changedApp || self.thumbnailsAttemptedPID != target.pid {
+                    self.thumbnailsAttemptedPID = target.pid
+                    self.capturePreviewThumbnails(for: self.hoveredWindows, pid: target.pid)
+                }
+            }
         }
     }
 
@@ -303,12 +341,12 @@ final class DockUtilityController {
                 app.activate(options: [])
             }
         case .minimizeAll:
-            for item in readAXWindows(of: pid) {
-                _ = AXUIElementSetAttributeValue(item.element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+            for item in Self.readAXWindowsOffMain(of: pid) {
+                _ = AXUIElementSetAttributeValue(item.element.raw, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
             }
         case .cycleWindows:
             // Sort stably by cgWindowID so raising a window doesn't reshuffle index 0 and oscillate between 2 windows.
-            let windows = readAXWindows(of: pid).sorted { lhs, rhs in
+            let windows = Self.readAXWindowsOffMain(of: pid).sorted { lhs, rhs in
                 let leftID = lhs.summary.cgWindowID ?? UInt32.max
                 let rightID = rhs.summary.cgWindowID ?? UInt32.max
                 if leftID != rightID { return leftID < rightID }
@@ -318,15 +356,10 @@ final class DockUtilityController {
             let current = cycleIndexByPID[pid] ?? 0
             let next = ZeusRustWindows.dockCycleNext(count: windows.count, current: current)
             cycleIndexByPID[pid] = next
-            let chosen = windows[next].element
+            let chosen = windows[next].element.raw
             _ = AXUIElementSetAttributeValue(chosen, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
             _ = AXUIElementPerformAction(chosen, kAXRaiseAction as CFString)
         }
-    }
-
-    private func dockAppUnder(screenPoint: NSPoint) -> (pid: pid_t, name: String)? {
-        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return nil }
-        return Self.dockAppAtAX(CGPoint(x: screenPoint.x, y: primaryHeight - screenPoint.y))
     }
 
     nonisolated static func dockAppAtAX(_ axPoint: CGPoint) -> (pid: pid_t, name: String)? {
@@ -350,13 +383,17 @@ final class DockUtilityController {
         return (running.processIdentifier, running.localizedName ?? bundleID)
     }
 
-    private func readAXWindows(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: AXUIElement)] {
+    private struct SendableAXElement: @unchecked Sendable {
+        let raw: AXUIElement
+    }
+
+    private nonisolated static func readAXWindowsOffMain(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: SendableAXElement)] {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
         var rawWindows: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &rawWindows) == .success,
               let list = rawWindows as? [AXUIElement] else { return [] }
-        var out: [(DockUtilityPolicy.WindowSummary, AXUIElement)] = []
+        var out: [(DockUtilityPolicy.WindowSummary, SendableAXElement)] = []
         for (index, win) in list.prefix(8).enumerated() {
             var rawTitle: CFTypeRef?
             let title = (AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &rawTitle) == .success
@@ -373,15 +410,15 @@ final class DockUtilityController {
                 cgWindowID: wid,
                 spaceLabel: minimized ? "Minimized" : "Current Space"
             )
-            out.append((summary, win))
+            out.append((summary, SendableAXElement(raw: win)))
         }
         return out
     }
 
     /// Merges current-Space AX windows with other-Space standard windows reported by `CGWindowListCopyWindowInfo`.
-    private func readWindowsAcrossSpaces(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: AXUIElement?)] {
-        let axList = readAXWindows(of: pid)
-        var merged: [(DockUtilityPolicy.WindowSummary, AXUIElement?)] = axList.map { ($0.summary, $0.element) }
+    private nonisolated static func readWindowsAcrossSpacesOffMain(of pid: pid_t) -> [(summary: DockUtilityPolicy.WindowSummary, element: SendableAXElement?)] {
+        let axList = readAXWindowsOffMain(of: pid)
+        var merged: [(DockUtilityPolicy.WindowSummary, SendableAXElement?)] = axList.map { ($0.summary, $0.element) }
         var seenWIDs = Set(axList.compactMap { $0.summary.cgWindowID })
 
         if let rawList = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
@@ -482,6 +519,12 @@ final class DockUtilityController {
     }
 
     private func hidePreview() {
+        hoverProbeGeneration &+= 1
+        hoverProbeTask?.cancel()
+        hoverProbeTask = nil
+        guard hoveredAppPID != 0 || !hoveredWindows.isEmpty || panel?.isVisible == true || thumbnailTask != nil else {
+            return
+        }
         thumbnailTask?.cancel()
         thumbnailTask = nil
         panel?.orderOut(nil)
@@ -513,14 +556,14 @@ final class DockUtilityController {
     private nonisolated static func installHoverMonitor(onMove: @escaping @MainActor @Sendable (NSPoint) -> Void) -> Any? {
         NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
             let point = NSEvent.mouseLocation
-            Task { @MainActor in onMove(point) }
+            MainActor.assumeIsolated { onMove(point) }
         }
     }
 
     private nonisolated static func installLocalHoverMonitor(onMove: @escaping @MainActor @Sendable (NSPoint) -> Void) -> Any? {
         NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
             let point = NSEvent.mouseLocation
-            Task { @MainActor in onMove(point) }
+            MainActor.assumeIsolated { onMove(point) }
             return event
         }
     }
@@ -658,6 +701,7 @@ private final class DockClickTapRunner: @unchecked Sendable {
             callback: Self.callback,
             userInfo: refcon
         ) else { return }
+        defer { CFMachPortInvalidate(createdTap) }
 
         let loop = CFRunLoopGetCurrent()
         let alreadyStopped: Bool = lock.withLock {

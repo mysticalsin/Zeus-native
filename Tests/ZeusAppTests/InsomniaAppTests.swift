@@ -56,7 +56,10 @@ private final class Signals: @unchecked Sendable {
         let osascript = runner.lines.filter { $0.hasPrefix("/usr/bin/osascript") }
         #expect(osascript.count == 1)
         #expect(osascript[0].contains("visudo -cf"))
-        #expect(osascript[0].contains("install -m 0440 -o root -g wheel"))
+        #expect(osascript[0].contains("mktemp /etc/sudoers.d/.zeus-insomnia.XXXXXX"))
+        #expect(osascript[0].contains("/bin/chmod 0440"))
+        #expect(osascript[0].contains("/usr/sbin/chown root:wheel"))
+        #expect(osascript[0].contains("/bin/mv -f"))
         #expect(osascript[0].contains("launchctl bootstrap gui/501"))
         #expect(osascript[0].hasSuffix("with administrator privileges"))
         let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: installer.plistURL), format: nil) as? [String: Any]

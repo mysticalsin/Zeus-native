@@ -311,7 +311,6 @@ final class SettingsStore {
         "dictation.language": .text(64),
         "dictation.engine": .named { TranscriptionEngineKind(rawValue: $0) != nil },
         "dictation.behavior": .named { DictationBehavior(rawValue: $0) != nil },
-        "dictation.microphone": .text(200),
         "voice.ttsProvider": .named { VoiceTTSProvider(rawValue: $0) != nil },
         "voice.kokoro.voice": .text(64), "voice.kokoro.speed": .number(0.25...4),
         "prompter.size": .number(8...120), "prompter.speed": .number(1...300),
@@ -333,7 +332,8 @@ final class SettingsStore {
     /// Switches an imported file may leave alone or turn off, never on: they open the camera, microphone,
     /// system audio tap, local network, screen capture, or loosen what Zeus may do. A person turns these on locally.
     static let neverEnabledByImport: Set<String> = [
-        "voice.answers", "voice.heyZeus", "privacy.lyrics", "music.browserMedia", "lights.liveSpectrum", "lights.shortcutPeeks", "present.physicalPointer",
+        "voice.answers", "voice.heyZeus", "privacy.lyrics", "privacy.details", "music.browserMedia",
+        "lights.liveSpectrum", "lights.shortcutPeeks", "lights.hud.replaceSystem", "present.physicalPointer",
         "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
         "lights.airDrop", "lights.screenshot", "lights.earbuds", "lights.focus", "earbuds.listeningMode", "about.autoUpdate",
         "face.presence", "privacy.biometricApproval", "audio.equaliser", "camera.preview",
@@ -345,7 +345,7 @@ final class SettingsStore {
         // It reads other apps' window frames and moves their windows.
         "tiling.enabled",
         // It listens on the local network and advertises this Mac.
-        "fling.enabled",
+        "fling.enabled", "fling.autoAcceptPaired", "fling.openLinks",
         // Mac utilities: always opt-in on this Mac, never turned on by an imported file.
         "clipboard.autoClear", "clipboard.cleanLinks",
         "clipboard.clearOnSleep", "clipboard.clearOnLock", "clipboard.autoCleanURLs", "clipboard.persistHistory",
@@ -371,7 +371,13 @@ final class SettingsStore {
         "utils.cleaner.reminder",
         "machine.alerts",
     ]
-    /// Text/URL options an imported file may never set, because they direct outbound network requests or reference machine-local paths/UIDs.
+    /// Privacy/safety switches an imported file may leave alone or turn on, never off.
+    static let neverDisabledByImport: Set<String> = [
+        "general.meetingMode",
+        "explanation.localOnly",
+    ]
+    /// Text/URL options an imported file may never set or export, because they direct outbound network
+    /// requests, govern safety allowlists, or reference machine-local paths/UIDs.
     static let neverImportedOptionIDs: Set<String> = [
         "about.updateFeedURL",
         "capture.expiringLink.endpointURL",
@@ -381,6 +387,11 @@ final class SettingsStore {
         "wallpaper.lightImagePath",
         "wallpaper.darkImagePath",
         "notch.downloadsFolder",
+        "research.folder",
+        "usage.extraCodexHomes",
+        "browserAgent.alwaysAsk",
+        "browserAgent.allowedDomains",
+        "fan.perFanManualRPM",
     ]
     /// Choices an imported file may never make, whatever it says, by option id. A person picks these on this Mac.
     static let neverChosenByImport: [String: Set<String>] = {
@@ -388,6 +399,11 @@ final class SettingsStore {
             ScribeAutoStartMode.settingID: [ScribeAutoStartMode.automatic.title],
             "assistant.provider": ["OpenAI", "Anthropic"],
             "pointing.provider": ["Anthropic + ElevenLabs", "OpenAI"],
+            "browserAgent.mode": ["Act", "Dev"],
+            "browserAgent.backend": ["Separate browser (browser-use)"],
+            "fling.visibility": ["Everyone nearby"],
+            FanControlPolicy.modeSettingID: ["Manual RPM", "Temperature curve"],
+            FanControlPolicy.safetyCutoffSettingID: ["98°C"],
             MouseUtilityTransform.sidewaysModifierSettingID: Set(MouseUtilityTransform.sidewaysModifierChoices.filter { $0 != "Off" }),
             MouseUtilityTransform.scrollSpeedSettingID: Set(MouseUtilityTransform.speedChoices.filter { $0 != "1x" }),
             DisplayDeskHardwarePolicy.brightnessStepSettingID: Set(DisplayDeskHardwarePolicy.brightnessStepChoices.filter { $0 != DisplayDeskHardwarePolicy.defaultBrightnessStepChoice }),
@@ -407,6 +423,14 @@ final class SettingsStore {
             "clipboard.menuBar", "focus.menuBar", "snap.menuBar", "appSwitcher.menuBar",
         ]
     }
+    /// App-level privacy switches an imported file may never turn off.
+    static var neverDisabledAppKeys: Set<String> {
+        [
+            "prompterWindow.private",
+            "interview.hide",
+            "notify.quietSharing",
+        ]
+    }
     /// A cloud transcription engine or a non-local voice provider is only ever chosen on this Mac, by hand.
     static func importWouldSelectCloud(key: String, value: Any) -> Bool {
         guard let raw = value as? String else { return false }
@@ -422,8 +446,13 @@ final class SettingsStore {
     static func importWouldSelectDrawnNotch(id: String, value: String) -> Bool {
         id == DrawnNotchModel.Row.style && NotchlessStyle(label: value) == .drawn
     }
-    /// Decided on each Mac, never carried over: how far Zeus may drive.
-    private static var neverImportedAppKeys: Set<String> { [DriveAutonomy.settingsKey] }
+    /// Decided on each Mac, never carried over: how far Zeus may drive or which Core Audio device UID is attached.
+    private static var neverImportedAppKeys: Set<String> { [DriveAutonomy.settingsKey, "dictation.microphone"] }
+
+    /// Maximum settings import payload accepted in memory (2 MiB).
+    static let maxImportBytes = 2 * 1024 * 1024
+    /// Maximum snippets imported from a single dotfiles payload.
+    static let maxImportedSnippets = 200
 
     /// Whether an exported option value fits its option: a switch holds true or false, a choice is one of its
     /// choices, a slider is a finite number in its range.
@@ -450,7 +479,7 @@ final class SettingsStore {
 
     func exportJSON() throws -> Data {
         var app: [String: Any] = [:]
-        for key in Self.appKeys {
+        for key in Self.appKeys where !Self.neverImportedAppKeys.contains(key) {
             if let value = defaults.object(forKey: key), value is String || value is NSNumber { app[key] = value }
         }
         var optionValues = values
@@ -494,6 +523,9 @@ final class SettingsStore {
     /// checked before anything is applied. Pass `dryRun: true` to preview counts without writing anything.
     @discardableResult
     func importJSON(_ data: Data, dryRun: Bool = false) throws -> Int {
+        guard data.count <= Self.maxImportBytes else {
+            throw CocoaError(.fileReadTooLarge)
+        }
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["format"] as? String == "zeus.settings", root["version"] as? Int == 1 else {
             throw CocoaError(.fileReadCorruptFile)
@@ -504,6 +536,7 @@ final class SettingsStore {
             guard let option = SettingsCatalog.option(id), option.state != .stub, let value = raw as? String,
                   Self.accepts(value, for: option) else { continue }
             if option.kind == .toggle, value == "true", Self.neverEnabledByImport.contains(id) { continue }
+            if option.kind == .toggle, value == "false", Self.neverDisabledByImport.contains(id) { continue }
             if Self.importWouldSelectDrawnNotch(id: id, value: value) { continue }
             if Self.neverChosenByImport[id]?.contains(value) == true { continue }
             // A chime file is chosen in the file picker on this Mac. An import never writes the path.
@@ -515,13 +548,15 @@ final class SettingsStore {
             let rule = Self.appRules[key] ?? (key == HaloMigration.legacyKey ? AppRule.text(64) : nil)
             guard let rule, rule.accepts(value), !Self.neverImportedAppKeys.contains(key) else { continue }
             if Self.neverEnabledAppKeys.contains(key), (value as? NSNumber)?.boolValue == true { continue }
+            if Self.neverDisabledAppKeys.contains(key), (value as? NSNumber)?.boolValue == false { continue }
             // An import never moves speech to a cloud service: this Mac may already hold that service's key.
             if Self.importWouldSelectCloud(key: key, value: value) { continue }
             appChanges.append((key, value))
         }
         var dotfilesCount = 0
         let dotfiles = root["dotfiles"] as? [String: Any]
-        let importedSnippets: [(trigger: String, body: String)] = (dotfiles?["snippets"] as? [[String: Any]] ?? []).compactMap { row in
+        let rawSnippets = (dotfiles?["snippets"] as? [[String: Any]] ?? []).prefix(Self.maxImportedSnippets)
+        let importedSnippets: [(trigger: String, body: String)] = rawSnippets.compactMap { row in
             guard let trigger = row["trigger"] as? String, !trigger.isEmpty, trigger.count <= 80,
                   let body = row["body"] as? String, body.count <= 4000 else { return nil }
             return (trigger, body)
@@ -555,9 +590,7 @@ final class SettingsStore {
         for change in optionChanges { set(change.id, change.value, origin: .importFile) }
         for change in appChanges where !TopBarStyle.isSnapshot { defaults.set(change.value, forKey: change.key) }
         if !TopBarStyle.isSnapshot && !StartupPolicy.current.isQA {
-            for snip in importedSnippets {
-                SnippetStore.shared.save(trigger: snip.trigger, body: snip.body)
-            }
+            SnippetStore.shared.saveBatch(importedSnippets)
             if let safeTilesData {
                 TopBarServices.writeOwnerOnlyAtomic(
                     safeTilesData,

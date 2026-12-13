@@ -11,17 +11,40 @@ import ZeusCore
 /// opening a process tap and reading samples, and this readout does not do that.
 @MainActor
 enum MenuBarSoundSampler {
+    struct AppNames: Sendable {
+        let byPID: [Int32: String]
+        let byBundle: [String: String]
+    }
+
+    static func snapshotApplicationNames() -> AppNames {
+        var byPID: [Int32: String] = [:]
+        var byBundle: [String: String] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            let trimmed = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let visible = (trimmed?.isEmpty == false) ? trimmed : nil
+            if let visible { byPID[app.processIdentifier] = visible }
+            if let bundle = app.bundleIdentifier, !bundle.isEmpty, let visible {
+                byBundle[bundle] = visible
+            }
+        }
+        return AppNames(byPID: byPID, byBundle: byBundle)
+    }
+
     static func sample(hiding: Set<String>) -> MenuBarSoundSample {
+        sample(hiding: hiding, appNames: snapshotApplicationNames())
+    }
+
+    nonisolated static func sample(hiding: Set<String>, appNames: AppNames) -> MenuBarSoundSample {
         let output = outputReading()
         return MenuBarSoundSample(
             microphone: microphone(),
             outputUnit: output.unit,
             outputMuted: output.muted,
-            apps: playingApps(hiding: hiding)
+            apps: playingApps(hiding: hiding, names: appNames)
         )
     }
 
-    private static func microphone() -> MenuBarMicReading {
+    private nonisolated static func microphone() -> MenuBarMicReading {
         switch ScribeInputDevice.state() {
         case .muted: .muted
         case .notMuted: .live
@@ -30,7 +53,7 @@ enum MenuBarSoundSampler {
         }
     }
 
-    private static func outputReading() -> (unit: Double?, muted: Bool) {
+    private nonisolated static func outputReading() -> (unit: Double?, muted: Bool) {
         guard let device = SystemVolume.defaultOutput() else { return (nil, false) }
         let unit = SystemVolume.volume(device).map { Double($0) }
         let address = ScribeCoreAudio.address(kAudioDevicePropertyMute, scope: kAudioDevicePropertyScopeOutput)
@@ -39,8 +62,7 @@ enum MenuBarSoundSampler {
     }
 
     /// Apps the person can see that are producing sound. Daemons with no Dock name are left out.
-    private static func playingApps(hiding: Set<String>) -> [MenuBarSoundApp] {
-        let names = applicationNames()
+    private nonisolated static func playingApps(hiding: Set<String>, names: AppNames) -> [MenuBarSoundApp] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         let objects = objectIDs(system, ScribeCoreAudio.address(kAudioHardwarePropertyProcessObjectList))
         var apps: [MenuBarSoundApp] = []
@@ -59,21 +81,7 @@ enum MenuBarSoundSampler {
         return apps
     }
 
-    private static func applicationNames() -> (byPID: [Int32: String], byBundle: [String: String]) {
-        var byPID: [Int32: String] = [:]
-        var byBundle: [String: String] = [:]
-        for app in NSWorkspace.shared.runningApplications {
-            let trimmed = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let visible = (trimmed?.isEmpty == false) ? trimmed : nil
-            if let visible { byPID[app.processIdentifier] = visible }
-            if let bundle = app.bundleIdentifier, !bundle.isEmpty, let visible {
-                byBundle[bundle] = visible
-            }
-        }
-        return (byPID, byBundle)
-    }
-
-    private static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
+    private nonisolated static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
         var address = address
         guard AudioObjectHasProperty(object, &address) else { return [] }
         var size: UInt32 = 0

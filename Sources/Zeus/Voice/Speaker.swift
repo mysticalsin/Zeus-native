@@ -104,7 +104,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     private var directGeminiTask: Task<String?, Never>?
     private var systemRendering = false
     private var systemContinuation: AsyncStream<SystemVoiceRender.Box>.Continuation?
-    private var systemContinuationEpoch = 0
+    private var systemRenderID: UInt64 = 0
     private var prewarmed: UltronEngine?
     /// When the audio for the line now playing was first ready. Speech-start is measured to this.
     private var audioReadyAt: Date?
@@ -283,6 +283,19 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             stop()
             return
         }
+        // Stop queued follow-up sentences from scheduling and releasing ducking while keeping
+        // the already-scheduled buffer fading smoothly at ducked volume.
+        speakEpoch += 1
+        queue.removeAll()
+        PluginVoiceBridge.cancelSpeaking()
+        pump?.cancel()
+        pump = nil
+        pumpToken = nil
+        directGeminiTask?.cancel()
+        directGeminiTask = nil
+        systemContinuation?.finish()
+        systemContinuation = nil
+        systemRendering = false
         if let fraction = decision.duckFraction {
             chain.duckPlayback(fraction: fraction)
         }
@@ -1092,34 +1105,54 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             return name + " (no audio output for the effect)"
         }
         let (stream, continuation) = AsyncStream<SystemVoiceRender.Box>.makeStream()
-        let renderEpoch = lineEpoch
+        systemRenderID &+= 1
+        let myRenderID = systemRenderID
         systemContinuation?.finish()
         systemContinuation = continuation
-        systemContinuationEpoch = renderEpoch
         systemRendering = true
         defer {
-            if systemContinuationEpoch == renderEpoch {
+            if systemRenderID == myRenderID {
                 systemContinuation = nil
                 systemRendering = false
             }
         }
         SystemVoiceRender.render(utterance(), with: synthesizer,
                                  deliver: { continuation.yield($0) }, finished: { continuation.finish() })
-        @MainActor final class RenderFlag { var gotAudio = false }
-        let flag = RenderFlag()
+        @MainActor final class RenderProgress {
+            var gotAudio = false
+            var lastBufferAt = ContinuousClock.now
+        }
+        let progress = RenderProgress()
+        let startedAt = ContinuousClock.now
         let watchdog = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            if !flag.gotAudio || self?.mayCommitAudio() != true { continuation.finish() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { break }
+                guard let self, self.mayCommitAudio(), self.systemRenderID == myRenderID else {
+                    continuation.finish()
+                    break
+                }
+                let now = ContinuousClock.now
+                if !progress.gotAudio, now - startedAt >= .seconds(3) {
+                    continuation.finish()
+                    break
+                }
+                if progress.gotAudio, now - progress.lastBufferAt >= .seconds(4) {
+                    continuation.finish()
+                    break
+                }
+            }
         }
         for await box in stream {
-            if !mayCommitAudio() { break }
+            if !mayCommitAudio() || systemRenderID != myRenderID { break }
             if chain.schedule(box.buffer) {
-                if !flag.gotAudio { markAudioReady() }
-                flag.gotAudio = true
+                if !progress.gotAudio { markAudioReady() }
+                progress.gotAudio = true
+                progress.lastBufferAt = ContinuousClock.now
             }
         }
         watchdog.cancel()
-        if !flag.gotAudio, mayCommitAudio() {
+        if !progress.gotAudio, mayCommitAudio(), systemRenderID == myRenderID {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.
             chain.releaseOutput()

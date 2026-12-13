@@ -42,6 +42,8 @@ final class MenuBarFocusController: NSObject {
         running = false
         timer?.invalidate()
         timer = nil
+        readerStamps = nil
+        needsInitialPublish = false
         MenuBarFocusReader.reset()
         state = .unknown
         readout = MenuBarFocus.readout(state: .unknown, enabled: false)
@@ -76,27 +78,50 @@ final class MenuBarFocusController: NSObject {
         } else {
             timer?.invalidate()
             timer = nil
+            readerStamps = nil
+            needsInitialPublish = false
             MenuBarFocusReader.reset()
             state = .unknown
             publish()
         }
     }
 
+    private var sampleInFlight = false
+    private var readerStamps: SystemFocusStoreReader.Stamps?
+    private var needsInitialPublish = false
+
     private func beginWatching() {
+        readerStamps = nil
+        needsInitialPublish = true
         MenuBarFocusReader.reset()
         timer?.invalidate()
         sampleNow()
-        timer = MenuBarFocusClock.repeating(every: MenuBarFocus.refreshInterval) { [weak self] in
+        timer = MenuBarClock.repeating(every: MenuBarFocus.refreshInterval) { [weak self] in
             self?.sampleNow()
         }
     }
 
     private func sampleNow() {
-        guard running, choice.enabled else { return }
-        if let next = MenuBarFocusReader.sample() {
-            state = next
+        guard running, choice.enabled, !sampleInFlight else { return }
+        sampleInFlight = true
+        let priorStamps = readerStamps
+        Task.detached(priority: .utility) { [weak self] in
+            let result = MenuBarFocusReader.sample(ifChangedFrom: priorStamps)
+            await MainActor.run {
+                guard let self else { return }
+                self.sampleInFlight = false
+                guard self.running, self.choice.enabled else { return }
+                self.readerStamps = result.stamps
+                let shouldPublish = self.needsInitialPublish || (result.state != nil && result.state != self.state)
+                if let next = result.state {
+                    self.state = next
+                }
+                if shouldPublish {
+                    self.needsInitialPublish = false
+                    self.publish()
+                }
+            }
         }
-        publish()
     }
 
     private func publish() {
@@ -152,45 +177,39 @@ enum MenuBarFocusReader {
         stamps = nil
     }
 
-    /// Nil when the stamps still match, so the last state stands.
-    static func sample() -> MenuBarFocusState? {
+    /// Off-main stamp-aware read for background pollers. Returns `state == nil` when unchanged.
+    nonisolated static func sample(
+        ifChangedFrom previous: SystemFocusStoreReader.Stamps?
+    ) -> (state: MenuBarFocusState?, stamps: SystemFocusStoreReader.Stamps?) {
         guard let folder = SystemFocusStoreReader.liveFolder() else {
-            stamps = nil
-            return .unknown
+            return (.unknown, nil)
         }
-        switch SystemFocusStoreReader.read(folder: folder, ifChangedFrom: stamps) {
+        switch SystemFocusStoreReader.read(folder: folder, ifChangedFrom: previous) {
         case .unchanged(let next):
-            stamps = next
-            return nil
+            return (nil, next)
         case .folder(let fault):
-            stamps = nil
             switch fault {
-            case .missing: return .off
-            case .denied, .notAFile, .other: return .unknown
+            case .missing: return (.off, nil)
+            case .denied, .notAFile, .other: return (.unknown, nil)
             }
         case .opened(let assertions, let configurations, let next):
-            stamps = next
-            return state(assertions: assertions, configurations: configurations)
+            return (state(assertions: assertions, configurations: configurations), next)
         }
+    }
+
+    /// Nil when the stamps still match, so the last state stands.
+    static func sample() -> MenuBarFocusState? {
+        let result = sample(ifChangedFrom: stamps)
+        stamps = result.stamps
+        return result.state
     }
 
     /// Stateless one-shot read that does not touch `stamps`, safe for callers outside the menu bar poller.
     static func currentState() -> MenuBarFocusState {
-        guard let folder = SystemFocusStoreReader.liveFolder() else { return .unknown }
-        switch SystemFocusStoreReader.read(folder: folder, ifChangedFrom: nil) {
-        case .unchanged:
-            return .unknown
-        case .folder(let fault):
-            switch fault {
-            case .missing: return .off
-            case .denied, .notAFile, .other: return .unknown
-            }
-        case .opened(let assertions, let configurations, _):
-            return state(assertions: assertions, configurations: configurations)
-        }
+        sample(ifChangedFrom: nil).state ?? .unknown
     }
 
-    private static func state(
+    private nonisolated static func state(
         assertions: SystemFocusStoreReader.FileBody,
         configurations: SystemFocusStoreReader.FileBody
     ) -> MenuBarFocusState {
@@ -213,19 +232,5 @@ enum MenuBarFocusReader {
             case .unchanged, .denied, .missing, .unreadable: return .unknown
             }
         }
-    }
-}
-
-/// Timers are system callbacks. This one is created in nonisolated code and only hops to the
-/// main actor, so the system does not call a closure written inside a main-actor type.
-enum MenuBarFocusClock {
-    nonisolated static func repeating(every interval: TimeInterval,
-                                      _ tick: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: interval, repeats: true) { _ in
-            MainActor.assumeIsolated { tick() }
-        }
-        timer.tolerance = interval / 4
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
     }
 }

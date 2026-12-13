@@ -19,6 +19,7 @@ final class SystemFocusNotchController {
     @ObservationIgnored private var readTask: Task<Void, Never>?
     @ObservationIgnored private var statTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var appActiveObserver: NSObjectProtocol?
 
     private init() {}
 
@@ -50,6 +51,14 @@ final class SystemFocusNotchController {
         let ws = NSWorkspace.shared.notificationCenter
         for observer in observers { ws.removeObserver(observer) }
         observers.removeAll()
+        if let appActiveObserver {
+            NotificationCenter.default.removeObserver(appActiveObserver)
+            self.appActiveObserver = nil
+        }
+        machine = SystemFocusMachine.State()
+        lastReaderStamps = nil
+        surface = SystemFocusDisplay.surface(for: machine)
+        topBar?.systemFocusShown = .none
     }
 
     private func installLifecycleObservers() {
@@ -61,6 +70,11 @@ final class SystemFocusNotchController {
         observers.append(ws.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.send(.sessionBecameActive) }
         })
+        if appActiveObserver == nil {
+            appActiveObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.send(.appBecameActive) }
+            }
+        }
     }
 
     private func send(_ event: SystemFocusMachine.Event) {

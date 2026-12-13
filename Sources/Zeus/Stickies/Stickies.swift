@@ -47,12 +47,19 @@ final class StickiesController {
     private var states: [UUID: StickyState] = [:]
     private var panels: [UUID: StickyPanel] = [:]
     private var pendingSave: DispatchWorkItem?
+    nonisolated(unsafe) private var terminateObserver: NSObjectProtocol?
 
     init(store: StickyStore = .standard) {
         self.store = store
         // Typing saves after a short pause; quitting inside that pause must not lose the last words.
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+        terminateObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
+        }
+    }
+
+    deinit {
+        if let terminateObserver {
+            NotificationCenter.default.removeObserver(terminateObserver)
         }
     }
 

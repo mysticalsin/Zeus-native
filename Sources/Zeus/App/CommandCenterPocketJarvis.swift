@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import ZeusCore
 
@@ -783,7 +784,7 @@ extension CommandCenter {
         return RouterTask(rawValue: suffix)
     }
 
-    func handleSettings(id: String, rawText: String) -> ZeusCommandReply {
+    func handleSettings(id: String, rawText: String) async -> ZeusCommandReply {
         let payload = ZeusSubcommandPayload.decode(rawText)
         let f = payload.fields
         switch payload.subcommand {
@@ -809,8 +810,7 @@ extension CommandCenter {
             do {
                 let data = try SettingsStore.shared.exportJSON()
                 if let rawPath = f["path"], !rawPath.isEmpty {
-                    let expanded = (rawPath as NSString).expandingTildeInPath
-                    let url = URL(fileURLWithPath: expanded)
+                    let url = try Self.validateSettingsExportURL(rawPath)
                     try TopBarServices.writeOwnerOnlyAtomicThrowing(data, to: url)
                     return ZeusCommandReply(id: id, ok: true, text: "Exported Zeus settings backup to \(url.path) (\(data.count) bytes).")
                 }
@@ -825,8 +825,9 @@ extension CommandCenter {
             }
             let dryRun = f["dryRun"] == "true"
             do {
-                let expanded = (rawPath as NSString).expandingTildeInPath
-                let data = try Data(contentsOf: URL(fileURLWithPath: expanded))
+                let (expanded, data) = try await Task.detached(priority: .userInitiated) {
+                    try Self.readBoundedSettingsImportFile(rawPath)
+                }.value
                 let count = try SettingsStore.shared.importJSON(data, dryRun: dryRun)
                 if dryRun {
                     return ZeusCommandReply(id: id, ok: true, text: "Dry run: \(count) safe settings/dotfiles entries would be updated from \(expanded).")
@@ -838,6 +839,91 @@ extension CommandCenter {
         default:
             return ZeusCommandReply(id: id, ok: false, text: "Use settings list, get <key>, set <key> <value>, export [path], or import <path> [--dry-run].")
         }
+    }
+
+    private nonisolated static func validateSettingsExportURL(_ rawPath: String) throws -> URL {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else {
+            throw ZeusMessageError("Settings export path must be a non-empty .json file path.")
+        }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        let url = URL(fileURLWithPath: expanded).standardizedFileURL
+        guard url.pathExtension.lowercased() == "json" else {
+            throw ZeusMessageError("Settings export path must end in .json.")
+        }
+        let parent = url.deletingLastPathComponent()
+        let resolvedParent = parent.resolvingSymlinksInPath().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        let backupsDir = ZeusPaths.supportDirectory.appendingPathComponent("backups", isDirectory: true).resolvingSymlinksInPath().path
+        let tmpDir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+        let allowedRoots = [
+            backupsDir,
+            (home as NSString).appendingPathComponent("Downloads"),
+            (home as NSString).appendingPathComponent("Desktop"),
+            (home as NSString).appendingPathComponent("Documents"),
+            tmpDir,
+        ]
+        let inAllowedRoot = allowedRoots.contains { root in
+            resolvedParent == root || resolvedParent.hasPrefix(root + "/")
+        }
+        guard inAllowedRoot else {
+            throw ZeusMessageError("Settings export path must live inside Zeus backups, Downloads, Desktop, Documents, or temporary directory.")
+        }
+        let canonicalURL = URL(fileURLWithPath: resolvedParent).appendingPathComponent(url.lastPathComponent)
+        var st = stat()
+        if lstat(canonicalURL.path, &st) == 0 {
+            if (st.st_mode & S_IFMT) == S_IFLNK {
+                throw ZeusMessageError("Refusing to write settings export through a symbolic link.")
+            }
+            if (st.st_mode & S_IFMT) != S_IFREG {
+                throw ZeusMessageError("Refusing to overwrite non-regular file at settings export path.")
+            }
+        }
+        return canonicalURL
+    }
+
+    private nonisolated static func readBoundedSettingsImportFile(_ rawPath: String) throws -> (String, Data) {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else {
+            throw ZeusMessageError("Settings import path must be a non-empty .json file path.")
+        }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        let url = URL(fileURLWithPath: expanded).standardizedFileURL
+        guard url.pathExtension.lowercased() == "json" else {
+            throw ZeusMessageError("Settings import path must end in .json.")
+        }
+        let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else {
+            throw ZeusMessageError("Cannot open settings import file (missing, unreadable, or symlink).")
+        }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else {
+            throw ZeusMessageError("Settings import path must be a regular file.")
+        }
+        let maxBytes = 2 * 1024 * 1024
+        guard st.st_size >= 0 && st.st_size <= off_t(maxBytes) else {
+            throw ZeusMessageError("Settings import file exceeds the 2 MB safety limit.")
+        }
+        var data = Data()
+        data.reserveCapacity(Int(st.st_size))
+        var chunk = [UInt8](repeating: 0, count: 32_768)
+        while true {
+            let n = read(fd, &chunk, chunk.count)
+            if n > 0 {
+                if data.count + n > maxBytes {
+                    throw ZeusMessageError("Settings import file exceeds the 2 MB safety limit.")
+                }
+                data.append(chunk, count: n)
+            } else if n == 0 {
+                break
+            } else if errno == EINTR {
+                continue
+            } else {
+                throw ZeusMessageError("Failed reading settings import file.")
+            }
+        }
+        return (url.path, data)
     }
 
     private func readSafeSetting(_ key: String) -> String? {

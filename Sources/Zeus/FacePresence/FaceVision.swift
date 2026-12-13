@@ -204,11 +204,20 @@ enum FaceVision {
         let height = crop.height
         guard width > 0, height > 0 else { return nil }
         var data = [UInt8](repeating: 0, count: width * height * 4)
-        guard let context = data.withUnsafeMutableBytes({ buffer -> CGContext? in
-            CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        }) else { return nil }
-        context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let drew: Bool = data.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drew else { return nil }
 
         var cells = [Int](repeating: 0, count: clusterGridSize * clusterGridSize)
         var specular = 0

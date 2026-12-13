@@ -17,6 +17,7 @@ final class TopBarServices {
     /// A voice timer ran out (the voice says so; the notch cue and sound play either way).
     var onTimerFinished: () -> Void = {}
     private var timers: [Timer] = []
+    private var clipboardPollTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var workspaceClipboardObservers: [NSObjectProtocol] = []
     private var distributedClipboardObservers: [NSObjectProtocol] = []
@@ -102,6 +103,8 @@ final class TopBarServices {
     func stop() {
         browserFeed.stop()
         musicFeed.stop()
+        clipboardPollTimer?.invalidate()
+        clipboardPollTimer = nil
         for timer in timers { timer.invalidate() }
         timers.removeAll()
         let center = NotificationCenter.default
@@ -176,25 +179,62 @@ final class TopBarServices {
         ZeusPaths.supportDirectory.appendingPathComponent("clipboard-history.json")
     }
 
+    private func startClipboardPolling() {
+        guard clipboardPollTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkClipboard() }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        clipboardPollTimer = timer
+    }
+
+    private func pauseClipboardPolling() {
+        clipboardPollTimer?.invalidate()
+        clipboardPollTimer = nil
+    }
+
     private func observeClipboard() {
         loadPersistedClipboardIfEnabled()
-        every(0.5) { [weak self] in self?.checkClipboard() }
-        let wsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        startClipboardPolling()
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        let wsSleepObserver = wsCenter.addObserver(
             forName: NSWorkspace.willSleepNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleClipboardClearEvent(.sleep) }
+            MainActor.assumeIsolated {
+                self?.pauseClipboardPolling()
+                self?.handleClipboardClearEvent(.sleep)
+            }
         }
-        workspaceClipboardObservers.append(wsObserver)
-        let lockObserver = DistributedNotificationCenter.default().addObserver(
+        let wsWakeObserver = wsCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startClipboardPolling() }
+        }
+        workspaceClipboardObservers.append(contentsOf: [wsSleepObserver, wsWakeObserver])
+        let distCenter = DistributedNotificationCenter.default()
+        let lockObserver = distCenter.addObserver(
             forName: NSNotification.Name("com.apple.screenIsLocked"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleClipboardClearEvent(.screenLock) }
+            MainActor.assumeIsolated {
+                self?.pauseClipboardPolling()
+                self?.handleClipboardClearEvent(.screenLock)
+            }
         }
-        distributedClipboardObservers.append(lockObserver)
+        let unlockObserver = distCenter.addObserver(
+            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startClipboardPolling() }
+        }
+        distributedClipboardObservers.append(contentsOf: [lockObserver, unlockObserver])
     }
 
     private func handleClipboardClearEvent(_ event: ClipboardAutoClearPolicy.ClearEvent) {
@@ -320,25 +360,31 @@ final class TopBarServices {
         }
     }
 
+    private nonisolated static let clipboardPersistQueue = DispatchQueue(label: "zeus.clipboard.persist", qos: .utility)
+
     func savePersistedClipboardIfEnabled() {
         guard !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA else { return }
         let url = Self.clipboardPersistenceURL
         guard SettingsStore.shared.bool(ClipboardAutoClearPolicy.persistHistorySettingID) else {
-            try? FileManager.default.removeItem(at: url)
+            Self.clipboardPersistQueue.async {
+                try? FileManager.default.removeItem(at: url)
+            }
             return
         }
         let persistable = model.clipboard.entries.filter {
             $0.kind == .text || $0.kind == .link || $0.kind == .file
         }
-        guard let data = try? JSONEncoder().encode(persistable) else { return }
-        Self.writeOwnerOnlyAtomic(data, to: url)
+        Self.clipboardPersistQueue.async {
+            guard let data = try? JSONEncoder().encode(persistable) else { return }
+            Self.writeOwnerOnlyAtomic(data, to: url)
+        }
     }
 
-    static func writeOwnerOnlyAtomic(_ data: Data, to url: URL) {
+    nonisolated static func writeOwnerOnlyAtomic(_ data: Data, to url: URL) {
         try? writeOwnerOnlyAtomicThrowing(data, to: url)
     }
 
-    static func writeOwnerOnlyAtomicThrowing(_ data: Data, to url: URL) throws {
+    nonisolated static func writeOwnerOnlyAtomicThrowing(_ data: Data, to url: URL) throws {
         let fm = FileManager.default
         let dir = url.deletingLastPathComponent()
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -627,7 +673,9 @@ final class TopBarServices {
             let charging = info[kIOPSIsChargingKey] as? Bool ?? false
             let plugged = (info[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
             let previous = model.battery
-            model.battery = .init(level: level, charging: charging, pluggedIn: plugged)
+            if previous?.level != level || previous?.charging != charging || previous?.pluggedIn != plugged {
+                model.battery = .init(level: level, charging: charging, pluggedIn: plugged)
+            }
             if let previous, previous.pluggedIn != plugged {
                 if plugged { model.show(.charging(level)) }
                 model.flash(.battery(level: Double(level) / 100, charging: plugged))

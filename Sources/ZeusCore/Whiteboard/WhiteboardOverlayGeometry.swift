@@ -130,12 +130,17 @@ public struct WhiteboardCamera: Equatable, Sendable, Codable {
 
     /// Keeps the board point under `panelAnchor` fixed while zoom changes.
     public func zoomed(by factor: Double, around panelAnchor: WhiteboardPoint) -> WhiteboardCamera {
+        guard factor.isFinite, factor > 0, zoom.isFinite, zoom > 0,
+              WhiteboardCoordinates.finite(panelAnchor) else { return self }
         let next = min(WhiteboardLimits.maxZoom, max(WhiteboardLimits.minZoom, zoom * factor))
-        guard next != zoom, zoom > 0 else { return self }
+        guard next != zoom, next.isFinite, next > 0 else { return self }
         let board = boardPoint(fromPanel: panelAnchor)
+        let originX = board.x - panelAnchor.x / next
+        let originY = board.y - panelAnchor.y / next
+        guard originX.isFinite, originY.isFinite else { return self }
         return WhiteboardCamera(
-            originX: board.x - panelAnchor.x / next,
-            originY: board.y - panelAnchor.y / next,
+            originX: originX,
+            originY: originY,
             zoom: next)
     }
 }
@@ -255,9 +260,10 @@ public struct WhiteboardLabelPlacement: Equatable, Sendable {
     private static func insideScore(_ rect: WhiteboardRect, display: WhiteboardRect) -> Int {
         if display.contains(rect) { return 1_000 }
         let area = rect.width * rect.height
-        guard area > 0 else { return 0 }
+        guard area.isFinite, area > 0 else { return 0 }
         let overlap = rect.intersection(display)
         let fraction = (overlap.width * overlap.height) / area
+        guard fraction.isFinite else { return 0 }
         return Int((min(1, max(0, fraction)) * 999).rounded(.down))
     }
 
@@ -296,8 +302,12 @@ public struct WhiteboardLabelPlacement: Equatable, Sendable {
     }
 
     private static func clamp(_ rect: WhiteboardRect, to display: WhiteboardRect) -> WhiteboardRect {
-        let width = min(max(rect.width, 0), display.width)
-        let height = min(max(rect.height, 0), display.height)
+        let safeDisplayW = display.width.isFinite ? max(0, display.width) : 0
+        let safeDisplayH = display.height.isFinite ? max(0, display.height) : 0
+        let rawW = rect.width.isFinite ? rect.width : 0
+        let rawH = rect.height.isFinite ? rect.height : 0
+        let width = min(max(rawW, 0), safeDisplayW)
+        let height = min(max(rawH, 0), safeDisplayH)
         var x = rect.x.isFinite ? rect.x : display.x
         var y = rect.y.isFinite ? rect.y : display.y
         if x < display.x { x = display.x }
@@ -309,7 +319,5 @@ public struct WhiteboardLabelPlacement: Equatable, Sendable {
 }
 
 public func whiteboardDistance(_ a: WhiteboardPoint, _ b: WhiteboardPoint) -> Double {
-    let dx = a.x - b.x
-    let dy = a.y - b.y
-    return (dx * dx + dy * dy).squareRoot()
+    hypot(a.x - b.x, a.y - b.y)
 }

@@ -14,6 +14,8 @@ import ZeusObjCGuard
 final class WakeWordListener: @unchecked Sendable {
     /// Called once per wake phrase, on an arbitrary thread.
     var onWake: (@Sendable (String) -> Void)?
+    /// Called if the underlying audio engine stops due to an audio route/configuration change.
+    var onInterrupted: (@Sendable () -> Void)?
 
     private let engine = AVAudioEngine()
     private let recognizer: SFSpeechRecognizer?
@@ -29,6 +31,7 @@ final class WakeWordListener: @unchecked Sendable {
     private var fired = false
     private var unavailableLogged = false
     private var closingAt: Date?
+    private var configObserver: NSObjectProtocol?
     // Measurements for the log.
     private(set) var audioSeconds = 0.0
     private(set) var recognizingSeconds = 0.0
@@ -82,8 +85,12 @@ final class WakeWordListener: @unchecked Sendable {
             }
             self.engine.prepare()
         }
-        if invalidFormat { throw SpeechInput.InputError.recognizerUnavailable }
+        if invalidFormat {
+            _ = ZeusCatchObjCException { self.engine.inputNode.removeTap(onBus: 0) }
+            throw SpeechInput.InputError.recognizerUnavailable
+        }
         if let setupException {
+            _ = ZeusCatchObjCException { self.engine.inputNode.removeTap(onBus: 0) }
             VoiceLog.log("audio", "wake start setup raised ObjC exception: \(setupException)")
             throw SpeechInput.InputError.inputUnavailable
         }
@@ -91,19 +98,44 @@ final class WakeWordListener: @unchecked Sendable {
         let startException = ZeusCatchObjCException {
             do { try self.engine.start() } catch { swiftError = error }
         }
-        if let swiftError { throw swiftError }
+        if let swiftError {
+            _ = ZeusCatchObjCException { self.engine.inputNode.removeTap(onBus: 0) }
+            throw swiftError
+        }
         if let startException {
+            _ = ZeusCatchObjCException { self.engine.inputNode.removeTap(onBus: 0) }
             VoiceLog.log("audio", "wake engine.start raised ObjC exception: \(startException)")
             throw SpeechInput.InputError.inputUnavailable
         }
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            VoiceLog.log("audio", "wake engine configuration changed; requesting restart")
+            self.onInterrupted?()
+        }
+        let previous = lock.withLock { () -> NSObjectProtocol? in
+            let prev = configObserver
+            configObserver = observer
+            return prev
+        }
+        if let previous { NotificationCenter.default.removeObserver(previous) }
     }
 
     func stop() {
+        let observer = lock.withLock { () -> NSObjectProtocol? in
+            defer { configObserver = nil }
+            return configObserver
+        }
+        if let observer { NotificationCenter.default.removeObserver(observer) }
         _ = ZeusCatchObjCException {
             if self.engine.isRunning {
                 self.engine.stop()
-                self.engine.inputNode.removeTap(onBus: 0)
             }
+            // Always remove tap even if audio route change stopped the engine.
+            self.engine.inputNode.removeTap(onBus: 0)
         }
         let (request, task) = lock.withLock { () -> (SFSpeechAudioBufferRecognitionRequest?, SFSpeechRecognitionTask?) in
             defer { endWindowLocked() }
@@ -134,6 +166,7 @@ final class WakeWordListener: @unchecked Sendable {
         var toCancel: (SFSpeechAudioBufferRecognitionRequest?, SFSpeechRecognitionTask?) = (nil, nil)
         var wake: String?
         var toEnd: SFSpeechAudioBufferRecognitionRequest?
+        var toStart: (recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest, generation: Int)?
         lock.lock()
         audioSeconds += seconds
         let speaking = vad.feed(rms: rms, seconds: seconds)
@@ -152,7 +185,7 @@ final class WakeWordListener: @unchecked Sendable {
                 }
             } else if let spotted {
                 // Speech after the wake phrase went quiet: end the audio and let the recogniser
-                // deliver its final result, which carries the last words ("open" → "open
+                // deliver its final result, which carries the last words ("open" -> "open
                 // Calculator"). The final result, or the 2 s closing fallback above, fires the wake;
                 // acting on the settled partial here clipped requests.
                 let settled = now.timeIntervalSince(spotted.changedAt) > 0.8 && vad.silence > 0.5
@@ -176,20 +209,34 @@ final class WakeWordListener: @unchecked Sendable {
                     prerollSeconds -= Double(first.frameLength) / first.format.sampleRate
                 }
             }
-            if speaking, !fired { beginWindowLocked() }
+            if speaking, !fired { toStart = prepareWindowLocked() }
         }
         lock.unlock()
+
+        // Start recognition outside `lock` so synchronous recognizer callbacks cannot self-deadlock.
+        if let pending = toStart {
+            let created = pending.recognizer.recognitionTask(with: pending.request) { [weak self] result, error in
+                self?.recognized(result, error: error, generation: pending.generation)
+            }
+            let stale: Bool = lock.withLock {
+                guard self.generation == pending.generation else { return true }
+                self.task = created
+                return false
+            }
+            if stale { created.cancel() }
+        }
+
         toEnd?.endAudio()
         toCancel.0?.endAudio()
         toCancel.1?.cancel()
         if let wake { onWake?(wake) }
     }
 
-    /// Starts a recognition window with the buffered pre-roll. Called with the lock held.
-    private func beginWindowLocked() {
+    /// Prepares a recognition request with buffered pre-roll under `lock`; caller launches the task outside `lock`.
+    private func prepareWindowLocked() -> (recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest, generation: Int)? {
         guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             if !unavailableLogged { unavailableLogged = true; VoiceLog.log("error", "wake recogniser unavailable (locale \(localeIdentifier))") }
-            return
+            return nil
         }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
@@ -204,9 +251,7 @@ final class WakeWordListener: @unchecked Sendable {
         self.request = request
         windowStarted = Date()
         spotted = nil
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            self?.recognized(result, error: error, generation: current)
-        }
+        return (recognizer, request, current)
     }
 
     private func endWindowLocked() {

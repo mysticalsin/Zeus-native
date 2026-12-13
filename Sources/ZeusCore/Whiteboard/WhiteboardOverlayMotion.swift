@@ -53,9 +53,9 @@ public enum WhiteboardMotion {
     /// and leaves a cue that has not started at zero, so order stays without a traveling stroke.
     public static func fraction(nowMs: Double, cue: WhiteboardCue, reduceMotion: Bool) -> Double {
         guard nowMs.isFinite, cue.atMs.isFinite, cue.durationMs.isFinite else { return 1 }
+        if reduceMotion { return nowMs < cue.atMs ? 0 : 1 }
         let duration = max(cue.durationMs, 1)
         let raw = min(1, max(0, (nowMs - cue.atMs) / duration))
-        if reduceMotion { return raw <= 0 ? 0 : 1 }
         return cue.easing.apply(raw)
     }
 
@@ -67,10 +67,11 @@ public enum WhiteboardMotion {
         var total = 0.0
         var lengths = [0.0]
         for index in 1..<points.count {
-            total += whiteboardDistance(points[index - 1], points[index])
+            let d = whiteboardDistance(points[index - 1], points[index])
+            total += d.isFinite ? d : 0
             lengths.append(total)
         }
-        guard total > 0 else { return [first] }
+        guard total.isFinite, total > 0 else { return [first] }
         let target = total * min(1, max(0, fraction))
         var segment = 1
         while segment < lengths.count && lengths[segment] < target { segment += 1 }
@@ -97,7 +98,8 @@ public enum WhiteboardMotion {
 /// The sequence is a pure function of `seed` so a redraw never crawls.
 public enum WhiteboardSketch {
     public static func stroke(_ points: [WhiteboardPoint], seed: UInt64, roughness: Double, weight: Double) -> [WhiteboardPoint] {
-        guard points.count >= 2, roughness > 0 else { return points }
+        guard points.count >= 2, roughness.isFinite, weight.isFinite, roughness > 0 else { return points }
+        guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return points }
         let clampedRoughness = min(1.0, max(0.0, roughness))
         let weightScale = max(0.8, min(1.6, weight / 2.6))
         let amplitude = min(6.5, clampedRoughness * 3.4 * weightScale)
@@ -111,10 +113,14 @@ public enum WhiteboardSketch {
 
         var totalLength = 0.0
         for index in 1..<points.count {
-            totalLength += whiteboardDistance(points[index - 1], points[index])
+            let d = whiteboardDistance(points[index - 1], points[index])
+            guard d.isFinite else { return points }
+            totalLength += d
         }
+        guard totalLength.isFinite else { return points }
         let maxSegments = Double(max(16, WhiteboardLimits.points - points.count - 4))
         let step = max(8.0, totalLength / maxSegments)
+        guard step.isFinite, step > 0 else { return points }
         var samples: [WhiteboardPoint] = []
         let endpointDrift = min(1.6, clampedRoughness * 1.65)
         let closed = points.count >= 4 && whiteboardDistance(points[0], points[points.count - 1]) < 2.0
@@ -123,7 +129,7 @@ public enum WhiteboardSketch {
             let a = points[index - 1]
             let b = points[index]
             let length = whiteboardDistance(a, b)
-            guard length > 0.001 else {
+            guard length.isFinite, length > 0.001 else {
                 if samples.isEmpty { samples.append(a) }
                 continue
             }
@@ -153,7 +159,9 @@ public enum WhiteboardSketch {
                 x: p0.x + (p3.x - p0.x) * 0.68 + normalX * (bowMid - bowSkew),
                 y: p0.y + (p3.y - p0.y) * 0.68 + normalY * (bowMid - bowSkew))
 
-            let count = max(2, Int((length / step).rounded(.up)))
+            let rawCount = (length / step).rounded(.up)
+            guard rawCount.isFinite else { continue }
+            let count = Int(min(Double(WhiteboardLimits.points), max(2.0, rawCount)))
             if samples.isEmpty { samples.append(p0) }
             for sample in 1...count {
                 let t = Double(sample) / Double(count)
@@ -416,8 +424,10 @@ public enum WhiteboardHandDrawn {
         spacing: Double = 10.5,
         roughness: Double = 0.45
     ) -> [(WhiteboardPoint, WhiteboardPoint)] {
+        guard rect.x.isFinite, rect.y.isFinite, rect.width.isFinite, rect.height.isFinite,
+              spacing.isFinite, roughness.isFinite else { return [] }
         let inset = rect.insetBy(dx: 3.0, dy: 3.0)
-        guard inset.width > 4, inset.height > 4 else { return [] }
+        guard inset.width.isFinite, inset.height.isFinite, inset.width > 4, inset.height > 4 else { return [] }
         let clamped = min(1.0, max(0.0, roughness))
         let step = max(6.5, spacing)
         let angle = -41.0 * .pi / 180.0 + WhiteboardSketch.unit(seed, 113) * 0.07 * clamped
@@ -429,8 +439,11 @@ public enum WhiteboardHandDrawn {
         let cy = inset.midY
         let diag = hypot(inset.width, inset.height) * 0.55
         let halfSpan = abs(normX) * (inset.width / 2) + abs(normY) * (inset.height / 2)
+        guard cx.isFinite, cy.isFinite, diag.isFinite, halfSpan.isFinite, halfSpan > 0 else { return [] }
         let maxLines = 44
-        let count = min(maxLines, max(1, Int((halfSpan * 2 / step).rounded(.down))))
+        let rawLines = (halfSpan * 2 / step).rounded(.down)
+        guard rawLines.isFinite else { return [] }
+        let count = Int(min(Double(maxLines), max(1.0, rawLines)))
         let effectiveStep = (halfSpan * 2) / Double(count + 1)
 
         var lines: [(WhiteboardPoint, WhiteboardPoint)] = []

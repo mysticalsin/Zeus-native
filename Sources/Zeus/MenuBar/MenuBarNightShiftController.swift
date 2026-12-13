@@ -75,7 +75,7 @@ final class MenuBarNightShiftController: NSObject {
             }
             observers.append(token)
         }
-        timer = MenuBarNightShiftClock.repeating(every: MenuBarNightShift.refreshInterval) { [weak self] in
+        timer = MenuBarClock.repeating(every: MenuBarNightShift.refreshInterval) { [weak self] in
             self?.publish()
         }
     }
@@ -177,19 +177,5 @@ enum MenuBarNightShiftProbe {
               let method = class_getInstanceMethod(cls, selector),
               let encoding = method_getTypeEncoding(method) else { return nil }
         return String(cString: encoding)
-    }
-}
-
-/// Timers are system callbacks. This one is created in nonisolated code and only hops to the
-/// main actor, so the system does not call a closure written inside a main-actor type.
-enum MenuBarNightShiftClock {
-    nonisolated static func repeating(every interval: TimeInterval,
-                                      _ tick: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: interval, repeats: true) { _ in
-            MainActor.assumeIsolated { tick() }
-        }
-        timer.tolerance = interval / 4
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
     }
 }

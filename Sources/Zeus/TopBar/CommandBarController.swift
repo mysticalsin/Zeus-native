@@ -44,6 +44,8 @@ final class CommandBarController {
     @ObservationIgnored private var metadataObserver: NSObjectProtocol?
     @ObservationIgnored private var frontAppPID: pid_t = 0
     @ObservationIgnored private var menuElementsByID: [String: AXUIElement] = [:]
+    @ObservationIgnored private var menuScanGeneration: UInt64 = 0
+    @ObservationIgnored private var menuScanTask: Task<Void, Never>?
     @ObservationIgnored private var cachedApps: [CommandBarEngine.Item]?
     @ObservationIgnored private var loadingApps = false
 
@@ -90,6 +92,9 @@ final class CommandBarController {
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         panel?.orderOut(nil)
+        menuScanGeneration &+= 1
+        menuScanTask?.cancel()
+        menuScanTask = nil
         menuElementsByID.removeAll()
     }
 
@@ -485,7 +490,7 @@ final class CommandBarController {
                 category: .clipboard,
                 title: entry.preview,
                 subtitle: entry.sourceApp ?? "Clipboard",
-                keywords: entry.text,
+                keywords: String(entry.text.prefix(512)),
                 symbol: "doc.on.clipboard",
                 payload: entry.text
             )
@@ -524,11 +529,26 @@ final class CommandBarController {
                 payload: script.id.uuidString
             )
         })
-        if AccessibilityGate.trusted, frontAppPID > 0, frontAppPID != ProcessInfo.processInfo.processIdentifier {
-            let menus = readFrontAppMenuItems(pid: frontAppPID)
-            items.append(contentsOf: menus)
-        }
         baseItems = items
+        menuElementsByID.removeAll()
+        menuScanGeneration &+= 1
+        menuScanTask?.cancel()
+        menuScanTask = nil
+        if AccessibilityGate.trusted, frontAppPID > 0, frontAppPID != ProcessInfo.processInfo.processIdentifier {
+            let pid = frontAppPID
+            let gen = menuScanGeneration
+            menuScanTask = Task.detached(priority: .userInitiated) { [weak self] in
+                let found = Self.readFrontAppMenuItemsOffMain(pid: pid)
+                await MainActor.run {
+                    guard let self, self.menuScanGeneration == gen, self.isVisible else { return }
+                    for entry in found {
+                        self.menuElementsByID[entry.item.id] = entry.element.raw
+                    }
+                    self.baseItems.append(contentsOf: found.map(\.item))
+                    self.refreshResults()
+                }
+            }
+        }
     }
 
     private static func openWindowItems() -> [CommandBarEngine.Item] {
@@ -685,39 +705,46 @@ final class CommandBarController {
         metadataObserver = nil
     }
 
-    private func readFrontAppMenuItems(pid: pid_t) -> [CommandBarEngine.Item] {
-        menuElementsByID.removeAll()
+    private struct SendableAXMenuElement: @unchecked Sendable {
+        let raw: AXUIElement
+    }
+
+    private nonisolated static func readFrontAppMenuItemsOffMain(pid: pid_t) -> [(item: CommandBarEngine.Item, element: SendableAXMenuElement)] {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.2)
         var rawBar: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &rawBar) == .success,
               let bar = rawBar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
         let menuBar = bar as! AXUIElement // swiftlint:disable:this force_cast
-        var collected: [CommandBarEngine.Item] = []
-        collectMenuChildren(of: menuBar, trail: [], into: &collected, budget: 80)
+        var rawChildren: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &rawChildren) == .success,
+              let rootChildren = rawChildren as? [AXUIElement] else { return [] }
+        var collected: [(item: CommandBarEngine.Item, element: SendableAXMenuElement)] = []
+        collectMenuChildren(rootChildren, trail: [], into: &collected, budget: 80)
         return collected
     }
 
-    private func collectMenuChildren(of element: AXUIElement, trail: [String], into out: inout [CommandBarEngine.Item], budget: Int) {
+    private nonisolated static func collectMenuChildren(
+        _ children: [AXUIElement],
+        trail: [String],
+        into out: inout [(item: CommandBarEngine.Item, element: SendableAXMenuElement)],
+        budget: Int
+    ) {
         guard out.count < budget, trail.count <= 3 else { return }
-        var rawChildren: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &rawChildren) == .success,
-              let children = rawChildren as? [AXUIElement] else { return }
         for child in children {
             if out.count >= budget { break }
             var rawTitle: CFTypeRef?
             let title = (AXUIElementCopyAttributeValue(child, kAXTitleAttribute as CFString, &rawTitle) == .success
                 ? rawTitle as? String : nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             var rawSub: CFTypeRef?
-            let hasSubmenu = AXUIElementCopyAttributeValue(child, kAXChildrenAttribute as CFString, &rawSub) == .success
-                && ((rawSub as? [AXUIElement])?.isEmpty == false)
-            if hasSubmenu {
+            let subChildren = (AXUIElementCopyAttributeValue(child, kAXChildrenAttribute as CFString, &rawSub) == .success
+                ? rawSub as? [AXUIElement] : nil) ?? []
+            if !subChildren.isEmpty {
                 let nextTrail = title.isEmpty ? trail : trail + [title]
-                collectMenuChildren(of: child, trail: nextTrail, into: &out, budget: budget)
+                collectMenuChildren(subChildren, trail: nextTrail, into: &out, budget: budget)
             } else if !title.isEmpty, !trail.isEmpty {
                 let id = "menu:\(out.count):\(title)"
-                menuElementsByID[id] = child
-                out.append(CommandBarEngine.Item(
+                let item = CommandBarEngine.Item(
                     id: id,
                     category: .menuItem,
                     title: title,
@@ -725,7 +752,8 @@ final class CommandBarController {
                     keywords: trail.joined(separator: " "),
                     symbol: "menubar.rectangle",
                     payload: id
-                ))
+                )
+                out.append((item, SendableAXMenuElement(raw: child)))
             }
         }
     }

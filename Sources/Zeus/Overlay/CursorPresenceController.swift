@@ -157,11 +157,12 @@ enum CaretLocator {
     static func currentCaretRect() -> CGRect? {
         guard AXIsProcessTrusted() else { return nil }
         let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, 0.05)
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
               let focused = focusedRef else { return nil }
         let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.12)
+        AXUIElementSetMessagingTimeout(element, 0.05)
         var rangeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
               let rangeValue = rangeRef else { return nil }
@@ -172,12 +173,9 @@ enum CaretLocator {
         guard CFGetTypeID(boundsValue) == AXValueGetTypeID() else { return nil }
         var rect = CGRect.zero
         let boxed = boundsValue as! AXValue
-        guard AXValueGetValue(boxed, .cgRect, &rect) else { return nil }
-        // AX bounds are in top-left-origin (Quartz display) coordinates, relative to the main
-        // screen's top edge; AppKit's own coordinate space has the *main* screen's bottom-left
-        // as (0, 0). The flip below is exact on the main screen and a reasonable best-effort
-        // approximation on a secondary display -- either way this is only used to avoid covering
-        // a caret by a margin, not a correctness-critical calculation.
+        guard AXValueGetValue(boxed, .cgRect, &rect),
+              rect.origin.x.isFinite, rect.origin.y.isFinite,
+              rect.size.width.isFinite, rect.size.height.isFinite else { return nil }
         let mainHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 0
         let flippedY = mainHeight - rect.origin.y - rect.height
         return CGRect(x: rect.origin.x, y: flippedY, width: max(rect.width, 1), height: max(rect.height, 1))

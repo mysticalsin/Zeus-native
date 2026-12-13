@@ -193,27 +193,6 @@ struct ShortcutRecorderRow: View {
     }
 }
 
-/// Where the shortcuts get their keys: Accessibility or Input Monitoring.
-struct KeyAccessRow: View {
-    var body: some View {
-        GSRow(symbol: "lock.shield", title: "Keys from other apps",
-              text: KeyListenAccess.granted
-                ? "Zeus can see your shortcuts in every app."
-                : "Zeus can only see shortcuts while its own windows are in front. Allow Input Monitoring or Accessibility.") {
-            HStack(spacing: 10) {
-                GSStatus(ok: KeyListenAccess.granted,
-                         text: KeyListenAccess.granted ? (KeyListenAccess.accessibility ? "Accessibility on" : "Input Monitoring on") : "Not allowed")
-                if !KeyListenAccess.granted {
-                    Button("Input Monitoring") { KeyListenAccess.requestInputMonitoring() }.buttonStyle(GSButtonStyle(prominent: true))
-                    Button("Accessibility") {
-                        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-                    }.buttonStyle(GSButtonStyle())
-                }
-            }
-        }
-    }
-}
-
 /// "More" menu for a shortcut: Turn off (when allowed) and Reset to the default. Snapshots draw the
 /// glyph only, since offscreen renders cannot draw AppKit-backed menus.
 struct ShortcutOptionsMenu: View {

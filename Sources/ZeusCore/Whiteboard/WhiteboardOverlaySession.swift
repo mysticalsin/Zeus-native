@@ -158,6 +158,8 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     /// True after mouse-down on empty glass and before the pointer travels or the button lifts.
     public var hasLatentEmptyPress: Bool { latentPress != nil }
+    /// True while dragging a selected mark on the board.
+    public var isMovingSelection: Bool { movingSelection }
 
     public mutating func cancelLatentEmptyPress() {
         latentPress = nil
@@ -221,10 +223,25 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
         setPlayhead(ms: playheadMs + delta)
     }
 
+    /// Prunes already-completed reveal/pulse/fade cues so multi-turn explanations never hit the 128-cue cap.
+    public mutating func pruneCompletedCues() {
+        let now = playheadMs
+        let reduced = reduceMotion
+        let liveIDs = Set(marks.map(\.id))
+        cues.removeAll { cue in
+            if !liveIDs.contains(cue.markID) { return true }
+            if cue.kind == .move { return false }
+            let endMs = reduced ? (cue.atMs + 16) : (cue.atMs + cue.durationMs + 48)
+            return now > endMs
+        }
+    }
+
     @discardableResult
     public mutating func addCue(_ cue: WhiteboardCue) -> Bool {
         guard validID(cue.id), validID(cue.markID), cue.atMs.isFinite, cue.durationMs.isFinite,
-              cue.durationMs > 0, cue.durationMs <= 60_000, cues.count < 128 else { return false }
+              cue.durationMs > 0, cue.durationMs <= 60_000 else { return false }
+        if cues.count >= 128 { pruneCompletedCues() }
+        guard cues.count < 128 else { return false }
         if let from = cue.from, !WhiteboardCoordinates.finite(from) { return false }
         if let to = cue.to, !WhiteboardCoordinates.finite(to) { return false }
         cues.append(cue)
@@ -256,6 +273,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     public func hit(panel point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
                     editorBounds: WhiteboardRect? = nil, visible: WhiteboardRect? = nil) -> WhiteboardHit {
+        guard WhiteboardCoordinates.finite(point) else { return .none }
         let chip = chipLayout(panelSize: panelSize, tools: tools, visible: visible)
         if let button = chip.hit(point) { return .chip(button) }
         if let editorBounds, editorBounds.contains(point), let id = editingID {
@@ -305,7 +323,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
 
     public mutating func pointerDown(at point: WhiteboardPoint, panelSize: WhiteboardSize, tools: WhiteboardToolRegistry,
                                     editorBounds: WhiteboardRect? = nil, visible: WhiteboardRect? = nil) {
-        guard isOpen else { return }
+        guard isOpen, WhiteboardCoordinates.finite(point) else { return }
         switch hit(panel: point, panelSize: panelSize, tools: tools, editorBounds: editorBounds, visible: visible) {
         case .chip(let id):
             latentPress = nil
@@ -319,7 +337,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     }
 
     public mutating func pointerMove(to point: WhiteboardPoint, tools: WhiteboardToolRegistry) {
-        guard isOpen else { return }
+        guard isOpen, WhiteboardCoordinates.finite(point) else { return }
         if let start = latentPress {
             guard whiteboardDistance(start, point) >= WhiteboardChromePolicy.emptyGlassDrawDistance else { return }
             latentPress = nil
@@ -327,6 +345,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             beginGesture(at: start, tool: slot, hits: [])
         }
         let board = camera.boardPoint(fromPanel: point)
+        guard WhiteboardCoordinates.finite(board) else { return }
         if movingSelection {
             let delta = WhiteboardPoint(x: board.x - moveAnchor.x, y: board.y - moveAnchor.y)
             moveAnchor = board
@@ -346,7 +365,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     }
 
     public mutating func pointerUp(at point: WhiteboardPoint, tools: WhiteboardToolRegistry) {
-        guard isOpen else { return }
+        guard isOpen, WhiteboardCoordinates.finite(point) else { return }
         if let start = latentPress {
             latentPress = nil
             if let toolID = armedToolID, let slot = tools.slot(toolID), slot.placesOnClick, slot.capturesEmptyGlass {
@@ -356,6 +375,7 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
             }
         }
         let board = camera.boardPoint(fromPanel: point)
+        guard WhiteboardCoordinates.finite(board) else { return }
         if movingSelection {
             movingSelection = false
             undoArmed = false
@@ -379,9 +399,9 @@ public struct WhiteboardOverlaySession: Equatable, Sendable {
     }
 
     public mutating func zoom(by factor: Double, around panelPoint: WhiteboardPoint) {
-        guard isOpen, factor.isFinite, factor > 0 else { return }
+        guard isOpen, factor.isFinite, factor > 0, WhiteboardCoordinates.finite(panelPoint) else { return }
         let next = camera.zoomed(by: factor, around: panelPoint)
-        guard next != camera else { return }
+        guard next != camera, next.originX.isFinite, next.originY.isFinite, next.zoom.isFinite else { return }
         if !cameraUndoOpen {
             pushUndo()
             cameraUndoOpen = true

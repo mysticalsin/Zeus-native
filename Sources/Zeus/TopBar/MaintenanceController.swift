@@ -222,8 +222,34 @@ final class MaintenanceController {
         return sendSignal(SIGKILL, toPortPID: pid, verb: "force kill")
     }
 
+    private static func verifyLiveProcessSafeToStop(pid: Int32, expectedName: String) -> Bool {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: expectedName, ownPID: ownPID) else {
+            return false
+        }
+        var buffer = [CChar](repeating: 0, count: 4096)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return false }
+        let livePath = String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        let liveName = (livePath as NSString).lastPathComponent
+        guard !liveName.isEmpty,
+              MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: liveName, ownPID: ownPID) else {
+            return false
+        }
+        let expectedLower = expectedName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let liveLower = liveName.lowercased()
+        if !expectedLower.isEmpty && !expectedLower.hasPrefix("pid ") {
+            // lsof truncates process names to 15 chars, so allow prefix match in either direction.
+            guard liveLower == expectedLower || liveLower.hasPrefix(expectedLower) || expectedLower.hasPrefix(liveLower) else {
+                return false
+            }
+        }
+        return true
+    }
+
     private func sendSignal(_ sig: Int32, toPortPID pid: Int32, verb: String) -> Bool {
-        guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop else {
+        guard let item = ports.first(where: { $0.pid == pid }), item.canSafelyStop,
+              Self.verifyLiveProcessSafeToStop(pid: pid, expectedName: item.processName) else {
             lastStatus = "Cannot safely \(verb) PID \(pid)."
             return false
         }
@@ -260,8 +286,7 @@ final class MaintenanceController {
     @discardableResult
     func stopProcess(pid: Int32, name: String? = nil) -> Bool {
         let resolvedName = name ?? runningProcesses.first(where: { $0.pid == pid })?.name ?? "PID \(pid)"
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        guard MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: resolvedName, ownPID: ownPID) else {
+        guard Self.verifyLiveProcessSafeToStop(pid: pid, expectedName: resolvedName) else {
             lastStatus = "Protected system process \(resolvedName) (PID \(pid)) cannot be stopped."
             return false
         }
@@ -280,8 +305,7 @@ final class MaintenanceController {
     @discardableResult
     func forceKillProcess(pid: Int32, name: String? = nil) -> Bool {
         let resolvedName = name ?? runningProcesses.first(where: { $0.pid == pid })?.name ?? "PID \(pid)"
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        guard MaintenanceModels.RunningProcessItem.canSafelyStop(pid: pid, name: resolvedName, ownPID: ownPID) else {
+        guard Self.verifyLiveProcessSafeToStop(pid: pid, expectedName: resolvedName) else {
             lastStatus = "Protected system process \(resolvedName) (PID \(pid)) cannot be force killed."
             return false
         }
@@ -293,6 +317,10 @@ final class MaintenanceController {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else {
             lastStatus = "Cancelled force kill for \(resolvedName)."
+            return false
+        }
+        guard Self.verifyLiveProcessSafeToStop(pid: pid, expectedName: resolvedName) else {
+            lastStatus = "Process \(resolvedName) (PID \(pid)) exited or changed before force kill."
             return false
         }
         if Darwin.kill(pid, SIGKILL) != 0 {
@@ -518,6 +546,32 @@ final class MaintenanceController {
 
     // MARK: #57 Unified App Updates (App Store, Homebrew, Sparkle, GitHub Releases)
 
+    private nonisolated static let maxUpdateResponseBytes = 2 * 1024 * 1024
+
+    private nonisolated static func fetchBoundedData(
+        session: URLSession,
+        request: URLRequest,
+        maxBytes: Int = maxUpdateResponseBytes
+    ) async -> Data? {
+        guard let (bytes, response) = try? await session.bytes(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else { return nil }
+        if http.expectedContentLength > Int64(maxBytes) { return nil }
+        var data = Data()
+        if http.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(http.expectedContentLength), maxBytes))
+        }
+        do {
+            for try await byte in bytes {
+                if data.count >= maxBytes { return nil }
+                data.append(byte)
+            }
+        } catch {
+            return nil
+        }
+        return data
+    }
+
     func checkInstalledAppUpdates(preservingStatus: String? = nil) {
         updatesGeneration &+= 1
         let gen = updatesGeneration
@@ -540,8 +594,7 @@ final class MaintenanceController {
                           !ExpiringLinkPolicy.isDisallowedMetadataHost(host) else { continue }
                     var req = URLRequest(url: url, timeoutInterval: 6)
                     req.cachePolicy = .reloadIgnoringLocalCacheData
-                    guard let (data, response) = try? await session.data(for: req),
-                          let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                    guard let data = await Self.fetchBoundedData(session: session, request: req),
                           let xml = String(data: data, encoding: .utf8),
                           let latest = MaintenanceModels.parseSparkleAppcast(xml: xml),
                           MaintenanceModels.isNewerVersion(latest.version, than: app.version) else { continue }
@@ -566,8 +619,7 @@ final class MaintenanceController {
                     req.cachePolicy = .reloadIgnoringLocalCacheData
                     req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
                     req.setValue("Zeus-macOS", forHTTPHeaderField: "User-Agent")
-                    guard let (data, response) = try? await session.data(for: req),
-                          let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                    guard let data = await Self.fetchBoundedData(session: session, request: req),
                           let notice = MaintenanceModels.parseGitHubReleaseJSON(
                               data,
                               repo: repo,
@@ -733,13 +785,19 @@ final class MaintenanceController {
 
     func trashCleanerPaths(_ paths: Set<String>) {
         guard !paths.isEmpty else { return }
+        let discovered = Set(cleanerCandidates.map(\.path))
+        let allowed = paths.intersection(discovered)
+        guard !allowed.isEmpty else {
+            lastStatus = "No scanned cleaner items selected."
+            return
+        }
         let home = NSHomeDirectory()
         let fm = FileManager.default
         var moved = 0
         var reclaimed: UInt64 = 0
         let sizeByPath = Dictionary(uniqueKeysWithValues: cleanerCandidates.map { ($0.path, $0.bytes) })
         var trashed: Set<String> = []
-        for path in paths {
+        for path in allowed {
             guard Self.isSafeUserTrashTarget(path: path, home: home, allowTelegramDownloads: false) else { continue }
             if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
                 moved += 1
@@ -853,13 +911,19 @@ final class MaintenanceController {
 
     func trashMessagingPaths(_ paths: Set<String>) {
         guard !paths.isEmpty else { return }
+        let discovered = Set(messagingDownloads.map(\.path))
+        let allowed = paths.intersection(discovered)
+        guard !allowed.isEmpty else {
+            lastStatus = "No scanned messaging attachments selected."
+            return
+        }
         let home = NSHomeDirectory()
         let fm = FileManager.default
         var moved = 0
         var reclaimed: UInt64 = 0
         let sizeByPath = Dictionary(uniqueKeysWithValues: messagingDownloads.map { ($0.path, $0.bytes) })
         var trashed: Set<String> = []
-        for path in paths {
+        for path in allowed {
             guard Self.isSafeUserTrashTarget(path: path, home: home, allowTelegramDownloads: true) else { continue }
             if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
                 moved += 1
@@ -1007,14 +1071,69 @@ final class MaintenanceController {
         guard appURL.pathExtension.lowercased() == "app" else {
             return "Only .app bundles can be uninstalled."
         }
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: appURL.path),
-           let ftype = attrs[.type] as? FileAttributeType,
-           ftype == .typeSymbolicLink {
+        var leafStat = stat()
+        if lstat(appURL.path, &leafStat) == 0, (leafStat.st_mode & S_IFMT) == S_IFLNK {
             return "Symbolic links cannot be uninstalled directly."
         }
-        let standardized = appURL.resolvingSymlinksInPath().standardizedFileURL.path
-        if standardized.hasPrefix("/System/") || standardized == "/System" {
-            return "System apps cannot be uninstalled."
+        let standardizedRaw = appURL.standardizedFileURL.path
+        let resolved = appURL.resolvingSymlinksInPath().standardizedFileURL.path
+        for candidate in [standardizedRaw, resolved] {
+            let lower = candidate.lowercased()
+            if lower == "/system" || lower.hasPrefix("/system/") {
+                return "System apps cannot be uninstalled."
+            }
+            if lower == "/library" || lower.hasPrefix("/library/") {
+                return "Library apps cannot be uninstalled."
+            }
+        }
+        let rawUserApps = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Applications", isDirectory: true)
+            .standardizedFileURL
+            .path
+        let resolvedUserApps = URL(fileURLWithPath: rawUserApps)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+            .path
+        let resolvedSystemApps = URL(fileURLWithPath: "/Applications")
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+            .path
+        let allowedRoots: [(raw: String, resolved: String)] = [
+            ("/Applications", resolvedSystemApps),
+            (rawUserApps, resolvedUserApps),
+        ]
+        var matchedPrefix: String?
+        let lowerRaw = standardizedRaw.lowercased()
+        let lowerResolved = resolved.lowercased()
+        for entry in allowedRoots {
+            let lowerEntryResolved = entry.resolved.lowercased()
+            guard lowerResolved.hasPrefix(lowerEntryResolved + "/") else { continue }
+            let lowerEntryRaw = entry.raw.lowercased()
+            if lowerRaw.hasPrefix(lowerEntryRaw + "/") {
+                matchedPrefix = entry.raw
+                break
+            }
+            if lowerRaw.hasPrefix(lowerEntryResolved + "/") {
+                matchedPrefix = entry.resolved
+                break
+            }
+        }
+        guard let prefix = matchedPrefix else {
+            return "Only apps inside /Applications or ~/Applications can be uninstalled."
+        }
+        // Walk every component below the matched Applications root to reject intermediate symlinks.
+        let rel = String(standardizedRaw.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let comps = rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !comps.isEmpty, comps.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            return "Invalid application path."
+        }
+        var walk = prefix
+        for comp in comps {
+            walk = (walk as NSString).appendingPathComponent(comp)
+            var st = stat()
+            if lstat(walk, &st) == 0, (st.st_mode & S_IFMT) == S_IFLNK {
+                return "Symbolic links cannot be uninstalled directly."
+            }
         }
         if let targetID = Bundle(url: appURL)?.bundleIdentifier {
             if targetID.lowercased().hasPrefix("com.apple.") {
@@ -1254,52 +1373,6 @@ final class MaintenanceController {
         return nil
     }
 
-    private final class PipeCollector: @unchecked Sendable {
-        private let lock = NSLock()
-        private let handle: FileHandle
-        private var buffer = Data()
-        private var finished = false
-
-        init(handle: FileHandle) {
-            self.handle = handle
-        }
-
-        func start() {
-            handle.readabilityHandler = { [weak self] _ in
-                self?.readAvailable()
-            }
-        }
-
-        private func readAvailable() {
-            lock.withLock {
-                guard !finished else { return }
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    handle.readabilityHandler = nil
-                } else {
-                    buffer.append(chunk)
-                }
-            }
-        }
-
-        func finish() -> Data {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-                let tail = handle.readDataToEndOfFile()
-                if !tail.isEmpty { buffer.append(tail) }
-                return buffer
-            }
-        }
-
-        func cancel() {
-            lock.withLock {
-                finished = true
-                handle.readabilityHandler = nil
-            }
-        }
-    }
-
     private struct CommandResult: Sendable {
         let data: Data
         let status: Int32
@@ -1311,26 +1384,9 @@ final class MaintenanceController {
     }
 
     private nonisolated static func runCommandResult(_ executable: String, _ arguments: [String]) async -> CommandResult? {
-        guard FileManager.default.isExecutableFile(atPath: executable) else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        let pipe = Pipe()
-        let collector = PipeCollector(handle: pipe.fileHandleForReading)
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        collector.start()
-        return await withCheckedContinuation { continuation in
-            process.terminationHandler = { finished in
-                continuation.resume(returning: CommandResult(data: collector.finish(), status: finished.terminationStatus))
-            }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                collector.cancel()
-                continuation.resume(returning: nil)
-            }
+        guard let out = await TopBarProcessRunner.run(executable: executable, arguments: arguments, captureStdout: true) else {
+            return nil
         }
+        return CommandResult(data: out.data, status: out.status)
     }
 }

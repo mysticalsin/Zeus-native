@@ -274,10 +274,6 @@ final class LockScreenCoordinator: LockScreenControlling {
             } else {
                 stopClockTimer()
                 closePanel()
-                if made {
-                    _ = space.hide()
-                    _ = space.destroy()
-                }
                 let step = !made ? "space.make" : (!attached ? "space.attach" : "space.show")
                 send(.opened(generation, failedStep: step))
             }

@@ -80,26 +80,6 @@ final class UpdateCoordinator {
         maybePresentHUD()
     }
 
-    @MainActor
-    func refreshBadgeSync(offer: UpdateOffer? = nil) {
-        // This write is the newest word on the badge: a feed check still in flight must not overwrite it.
-        let (next, _) = UpdateRefresh.reduce(refreshState, .invalidated)
-        refreshState = next
-        refreshTask?.cancel()
-        refreshTask = nil
-        let current = source.currentVersion()
-        let feedOn = SettingsStore.shared.bool("about.autoUpdate")
-        let fake = defaults.string(forKey: DebugUpdateFake.defaultsKey)
-        badgeState = UpdateBadgeLogic.badgeState(
-            current: current,
-            offer: offer,
-            feedEnabled: feedOn,
-            debugFake: fake,
-            defaults: defaults
-        )
-        onBadgeDidChange?()
-    }
-
     func setDebugFakeVersion(_ version: String?) {
         if let version, !version.isEmpty {
             defaults.set(version, forKey: DebugUpdateFake.defaultsKey)

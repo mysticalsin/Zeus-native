@@ -553,7 +553,8 @@ private struct RecordlySourceSwitcher: View {
         return Button {
             recordly.selectSourceKind(kind)
             if kind == .region {
-                if let topBar = NotchControllerBridge.controller?.topBar {
+                if CGPreflightScreenCaptureAccess(),
+                   let topBar = NotchControllerBridge.controller?.topBar {
                     CaptureEditorController.shared.startAreaRecordingSelection(topBar: topBar)
                 }
             } else {

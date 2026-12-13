@@ -14,24 +14,26 @@ enum MenuBarMeterSampler {
         mach_msg_type_number_t(MemoryLayout<T>.size / MemoryLayout<integer_t>.size)
     }
 
-    struct Memory {
+    struct Memory: Sendable {
         var usedBytes: UInt64
         var totalBytes: UInt64
     }
 
-    struct Battery {
+    struct Battery: Sendable {
         var percent: Int?
         var charging: Bool
         var onBattery: Bool
     }
 
     static func cpuTicks() -> MenuBarCPUTicks? {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         var load = host_cpu_load_info()
         var count = hostInfoCount(host_cpu_load_info.self)
         let result = withUnsafeMutablePointer(to: &count) { countPointer in
             withUnsafeMutablePointer(to: &load) { loadPointer in
                 loadPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
-                    host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, countPointer)
+                    host_statistics(host, HOST_CPU_LOAD_INFO, $0, countPointer)
                 }
             }
         }
@@ -41,12 +43,14 @@ enum MenuBarMeterSampler {
     }
 
     static func memory() -> Memory? {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         var stats = vm_statistics64()
         var count = hostInfoCount(vm_statistics64.self)
         let result = withUnsafeMutablePointer(to: &count) { countPointer in
             withUnsafeMutablePointer(to: &stats) { statsPointer in
                 statsPointer.withMemoryRebound(to: integer_t.self, capacity: Int(countPointer.pointee)) {
-                    host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, countPointer)
+                    host_statistics64(host, HOST_VM_INFO64, $0, countPointer)
                 }
             }
         }
@@ -54,7 +58,7 @@ enum MenuBarMeterSampler {
         // In use: active, wired and compressor pages. The panel also shows the machine's physical total.
         // The counts are in kernel pages. `host_page_size` writes that size into a local. Reading
         // `vm_kernel_page_size` is not concurrency-safe: it is a shared mutable Darwin variable.
-        guard let pageSize = kernelPageSize() else { return nil }
+        guard let pageSize = cachedKernelPageSize else { return nil }
         let counts = MenuBarMemoryCounts(
             activePages: UInt64(stats.active_count),
             wiredPages: UInt64(stats.wire_count),
@@ -65,13 +69,15 @@ enum MenuBarMeterSampler {
         return Memory(usedBytes: used, totalBytes: ProcessInfo.processInfo.physicalMemory)
     }
 
-    /// Kernel page size for the host statistics, captured into a local by `host_page_size`.
+    /// Kernel page size for the host statistics, cached once at first use (invariant for the boot).
     /// A failed or zero read stays nil, so the meter shows memory as unavailable.
-    private static func kernelPageSize() -> UInt64? {
+    private static let cachedKernelPageSize: UInt64? = {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         var size: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &size) == KERN_SUCCESS, size > 0 else { return nil }
+        guard host_page_size(host, &size) == KERN_SUCCESS, size > 0 else { return nil }
         return UInt64(size)
-    }
+    }()
 
     /// The internal battery. A desktop Mac, or a failed read, has no percent.
     static func battery() -> Battery {

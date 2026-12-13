@@ -50,6 +50,8 @@ final class WhiteboardGlassOverlay {
     private var lastSample = Date()
     private var restoredPersistent = false
     private var lastSentDrawTipNil = true
+    private var lastResolvedHit: WhiteboardHit = .none
+    private var lastResolvedPolicy: WhiteboardChromePolicy?
 
     private init() {}
 
@@ -125,6 +127,8 @@ final class WhiteboardGlassOverlay {
         if !keepExisting {
             _ = session.clear(scope: .turn)
             session.setPlayhead(ms: 0)
+        } else {
+            session.pruneCompletedCues()
         }
         session.setReduceMotion(Motion.reduced)
         session.play()
@@ -381,8 +385,10 @@ final class WhiteboardGlassOverlay {
 
     private func wakeClock() {
         lastSample = Date()
-        if let link = displayLink, link.isPaused {
-            link.isPaused = false
+        if let link = displayLink {
+            if link.isPaused { link.isPaused = false }
+        } else if tracker == nil, panel != nil {
+            startClock()
         }
     }
 
@@ -537,8 +543,16 @@ final class WhiteboardGlassOverlay {
             case .mouseMoved:
                 // A move with the button up is not the stroke. A move with the button down
                 // arrives as a drag, so this does not drop a press that is about to travel.
-                if session.hasLatentEmptyPress, NSEvent.pressedMouseButtons & 1 == 0 {
-                    session.cancelLatentEmptyPress()
+                if (NSEvent.pressedMouseButtons & 1) == 0 {
+                    if session.hasLatentEmptyPress {
+                        session.cancelLatentEmptyPress()
+                    }
+                    if session.interaction == .drawing || session.isMovingSelection {
+                        session.pointerUp(at: point, tools: tools)
+                        presentEditorIfNeeded(session, on: panel)
+                        self.session = session
+                        savePersistentMarks()
+                    }
                 }
             default:
                 break
@@ -548,10 +562,22 @@ final class WhiteboardGlassOverlay {
         let liveEditor = editorBounds(session)
         let resolved = resolveHitAndPolicy(at: point, session: session, panelSize: size, editorBounds: liveEditor)
         applyPolicy(resolved.policy, on: panel)
-        if event != nil || session.hasActiveCues || session.interaction != .passive || model.snapshot == nil {
+        let hoverChanged = resolved.hit != lastResolvedHit || resolved.policy != lastResolvedPolicy
+        lastResolvedHit = resolved.hit
+        lastResolvedPolicy = resolved.policy
+        let isMouseMovedOnly = event?.type == .mouseMoved
+        let shouldRefresh = !isMouseMovedOnly
+            || hoverChanged
+            || session.hasActiveCues
+            || session.interaction == .drawing
+            || session.isMovingSelection
+            || model.snapshot == nil
+        if shouldRefresh {
             refresh(pointer: point)
         }
-        updateAccessibility(hit: resolved.hit)
+        if hoverChanged {
+            updateAccessibility(hit: resolved.hit)
+        }
     }
 
     private func tick() {
@@ -565,17 +591,26 @@ final class WhiteboardGlassOverlay {
         } else {
             session.advanceClock(byMs: delta)
         }
+        let pointer = localPoint(NSEvent.mouseLocation, on: panel)
+        if (session.interaction == .drawing || session.isMovingSelection), (NSEvent.pressedMouseButtons & 1) == 0 {
+            session.pointerUp(at: pointer, tools: tools)
+            presentEditorIfNeeded(session, on: panel)
+            savePersistentMarks()
+        }
         session.setReduceMotion(Motion.reduced)
         self.session = session
-        let pointer = localPoint(NSEvent.mouseLocation, on: panel)
         let size = panelSize(panel)
         let liveEditor = editorBounds(session)
         let resolved = resolveHitAndPolicy(at: pointer, session: session, panelSize: size, editorBounds: liveEditor)
         applyPolicy(resolved.policy, on: panel)
+        lastResolvedHit = resolved.hit
+        lastResolvedPolicy = resolved.policy
         refresh(pointer: pointer)
         publishActiveDrawTip(on: panel)
-        if !hasExternal, !session.hasActiveCues, session.interaction == .passive {
+        if !hasExternal, !session.hasActiveCues, session.interaction != .drawing, !session.isMovingSelection {
             displayLink?.isPaused = true
+            tracker?.invalidate()
+            tracker = nil
         }
     }
 
@@ -737,9 +772,9 @@ final class WhiteboardGlassOverlay {
                                         visible: visible, editorBounds: editor)
         let hideToolbar = isExplanationToolbarHidden(session)
         let banner = computeBannerLayout(panelSize: size)
-        model.snapshot = snapshot
-        model.bannerLayout = banner
-        model.hideToolbar = hideToolbar
+        if model.snapshot != snapshot { model.snapshot = snapshot }
+        if model.bannerLayout != banner { model.bannerLayout = banner }
+        if model.hideToolbar != hideToolbar { model.hideToolbar = hideToolbar }
 
         var interactiveButtons: [WhiteboardChipButton] = []
         if !hideToolbar {
@@ -1285,7 +1320,15 @@ private final class WhiteboardEventView: NSView, NSTextFieldDelegate {
     override func mouseUp(with event: NSEvent) { onEvent?(event) }
     override func scrollWheel(with event: NSEvent) { onEvent?(event) }
 
+    private var lastSyncedButtons: [WhiteboardChipButton] = []
+    private var lastSyncedHeight: CGFloat = -1
+
     func syncButtons(_ items: [WhiteboardChipButton]) {
+        if items == lastSyncedButtons && bounds.height == lastSyncedHeight && chipButtons.count == items.count {
+            return
+        }
+        lastSyncedButtons = items
+        lastSyncedHeight = bounds.height
         if chipButtons.count != items.count {
             chipButtons.forEach { $0.removeFromSuperview() }
             chipButtons = items.map { _ in

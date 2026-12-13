@@ -68,10 +68,10 @@ final class AgentHub {
     }
 
     private static func run(_ script: String) async -> Bool {
-        await MainActor.run {
+        await Task.detached(priority: .userInitiated) {
             var error: NSDictionary?
             return NSAppleScript(source: script)?.executeAndReturnError(&error).booleanValue == true
-        }
+        }.value
     }
 
     // MARK: New chat

@@ -620,9 +620,14 @@ final class MediaToolsController {
             }
             // Fall back to Vision OCR on scanned image-only PDF pages.
             let bounds = page.bounds(for: .mediaBox)
-            let scale: CGFloat = 2.0
-            let w = max(1, Int((bounds.width * scale).rounded()))
-            let h = max(1, Int((bounds.height * scale).rounded()))
+            guard bounds.minX.isFinite, bounds.minY.isFinite,
+                  bounds.width.isFinite, bounds.height.isFinite,
+                  bounds.width > 0, bounds.height > 0 else { continue }
+            let maxSide = max(bounds.width, bounds.height)
+            let scale = min(CGFloat(2.0), CGFloat(4096.0) / maxSide)
+            guard scale.isFinite, scale > 0 else { continue }
+            let w = min(4096, max(1, Int((bounds.width * scale).rounded())))
+            let h = min(4096, max(1, Int((bounds.height * scale).rounded())))
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
                   let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
             ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))

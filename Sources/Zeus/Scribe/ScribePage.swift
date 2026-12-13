@@ -775,8 +775,18 @@ private struct ScribeLiveTranscriptContent: View {
             let key = followKey(segments)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        lines(segments)
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(segments, id: \.id) { segment in
+                            let shown = scribe.visibleWordCount(for: segment, at: date, reduceMotion: reduceMotion)
+                            let layout = scribe.incomingWordLayout(for: segment)
+                            let settling = !reduceMotion && layout?.isSettled(at: date.timeIntervalSinceReferenceDate, shownWords: shown) == false
+                            ScribeLiveLine(
+                                segment: segment,
+                                shownWords: shown, wordLayout: settling ? layout : nil,
+                                date: settling ? date : .distantPast, reduceMotion: reduceMotion
+                            )
+                            .equatable()
+                        }
                         Color.clear.frame(height: 1).id(Self.bottomID)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -808,16 +818,19 @@ private struct ScribeLiveTranscriptContent: View {
         }
     }
 
-    /// Changes whenever anything that can change the list's height does: a line added, any line's text or
-    /// finality replaced, or any line showing another word. So an earlier line growing still keeps the list following.
+    /// Changes whenever anything that can change the list's height does: a line added, any line's text length or
+    /// finality replaced, or recent lines revealing more words. Avoids full-string hashing across all 60 lines at 240Hz.
     private func followKey(_ segments: [ScribeTranscriptSegment]) -> Int {
         var hasher = Hasher()
         hasher.combine(segments.count)
-        for segment in segments {
+        let tailStart = max(0, segments.count - 3)
+        for (idx, segment) in segments.enumerated() {
             hasher.combine(segment.id)
-            hasher.combine(segment.text)
+            hasher.combine(segment.text.utf8.count)
             hasher.combine(segment.isFinal)
-            hasher.combine(scribe.visibleWordCount(for: segment, at: date, reduceMotion: reduceMotion))
+            if idx >= tailStart {
+                hasher.combine(scribe.visibleWordCount(for: segment, at: date, reduceMotion: reduceMotion))
+            }
         }
         return hasher.finalize()
     }
@@ -1533,7 +1546,7 @@ private struct ScribeMeetingBody<Actions: View>: View {
                 Text("No transcript was captured.").font(TopBarStyle.label(11)).foregroundStyle(Theme.cloudSecondary)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(segments, id: \.id) { segment in
                             ScribeTranscriptBlock(segment: segment, tools: speakerTools, names: blockNames)
                         }

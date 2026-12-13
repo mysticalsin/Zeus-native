@@ -24,7 +24,7 @@ final class LidMonitor {
         self.read = read
     }
 
-    var isRunning: Bool { timer != nil }
+    var isRunning: Bool { timer != nil || port != nil }
 
     /// True closed, false open, nil on a Mac with no lid.
     nonisolated static func readClamshell() -> Bool? {
@@ -36,16 +36,18 @@ final class LidMonitor {
         return (value as? Bool) ?? (value as? NSNumber)?.boolValue
     }
 
-    func start() {
-        guard timer == nil else { return }
+    func start(pollTimer: Bool = true) {
+        guard !isRunning else { return }
         isClosed = read()
         pending = nil
-        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
+        if pollTimer {
+            let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.check() }
+            }
+            timer.tolerance = 0.5
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         }
-        timer.tolerance = 0.5
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         listen()
     }
 

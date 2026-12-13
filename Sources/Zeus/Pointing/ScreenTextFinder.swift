@@ -36,10 +36,14 @@ enum ScreenTextFinder {
             let ownPID = ProcessInfo.processInfo.processIdentifier
             let ownApps = content.applications.filter { $0.processID == ownPID }
             let frame = screen.frame
-            let scale = 1280 / max(frame.width, frame.height)
+            guard frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0 else {
+                return Read(boxes: [], display: nil)
+            }
+            let maxSide = max(frame.width, frame.height)
+            let scale = 1280 / maxSide
             let configuration = SCStreamConfiguration()
-            configuration.width = Int(frame.width * scale)
-            configuration.height = Int(frame.height * scale)
+            configuration.width = max(1, Int((frame.width * scale).rounded()))
+            configuration.height = max(1, Int((frame.height * scale).rounded()))
             configuration.showsCursor = false
             let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
@@ -115,7 +119,9 @@ enum ScreenTextFinder {
 
     /// A normalized Vision box, bottom-left origin, expanded by 4 points. Nil when it is not a box.
     private nonisolated static func globalFrame(_ box: CGRect, in frame: CGRect) -> CGRect? {
-        guard box.width > 0, box.height > 0 else { return nil }
+        guard box.minX.isFinite, box.minY.isFinite, box.width.isFinite, box.height.isFinite,
+              frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite,
+              box.width > 0, box.height > 0, frame.width > 0, frame.height > 0 else { return nil }
         let global = CGRect(
             x: frame.minX + box.minX * frame.width,
             y: frame.minY + box.minY * frame.height,

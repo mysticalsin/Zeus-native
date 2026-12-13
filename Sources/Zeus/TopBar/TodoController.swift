@@ -85,15 +85,20 @@ final class TodoController {
         sync.pull()
         publishSyncState()
         retryPendingDeletes()
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        let poll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.retryPendingDeletes()
+                if !self.pendingReminderDeletes.isEmpty {
+                    self.retryPendingDeletes()
+                }
+                guard self.sync.connection != nil || self.sync.pendingSave else { return }
                 guard self.sync.noteMayHaveChanged() else { return }
                 _ = self.sync.pull()
                 self.publishSyncState()
             }
         }
+        poll.tolerance = 1.0
+        timer = poll
     }
 
     /// What the timer's pull could not do (read the note, save ZEUS's copy), shown with the other warnings.
