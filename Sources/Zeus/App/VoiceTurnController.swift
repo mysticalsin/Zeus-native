@@ -2826,7 +2826,7 @@ final class VoiceTurnController {
                     task = Task { @MainActor in
                         let runner = BrowserAgentRunner.shared
                         guard !runner.isRunning else { return "I'm already working on a web task. Say stop or press Esc to end it first." }
-                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak) }
+                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak, fromModel: true) }
                         return nil
                     }
                 case .terminalAgent, .terminalOpen, .terminalRun, .research:

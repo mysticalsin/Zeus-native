@@ -143,25 +143,38 @@ actor BrowserUseBackend {
 
     // MARK: Checks
 
-    /// Looks at the page again right before an indexed step: a changed address or element list is a
-    /// stale page, and nothing is touched.
+    /// Looks at the page again right before an indexed step: a changed, missing, or unparseable
+    /// address or element list is a stale page, and nothing is touched.
     private func ensureFresh(expected: String?) async throws {
+        guard let expected, !expected.isEmpty else {
+            throw BridgeError(code: BridgeError.staleElements)
+        }
         let result = try await call(BrowserUseTool.getState)
-        guard let state = BrowserUseState.parse(result.text) else { return }
+        guard let state = BrowserUseState.parse(result.text) else {
+            throw BridgeError(code: BridgeError.staleElements)
+        }
         let fresh = BrowserUseMapping.stateID(url: state.url, elements: state.elements)
-        if let expected, fresh != expected { throw BridgeError(code: BridgeError.staleElements) }
+        if fresh != expected { throw BridgeError(code: BridgeError.staleElements) }
     }
 
     /// Passwords, card numbers and one-time codes are left to Tony. The loop refuses a field whose
-    /// label says so; browser-use doesn't report an input's type, so an input with no label at all
+    /// label says so; browser-use doesn't report an input's type, so an unnamed or unrecognized input
     /// is checked against the page's own password and card inputs.
     private func refuseSensitive(_ real: Int) async throws {
         let refusal = BridgeError(code: "sensitive_field", message: "That's a password or payment field, so I left it for you. Type it yourself and tell me when to carry on.")
-        guard let snapshot else { return }
+        guard let snapshot else { throw refusal }
         if let loopIndex = snapshot.realIndex.first(where: { $0.value == real })?.key,
            let element = snapshot.page.element(loopIndex), BrowserAgentSafety.isSensitive(element) { throw refusal }
         let raw = snapshot.raw.first { $0.index == real }
-        if BrowserUseMapping.isUnnamedField(raw) {
+        if let raw {
+            let synthetic = PageElement(
+                index: raw.index,
+                role: BrowserUseMapping.role(for: raw.tag),
+                text: raw.text + " " + (raw.placeholder ?? "")
+            )
+            if BrowserAgentSafety.isSensitive(synthetic) { throw refusal }
+        }
+        if raw == nil || BrowserUseMapping.isUnnamedField(raw) {
             let probe = try await call(BrowserUseTool.getHTML, ["selector": .string(BrowserUseMapping.sensitiveSelector)])
             if probe.text.hasPrefix("<") { throw refusal }
         }

@@ -47,7 +47,11 @@ pub fn evaluate_query(raw: &str) -> Option<CalcResult> {
 /// Evaluates a pure arithmetic expression. Requires at least one operator, function call,
 /// percentage, hex/binary prefix, or known constant so bare numbers like `"3000"` do not hijack search.
 pub fn evaluate_math(raw: &str) -> Option<CalcResult> {
-    let normalized = preprocess_percent_of(raw.trim());
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 {
+        return None;
+    }
+    let normalized = preprocess_percent_of(trimmed);
     let tokens = tokenize(&normalized)?;
     if tokens.is_empty() {
         return None;
@@ -64,10 +68,10 @@ pub fn evaluate_math(raw: &str) -> Option<CalcResult> {
                 | Token::LParen
                 | Token::Ident(_)
         )
-    }) || raw.trim().starts_with("0x")
-        || raw.trim().starts_with("0X")
-        || raw.trim().starts_with("0b")
-        || raw.trim().starts_with("0B");
+    }) || trimmed.starts_with("0x")
+        || trimmed.starts_with("0X")
+        || trimmed.starts_with("0b")
+        || trimmed.starts_with("0B");
     if !has_math_signal {
         return None;
     }
@@ -80,7 +84,7 @@ pub fn evaluate_math(raw: &str) -> Option<CalcResult> {
     Some(CalcResult {
         value: val,
         formatted: format_number(val),
-        detail: raw.trim().to_string(),
+        detail: trimmed.to_string(),
     })
 }
 
@@ -88,10 +92,12 @@ pub fn evaluate_math(raw: &str) -> Option<CalcResult> {
 fn preprocess_percent_of(s: &str) -> String {
     let lower = s.to_ascii_lowercase();
     if let Some(idx) = lower.find("% of ") {
-        let left = s[..idx].trim();
-        let right = s[idx + 5..].trim();
-        if !left.is_empty() && !right.is_empty() {
-            return format!("(({left})/100)*({right})");
+        if s.is_char_boundary(idx) && s.is_char_boundary(idx + 5) {
+            let left = s[..idx].trim();
+            let right = s[idx + 5..].trim();
+            if !left.is_empty() && !right.is_empty() {
+                return format!("(({left})/100)*({right})");
+            }
         }
     }
     s.to_string()
@@ -101,9 +107,11 @@ fn tokenize(s: &str) -> Option<Vec<Token>> {
     let bytes = s.as_bytes();
     let mut i = 0;
     let mut out = Vec::new();
+    // Track whether each open parenthesis belongs to a function call so `min(5,100)` keeps its argument comma.
+    let mut paren_is_func: Vec<bool> = Vec::new();
     while i < bytes.len() {
         let b = bytes[i];
-        if b.is_ascii_whitespace() || b == b',' && looks_like_thousands(bytes, i) {
+        if b.is_ascii_whitespace() {
             i += 1;
             continue;
         }
@@ -114,8 +122,17 @@ fn tokenize(s: &str) -> Option<Vec<Token>> {
             b'/' => { out.push(Token::Slash); i += 1; }
             b'%' => { out.push(Token::Percent); i += 1; }
             b'^' => { out.push(Token::Caret); i += 1; }
-            b'(' => { out.push(Token::LParen); i += 1; }
-            b')' => { out.push(Token::RParen); i += 1; }
+            b'(' => {
+                let is_func = matches!(out.last(), Some(Token::Ident(_)));
+                paren_is_func.push(is_func);
+                out.push(Token::LParen);
+                i += 1;
+            }
+            b')' => {
+                let _ = paren_is_func.pop();
+                out.push(Token::RParen);
+                i += 1;
+            }
             b',' => { out.push(Token::Comma); i += 1; }
             b'0' if i + 2 < bytes.len() && (bytes[i + 1] == b'x' || bytes[i + 1] == b'X') => {
                 let start = i + 2;
@@ -146,6 +163,7 @@ fn tokenize(s: &str) -> Option<Vec<Token>> {
             b'0'..=b'9' | b'.' => {
                 let start = i;
                 let mut saw_dot = false;
+                let in_func_args = paren_is_func.last().copied().unwrap_or(false);
                 while i < bytes.len() {
                     let c = bytes[i];
                     if c.is_ascii_digit() {
@@ -154,6 +172,8 @@ fn tokenize(s: &str) -> Option<Vec<Token>> {
                         saw_dot = true;
                         i += 1;
                     } else if c == b'_' {
+                        i += 1;
+                    } else if c == b',' && !saw_dot && !in_func_args && looks_like_thousands(bytes, i) {
                         i += 1;
                     } else {
                         break;
@@ -174,7 +194,7 @@ fn tokenize(s: &str) -> Option<Vec<Token>> {
                         i = save;
                     }
                 }
-                let clean: String = s[start..i].chars().filter(|&c| c != '_').collect();
+                let clean: String = s[start..i].chars().filter(|&c| c != '_' && c != ',').collect();
                 let n: f64 = clean.parse().ok()?;
                 if !n.is_finite() {
                     return None;
@@ -241,11 +261,17 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     let (rhs, is_pct) = self.parse_term_with_pct(depth + 1)?;
                     lhs = if is_pct { lhs + lhs * rhs } else { lhs + rhs };
+                    if !lhs.is_finite() {
+                        return None;
+                    }
                 }
                 Token::Minus => {
                     self.pos += 1;
                     let (rhs, is_pct) = self.parse_term_with_pct(depth + 1)?;
                     lhs = if is_pct { lhs - lhs * rhs } else { lhs - rhs };
+                    if !lhs.is_finite() {
+                        return None;
+                    }
                 }
                 _ => break,
             }
@@ -260,7 +286,15 @@ impl<'a> Parser<'a> {
             if matches!(self.tokens.get(start + 1), Some(Token::Percent))
                 && !matches!(
                     self.tokens.get(start + 2),
-                    Some(Token::Number(_) | Token::LParen | Token::Ident(_) | Token::Star | Token::Slash | Token::Caret)
+                    Some(
+                        Token::Number(_)
+                            | Token::LParen
+                            | Token::Ident(_)
+                            | Token::Star
+                            | Token::Slash
+                            | Token::Caret
+                            | Token::Percent
+                    )
                 )
             {
                 self.pos = start + 2;
@@ -274,58 +308,51 @@ impl<'a> Parser<'a> {
         if depth > MAX_DEPTH {
             return None;
         }
-        let mut lhs = self.parse_power(depth + 1)?;
+        let mut lhs = self.parse_unary(depth + 1)?;
         while let Some(tok) = self.peek() {
             match tok {
                 Token::Star => {
                     self.pos += 1;
-                    lhs *= self.parse_power(depth + 1)?;
+                    lhs *= self.parse_unary(depth + 1)?;
+                    if !lhs.is_finite() {
+                        return None;
+                    }
                 }
                 Token::Slash => {
                     self.pos += 1;
-                    let rhs = self.parse_power(depth + 1)?;
-                    if rhs == 0.0 {
+                    let rhs = self.parse_unary(depth + 1)?;
+                    if rhs == 0.0 || !rhs.is_finite() {
                         return None;
                     }
                     lhs /= rhs;
+                    if !lhs.is_finite() {
+                        return None;
+                    }
                 }
                 Token::Percent => {
                     self.pos += 1;
-                    // Binary modulo if followed by value, else postfix percent (/100)
+                    // Binary modulo only when directly followed by a primary value;
+                    // `+` or `-` after `%` ends the postfix percentage (e.g. `50% - 1 = -0.5`).
                     if matches!(
                         self.peek(),
-                        Some(Token::Number(_) | Token::LParen | Token::Ident(_) | Token::Minus | Token::Plus)
+                        Some(Token::Number(_) | Token::LParen | Token::Ident(_))
                     ) {
-                        let rhs = self.parse_power(depth + 1)?;
-                        if rhs == 0.0 {
+                        let rhs = self.parse_unary(depth + 1)?;
+                        if rhs == 0.0 || !rhs.is_finite() {
                             return None;
                         }
                         lhs %= rhs;
                     } else {
                         lhs /= 100.0;
                     }
+                    if !lhs.is_finite() {
+                        return None;
+                    }
                 }
                 _ => break,
             }
         }
         Some(lhs)
-    }
-
-    fn parse_power(&mut self, depth: usize) -> Option<f64> {
-        if depth > MAX_DEPTH {
-            return None;
-        }
-        let base = self.parse_unary(depth + 1)?;
-        if matches!(self.peek(), Some(Token::Caret)) {
-            self.pos += 1;
-            let exp = self.parse_power(depth + 1)?;
-            let out = base.powf(exp);
-            if !out.is_finite() {
-                return None;
-            }
-            return Some(out);
-        }
-        Some(base)
     }
 
     fn parse_unary(&mut self, depth: usize) -> Option<f64> {
@@ -339,10 +366,28 @@ impl<'a> Parser<'a> {
             }
             Some(Token::Minus) => {
                 self.pos += 1;
-                Some(-self.parse_unary(depth + 1)?)
+                let v = -self.parse_unary(depth + 1)?;
+                if v.is_finite() { Some(v) } else { None }
             }
-            _ => self.parse_primary(depth + 1),
+            _ => self.parse_power(depth + 1),
         }
+    }
+
+    fn parse_power(&mut self, depth: usize) -> Option<f64> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        let base = self.parse_primary(depth + 1)?;
+        if matches!(self.peek(), Some(Token::Caret)) {
+            self.pos += 1;
+            let exp = self.parse_unary(depth + 1)?;
+            let out = base.powf(exp);
+            if !out.is_finite() {
+                return None;
+            }
+            return Some(out);
+        }
+        Some(base)
     }
 
     fn parse_primary(&mut self, depth: usize) -> Option<f64> {
@@ -382,7 +427,8 @@ impl<'a> Parser<'a> {
                         return None;
                     }
                     self.pos += 1;
-                    eval_func(&name, &args)
+                    let out = eval_func(&name, &args)?;
+                    if out.is_finite() { Some(out) } else { None }
                 } else {
                     match name.as_str() {
                         "pi" => Some(std::f64::consts::PI),
@@ -498,12 +544,25 @@ fn lookup_unit(raw: &str) -> Option<UnitDef> {
 /// Parses `"<number>[ ]<from_unit> (to|in|->) <to_unit>"` and returns the converted value.
 pub fn convert_unit(raw: &str) -> Option<CalcResult> {
     let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 {
+        return None;
+    }
     let lower = trimmed.to_ascii_lowercase();
-    let (lhs, rhs) = if let Some(pos) = lower.find(" to ") {
+    // Check explicit " -> " and " to " before " in " (and use rfind for " in " so "10 in in cm" works).
+    let (lhs, rhs) = if let Some(pos) = lower.find(" -> ") {
+        if !trimmed.is_char_boundary(pos) || !trimmed.is_char_boundary(pos + 4) {
+            return None;
+        }
         (&trimmed[..pos], &trimmed[pos + 4..])
-    } else if let Some(pos) = lower.find(" in ") {
+    } else if let Some(pos) = lower.find(" to ") {
+        if !trimmed.is_char_boundary(pos) || !trimmed.is_char_boundary(pos + 4) {
+            return None;
+        }
         (&trimmed[..pos], &trimmed[pos + 4..])
-    } else if let Some(pos) = lower.find(" -> ") {
+    } else if let Some(pos) = lower.rfind(" in ") {
+        if !trimmed.is_char_boundary(pos) || !trimmed.is_char_boundary(pos + 4) {
+            return None;
+        }
         (&trimmed[..pos], &trimmed[pos + 4..])
     } else {
         return None;
@@ -579,15 +638,23 @@ fn convert_temp(v: f64, from_id: u8, to_id: u8) -> f64 {
 }
 
 pub fn format_number(v: f64) -> String {
-    if v == 0.0 || v.abs() < 1e-12 {
+    if !v.is_finite() || v == 0.0 || v.abs() < 1e-12 {
         return "0".to_string();
     }
     if (v - v.round()).abs() < 1e-9 && v.abs() < 1e15 {
-        return format!("{}", v.round() as i64);
+        let rounded = v.round() as i64;
+        return format!("{rounded}");
+    }
+    if v.abs() >= 1e15 || v.abs() < 1e-6 {
+        return format!("{v:.6e}");
     }
     let s = format!("{v:.6}");
     let trimmed = s.trim_end_matches('0').trim_end_matches('.');
-    trimmed.to_string()
+    if trimmed == "-0" || trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 #[cfg(test)]

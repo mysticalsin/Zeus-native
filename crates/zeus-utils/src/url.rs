@@ -86,11 +86,38 @@ pub fn trim_five_scalars(raw: &str) -> &str {
     raw.trim_matches(is_blank_scalar)
 }
 
+const AMAZON_DOMAINS: &[&str] = &[
+    "amzn.to",
+    "amazon.com",
+    "amazon.co.uk",
+    "amazon.ca",
+    "amazon.de",
+    "amazon.fr",
+    "amazon.it",
+    "amazon.es",
+    "amazon.co.jp",
+    "amazon.in",
+    "amazon.com.au",
+    "amazon.com.br",
+    "amazon.com.mx",
+    "amazon.nl",
+    "amazon.se",
+    "amazon.pl",
+    "amazon.sg",
+    "amazon.ae",
+    "amazon.sa",
+    "amazon.eg",
+    "amazon.tr",
+    "amazon.com.be",
+];
+
 fn is_amazon_host(host_lower: &str) -> bool {
-    host_lower == "amzn.to"
-        || host_lower == "amazon.com"
-        || host_lower.starts_with("amazon.")
-        || host_lower.contains(".amazon.")
+    AMAZON_DOMAINS.iter().any(|&dom| {
+        host_lower == dom
+            || (host_lower.len() > dom.len()
+                && host_lower.ends_with(dom)
+                && host_lower.as_bytes()[host_lower.len() - dom.len() - 1] == b'.')
+    })
 }
 
 fn is_youtube_host(host_lower: &str) -> bool {
@@ -123,14 +150,22 @@ fn is_tracking_param(host_lower: &str, name: &str) -> bool {
     false
 }
 
-fn percent_decode(s: &str) -> String {
+fn contains_disallowed_chars(s: &str) -> bool {
+    s.chars().any(|c| c.is_whitespace() || (c as u32) < 0x20 || c == '\u{007f}')
+}
+
+fn percent_decode_strict(s: &str) -> Option<String> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
             if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
+                let decoded = (hi << 4) | lo;
+                if decoded < 0x20 || decoded == 0x7f {
+                    return None;
+                }
+                out.push(decoded);
                 i += 3;
                 continue;
             }
@@ -138,7 +173,7 @@ fn percent_decode(s: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).ok()
 }
 
 fn hex_val(b: u8) -> Option<u8> {
@@ -150,28 +185,49 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
+/// Extracts hostname from an authority string (`[user[:pass]@]host[:port]` or `[ipv6][:port]`).
+fn extract_hostname(authority: &str) -> &str {
+    let host_port = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+    if let Some(after_open) = host_port.strip_prefix('[') {
+        if let Some(close) = after_open.find(']') {
+            return &after_open[..close];
+        }
+        return "";
+    }
+    host_port.split(':').next().unwrap_or(host_port)
+}
+
 fn split_scheme_host(url: &str) -> Option<(&str, &str, &str)> {
-    let lower_prefix = url.get(..8).unwrap_or(url).to_ascii_lowercase();
-    let rest = if lower_prefix.starts_with("https://") {
+    if contains_disallowed_chars(url) {
+        return None;
+    }
+    let rest = if url.len() >= 8
+        && url.is_char_boundary(8)
+        && url[..8].eq_ignore_ascii_case("https://")
+    {
         &url[8..]
-    } else if lower_prefix.starts_with("http://") {
+    } else if url.len() >= 7
+        && url.is_char_boundary(7)
+        && url[..7].eq_ignore_ascii_case("http://")
+    {
         &url[7..]
     } else {
         return None;
     };
     let scheme_end = url.len() - rest.len();
     let host_end = rest.find(&['/', '?', '#'][..]).unwrap_or(rest.len());
-    let host = &rest[..host_end];
-    if host.is_empty() || host.contains(char::is_whitespace) {
+    let authority = &rest[..host_end];
+    let hostname = extract_hostname(authority);
+    if hostname.is_empty() {
         return None;
     }
-    Some((&url[..scheme_end], host, &rest[host_end..]))
+    Some((&url[..scheme_end], authority, &rest[host_end..]))
 }
 
 /// Safely unwraps known click-redirect wrappers (`l.facebook.com`, `google.com/url`, Outlook SafeLinks).
 fn unwrap_redirect(url: &str) -> Option<String> {
-    let (_, host, tail) = split_scheme_host(url)?;
-    let host_l = host.to_ascii_lowercase();
+    let (_, authority, tail) = split_scheme_host(url)?;
+    let host_l = extract_hostname(authority).to_ascii_lowercase();
     let q_pos = tail.find('?')?;
     let path = &tail[..q_pos];
     let query_and_frag = &tail[q_pos + 1..];
@@ -195,9 +251,10 @@ fn unwrap_redirect(url: &str) -> Option<String> {
             k.eq_ignore_ascii_case(target_key)
         };
         if matched && !v.is_empty() {
-            let decoded = percent_decode(v);
-            if !decoded.contains(char::is_whitespace) && split_scheme_host(&decoded).is_some() {
-                return Some(decoded);
+            if let Some(decoded) = percent_decode_strict(v) {
+                if !contains_disallowed_chars(&decoded) && split_scheme_host(&decoded).is_some() {
+                    return Some(decoded);
+                }
             }
         }
     }
@@ -207,7 +264,7 @@ fn unwrap_redirect(url: &str) -> Option<String> {
 /// Cleans an `http`/`https` URL by unwrapping known click trackers and removing tracking parameters.
 pub fn clean_url(raw: &str) -> CleanUrlResult {
     let trimmed = trim_five_scalars(raw);
-    if split_scheme_host(trimmed).is_none() || trimmed.contains(char::is_whitespace) {
+    if split_scheme_host(trimmed).is_none() || contains_disallowed_chars(trimmed) {
         return CleanUrlResult {
             status: CleanUrlStatus::NotUrl,
             cleaned: String::new(),
@@ -216,14 +273,22 @@ pub fn clean_url(raw: &str) -> CleanUrlResult {
     }
 
     let mut working = trimmed.to_string();
-    let mut unwrapped = false;
-    if let Some(inner) = unwrap_redirect(&working) {
-        working = inner;
-        unwrapped = true;
+    let mut unwrapped_hops = 0usize;
+    for _ in 0..3 {
+        if let Some(inner) = unwrap_redirect(&working) {
+            if inner == working {
+                break;
+            }
+            working = inner;
+            unwrapped_hops += 1;
+        } else {
+            break;
+        }
     }
+    let unwrapped = unwrapped_hops > 0;
 
     let host_lower = split_scheme_host(&working)
-        .map(|(_, host, _)| host.split(':').next().unwrap_or(host).to_ascii_lowercase())
+        .map(|(_, authority, _)| extract_hostname(authority).to_ascii_lowercase())
         .unwrap_or_default();
 
     let (base_and_query, frag) = match working.split_once('#') {

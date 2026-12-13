@@ -806,14 +806,16 @@ private final class MouseTapRunner: @unchecked Sendable {
                     return nil
                 }
             } else if transformed.changed {
-                let yInt = Int64(transformed.deltaY.rounded())
-                let xInt = Int64(transformed.deltaX.rounded())
+                let safeY = transformed.deltaY.isFinite ? min(max(transformed.deltaY, -1_000_000), 1_000_000) : 0
+                let safeX = transformed.deltaX.isFinite ? min(max(transformed.deltaX, -1_000_000), 1_000_000) : 0
+                let yInt = Int64(safeY.rounded())
+                let xInt = Int64(safeX.rounded())
                 event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: yInt)
                 event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: xInt)
-                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: transformed.deltaY * 10.0)
-                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: transformed.deltaX * 10.0)
-                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: transformed.deltaY)
-                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: transformed.deltaX)
+                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: safeY * 10.0)
+                event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: safeX * 10.0)
+                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: safeY)
+                event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: safeX)
                 if sidewaysActive {
                     // Strip the sideways modifier so AppKit/Chromium does not double-swap axes.
                     event.flags.subtract(cgFlags(fromMask: config.sidewaysModifierMask))

@@ -82,17 +82,17 @@ final class BrowserPageWatchController {
             }
         }
 
-        var watches = store.load()
+        let watches = store.load()
         var evaluations: [BrowserPageWatch.Evaluation] = []
-        var changed = false
+        var updatesByID: [String: (checkedAt: Date, digest: String, triggeredAt: Date?)] = [:]
 
-        for idx in watches.indices {
+        for watch in watches {
             guard !Task.isCancelled, runGeneration == generation,
                   FeatureSettings.browserAgentWatchesEnabled(defaults: defaults) else {
                 return evaluations
             }
-            guard watches[idx].isDue(now: now),
-                  let safeString = BrowserPageWatch.validatedURL(watches[idx].url),
+            guard watch.isDue(now: now),
+                  let safeString = BrowserPageWatch.validatedURL(watch.url),
                   let url = URL(string: safeString) else { continue }
             do {
                 let text = try await fetcher(url)
@@ -100,23 +100,32 @@ final class BrowserPageWatchController {
                       FeatureSettings.browserAgentWatchesEnabled(defaults: defaults) else {
                     return evaluations
                 }
-                let eval = watches[idx].evaluate(pageText: text)
-                watches[idx].lastCheckedAt = now
-                watches[idx].lastDigest = eval.digest
+                let eval = watch.evaluate(pageText: text)
+                let triggeredAt = eval.matched ? now : watch.lastTriggeredAt
                 if eval.matched {
-                    watches[idx].lastTriggeredAt = now
-                    postMatchAlert(for: watches[idx], evaluation: eval, at: now)
+                    postMatchAlert(for: watch, evaluation: eval, at: now)
                 }
+                updatesByID[watch.id] = (checkedAt: now, digest: eval.digest, triggeredAt: triggeredAt)
                 evaluations.append(eval)
-                changed = true
             } catch {
-                NSLog("[ZEUS] page watch %@ check failed: %@", watches[idx].name, String(describing: error))
+                NSLog("[ZEUS] page watch %@ check failed: %@", watch.name, String(describing: error))
             }
         }
 
-        if changed, !Task.isCancelled, runGeneration == generation,
+        if !updatesByID.isEmpty, !Task.isCancelled, runGeneration == generation,
            FeatureSettings.browserAgentWatchesEnabled(defaults: defaults) {
-            try? store.save(watches)
+            // Re-load from disk before writing so concurrent user edits or deletions are preserved.
+            var latest = store.load()
+            for idx in latest.indices {
+                if let update = updatesByID[latest[idx].id] {
+                    latest[idx].lastCheckedAt = update.checkedAt
+                    latest[idx].lastDigest = update.digest
+                    if let triggeredAt = update.triggeredAt {
+                        latest[idx].lastTriggeredAt = triggeredAt
+                    }
+                }
+            }
+            try? store.save(latest)
         }
         return evaluations
     }

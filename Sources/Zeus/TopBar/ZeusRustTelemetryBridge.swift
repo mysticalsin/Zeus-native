@@ -1,5 +1,6 @@
 import CZeusVisual
 import Foundation
+import os
 import ZeusCore
 
 /// Safe RAII Swift wrappers over the Rust `zeus-utils` Wave 2 fan curve DSP,
@@ -12,6 +13,7 @@ final class RustFanController: @unchecked Sendable {
         var safetyTripped: Bool
     }
 
+    private let lock = OSAllocatedUnfairLock()
     private let raw: OpaquePointer
 
     init() {
@@ -23,7 +25,9 @@ final class RustFanController: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_fan_reset(raw)
+        lock.withLockUnchecked {
+            zeus_utils_fan_reset(raw)
+        }
     }
 
     func configure(
@@ -33,24 +37,30 @@ final class RustFanController: @unchecked Sendable {
         safetyCutoffC: Double = 95.0,
         staleTimeoutSeconds: Double = 15.0
     ) {
-        zeus_utils_fan_configure(raw, mode.ffiCode, manualRPM, hysteresisC, safetyCutoffC, staleTimeoutSeconds)
+        lock.withLockUnchecked {
+            zeus_utils_fan_configure(raw, mode.ffiCode, manualRPM, hysteresisC, safetyCutoffC, staleTimeoutSeconds)
+        }
     }
 
     func setCurve(_ points: [(tempC: Double, fraction: Double)]) {
         let cPoints = points.map { ZeusFanCurvePoint(temp_c: $0.tempC, fraction: $0.fraction) }
-        cPoints.withUnsafeBufferPointer { buf in
-            zeus_utils_fan_set_curve(raw, buf.baseAddress, buf.count)
+        lock.withLockUnchecked {
+            cPoints.withUnsafeBufferPointer { buf in
+                zeus_utils_fan_set_curve(raw, buf.baseAddress, buf.count)
+            }
         }
     }
 
     func eval(tempC: Double, sensorAgeSeconds: Double, minRPM: Double, maxRPM: Double) -> EvalResult {
-        let r = zeus_utils_fan_eval(raw, tempC, sensorAgeSeconds, minRPM, maxRPM)
-        return EvalResult(
-            targetRPM: r.target_rpm,
-            fraction: r.fraction,
-            releaseToAuto: r.release_to_auto != 0,
-            safetyTripped: r.safety_tripped != 0
-        )
+        lock.withLockUnchecked { () -> EvalResult in
+            let r = zeus_utils_fan_eval(raw, tempC, sensorAgeSeconds, minRPM, maxRPM)
+            return EvalResult(
+                targetRPM: r.target_rpm,
+                fraction: r.fraction,
+                releaseToAuto: r.release_to_auto != 0,
+                safetyTripped: r.safety_tripped != 0
+            )
+        }
     }
 }
 
@@ -65,6 +75,7 @@ final class RustTelemetryRing: @unchecked Sendable {
         case netUp = 6
     }
 
+    private let lock = OSAllocatedUnfairLock()
     private let raw: OpaquePointer
 
     init() {
@@ -76,11 +87,15 @@ final class RustTelemetryRing: @unchecked Sendable {
     }
 
     func clear() {
-        zeus_utils_telemetry_ring_clear(raw)
+        lock.withLockUnchecked {
+            zeus_utils_telemetry_ring_clear(raw)
+        }
     }
 
     func resetSession() {
-        zeus_utils_telemetry_ring_reset_session(raw)
+        lock.withLockUnchecked {
+            zeus_utils_telemetry_ring_reset_session(raw)
+        }
     }
 
     func push(
@@ -94,31 +109,41 @@ final class RustTelemetryRing: @unchecked Sendable {
         deltaDownBytes: UInt64,
         deltaUpBytes: UInt64
     ) {
-        zeus_utils_telemetry_ring_push(
-            raw,
-            cpuPercent ?? -1,
-            gpuPercent ?? -1,
-            memoryPercent ?? -1,
-            temperatureC ?? -1,
-            fanRPM ?? -1,
-            netDownBPS ?? -1,
-            netUpBPS ?? -1,
-            deltaDownBytes,
-            deltaUpBytes
-        )
+        lock.withLockUnchecked {
+            zeus_utils_telemetry_ring_push(
+                raw,
+                cpuPercent ?? -1,
+                gpuPercent ?? -1,
+                memoryPercent ?? -1,
+                temperatureC ?? -1,
+                fanRPM ?? -1,
+                netDownBPS ?? -1,
+                netUpBPS ?? -1,
+                deltaDownBytes,
+                deltaUpBytes
+            )
+        }
     }
 
     func history(_ channel: Channel, maxCount: Int = 60) -> [Double] {
-        guard maxCount > 0 else { return [] }
-        var buf = [Double](repeating: 0, count: maxCount)
-        let copied = buf.withUnsafeMutableBufferPointer { ptr -> Int in
-            Int(zeus_utils_telemetry_ring_copy(raw, channel.rawValue, ptr.baseAddress, ptr.count))
+        let count = min(max(0, maxCount), 60)
+        guard count > 0 else { return [] }
+        return lock.withLockUnchecked { () -> [Double] in
+            var buf = [Double](repeating: 0, count: count)
+            let copied = buf.withUnsafeMutableBufferPointer { ptr -> Int in
+                Int(zeus_utils_telemetry_ring_copy(raw, channel.rawValue, ptr.baseAddress, ptr.count))
+            }
+            return Array(buf.prefix(min(copied, count)))
         }
-        return Array(buf.prefix(copied))
     }
 
-    var sessionDownBytes: UInt64 { zeus_utils_telemetry_ring_session_down(raw) }
-    var sessionUpBytes: UInt64 { zeus_utils_telemetry_ring_session_up(raw) }
+    var sessionDownBytes: UInt64 {
+        lock.withLockUnchecked { () -> UInt64 in zeus_utils_telemetry_ring_session_down(raw) }
+    }
+
+    var sessionUpBytes: UInt64 {
+        lock.withLockUnchecked { () -> UInt64 in zeus_utils_telemetry_ring_session_up(raw) }
+    }
 }
 
 final class RustAlertEngine: @unchecked Sendable {
@@ -130,6 +155,7 @@ final class RustAlertEngine: @unchecked Sendable {
     static let bitHighMemoryPressure: UInt32 = 1 << 5
     static let bitLowDiskSpace: UInt32 = 1 << 6
 
+    private let lock = OSAllocatedUnfairLock()
     private let raw: OpaquePointer
 
     init() {
@@ -141,7 +167,9 @@ final class RustAlertEngine: @unchecked Sendable {
     }
 
     func reset() {
-        zeus_utils_alert_engine_reset(raw)
+        lock.withLockUnchecked {
+            zeus_utils_alert_engine_reset(raw)
+        }
     }
 
     func setThresholds(_ t: SystemTelemetryAlerts.Thresholds) {
@@ -153,9 +181,11 @@ final class RustAlertEngine: @unchecked Sendable {
             memory_percent: Double(t.memoryPercent),
             disk_low_bytes: t.diskLowBytes,
             cooldown_s: t.cooldownSeconds,
-            sustained_samples: UInt32(max(1, t.sustainedSamples))
+            sustained_samples: UInt32(clamping: max(1, t.sustainedSamples))
         )
-        zeus_utils_alert_engine_set_thresholds(raw, ct)
+        lock.withLockUnchecked {
+            zeus_utils_alert_engine_set_thresholds(raw, ct)
+        }
     }
 
     func evaluate(_ sample: SystemTelemetryAlerts.Sample, enabled: Bool, nowUptime: TimeInterval) -> [SystemTelemetryAlerts.Alert] {
@@ -165,12 +195,14 @@ final class RustAlertEngine: @unchecked Sendable {
             fan_rpm: sample.fanRPM.map(Double.init) ?? -1,
             temp_c: sample.temperatureCelsius ?? -1,
             memory_percent: sample.memoryPercent.map(Double.init) ?? -1,
-            memory_pressure_level: Int32(sample.memoryPressureLevel),
+            memory_pressure_level: Int32(clamping: sample.memoryPressureLevel),
             disk_free_bytes: sample.diskFreeBytes ?? 0,
-            disk_total_bytes: sample.diskTotalBytes ?? 0,
+            disk_total_bytes: sample.diskFreeBytes == nil ? 0 : (sample.diskTotalBytes ?? 0),
             network_online: sample.networkOnline ? 1 : 0
         )
-        let mask = zeus_utils_alert_engine_eval(raw, cs, enabled ? 1 : 0, nowUptime)
+        let mask = lock.withLockUnchecked { () -> UInt32 in
+            zeus_utils_alert_engine_eval(raw, cs, enabled ? 1 : 0, nowUptime)
+        }
         guard mask != 0 else { return [] }
         var alerts: [SystemTelemetryAlerts.Alert] = []
         if (mask & Self.bitHighCPU) != 0, let cpu = sample.cpuPercent {
@@ -182,8 +214,9 @@ final class RustAlertEngine: @unchecked Sendable {
         if (mask & Self.bitHighFan) != 0, let rpm = sample.fanRPM {
             alerts.append(.init(kind: .highFan, title: "Fans running high", detail: "\(rpm) RPM"))
         }
-        if (mask & Self.bitHighThermal) != 0, let temp = sample.temperatureCelsius {
-            alerts.append(.init(kind: .highThermal, title: "Mac running hot", detail: "\(Int(temp.rounded()))°C"))
+        if (mask & Self.bitHighThermal) != 0, let temp = sample.temperatureCelsius, temp.isFinite {
+            let safeTemp = Int(min(max(temp.rounded(), -1000), 1000))
+            alerts.append(.init(kind: .highThermal, title: "Mac running hot", detail: "\(safeTemp)°C"))
         }
         if (mask & Self.bitHighMemoryPressure) != 0 {
             let detail = sample.memoryPercent.map { "\($0)% used" } ?? "Critical pressure"

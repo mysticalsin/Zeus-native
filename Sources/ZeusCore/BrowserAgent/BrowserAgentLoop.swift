@@ -82,12 +82,21 @@ public enum BrowserAgentOp: Equatable, Sendable {
         }
     }
 
+    private static let redactedFindingKinds: Set<SensitiveFinding.Kind> = [.card, .iban, .secret, .email, .phone]
+
+    private static func containsSensitiveLiteral(_ text: String) -> Bool {
+        SensitiveInfoScanner.scan(text).contains { redactedFindingKinds.contains($0.kind) }
+    }
+
     /// A compact, stable form for history lines and stall detection, e.g. `type(4,"paris",submit)`.
+    /// Sensitive literals (cards, secrets, IBANs, emails, phones) are redacted before logging or history.
     public var compact: String {
         func quoted(_ text: String) -> String { "\"\(text.prefix(60))\"" }
         switch self {
         case .click(let index): return "click(\(index))"
-        case .type(let index, let text, let submit): return "type(\(index),\(quoted(text))\(submit ? ",submit" : ""))"
+        case .type(let index, let text, let submit):
+            let shown = Self.containsSensitiveLiteral(text) ? "[redacted]" : text
+            return "type(\(index),\(quoted(shown))\(submit ? ",submit" : ""))"
         case .select(let index, let option): return "select(\(index),\(quoted(option)))"
         case .scroll(.up): return "scroll(up)"
         case .scroll(.down): return "scroll(down)"
@@ -111,7 +120,8 @@ public enum BrowserAgentOp: Equatable, Sendable {
         switch self {
         case .click(let index): return "Clicking \(named ?? "item \(index)")"
         case .type(let index, let text, let submit):
-            return "Typing “\(text.prefix(40))” into \(named ?? "item \(index)")" + (submit ? " and submitting" : "")
+            let shown = Self.containsSensitiveLiteral(text) ? "[redacted]" : "“\(text.prefix(40))”"
+            return "Typing \(shown) into \(named ?? "item \(index)")" + (submit ? " and submitting" : "")
         case .select(let index, let option): return "Choosing “\(option.prefix(40))” in \(named ?? "item \(index)")"
         case .scroll(.up): return "Scrolling up"
         case .scroll(.down): return "Scrolling down"
@@ -156,7 +166,7 @@ public enum BrowserAgentOp: Equatable, Sendable {
               case .object(let object) = value else { return .failure(.notJSON) }
         guard let name = (object["op"] ?? object["type"] ?? object["action"])?.stringValue?
             .trimmingCharacters(in: .whitespaces).lowercased() else { return .failure(.missing("op")) }
-        let confidence = object["confidence"]?.numberValue
+        let confidence = object["confidence"]?.numberValue.flatMap { $0.isFinite ? $0 : nil }
 
         func index() -> Result<Int, ParseError> {
             guard let raw = object["index"] else { return .failure(.missing("index")) }
@@ -204,7 +214,8 @@ public enum BrowserAgentOp: Equatable, Sendable {
             op = .success(.inspect(topic: BrowserAgentInspectTopic.normalize(rawTopic).rawValue))
         case "wait":
             let ms = object["ms"]?.numberValue ?? object["milliseconds"]?.numberValue ?? 800
-            op = .success(.wait(milliseconds: Int(min(max(ms, 0), Double(maxWait)))))
+            let safeMs = ms.isFinite ? Int(min(max(ms, 0), Double(maxWait))) : 800
+            op = .success(.wait(milliseconds: safeMs))
         case "done":
             op = .success(.done(answer: object["answer"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""))
         case "blocked":
@@ -217,9 +228,9 @@ public enum BrowserAgentOp: Equatable, Sendable {
         return op.map { (op: $0, confidence: confidence) }
     }
 
-    /// An http(s) URL, with https:// added when the scheme is missing. Anything else is nil.
+    /// An http(s) URL safe for automated navigation, with https:// added when the scheme is missing. Rejects credentials.
     public static func webURL(_ raw: String) -> String? {
-        WebAddress.page(raw)
+        WebAddress.navigablePage(raw)
     }
 }
 
@@ -383,9 +394,9 @@ public enum BrowserAgentSafety {
     }
 
     static let sensitiveWords = [
-        "password", "passcode", "passwort", "mot de passe", "card number", "credit card", "debit card", "cardholder",
-        "cvv", "cvc", "cvv2", "security code", "expiry", "expiration", "exp date", "mm yy", "iban", "routing number",
-        "account number", "sort code", "social security", "ssn", "pin code", "one time code", "2fa code",
+        "password", "passcode", "passphrase", "passwort", "mot de passe", "card number", "credit card", "debit card", "cardholder",
+        "cvv", "cvc", "cvv2", "security code", "verification code", "expiry", "expiration", "exp date", "mm yy", "iban", "routing number",
+        "account number", "sort code", "social security", "ssn", "pin code", "one time code", "2fa code", "otp", "totp", "2fa",
     ]
 
     /// Checked in order; the first match names the reason on the card.
@@ -404,7 +415,17 @@ public enum BrowserAgentSafety {
     ]
 
     static func normalized(_ text: String) -> String {
-        let lowered = text.lowercased()
+        // Strip zero-width, directional, and soft-hyphen scalars before normalizing so
+        // obfuscated labels like "p\u{200B}a\u{200B}s\u{200B}s\u{200B}w\u{200B}o\u{200B}r\u{200B}d" never split into separate words.
+        let stripped = String(String.UnicodeScalarView(text.unicodeScalars.filter { scalar in
+            let v = scalar.value
+            if v == 0x00AD || v == 0xFEFF { return false }
+            if (0x200B...0x200F).contains(v) || (0x202A...0x202E).contains(v) || (0x2060...0x206F).contains(v) {
+                return false
+            }
+            return true
+        }))
+        let lowered = stripped.lowercased()
         let cleaned = String(lowered.map { $0.isLetter || $0.isNumber ? $0 : " " })
         return " " + cleaned.split(separator: " ").joined(separator: " ") + " "
     }
@@ -453,7 +474,7 @@ public struct BrowserAgentPrompt: Equatable, Sendable {
         case .act:
             return systemText
         case .ask:
-            return systemText + "\n\nMODE: ASK (READ-ONLY). Never click, type, select, open URLs, go back, or go forward. Use only extract, scroll, switch_tab, wait, done, blocked, or ask_user."
+            return systemText + "\n\nMODE: ASK (READ-ONLY). Never click, type, select, switch tabs, open URLs, go back, or go forward. Use only extract, scroll, wait, done, blocked, or ask_user."
         case .dev:
             return systemText + "\n\nMODE: DEV. You also have one read-only inspection op:\n  {\"op\":\"inspect\",\"topic\":\"structure|forms|tables|links|diagnostics\"}\nUse inspect for headings/landmarks, form field metadata (never field values), tables, links, or diagnostics."
         }

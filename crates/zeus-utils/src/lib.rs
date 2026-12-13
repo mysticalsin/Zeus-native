@@ -14,3 +14,6 @@ pub mod scanner;
 pub mod telemetry;
 pub mod url;
 pub mod windows;
+
+#[cfg(test)]
+mod fuzz_tests;

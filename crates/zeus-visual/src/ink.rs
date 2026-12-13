@@ -32,26 +32,32 @@ impl InkTrail {
 
     pub fn add(&mut self, point: Point, time: f64) -> InkStep {
         if !point.x.is_finite() || !point.y.is_finite() || !time.is_finite() {
-            self.dropped_points += 1;
+            self.dropped_points = self.dropped_points.saturating_add(1);
             return InkStep::Dropped;
         }
         if self.open {
-            if let Some(mut current) = self.strokes.pop_back() {
-                if let Some(last) = current.back().copied() {
-                    if distance(point, last) < Self::MIN_SPACING {
-                        self.strokes.push_back(current);
-                        self.dropped_points += 1;
-                        return InkStep::Dropped;
-                    }
+            if let Some(last_t) = self.last_time {
+                if time < last_t {
+                    self.dropped_points = self.dropped_points.saturating_add(1);
+                    return InkStep::Dropped;
                 }
+            }
+            if let Some(mut current) = self.strokes.pop_back() {
                 if self.last_time.is_some_and(|last| time - last >= Self::PAUSE_SPLIT) {
                     self.strokes.push_back(current);
                     self.open = false;
                 } else {
+                    if let Some(last) = current.back().copied() {
+                        if distance(point, last) < Self::MIN_SPACING {
+                            self.strokes.push_back(current);
+                            self.dropped_points = self.dropped_points.saturating_add(1);
+                            return InkStep::Dropped;
+                        }
+                    }
                     current.push_back(point);
                     if current.len() > Self::MAX_POINTS_PER_STROKE {
                         current.pop_front();
-                        self.dropped_points += 1;
+                        self.dropped_points = self.dropped_points.saturating_add(1);
                     }
                     self.strokes.push_back(current);
                     self.last_time = Some(time);
@@ -61,7 +67,7 @@ impl InkTrail {
         }
         if self.strokes.len() >= Self::MAX_STROKES {
             self.strokes.pop_front();
-            self.dropped_points += 1;
+            self.dropped_points = self.dropped_points.saturating_add(1);
         }
         self.strokes.push_back(VecDeque::from([point]));
         self.open = true;
@@ -102,19 +108,24 @@ impl Default for InkTrail {
 }
 
 pub fn smooth(points: &[Point]) -> Vec<Point> {
-    if points.len() < 3 {
-        return points.to_vec();
+    let finite: Vec<Point> = points
+        .iter()
+        .copied()
+        .filter(|p| p.x.is_finite() && p.y.is_finite())
+        .collect();
+    if finite.len() < 3 {
+        return finite;
     }
     let mut corners = vec![0usize];
-    for index in 1..points.len() - 1 {
-        if turn(points[index - 1], points[index], points[index + 1]) > InkTrail::CORNER_DEGREES {
+    for index in 1..finite.len() - 1 {
+        if turn(finite[index - 1], finite[index], finite[index + 1]) > InkTrail::CORNER_DEGREES {
             corners.push(index);
         }
     }
-    corners.push(points.len() - 1);
+    corners.push(finite.len() - 1);
     let mut out = Vec::new();
     for pair in corners.windows(2) {
-        let mut run = points[pair[0]..=pair[1]].to_vec();
+        let mut run = finite[pair[0]..=pair[1]].to_vec();
         run = cut(&cut(&run));
         if out.is_empty() {
             out.extend(run);
@@ -123,6 +134,18 @@ pub fn smooth(points: &[Point]) -> Vec<Point> {
         }
     }
     out
+}
+
+fn safe_blend(a: f64, b: f64, wb: f64) -> f64 {
+    let diff = b - a;
+    if diff.is_finite() {
+        let v = a + diff * wb;
+        if v.is_finite() {
+            return v;
+        }
+    }
+    let v = (1.0 - wb) * a + wb * b;
+    if v.is_finite() { v } else { a }
 }
 
 fn cut(run: &[Point]) -> Vec<Point> {
@@ -136,32 +159,61 @@ fn cut(run: &[Point]) -> Vec<Point> {
         let a = run[index];
         let b = run[index + 1];
         if index != 0 {
-            out.push(Point::new(0.75 * a.x + 0.25 * b.x, 0.75 * a.y + 0.25 * b.y));
+            out.push(Point::new(safe_blend(a.x, b.x, 0.25), safe_blend(a.y, b.y, 0.25)));
         }
         if index != run.len() - 2 {
-            out.push(Point::new(0.25 * a.x + 0.75 * b.x, 0.25 * a.y + 0.75 * b.y));
+            out.push(Point::new(safe_blend(a.x, b.x, 0.75), safe_blend(a.y, b.y, 0.75)));
         }
     }
     out.push(last);
     out
 }
 
+fn normalize_delta(a: Point, b: Point) -> Option<(f64, f64)> {
+    if !a.x.is_finite() || !a.y.is_finite() || !b.x.is_finite() || !b.y.is_finite() {
+        return None;
+    }
+    let mut dx = b.x - a.x;
+    let mut dy = b.y - a.y;
+    if !dx.is_finite() || !dy.is_finite() {
+        dx = b.x * 0.5 - a.x * 0.5;
+        dy = b.y * 0.5 - a.y * 0.5;
+    }
+    let mut mag = dx.hypot(dy);
+    if mag == 0.0 {
+        return None;
+    }
+    if !mag.is_finite() {
+        dx *= 1e-154;
+        dy *= 1e-154;
+        mag = dx.hypot(dy);
+    }
+    if !mag.is_finite() || mag == 0.0 {
+        return None;
+    }
+    let nx = dx / mag;
+    let ny = dy / mag;
+    if nx.is_finite() && ny.is_finite() { Some((nx, ny)) } else { None }
+}
+
 /// Degrees the path turns at `b`. 0 is straight on, 180 is a reversal.
 pub fn turn(a: Point, b: Point, c: Point) -> f64 {
-    let ux = b.x - a.x;
-    let uy = b.y - a.y;
-    let vx = c.x - b.x;
-    let vy = c.y - b.y;
-    if distance(Point::new(ux, uy), Point::ZERO) == 0.0 || distance(Point::new(vx, vy), Point::ZERO) == 0.0 {
-        return 0.0;
-    }
-    (ux * vy - uy * vx).atan2(ux * vx + uy * vy).abs() * 180.0 / std::f64::consts::PI
+    let Some((ux, uy)) = normalize_delta(a, b) else { return 0.0 };
+    let Some((vx, vy)) = normalize_delta(b, c) else { return 0.0 };
+    let cross = ux * vy - uy * vx;
+    let dot = ux * vx + uy * vy;
+    let deg = cross.atan2(dot).abs() * 180.0 / std::f64::consts::PI;
+    if deg.is_finite() { deg.clamp(0.0, 180.0) } else { 0.0 }
 }
 
 fn distance(a: Point, b: Point) -> f64 {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    (dx * dx + dy * dy).sqrt()
+    if dx.is_finite() && dy.is_finite() {
+        dx.hypot(dy)
+    } else {
+        f64::INFINITY
+    }
 }
 
 #[cfg(test)]

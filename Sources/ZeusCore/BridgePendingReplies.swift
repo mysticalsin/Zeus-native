@@ -80,4 +80,19 @@ public final class BridgePendingReplies: @unchecked Sendable {
         entry.reply(try? JSONEncoder().encode(response))
         return true
     }
+
+    /// Cancels a pending reservation when its socket peer closes early, cancelling its deadline
+    /// timer and releasing the socket connection slot immediately.
+    @discardableResult
+    public func cancel(id: String, token: UUID) -> Bool {
+        let entry = lock.withLock { () -> Entry? in
+            guard let entry = entries[id], entry.token == token else { return nil }
+            entries.removeValue(forKey: id)
+            return entry
+        }
+        guard let entry else { return false }
+        entry.timer?.cancel()
+        entry.reply(nil)
+        return true
+    }
 }

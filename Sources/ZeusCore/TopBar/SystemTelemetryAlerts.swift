@@ -325,18 +325,20 @@ public enum SystemTelemetryAlerts {
                 emitted.append(Alert(kind: .highFan, title: "Fans running high", detail: "\(rpm) RPM"))
             }
             if recordStreak(.highThermal, exceeded: sample.temperatureCelsius.map { $0.isFinite && $0 >= thresholds.temperatureCelsius } ?? false),
-               let temp = sample.temperatureCelsius, canFire(.highThermal, at: now) {
+               let temp = sample.temperatureCelsius, temp.isFinite, canFire(.highThermal, at: now) {
                 lastFired[.highThermal] = now
-                emitted.append(Alert(kind: .highThermal, title: "Mac running hot", detail: "\(Int(temp.rounded()))°C"))
+                let safeTemp = Int(min(max(temp.rounded(), -1000), 1000))
+                emitted.append(Alert(kind: .highThermal, title: "Mac running hot", detail: "\(safeTemp)°C"))
             }
             let batTemp = sample.batteryTemperatureCelsius ?? sample.batteryHealth.temperatureCelsius
             let batExceeded = thresholds.batteryTempCelsius.flatMap { limit in
                 batTemp.map { $0.isFinite && $0 >= limit }
             } ?? false
             if recordStreak(.highBatteryThermal, exceeded: batExceeded),
-               let bt = batTemp, canFire(.highBatteryThermal, at: now) {
+               let bt = batTemp, bt.isFinite, canFire(.highBatteryThermal, at: now) {
                 lastFired[.highBatteryThermal] = now
-                emitted.append(Alert(kind: .highBatteryThermal, title: "Battery running warm", detail: "\(Int(bt.rounded()))°C"))
+                let safeBat = Int(min(max(bt.rounded(), -1000), 1000))
+                emitted.append(Alert(kind: .highBatteryThermal, title: "Battery running warm", detail: "\(safeBat)°C"))
             }
             let memHigh = sample.memoryPressureLevel >= 4
                 || (sample.memoryPercent.map { $0 >= thresholds.memoryPercent } ?? false)
@@ -347,7 +349,7 @@ public enum SystemTelemetryAlerts {
             }
             let diskLow = thresholds.diskLowBytes > 0
                 && (sample.diskTotalBytes ?? 0) > 0
-                && (sample.diskFreeBytes.map { $0 > 0 && $0 <= thresholds.diskLowBytes } ?? false)
+                && (sample.diskFreeBytes.map { $0 <= thresholds.diskLowBytes } ?? false)
             if recordStreak(.lowDiskSpace, exceeded: diskLow),
                let free = sample.diskFreeBytes, canFire(.lowDiskSpace, at: now) {
                 lastFired[.lowDiskSpace] = now
@@ -373,7 +375,8 @@ public enum SystemTelemetryAlerts {
 
         private func canFire(_ kind: AlertKind, at now: Date) -> Bool {
             guard let previous = lastFired[kind] else { return true }
-            return now.timeIntervalSince(previous) >= thresholds.cooldownSeconds
+            let elapsed = now.timeIntervalSince(previous)
+            return elapsed < 0 || elapsed >= max(0, thresholds.cooldownSeconds)
         }
     }
 

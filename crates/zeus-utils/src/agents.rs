@@ -132,7 +132,12 @@ fn parse_line(provider: AgentProviderKind, line: &str) -> Option<AgentLogRecord>
         .or_else(|| extract_json_u64(line, "cacheRead"))
         .unwrap_or(0);
 
-    if timestamp.is_empty() && input_tokens == 0 && output_tokens == 0 {
+    if timestamp.is_empty()
+        && input_tokens == 0
+        && output_tokens == 0
+        && cache_write_tokens == 0
+        && cache_read_tokens == 0
+    {
         return None;
     }
 
@@ -195,24 +200,62 @@ fn parse_copilot_kv_line(line: &str) -> Option<AgentLogRecord> {
     })
 }
 
+/// Lexically scans JSON strings outside string literals so escaped `"key": value`
+/// substrings embedded inside user/path values can never spoof real JSON object keys.
 fn find_json_key_value_start<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let needle = format!("\"{key}\"");
     let bytes = line.as_bytes();
-    let mut search_from = 0;
-    while let Some(rel) = line[search_from..].find(&needle) {
-        let pos = search_from + rel + needle.len();
-        let mut i = pos;
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+    let key_bytes = key.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'"' {
             i += 1;
+            continue;
         }
-        if i < bytes.len() && bytes[i] == b':' {
-            i += 1;
-            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        // Parse one complete JSON string literal starting at `i`.
+        let str_start = i + 1;
+        i += 1;
+        let mut had_escape = false;
+        let mut closed = false;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == b'\\' {
+                had_escape = true;
+                i += 1;
+                if i < bytes.len() {
+                    if let Some(ch) = line[i..].chars().next() {
+                        i += ch.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+            } else if b == b'"' {
+                closed = true;
+                break;
+            } else {
                 i += 1;
             }
-            return Some(&line[i..]);
         }
-        search_from = pos;
+        if !closed {
+            return None;
+        }
+        let str_end = i;
+        i += 1; // advance past closing '"'
+
+        // Check if this string literal is immediately followed by `:` (making it an object key).
+        let mut colon = i;
+        while colon < bytes.len() && bytes[colon].is_ascii_whitespace() {
+            colon += 1;
+        }
+        if colon < bytes.len() && bytes[colon] == b':' {
+            if !had_escape && &bytes[str_start..str_end] == key_bytes {
+                let mut val_start = colon + 1;
+                while val_start < bytes.len() && bytes[val_start].is_ascii_whitespace() {
+                    val_start += 1;
+                }
+                return Some(&line[val_start..]);
+            }
+            i = colon + 1;
+        }
     }
     None
 }
@@ -228,11 +271,34 @@ fn extract_json_string(line: &str, key: &str) -> Option<String> {
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'\\' {
-            if let Some(esc) = rest[i + 1..].chars().next() {
-                out.push(esc);
-                i += 1 + esc.len_utf8();
-            } else {
+            let Some(esc) = rest[i + 1..].chars().next() else {
                 break;
+            };
+            i += 1 + esc.len_utf8();
+            match esc {
+                '"' => out.push('"'),
+                '\\' => out.push('\\'),
+                '/' => out.push('/'),
+                'b' => out.push('\u{0008}'),
+                'f' => out.push('\u{000C}'),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                'u' => {
+                    if i + 4 <= bytes.len() {
+                        if let Ok(hex) = std::str::from_utf8(&bytes[i..i + 4]) {
+                            if let Ok(code) = u32::from_str_radix(hex, 16) {
+                                if let Some(ch) = char::from_u32(code) {
+                                    out.push(ch);
+                                }
+                                i += 4;
+                                continue;
+                            }
+                        }
+                    }
+                    out.push('u');
+                }
+                other => out.push(other),
             }
         } else if b == b'"' {
             return Some(out);

@@ -107,25 +107,25 @@ impl TelemetryRing {
         delta_down_bytes: u64,
         delta_up_bytes: u64,
     ) {
-        if cpu_pct >= 0.0 {
+        if cpu_pct.is_finite() && cpu_pct >= 0.0 {
             self.cpu.push(cpu_pct.clamp(0.0, 100.0));
         }
-        if gpu_pct >= 0.0 {
+        if gpu_pct.is_finite() && gpu_pct >= 0.0 {
             self.gpu.push(gpu_pct.clamp(0.0, 100.0));
         }
-        if mem_pct >= 0.0 {
+        if mem_pct.is_finite() && mem_pct >= 0.0 {
             self.memory.push(mem_pct.clamp(0.0, 100.0));
         }
-        if temp_c >= 0.0 {
+        if temp_c.is_finite() && temp_c >= 0.0 {
             self.temp.push(temp_c.clamp(0.0, 130.0));
         }
-        if fan_rpm >= 0.0 {
+        if fan_rpm.is_finite() && fan_rpm >= 0.0 {
             self.fan_rpm.push(fan_rpm.clamp(0.0, 15_000.0));
         }
-        if net_down_bps >= 0.0 {
+        if net_down_bps.is_finite() && net_down_bps >= 0.0 {
             self.net_down.push(net_down_bps.max(0.0));
         }
-        if net_up_bps >= 0.0 {
+        if net_up_bps.is_finite() && net_up_bps >= 0.0 {
             self.net_up.push(net_up_bps.max(0.0));
         }
         self.session_down_bytes = self.session_down_bytes.saturating_add(delta_down_bytes);
@@ -219,7 +219,7 @@ pub struct AlertSample {
     pub memory_percent: f64,
     /// Darwin `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical, 0 unknown.
     pub memory_pressure_level: i32,
-    /// 0 means unavailable.
+    /// Valid whenever `disk_total_bytes > 0` (0 free bytes on a non-zero volume means 100% full).
     pub disk_free_bytes: u64,
     pub disk_total_bytes: u64,
     pub network_online: bool,
@@ -267,12 +267,12 @@ impl AlertEngine {
     /// Evaluates one telemetry sample at monotonic timestamp `now_s` and returns a bitmask
     /// of newly fired alerts (`ALERT_BIT_*`).
     pub fn evaluate(&mut self, sample: AlertSample, enabled: bool, now_s: f64) -> u32 {
-        let prev_online = self.was_online;
-        self.was_online = sample.network_online;
         if !enabled || !now_s.is_finite() {
             self.streaks = [0; ALERT_COUNT];
             return 0;
         }
+        let prev_online = self.was_online;
+        self.was_online = sample.network_online;
 
         let mut fired_mask: u32 = 0;
         let sustained = self.thresholds.sustained_samples;
@@ -319,7 +319,6 @@ impl AlertEngine {
                 ALERT_BIT_LOW_DISK_SPACE,
                 self.thresholds.disk_low_bytes > 0
                     && sample.disk_total_bytes > 0
-                    && sample.disk_free_bytes > 0
                     && sample.disk_free_bytes <= self.thresholds.disk_low_bytes,
             ),
         ];
@@ -347,7 +346,13 @@ impl AlertEngine {
     fn can_fire(&self, idx: usize, now_s: f64) -> bool {
         match self.last_fired[idx] {
             None => true,
-            Some(prev) => (now_s - prev) >= self.thresholds.cooldown_s,
+            Some(prev) => {
+                if !prev.is_finite() || now_s < prev {
+                    return true;
+                }
+                let elapsed = now_s - prev;
+                !elapsed.is_finite() || elapsed >= self.thresholds.cooldown_s
+            }
         }
     }
 }

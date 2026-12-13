@@ -47,15 +47,20 @@ final class ChromeActions {
                 guard let text = Self.targetText(payload) ?? payload["text"]?.stringValue else { return nil }
                 let target = try await ChromeBridge.actionTarget()
                 guard await consent(for: "Click “\(text)”", target: target, always: ModelActionApproval.clickAlwaysAsks(label: text)) else { return "Okay, I left it." }
+                guard !Task.isCancelled else { return "Stopped." }
                 _ = try await ChromeBridge.call("page.click", ["text": .string(text), "pageTarget": target.value])
 
             case .browserType:
                 guard let text = payload["text"]?.stringValue else { return nil }
                 let field = Self.targetText(payload) ?? ""
+                if !field.isEmpty, BrowserAgentSafety.isSensitive(PageElement(index: 0, role: "textbox", text: field)) {
+                    return "That's a password or payment field, so I left it for you."
+                }
                 let target = try await ChromeBridge.actionTarget()
                 let submit = payload["submit"]?.boolValue ?? false
                 let what = "Type “\(text)”" + (field.isEmpty ? "" : " into \(field)") + (submit ? " and submit" : "")
-                guard await consent(for: what, target: target) else { return "Okay, I didn't type anything." }
+                guard await consent(for: what, target: target, always: submit) else { return "Okay, I didn't type anything." }
+                guard !Task.isCancelled else { return "Stopped." }
                 _ = try await ChromeBridge.call("page.type", [
                     "target": .string(field), "text": .string(text), "submit": .bool(submit), "pageTarget": target.value,
                 ])
@@ -89,16 +94,33 @@ final class ChromeActions {
 
     private func run(_ command: BrowserCommand) async throws -> String? {
         var params = command.bridgeParams
+        if case .typeIndex(let index, _, _, let state) = command {
+            let matchingState = (state == nil || state == knownElements.state)
+            if matchingState, let element = knownElements.elements.first(where: { $0.index == index }),
+               BrowserAgentSafety.isSensitive(element) {
+                return "That's a password or payment field, so I left it for you."
+            }
+        }
         if case .closeTab(let match?) = command {
             // Consent is for the site of the tab being closed, which may not be the active one.
             let target = try await ChromeBridge.actionTarget(matching: match.params)
             guard await consent(for: command.summary(label: nil), target: target) else { return "Okay, I left it open." }
+            guard !Task.isCancelled else { return "Stopped." }
             params = ["pageTarget": target.value]
         } else if command.changesPage {
             let target = try await ChromeBridge.actionTarget()
             let name = label(for: command)
+            let isSubmit: Bool = {
+                if case .typeIndex(_, _, let submit, _) = command { return submit }
+                return false
+            }()
+            // Fail closed when the element label is unknown (nil) or submits a form.
+            let mustAlwaysAsk = (command.elementIndex != nil && name == nil)
+                || isSubmit
+                || ModelActionApproval.clickAlwaysAsks(label: name)
             guard await consent(for: command.summary(label: name), target: target,
-                                always: ModelActionApproval.clickAlwaysAsks(label: name)) else { return "Okay, I left it." }
+                                always: mustAlwaysAsk) else { return "Okay, I left it." }
+            guard !Task.isCancelled else { return "Stopped." }
             params["pageTarget"] = target.value
         }
         let result = try await ChromeBridge.call(command.bridgeType, params)
@@ -130,7 +152,17 @@ final class ChromeActions {
             if needsConsent, !(await consent(for: command.summary(label: label), target: target)) {
                 throw BridgeError(code: "declined", message: "Okay, I left it.")
             }
+            if Task.isCancelled {
+                throw BridgeError(code: "stopped", message: "Stopped.")
+            }
             params["pageTarget"] = target.value
+        } else if let observedTarget {
+            switch command {
+            case .extract, .scroll:
+                params["pageTarget"] = observedTarget.value
+            default:
+                break
+            }
         }
         let result = try await bridged { try await ChromeBridge.call(command.bridgeType, params) }
         if case .extract(let limit) = command, let text = result?["text"]?.stringValue {

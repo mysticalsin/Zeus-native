@@ -39,7 +39,7 @@ fn canonical_home(home: &str) -> Option<PathBuf> {
 
 fn is_safe_component(value: &str) -> bool {
     let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.starts_with('.') {
         return false;
     }
     if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
@@ -48,23 +48,77 @@ fn is_safe_component(value: &str) -> bool {
     !trimmed.contains("..")
 }
 
-/// Verifies that `target` does not contain `..` traversal components and that its real
-/// existing ancestor (or canonical path when non-symlink) resides strictly inside `home_canon`.
+/// Bundle IDs eligible for prefix wildcard scans (`<id>.*.plist` / Group Containers) must
+/// contain at least one dot separator (e.g., `com.example.app`) so generic tokens like `com`
+/// or `org` can never match unrelated third-party plists.
+fn is_safe_wildcard_bundle_id(bundle_id: &str) -> bool {
+    is_safe_component(bundle_id)
+        && bundle_id.len() >= 5
+        && bundle_id.contains('.')
+        && !bundle_id.starts_with('.')
+        && !bundle_id.ends_with('.')
+}
+
+/// Verifies that `target` contains no `..` traversal, has NO symlinks at any intermediate
+/// ancestor between `home_canon` and `target` (including `target` itself), and resolves
+/// strictly inside `home_canon`.
 fn path_within_home(home_canon: &Path, target: &Path) -> bool {
     for comp in target.components() {
         if matches!(comp, Component::ParentDir) {
             return false;
         }
     }
-    // Never follow symlinks on the target itself.
-    let Ok(meta) = fs::symlink_metadata(target) else {
-        return false;
+    let Ok(rel) = target.strip_prefix(home_canon) else {
+        // Fallback when `target` uses a non-canonical symlinked home prefix (e.g. /var -> /private/var):
+        // reject if `target` itself is a symlink, else canonicalize parent & re-check via relative walk.
+        let Ok(meta) = fs::symlink_metadata(target) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        let Ok(canon) = fs::canonicalize(target) else {
+            return false;
+        };
+        if !canon.starts_with(home_canon) || canon == home_canon {
+            return false;
+        }
+        // Walk every ancestor from `target` upward until reaching `home_canon` so no intermediate
+        // symlink inside the home directory can divert scanning.
+        let mut cursor = target.parent();
+        while let Some(anc) = cursor {
+            let Ok(anc_canon) = fs::canonicalize(anc) else {
+                return false;
+            };
+            if anc_canon == home_canon {
+                break;
+            }
+            if !anc_canon.starts_with(home_canon) {
+                return false;
+            }
+            let Ok(ameta) = fs::symlink_metadata(anc) else {
+                return false;
+            };
+            if ameta.file_type().is_symlink() {
+                return false;
+            }
+            cursor = anc.parent();
+        }
+        return true;
     };
-    if meta.file_type().is_symlink() {
+    if rel.as_os_str().is_empty() {
         return false;
     }
-    // Canonicalize the parent directory (which must be real and inside home_canon)
-    // and check the full canonical path for non-symlink entries.
+    let mut cur = home_canon.to_path_buf();
+    for comp in rel.components() {
+        cur.push(comp);
+        let Ok(meta) = fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+    }
     if let Ok(canon) = fs::canonicalize(target) {
         return canon.starts_with(home_canon) && canon != home_canon;
     }
@@ -151,8 +205,19 @@ fn dir_size_checked(root: &Path) -> u64 {
 fn is_protected_system_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("com.apple.")
+        || lower.starts_with("group.com.apple.")
+        || lower.contains(".com.apple.")
         || lower == "apple"
+        || lower.ends_with(".apple")
         || lower == "cloudkit"
+        || lower.ends_with(".cloudkit")
+        || lower == "clouddocs"
+        || lower == "mobilesync"
+        || lower == "mail"
+        || lower == "messages"
+        || lower == "safari"
+        || lower == "calendars"
+        || lower == "addressbook"
         || lower == "geoservices"
         || lower == "familycircle"
         || lower == "crashreporter"
@@ -164,13 +229,13 @@ fn is_protected_system_name(name: &str) -> bool {
         || lower.starts_with("com.zeus.")
 }
 
-fn is_installed_container(container_name: &str, installed_bundle_ids: &HashSet<String>) -> bool {
+fn is_installed_container(container_name: &str, installed_lower: &HashSet<String>) -> bool {
     let lower = container_name.to_ascii_lowercase();
-    if installed_bundle_ids.contains(&lower) {
+    if installed_lower.contains(&lower) {
         return true;
     }
     // Protect app extensions, widgets, Safari extensions, and login helpers (`<bundleID>.<extension>`).
-    for id in installed_bundle_ids {
+    for id in installed_lower {
         if lower.len() > id.len() + 1 && lower.starts_with(id.as_str()) && lower.as_bytes()[id.len()] == b'.' {
             return true;
         }
@@ -190,6 +255,11 @@ pub fn scan_cleaner(
     let Some(home_canon) = canonical_home(home) else {
         return Vec::new();
     };
+    let installed_lower: HashSet<String> = installed_bundle_ids
+        .iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
     let library = home_canon.join("Library");
     let mut out: Vec<ScanEntry> = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -202,7 +272,7 @@ pub fn scan_cleaner(
 
     for (category, dir, orphan_only) in buckets {
         // Fail closed: never flag containers as orphaned without a non-empty installed-app inventory.
-        if orphan_only && installed_bundle_ids.is_empty() {
+        if orphan_only && installed_lower.is_empty() {
             continue;
         }
         if !path_within_home(&home_canon, &dir) {
@@ -222,7 +292,7 @@ pub fn scan_cleaner(
             if !path_within_home(&home_canon, &path) {
                 continue;
             }
-            if orphan_only && is_installed_container(name, installed_bundle_ids) {
+            if orphan_only && is_installed_container(name, &installed_lower) {
                 continue;
             }
             let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -323,44 +393,51 @@ pub fn scan_app_leftovers(
         push_if_exists("Logs", library.join("Logs").join(clean_name));
     }
 
-    // Prefix / suffix scans for Preferences, LaunchAgents, and Group Containers with strict dot boundaries.
-    let id_lower = clean_id.to_ascii_lowercase();
-    let dot_prefix = format!("{id_lower}.");
-    let dot_suffix = format!(".{id_lower}");
+    // Prefix / suffix scans for Preferences, LaunchAgents, and Group Containers require a
+    // full reverse-DNS bundle ID (`com.vendor.app`) so generic tokens like `com` cannot match unrelated plists.
+    if is_safe_wildcard_bundle_id(clean_id) {
+        let id_lower = clean_id.to_ascii_lowercase();
+        let dot_prefix = format!("{id_lower}.");
+        let dot_suffix = format!(".{id_lower}");
 
-    for (bucket, rel) in [("Preferences", "Preferences"), ("LaunchAgents", "LaunchAgents")] {
-        let dir = library.join(rel);
-        if !path_within_home(&home_canon, &dir) {
-            continue;
-        }
-        if let Ok(rd) = fs::read_dir(&dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                let lower = fname.to_ascii_lowercase();
-                if lower.ends_with(".plist") && lower.starts_with(&dot_prefix) {
-                    push_if_exists(bucket, p);
+        for (bucket, rel) in [("Preferences", "Preferences"), ("LaunchAgents", "LaunchAgents")] {
+            let dir = library.join(rel);
+            if !path_within_home(&home_canon, &dir) {
+                continue;
+            }
+            if let Ok(rd) = fs::read_dir(&dir) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
+                        continue;
+                    };
+                    let lower = fname.to_ascii_lowercase();
+                    if lower.ends_with(".plist") && lower.starts_with(&dot_prefix) {
+                        push_if_exists(bucket, p);
+                    }
                 }
             }
         }
-    }
 
-    let group_dir = library.join("Group Containers");
-    if path_within_home(&home_canon, &group_dir) {
-        if let Ok(rd) = fs::read_dir(&group_dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                let lower = fname.to_ascii_lowercase();
-                if lower.contains("com.apple.") || lower.contains("app.zeus.") || lower.contains("com.zeus.") {
-                    continue;
-                }
-                if lower == id_lower || lower.ends_with(&dot_suffix) || lower == format!("group.{id_lower}") {
-                    push_if_exists("Group Containers", p);
+        let group_dir = library.join("Group Containers");
+        if path_within_home(&home_canon, &group_dir) {
+            if let Ok(rd) = fs::read_dir(&group_dir) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    let Some(fname) = p.file_name().and_then(|s| s.to_str()) else {
+                        continue;
+                    };
+                    let lower = fname.to_ascii_lowercase();
+                    if lower.contains("com.apple.")
+                        || lower.contains("app.zeus.")
+                        || lower.contains("com.zeus.")
+                        || is_protected_system_name(&lower)
+                    {
+                        continue;
+                    }
+                    if lower == id_lower || lower.ends_with(&dot_suffix) || lower == format!("group.{id_lower}") {
+                        push_if_exists("Group Containers", p);
+                    }
                 }
             }
         }
@@ -412,24 +489,25 @@ pub fn scan_messaging_downloads(
     ];
 
     let mut out: Vec<ScanEntry> = Vec::new();
-    let mut visited: usize = 0;
+    const MAX_ENTRIES_PER_ROOT: usize = 50_000;
 
     for (app, root, require_media_dir) in roots {
         if !path_within_home(&home_canon, &root) {
             continue;
         }
+        let mut root_visited: usize = 0;
         // Stack holds: (dir_path, depth, inside_allowed_media_dir)
         let mut stack: Vec<(PathBuf, usize, bool)> = vec![(root, 0, !require_media_dir)];
         while let Some((dir, depth, inside_media)) = stack.pop() {
-            if depth > MAX_DEPTH || visited >= MAX_ENTRIES {
+            if depth > MAX_DEPTH || root_visited >= MAX_ENTRIES_PER_ROOT {
                 continue;
             }
             let Ok(rd) = fs::read_dir(&dir) else {
                 continue;
             };
             for entry in rd.flatten() {
-                visited += 1;
-                if visited > MAX_ENTRIES {
+                root_visited += 1;
+                if root_visited > MAX_ENTRIES_PER_ROOT {
                     break;
                 }
                 let path = entry.path();
