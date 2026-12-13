@@ -68,7 +68,7 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                 let started = Date()
                 var firstTokenLogged = false
                 do {
-                    let httpRequest = self.urlRequest(for: request, maxTokens: request.deep ? 1024 : 512)
+                    let httpRequest = self.urlRequest(for: request, maxTokens: request.maxTokens ?? (request.deep ? 1024 : 512))
                     let (bytes, response) = try await BrainHTTP.session.bytes(for: httpRequest)
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()

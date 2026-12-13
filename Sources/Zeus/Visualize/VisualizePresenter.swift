@@ -1,0 +1,530 @@
+import Foundation
+import Observation
+import SwiftUI
+import ZeusCore
+
+/// Main-actor orchestrator for Zeus's native Visualize Studio.
+///
+/// Opens the floating Metal/SwiftUI stage immediately, resolves instant flagship parametric scenes
+/// in < 15 ms, or races fast LLM providers via `FastRaceRun` streaming 1-pass NDJSON lines so 3D CAD
+/// and 2D Tactile scenes materialize live in under one second while synchronizing narration with `Speaker`.
+@MainActor
+@Observable
+final class VisualizePresenter {
+    static let shared = VisualizePresenter()
+
+    struct PresentationResult: Equatable, Sendable {
+        let title: String
+        let engine: VisualizeEngineKind
+        let spoken: String
+        let stepCount: Int
+        let usedBuiltin: Bool
+    }
+
+    struct FrameSample {
+        let frame: VisualizeEvaluatedFrame
+        let dt: Double
+    }
+
+    private(set) var director: VisualizeDirectorState
+    private(set) var isVisible: Bool = false
+    private(set) var isStreaming: Bool = false
+    private(set) var statusText: String?
+    var showTuneDrawer: Bool = false
+    /// Brief settle counter (> 0 while a paused 3D camera tween / streaming pop-in settles), then 0% idle CPU.
+    private(set) var isSettling: Bool = false
+    /// Monotonically increases each time a fresh scene mounts so reused views snap camera & reset state.
+    private(set) var sceneEpoch: Int = 0
+
+    @ObservationIgnored private let panel = VisualizeStagePanel()
+    @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var activeRace: FastRaceRun?
+    @ObservationIgnored private weak var activeSpeaker: (any LineSpeaking)?
+    @ObservationIgnored private var speaksSteps: Bool = false
+    @ObservationIgnored private var manualTakeover: Bool = false
+    @ObservationIgnored private var spokenStepIndices: Set<Int> = []
+
+    // Continuous 120Hz playback clock kept outside @Observable so display ticks do NOT trigger double SwiftUI passes.
+    @ObservationIgnored private var lastTickDate: Date?
+    @ObservationIgnored private var liveTotalElapsed: Double = 0
+    @ObservationIgnored private var liveStepElapsed: Double = 0
+    @ObservationIgnored private var liveStepHoldElapsed: Double = 0
+    @ObservationIgnored private var settleRemaining: Double = 0
+
+    init() {
+        self.director = VisualizeDirectorState(
+            scene: VisualizeBuiltinScenes.teslaRoadsterFlight(),
+            reducedMotion: Motion.reduced
+        )
+        self.panel.onWindowClose = { [weak self] in
+            self?.handlePanelClosedBySystem()
+        }
+    }
+
+    var shouldTick: Bool {
+        isVisible && !Motion.reduced && (director.isPlaying || isStreaming || isSettling)
+    }
+
+    // MARK: - Live On-The-Spot Streaming Presentation
+
+    func presentLive(
+        topic: String,
+        overrideEngine: String? = nil,
+        candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)],
+        speaker: (any LineSpeaking)? = nil,
+        speak: Bool = false
+    ) async -> PresentationResult {
+        generation &+= 1
+        let gen = generation
+        cancelActiveStream()
+        stopActiveNarrationIfNeeded()
+        director.reducedMotion = Motion.reduced
+        activeSpeaker = speaker
+        speaksSteps = speak
+        manualTakeover = false
+        spokenStepIndices.removeAll()
+        resetLiveClock(settleSeconds: 0.9)
+        showTuneDrawer = false
+
+        let route = VisualizeRouter.route(topic, override: overrideEngine)
+
+        // 1. Instant flagship match (zero latency: Tesla Roadster Flight, Turbofan, LRU Cache)
+        if overrideEngine == nil, let builtin = VisualizeBuiltinScenes.matchBuiltin(for: topic) {
+            isStreaming = false
+            statusText = nil
+            mountScene(builtin, resetState: true)
+            speakStepIfAllowed(index: 0, generation: gen)
+            return PresentationResult(
+                title: builtin.header.title,
+                engine: builtin.header.engine,
+                spoken: builtin.combinedNarration,
+                stepCount: builtin.steps.count,
+                usedBuiltin: true
+            )
+        }
+
+        // 2. Open the stage IMMEDIATELY with a themed live-streaming shell (< 20 ms)
+        let placeholderHeader = VisualizeHeader(
+            engine: route.engine,
+            title: cleanTitle(topic),
+            subtitle: "Generating \(route.engine.displayName.lowercased())...",
+            theme: .light
+        )
+        let placeholder = VisualizeScene(header: placeholderHeader)
+        isStreaming = true
+        statusText = "Streaming live geometry..."
+        mountScene(placeholder, resetState: true)
+
+        guard !candidates.isEmpty else {
+            let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
+            isStreaming = false
+            statusText = nil
+            mountScene(fallback, resetState: true)
+            speakStepIfAllowed(index: 0, generation: gen)
+            return PresentationResult(
+                title: fallback.header.title,
+                engine: fallback.header.engine,
+                spoken: fallback.combinedNarration,
+                stepCount: fallback.steps.count,
+                usedBuiltin: true
+            )
+        }
+
+        let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+        let fastSet = Set(FastTier.fastRace(order: ordered.map(\.engine), ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
+        var raced = ordered.filter { fastSet.contains($0.engine) }
+        if raced.isEmpty { raced = Array(ordered.prefix(2)) }
+
+        let turnID = UUID()
+        let request = BrainRequest(
+            turn: turnID,
+            transcript: VisualizePrompt.userPrompt(topic: topic, route: route),
+            screenshots: [],
+            axSummary: nil,
+            activeTab: nil,
+            history: [],
+            systemPrompt: VisualizePrompt.systemPrompt(for: route),
+            deep: false,
+            firstTextBudget: nil,
+            carriesDrawImage: false,
+            screenReason: nil,
+            maxTokens: 3072
+        )
+
+        var parser = VisualizeStreamParser()
+        var receivedFirstFrame = false
+
+        let race = FastRaceRun(
+            tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
+            request: request,
+            deepTier: nil,
+            deepReason: nil,
+            callbacks: FastRaceRun.Callbacks(
+                filler: { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.statusText = "Building interactive model..."
+                },
+                tierFailed: { id, text in
+                    BrainLatencyBook.shared.recordFailure(id)
+                    VoiceLog.logContent("route", text, prefix: "visualize \(id) failed: ")
+                },
+                firstText: { [weak self] id, ms in
+                    VoiceLog.log("brain", "route=visualize engine=\(id) first_token_ms=\(ms)")
+                    BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
+                    guard let self, self.generation == gen else { return }
+                    self.statusText = "Assembling live parts..."
+                },
+                deliverDeep: { _ in }
+            )
+        )
+        activeRace = race
+
+        do {
+            try await race.run { [weak self] delta in
+                guard let self, self.generation == gen else { return }
+                let events = parser.feed(delta)
+                for ev in events {
+                    self.applyStreamedEvent(ev, generation: gen, receivedFirstFrame: &receivedFirstFrame)
+                }
+            }
+        } catch {
+            guard generation == gen else {
+                return PresentationResult(
+                    title: director.scene.header.title,
+                    engine: director.scene.header.engine,
+                    spoken: "",
+                    stepCount: director.scene.steps.count,
+                    usedBuiltin: false
+                )
+            }
+            if Task.isCancelled {
+                isStreaming = false
+                statusText = nil
+                return PresentationResult(
+                    title: director.scene.header.title,
+                    engine: director.scene.header.engine,
+                    spoken: "",
+                    stepCount: director.scene.steps.count,
+                    usedBuiltin: false
+                )
+            }
+            VoiceLog.logContent("route", error.localizedDescription, prefix: "visualize stream error: ")
+        }
+
+        if activeRace === race { activeRace = nil }
+        guard generation == gen else {
+            return PresentationResult(
+                title: director.scene.header.title,
+                engine: director.scene.header.engine,
+                spoken: "",
+                stepCount: director.scene.steps.count,
+                usedBuiltin: false
+            )
+        }
+
+        // Flush any trailing NDJSON line that did not end with a newline before finishing.
+        for ev in parser.flushPending() {
+            applyStreamedEvent(ev, generation: gen, receivedFirstFrame: &receivedFirstFrame)
+        }
+
+        isStreaming = false
+        statusText = nil
+
+        if let assembled = parser.finish(), assembled.isRenderable {
+            if !director.scene.isRenderable {
+                mountScene(assembled, resetState: true)
+            }
+            if spokenStepIndices.isEmpty {
+                speakStepIfAllowed(index: 0, generation: gen)
+            }
+            let spoken = director.scene.combinedNarration.isEmpty ? director.scene.header.subtitle : director.scene.combinedNarration
+            return PresentationResult(
+                title: director.scene.header.title,
+                engine: director.scene.header.engine,
+                spoken: spoken,
+                stepCount: director.scene.steps.count,
+                usedBuiltin: false
+            )
+        }
+
+        // Graceful deterministic fallback if model emitted invalid JSON or timed out before any part arrived.
+        let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
+        mountScene(fallback, resetState: true)
+        speakStepIfAllowed(index: 0, generation: gen)
+        return PresentationResult(
+            title: fallback.header.title,
+            engine: fallback.header.engine,
+            spoken: fallback.combinedNarration,
+            stepCount: fallback.steps.count,
+            usedBuiltin: true
+        )
+    }
+
+    /// Presents a prebuilt `VisualizeScene` immediately (used by tests, quick launches, and showcase controls).
+    func presentScene(_ scene: VisualizeScene, speaker: (any LineSpeaking)? = nil, speak: Bool = false) {
+        generation &+= 1
+        let gen = generation
+        cancelActiveStream()
+        stopActiveNarrationIfNeeded()
+        isStreaming = false
+        statusText = nil
+        activeSpeaker = speaker
+        speaksSteps = speak
+        manualTakeover = false
+        spokenStepIndices.removeAll()
+        mountScene(scene, resetState: true)
+        speakStepIfAllowed(index: 0, generation: gen)
+    }
+
+    // MARK: - Single-Pass Display Sampling & Post-Render Tick Commit
+
+    /// Pure read used inside `VisualizeStageView.body` (zero @Observable mutation!).
+    func sampleFrame(at now: Date) -> FrameSample {
+        let reduced = Motion.reduced
+        let rawDT: Double = {
+            guard !reduced, let prev = lastTickDate else { return 0 }
+            return min(0.1, max(0, now.timeIntervalSince(prev)))
+        }()
+        let playDT = director.isPlaying ? rawDT : 0
+        let evalTime = reduced ? 0.0 : (liveTotalElapsed + playDT)
+        let evalStep = reduced ? 0.0 : (liveStepElapsed + playDT)
+        let frame = director.evaluate(at: evalTime, stepElapsed: evalStep)
+        // Pass rawDT while settling (for smooth camera tween / pop-in), otherwise playDT (0 when paused).
+        let viewDT = (director.isPlaying || isSettling || isStreaming) ? rawDT : 0
+        return FrameSample(frame: frame, dt: viewDT)
+    }
+
+    /// Advances continuous timers in `@ObservationIgnored` storage and mutates `@Observable` `director`
+    /// ONLY when a discrete step transition or settle completion occurs (eliminating double renders).
+    func commitTick(at now: Date) {
+        let reduced = Motion.reduced
+        if director.reducedMotion != reduced {
+            director.reducedMotion = reduced
+        }
+        let dt: Double = {
+            guard !reduced, let prev = lastTickDate else { return 0 }
+            return min(0.1, max(0, now.timeIntervalSince(prev)))
+        }()
+        lastTickDate = now
+        guard dt > 0 else { return }
+
+        if settleRemaining > 0 {
+            settleRemaining = max(0, settleRemaining - dt)
+            if settleRemaining == 0 && isSettling {
+                isSettling = false
+            }
+        }
+
+        guard director.isPlaying else { return }
+        liveTotalElapsed += dt
+        liveStepElapsed += dt
+
+        guard let step = director.currentStep else { return }
+        let waitingForSpeech = speaksSteps && !manualTakeover && (activeSpeaker?.isSpeaking == true)
+        if waitingForSpeech && liveStepElapsed >= step.duration {
+            liveStepHoldElapsed += dt
+        } else {
+            liveStepHoldElapsed = 0
+        }
+        let allowStepAdvance = !waitingForSpeech || liveStepHoldElapsed >= 16.0
+
+        guard allowStepAdvance, liveStepElapsed >= step.duration else { return }
+
+        if director.scene.steps.count <= 1 {
+            liveStepElapsed = 0
+            liveStepHoldElapsed = 0
+            return
+        }
+
+        let outcome = director.commitStepAdvance(advanceCameraOnStep: !manualTakeover)
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        switch outcome {
+        case .stepped(let nextIndex):
+            triggerSettle(seconds: 0.85)
+            speakStepIfAllowed(index: nextIndex, generation: generation)
+        case .wrappedToStart:
+            // First full narrated pass is complete: keep silent animation looping without repeating speech forever.
+            speaksSteps = false
+            triggerSettle(seconds: 0.85)
+        case .none:
+            break
+        }
+    }
+
+    // MARK: - User Transport & Controls
+
+    func togglePlay() {
+        director.isPlaying.toggle()
+        lastTickDate = nil
+        if !director.isPlaying {
+            markManualTakeover()
+        }
+    }
+
+    func selectStep(_ index: Int) {
+        markManualTakeover()
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        director.selectStep(index, byUser: true)
+        triggerSettle(seconds: 0.85)
+    }
+
+    func nextStep() {
+        markManualTakeover()
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        director.nextStep(byUser: true)
+        triggerSettle(seconds: 0.85)
+    }
+
+    func previousStep() {
+        markManualTakeover()
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        director.previousStep(byUser: true)
+        triggerSettle(seconds: 0.85)
+    }
+
+    func selectVariant(_ id: String) {
+        markManualTakeover()
+        director.selectVariant(id, byUser: true)
+        triggerSettle(seconds: 0.45)
+    }
+
+    func setControl(_ id: String, value: Double) {
+        markManualTakeover()
+        director.setControl(id, value: value, byUser: true)
+    }
+
+    func toggleLabels() {
+        director.showLabels.toggle()
+    }
+
+    func toggleTheme() {
+        director.toggleTheme()
+    }
+
+    func resetView() {
+        director.resetView()
+        triggerSettle(seconds: 0.85)
+    }
+
+    func handleUserStageInteraction() {
+        markManualTakeover()
+    }
+
+    // MARK: - Lifecycle & Privacy Policy
+
+    func applyScreenSharePolicy(visibleInShare: Bool) {
+        panel.applyScreenSharePolicy(visibleInShare: visibleInShare)
+    }
+
+    func stop(hide: Bool = false) {
+        generation &+= 1
+        cancelActiveStream()
+        stopActiveNarrationIfNeeded()
+        isStreaming = false
+        statusText = nil
+        director.isPlaying = false
+        speaksSteps = false
+        manualTakeover = true
+        lastTickDate = nil
+        settleRemaining = 0
+        isSettling = false
+        if hide {
+            isVisible = false
+            panel.hide()
+        }
+    }
+
+    func close() {
+        stop(hide: false)
+        activeSpeaker = nil
+        isVisible = false
+        panel.close()
+    }
+
+    // MARK: - Internals
+
+    private func handlePanelClosedBySystem() {
+        stop(hide: false)
+        activeSpeaker = nil
+        isVisible = false
+    }
+
+    private func applyStreamedEvent(_ ev: VisualizeStreamEvent, generation gen: UInt64, receivedFirstFrame: inout Bool) {
+        director.apply(event: ev)
+        triggerSettle(seconds: 0.85)
+        if !receivedFirstFrame && director.scene.isRenderable {
+            receivedFirstFrame = true
+            statusText = nil
+        }
+        if case .step = ev, director.scene.steps.count == 1 {
+            speakStepIfAllowed(index: 0, generation: gen)
+        }
+    }
+
+    private func mountScene(_ scene: VisualizeScene, resetState: Bool) {
+        if resetState {
+            director = VisualizeDirectorState(scene: scene, reducedMotion: Motion.reduced)
+            sceneEpoch &+= 1
+            resetLiveClock(settleSeconds: 0.9)
+        }
+        isVisible = true
+        panel.show {
+            VisualizeStageView(presenter: self)
+        }
+    }
+
+    private func resetLiveClock(settleSeconds: Double) {
+        lastTickDate = nil
+        liveTotalElapsed = 0
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        triggerSettle(seconds: settleSeconds)
+    }
+
+    private func triggerSettle(seconds: Double) {
+        guard !Motion.reduced else {
+            settleRemaining = 0
+            isSettling = false
+            return
+        }
+        settleRemaining = max(settleRemaining, seconds)
+        if !isSettling { isSettling = true }
+    }
+
+    private func markManualTakeover() {
+        guard !manualTakeover else { return }
+        manualTakeover = true
+        stopActiveNarrationIfNeeded()
+    }
+
+    private func stopActiveNarrationIfNeeded() {
+        guard speaksSteps else { return }
+        activeSpeaker?.bargeInFromUser()
+    }
+
+    private func speakStepIfAllowed(index: Int, generation gen: UInt64) {
+        guard speaksSteps, !manualTakeover, generation == gen,
+              !spokenStepIndices.contains(index),
+              director.scene.steps.indices.contains(index) else { return }
+        let narration = director.scene.steps[index].narration.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !narration.isEmpty else { return }
+        spokenStepIndices.insert(index)
+        activeSpeaker?.speak(narration, onStart: nil)
+    }
+
+    private func cancelActiveStream() {
+        activeRace?.cancel()
+        activeRace = nil
+    }
+
+    private func cleanTitle(_ prompt: String) -> String {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "Interactive Visualization" }
+        let clipped = trimmed.count > 44 ? String(trimmed.prefix(44)).trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
+        return clipped.prefix(1).uppercased() + clipped.dropFirst()
+    }
+}

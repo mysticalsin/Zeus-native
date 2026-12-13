@@ -1,0 +1,464 @@
+import AppKit
+import SceneKit
+import SwiftUI
+import ZeusCore
+
+/// Native Metal-backed SceneKit host view for Visualize Engine A (3D Physical CAD Studio).
+///
+/// Features 4-point architectural studio lighting + softbox IBL, damped user orbit drag that cleanly
+/// supersedes auto-camera until Reset View or step advance, cycle-safe parent-child hierarchies,
+/// progressive part pop-in during NDJSON streaming, live 3D-to-2D callout projection, and zero
+/// background spin when paused or occluded.
+@MainActor
+final class VisualizeSCNHostView: SCNView {
+    private struct FocusKey: Equatable {
+        let focus: Double
+        let accent: Double
+        let theme: VisualizeTheme
+    }
+
+    private let sceneRoot = SCNScene()
+    private let assemblyRoot = SCNNode()
+    private let cameraNode = SCNNode()
+    private var mountedNodes: [String: SCNNode] = [:]
+    private var mountedSpecs: [String: VisualizePartSpec] = [:]
+    private var popInProgress: [String: Double] = [:]
+    private var lastFocusApplied: [String: FocusKey] = [:]
+    private var mountedTheme: VisualizeTheme = .light
+    private var lastSceneEpoch: Int = -1
+    private var lastCameraRevision: Int = -1
+    private var lastCallouts: [VisualizeCalloutSpec] = []
+    private var isDisposed = false
+
+    // Orbit camera state (spherical coordinates around cameraTarget)
+    private var camTarget = SCNVector3(0, 0.7, 0)
+    private var camYaw: Double = 0.75
+    private var camPitch: Double = 0.34
+    private var camDistance: Double = 9.5
+    private var targetCamTarget = SCNVector3(0, 0.7, 0)
+    private var targetYaw: Double = 0.75
+    private var targetPitch: Double = 0.34
+    private var targetDistance: Double = 9.5
+    private var userOrbitOverride = false
+    private var lastDragPoint: NSPoint?
+
+    var onUserInteract: (() -> Void)?
+    var onProjectedAnchors: (([String: VisualizePoint2D]) -> Void)?
+
+    /// Prevent AppKit's `isMovableByWindowBackground` from hijacking 3D orbit drags.
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override init(frame frameRect: NSRect, options: [String: Any]? = nil) {
+        var opts = options ?? [:]
+        opts[SCNView.Option.preferredRenderingAPI.rawValue] = SCNRenderingAPI.metal.rawValue
+        super.init(frame: frameRect, options: opts)
+        configureStudioScene()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    private func configureStudioScene() {
+        scene = sceneRoot
+        antialiasingMode = .multisampling4X
+        autoenablesDefaultLighting = false
+        allowsCameraControl = false
+        isPlaying = false
+        rendersContinuously = false
+        wantsLayer = true
+
+        assemblyRoot.name = "assemblyRoot"
+        sceneRoot.rootNode.addChildNode(assemblyRoot)
+
+        // Telephoto architectural CAD lens (26 deg FOV)
+        let cam = SCNCamera()
+        cam.fieldOfView = 26
+        cam.zNear = 0.1
+        cam.zFar = 160
+        cam.wantsHDR = true
+        cam.exposureOffset = 0.05
+        cameraNode.camera = cam
+        sceneRoot.rootNode.addChildNode(cameraNode)
+        pointOfView = cameraNode
+
+        installFourPointLighting()
+        applyTheme(.light)
+        applyCameraTransform()
+    }
+
+    private func installFourPointLighting() {
+        let amb = SCNNode()
+        amb.light = SCNLight()
+        amb.light?.type = .ambient
+        amb.light?.intensity = 340
+        amb.light?.color = NSColor(srgbRed: 0.96, green: 0.96, blue: 0.98, alpha: 1)
+        sceneRoot.rootNode.addChildNode(amb)
+
+        let key = SCNNode()
+        key.light = SCNLight()
+        key.light?.type = .directional
+        key.light?.intensity = 1080
+        key.light?.color = NSColor(srgbRed: 1.0, green: 0.97, blue: 0.93, alpha: 1)
+        key.light?.castsShadow = true
+        key.light?.shadowRadius = 4.0
+        key.light?.shadowSampleCount = 8
+        key.light?.shadowColor = NSColor.black.withAlphaComponent(0.22)
+        key.eulerAngles = SCNVector3(-0.68, 0.58, 0)
+        sceneRoot.rootNode.addChildNode(key)
+
+        let fill = SCNNode()
+        fill.light = SCNLight()
+        fill.light?.type = .directional
+        fill.light?.intensity = 460
+        fill.light?.color = NSColor(srgbRed: 0.86, green: 0.92, blue: 1.0, alpha: 1)
+        fill.eulerAngles = SCNVector3(-0.35, -0.92, 0)
+        sceneRoot.rootNode.addChildNode(fill)
+
+        let rim = SCNNode()
+        rim.light = SCNLight()
+        rim.light?.type = .directional
+        rim.light?.intensity = 520
+        rim.light?.color = NSColor.white
+        rim.eulerAngles = SCNVector3(-0.42, 2.55, 0)
+        sceneRoot.rootNode.addChildNode(rim)
+    }
+
+    func applyTheme(_ theme: VisualizeTheme) {
+        mountedTheme = theme
+        let bg = VisualizeCADGeometry.nsColor(theme.backdrop)
+        backgroundColor = bg
+        sceneRoot.background.contents = bg
+        sceneRoot.lightingEnvironment.contents = VisualizeCADGeometry.studioSoftboxEnvironment(theme: theme)
+        sceneRoot.lightingEnvironment.intensity = theme == .light ? 0.95 : 0.72
+    }
+
+    /// Synchronizes SceneKit nodes with the current streaming scene parts and evaluated physics frame.
+    func sync(
+        scene specScene: VisualizeScene,
+        frame: VisualizeEvaluatedFrame,
+        theme: VisualizeTheme,
+        sceneEpoch: Int,
+        cameraRevision: Int,
+        isPlaying playing: Bool,
+        dt: Double
+    ) {
+        guard !isDisposed else { return }
+        let clampedDT = min(0.1, max(0.0, dt.isFinite ? dt : 0))
+        lastCallouts = frame.callouts
+
+        let epochChanged = (sceneEpoch != lastSceneEpoch)
+        if epochChanged {
+            lastSceneEpoch = sceneEpoch
+            lastCameraRevision = cameraRevision
+            userOrbitOverride = false
+            popInProgress.removeAll()
+            lastFocusApplied.removeAll()
+        }
+
+        if theme != mountedTheme {
+            applyTheme(theme)
+            rebuildAllParts(for: specScene, theme: theme)
+        } else {
+            reconcileParts(for: specScene, theme: theme)
+        }
+
+        if epochChanged {
+            setTargetCameraPose(frame.camera, snap: true)
+        } else if cameraRevision != lastCameraRevision {
+            let isInitialPose = (lastCameraRevision < 0)
+            lastCameraRevision = cameraRevision
+            userOrbitOverride = false
+            setTargetCameraPose(frame.camera, snap: frame.reducedMotion || isInitialPose)
+        }
+
+        // Smooth exponential camera tween strictly when dt > 0 (never double-step on dt == 0)
+        if !userOrbitOverride {
+            if frame.reducedMotion {
+                camTarget = targetCamTarget
+                camYaw = targetYaw
+                camPitch = targetPitch
+                camDistance = targetDistance
+            } else if clampedDT > 0 {
+                let k = VisualizeMotionMath.expSmoothFactor(dt: clampedDT, speed: 6.5)
+                camTarget.x += (targetCamTarget.x - camTarget.x) * CGFloat(k)
+                camTarget.y += (targetCamTarget.y - camTarget.y) * CGFloat(k)
+                camTarget.z += (targetCamTarget.z - camTarget.z) * CGFloat(k)
+                camYaw += shortestAngleDelta(from: camYaw, to: targetYaw) * k
+                camPitch += (targetPitch - camPitch) * k
+                camDistance += (targetDistance - camDistance) * k
+            }
+        }
+        cameraNode.camera?.fieldOfView = CGFloat(frame.camera.fov)
+        cameraNode.camera?.usesOrthographicProjection = frame.camera.orthographic
+        applyCameraTransform()
+
+        // Apply live per-part transforms, rotor spins, volumetrics, pop-in reveal, and cached Dim & Illuminate
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        for spec in specScene.parts {
+            guard let node = mountedNodes[spec.id],
+                  let state = frame.partStates[spec.id] else { continue }
+            node.isHidden = !state.visible
+            guard state.visible else { continue }
+
+            let reveal: Double
+            if frame.reducedMotion {
+                reveal = 1.0
+                popInProgress[spec.id] = 1.0
+            } else {
+                let cur = popInProgress[spec.id] ?? 1.0
+                let next = clampedDT > 0 ? min(1.0, cur + clampedDT * 3.8) : cur
+                popInProgress[spec.id] = next
+                reveal = 0.88 + 0.12 * VisualizeMotionMath.easeOut(next)
+            }
+
+            node.position = VisualizeCADGeometry.scnVec(state.position)
+            node.eulerAngles = VisualizeCADGeometry.scnVec(state.rotation)
+            node.scale = SCNVector3(
+                CGFloat(state.scale.x * reveal),
+                CGFloat(state.scale.y * reveal),
+                CGFloat(state.scale.z * reveal)
+            )
+
+            // Continuous spin on rotors/wheels/gears strictly while playing and dt > 0 (never while paused settling!)
+            if playing && !frame.reducedMotion && clampedDT > 0
+                && (abs(state.spinVelocity.x) > 1e-4 || abs(state.spinVelocity.y) > 1e-4 || abs(state.spinVelocity.z) > 1e-4) {
+                let spinner = node.childNode(withName: "spinGroup", recursively: true) ?? node
+                spinner.eulerAngles.x += CGFloat(state.spinVelocity.x * clampedDT)
+                spinner.eulerAngles.y += CGFloat(state.spinVelocity.y * clampedDT)
+                spinner.eulerAngles.z += CGFloat(state.spinVelocity.z * clampedDT)
+            }
+
+            if spec.kind.isVolumetric || spec.kind == .combustorRing {
+                VisualizeCADGeometry.updateVolumetric(
+                    node: node,
+                    kind: spec.kind,
+                    time: frame.time,
+                    intensity: state.intensity,
+                    fill: state.fill,
+                    reducedMotion: frame.reducedMotion
+                )
+            } else {
+                let focusKey = FocusKey(focus: state.focusWeight, accent: state.accentWeight, theme: theme)
+                if lastFocusApplied[spec.id] != focusKey {
+                    lastFocusApplied[spec.id] = focusKey
+                    VisualizeCADGeometry.applyFocusStyling(
+                        to: node,
+                        spec: spec,
+                        theme: theme,
+                        focusWeight: state.focusWeight,
+                        accentWeight: state.accentWeight
+                    )
+                }
+            }
+        }
+        SCNTransaction.commit()
+
+        projectCalloutAnchors()
+    }
+
+    var mountedPartCount: Int { mountedNodes.count }
+
+    func dispose() {
+        guard !isDisposed else { return }
+        isDisposed = true
+        isPlaying = false
+        rendersContinuously = false
+        onUserInteract = nil
+        onProjectedAnchors = nil
+        for node in mountedNodes.values {
+            node.enumerateHierarchy { child, _ in
+                child.geometry?.materials = []
+                child.geometry = nil
+            }
+            node.removeFromParentNode()
+        }
+        mountedNodes.removeAll()
+        mountedSpecs.removeAll()
+        popInProgress.removeAll()
+        lastFocusApplied.removeAll()
+        lastCallouts.removeAll()
+        pointOfView = nil
+        sceneRoot.lightingEnvironment.contents = nil
+        sceneRoot.background.contents = nil
+        scene = nil
+    }
+
+    // MARK: - Part Reconciliation (Cycle-Safe)
+
+    private func reconcileParts(for specScene: VisualizeScene, theme: VisualizeTheme) {
+        let wantedIDs = Set(specScene.parts.map(\.id))
+        for id in Array(mountedNodes.keys) where !wantedIDs.contains(id) {
+            mountedNodes[id]?.removeFromParentNode()
+            mountedNodes.removeValue(forKey: id)
+            mountedSpecs.removeValue(forKey: id)
+            popInProgress.removeValue(forKey: id)
+            lastFocusApplied.removeValue(forKey: id)
+        }
+        for spec in specScene.parts {
+            if let existing = mountedSpecs[spec.id], existing == spec { continue }
+            mountedNodes[spec.id]?.removeFromParentNode()
+            let node = VisualizeCADGeometry.buildNode(for: spec, theme: theme)
+            mountedNodes[spec.id] = node
+            mountedSpecs[spec.id] = spec
+            popInProgress[spec.id] = 0.0
+            lastFocusApplied.removeValue(forKey: spec.id)
+            assemblyRoot.addChildNode(node)
+        }
+        // Wire parent-child hierarchy safely: prevent self-parenting or cycles from malformed LLM JSON
+        for spec in specScene.parts {
+            guard let node = mountedNodes[spec.id] else { continue }
+            var candidateParent = spec.parent.flatMap { mountedNodes[$0] } ?? assemblyRoot
+            var ancestor: SCNNode? = candidateParent
+            while let current = ancestor {
+                if current === node {
+                    candidateParent = assemblyRoot
+                    break
+                }
+                ancestor = current.parent
+            }
+            if node.parent !== candidateParent {
+                node.removeFromParentNode()
+                candidateParent.addChildNode(node)
+            }
+        }
+    }
+
+    private func rebuildAllParts(for specScene: VisualizeScene, theme: VisualizeTheme) {
+        mountedNodes.values.forEach { $0.removeFromParentNode() }
+        mountedNodes.removeAll()
+        mountedSpecs.removeAll()
+        lastFocusApplied.removeAll()
+        reconcileParts(for: specScene, theme: theme)
+    }
+
+    // MARK: - Callout Anchor Projection
+
+    private func projectCalloutAnchors() {
+        guard !isDisposed, let report = onProjectedAnchors else { return }
+        if lastCallouts.isEmpty || bounds.width <= 10 || bounds.height <= 10 {
+            report([:])
+            return
+        }
+        var projected: [String: VisualizePoint2D] = [:]
+        for c in lastCallouts {
+            if let targetNode = mountedNodes[c.target] {
+                let worldPos = targetNode.worldPosition
+                let p = projectPoint(worldPos)
+                let x = Double(p.x)
+                let y = Double(bounds.height - p.y)
+                if x.isFinite, y.isFinite {
+                    projected[c.target] = VisualizePoint2D(x: x, y: y)
+                }
+            }
+        }
+        report(projected)
+    }
+
+    // MARK: - Camera Math & User Orbit Controls
+
+    private func setTargetCameraPose(_ pose: VisualizeCameraPose, snap: Bool) {
+        let tgt = VisualizeCADGeometry.scnVec(pose.target)
+        let dx = pose.position.x - pose.target.x
+        let dy = pose.position.y - pose.target.y
+        let dz = pose.position.z - pose.target.z
+        let dist = max(1.8, sqrt(dx * dx + dy * dy + dz * dz))
+        let pitch = max(-1.15, min(1.35, asin(max(-0.98, min(0.98, dy / dist)))))
+        let yaw = atan2(dx, dz)
+
+        targetCamTarget = tgt
+        targetYaw = yaw
+        targetPitch = pitch
+        targetDistance = dist
+
+        if snap {
+            camTarget = tgt
+            camYaw = yaw
+            camPitch = pitch
+            camDistance = dist
+        }
+    }
+
+    private func applyCameraTransform() {
+        let cp = cos(camPitch)
+        let x = Double(camTarget.x) + camDistance * cp * sin(camYaw)
+        let y = Double(camTarget.y) + camDistance * sin(camPitch)
+        let z = Double(camTarget.z) + camDistance * cp * cos(camYaw)
+        cameraNode.position = SCNVector3(CGFloat(x), CGFloat(y), CGFloat(z))
+        cameraNode.look(at: camTarget)
+    }
+
+    private func shortestAngleDelta(from a: Double, to b: Double) -> Double {
+        var delta = (b - a).truncatingRemainder(dividingBy: .pi * 2)
+        if delta > .pi { delta -= .pi * 2 }
+        if delta < -.pi { delta += .pi * 2 }
+        return delta
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        lastDragPoint = convert(event.locationInWindow, from: nil)
+        userOrbitOverride = true
+        onUserInteract?()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        defer { lastDragPoint = pt }
+        guard let prev = lastDragPoint else { return }
+        let dx = Double(pt.x - prev.x)
+        let dy = Double(pt.y - prev.y)
+        camYaw -= dx * 0.009
+        camPitch = max(-1.1, min(1.38, camPitch - dy * 0.008))
+        applyCameraTransform()
+        projectCalloutAnchors()
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        lastDragPoint = nil
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = Double(event.scrollingDeltaY)
+        guard delta.isFinite, abs(delta) > 0.01 else { return }
+        userOrbitOverride = true
+        onUserInteract?()
+        camDistance = max(2.2, min(28.0, camDistance * (1.0 - delta * 0.012)))
+        applyCameraTransform()
+        projectCalloutAnchors()
+        needsDisplay = true
+    }
+}
+
+/// SwiftUI wrapper bridging `VisualizeSCNHostView` with `VisualizeStageView`'s display-synchronized tick.
+struct VisualizeEngineAView: NSViewRepresentable {
+    let scene: VisualizeScene
+    let frame: VisualizeEvaluatedFrame
+    let theme: VisualizeTheme
+    let sceneEpoch: Int
+    let cameraRevision: Int
+    let isPlaying: Bool
+    let dt: Double
+    let onUserInteract: () -> Void
+    let onProjectedAnchors: ([String: VisualizePoint2D]) -> Void
+
+    func makeNSView(context: Context) -> VisualizeSCNHostView {
+        let view = VisualizeSCNHostView(frame: .zero)
+        view.onUserInteract = onUserInteract
+        view.onProjectedAnchors = onProjectedAnchors
+        view.sync(scene: scene, frame: frame, theme: theme, sceneEpoch: sceneEpoch, cameraRevision: cameraRevision, isPlaying: isPlaying, dt: dt)
+        return view
+    }
+
+    func updateNSView(_ nsView: VisualizeSCNHostView, context: Context) {
+        nsView.onUserInteract = onUserInteract
+        nsView.onProjectedAnchors = onProjectedAnchors
+        nsView.sync(scene: scene, frame: frame, theme: theme, sceneEpoch: sceneEpoch, cameraRevision: cameraRevision, isPlaying: isPlaying, dt: dt)
+    }
+
+    static func dismantleNSView(_ nsView: VisualizeSCNHostView, coordinator: ()) {
+        nsView.dispose()
+    }
+}

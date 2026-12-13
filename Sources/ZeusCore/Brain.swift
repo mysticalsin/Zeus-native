@@ -118,6 +118,8 @@ public struct BrainRequest: Sendable {
     public let carriesDrawImage: Bool
     /// Why `screenshots` is empty, when it is. Nil reads as "not captured this turn".
     public let screenReason: ScreenSightReason?
+    /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
+    public let maxTokens: Int?
 
     public init(
         turn: UUID = UUID(),
@@ -130,10 +132,12 @@ public struct BrainRequest: Sendable {
         deep: Bool = false,
         firstTextBudget: TimeInterval? = nil,
         carriesDrawImage: Bool = false,
-        screenReason: ScreenSightReason? = nil
+        screenReason: ScreenSightReason? = nil,
+        maxTokens: Int? = nil
     ) {
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
+        self.maxTokens = maxTokens
         self.turn = turn
         self.transcript = transcript
         self.screenshots = screenshots
@@ -149,13 +153,14 @@ public struct BrainRequest: Sendable {
     public func with(turn: UUID? = nil, transcript: String? = nil, screenshots: [ScreenShot]? = nil,
                      systemPrompt: String? = nil, deep: Bool? = nil,
                      firstTextBudget: TimeInterval? = nil, screenReason: ScreenSightReason? = nil,
-                     carriesDrawImage: Bool? = nil) -> BrainRequest {
+                     carriesDrawImage: Bool? = nil, maxTokens: Int? = nil) -> BrainRequest {
         BrainRequest(turn: turn ?? self.turn, transcript: transcript ?? self.transcript,
                      screenshots: screenshots ?? self.screenshots, axSummary: axSummary, activeTab: activeTab,
                      history: history, systemPrompt: systemPrompt ?? self.systemPrompt, deep: deep ?? self.deep,
                      firstTextBudget: firstTextBudget ?? self.firstTextBudget,
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
-                     screenReason: screenReason ?? self.screenReason)
+                     screenReason: screenReason ?? self.screenReason,
+                     maxTokens: maxTokens ?? self.maxTokens)
     }
 }
 

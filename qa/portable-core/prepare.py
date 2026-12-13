@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "visualize": (
+        core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
+             "Visualize/VisualizeExpr.swift", "Visualize/VisualizeSceneIR.swift",
+             "Visualize/VisualizePrompt.swift", "Visualize/VisualizeBuiltinScenes.swift"),
+        tests("VisualizeStudioTests"),
+    ),
     "explanation": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
              "Explanation/ExplanationModel3D.swift", "Explanation/ExplanationModelReducer.swift",

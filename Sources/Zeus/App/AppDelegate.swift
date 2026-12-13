@@ -207,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemFocusNotchController.shared.stop()
         LockScreenCoordinator.shared.willQuit()
         ListeningModeController.shared.switchChanged(on: false)
+        VisualizePresenter.shared.close()
         pointing?.clearSessionMemory()
     }
 
@@ -2035,6 +2036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         explanation?.stop()
         voice?.stopSpeaking()
         WhiteboardGlassOverlay.shared.clearTurnMarks()
+        VisualizePresenter.shared.stop(hide: false)
     }
     @objc private func undoPointingCopyFromMenu() {
         _ = PointingSessionMemoryBridge.undoClipboard()

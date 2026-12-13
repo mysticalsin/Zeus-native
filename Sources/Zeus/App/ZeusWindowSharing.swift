@@ -92,6 +92,7 @@ enum ZeusWindowSharing {
         ExplanationSurfaceBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
         PointingSurfaceBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
         CursorPresenceController.shared.applyScreenSharePolicy(visibleInShare: visible)
+        VisualizePresenter.shared.applyScreenSharePolicy(visibleInShare: visible)
     }
 
     static func refreshFromAppState(teleprompterSessionHidden: Bool = false, force: Bool = false) {

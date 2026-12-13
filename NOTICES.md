@@ -819,3 +819,41 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Visualize: native 3D CAD and 2D tactile animations (MIT)
+
+Zeus's native Visualize Studio is adapted from Visualize, https://github.com/Aaryan1524/Visualize,
+commit 3f2a18f54fc928a9a3f51983cf61a6bbefd2f9da, MIT License.
+
+Adapted into native Swift 6 / SceneKit (Metal) / SwiftUI: the deterministic 2-engine topic router
+(Engine A 3D Physical CAD vs Engine C 2D Tactile Conceptual), Color Lock design tokens, procedural
+PBR micro-textures and studio softbox IBL, 26 CAD and volumetric primitives, analytical damped
+harmonic springs and lift-arc tracks, 2D callout repulsion solver, single-source-of-truth Director
+playback with variant preservation, and the flagship parametric Tesla Roadster flight, turbofan,
+and LRU cache scenes.
+
+Not taken: Node.js, Three.js, esbuild, headless Chromium/Puppeteer, WebKit HTML bundling, offline
+Kokoro WAV generation, dual blind reviewer pipelines, Evidence V2 ledgers, and publishing tooling.
+
+MIT License
+
+Copyright (c) 2026 Aaryan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+

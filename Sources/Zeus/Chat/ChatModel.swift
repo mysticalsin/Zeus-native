@@ -168,21 +168,88 @@ final class ChatModel {
         // Stopped before the first word: the empty bubble says so now instead of waiting for the task to wind down.
         if let id = sendingID {
             mutate(id) { conversation in
-                if let last = conversation.messages.last, last.role == .assistant, last.text.isEmpty {
+                if let last = conversation.messages.last, last.role == .assistant,
+                   last.text.isEmpty || (last.engine == "visualize" && last.text.hasPrefix("Opening ")) {
                     conversation.update(last.id, text: "Stopped.")
                 }
             }
         }
         if let turn, let active = activeBrain ?? brain { Task { await active.cancel(turn: turn) } }
+        if VisualizePresenter.shared.isStreaming {
+            VisualizePresenter.shared.stop(hide: false)
+        }
         turn = nil
         sendingID = nil
         isSending = false
         if wasSending { onExchangeFinished() }
     }
 
+    func visualizeDraft() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isSending else { return }
+        visualize(topic: text)
+    }
+
+    func visualize(topic: String) {
+        let text = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isSending else { return }
+        var conversation = current
+        let userMessage = ChatMessage(role: .user, text: text)
+        let route = VisualizeRouter.route(text)
+        let reply = ChatMessage(
+            role: .assistant,
+            text: "Opening \(route.engine.displayName)...",
+            engine: "visualize",
+            engineReason: route.engine.displayName
+        )
+        conversation.append(userMessage)
+        conversation.append(reply)
+        upsert(conversation)
+        draft = ""
+        attachScreen = false
+        let turnID = UUID()
+        self.turn = turnID
+        isSending = true
+        sendingID = conversation.id
+        let id = conversation.id
+        let taskKind = RouterTask.classify(text)
+        let candidates = RouterSettings.shared.brainEngineCandidates(
+            task: taskKind,
+            hasAnthropicKey: AnthropicAPIProvider.hasKey,
+            claude: brain,
+            preferAppClaude: false
+        )
+        sendTask = Task { [weak self] in
+            let result = await VisualizePresenter.shared.presentLive(
+                topic: text,
+                candidates: candidates,
+                speaker: nil,
+                speak: false
+            )
+            guard let self, self.turn == turnID else { return }
+            let summary: String
+            if Task.isCancelled {
+                summary = "Stopped."
+            } else if result.spoken.isEmpty {
+                summary = "Opened \(result.title) (\(result.engine.displayName))."
+            } else {
+                summary = "**\(result.title)** (\(result.engine.displayName))\n\n\(result.spoken)"
+            }
+            self.mutate(id) { $0.update(reply.id, text: summary) }
+            self.turn = nil
+            self.sendingID = nil
+            self.isSending = false
+            self.onExchangeFinished()
+        }
+    }
+
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
+        if VisualizeRouter.isExplicitVisualizeAsk(text) {
+            visualize(topic: text)
+            return
+        }
         var conversation = current
         let history = conversation.exchanges()
         let userMessage = ChatMessage(role: .user, text: text)

@@ -347,6 +347,7 @@ final class VoiceTurnController {
     func stopSpeaking() {
         cancelFinishChime()
         clearDrawingForNewTurn()
+        VisualizePresenter.shared.stop(hide: false)
         fastRace?.cancel()
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -447,6 +448,7 @@ final class VoiceTurnController {
         // A new press always interrupts whatever ZEUS was doing.
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
         fastRace?.cancel()
+        VisualizePresenter.shared.stop(hide: false)
         // A hands-free silence timer from an earlier turn must not release the key the owner is holding now.
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -690,6 +692,7 @@ final class VoiceTurnController {
         VoiceLog.logContent("wake", request, prefix: "same-breath request: ")
         // The same interruption a key press makes: the previous answer, its deep follow-up and any speculative run stop.
         fastRace?.cancel()
+        VisualizePresenter.shared.stop(hide: false)
         ahead.cancel()
         turnTask?.cancel()
         if let turn = currentTurn {
@@ -1015,6 +1018,8 @@ final class VoiceTurnController {
         // Explain, screen, front-context, and pointing asks must not be answered by a blind speculative run.
         if ExplainShowcase.blocksModelRace(transcript)
             || VoiceVisualExplainRouter.handles(transcript)
+            || VisualizeRouter.isExplicitVisualizeAsk(transcript)
+            || VisualizeRouter.isMechanismHowIsAsk(transcript)
             || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript)
             || WhiteboardExplainProtocol.shouldContinueVisualExplain(
                 transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
@@ -1309,6 +1314,18 @@ final class VoiceTurnController {
         let continuingWhiteboard = WhiteboardExplainProtocol.shouldContinueVisualExplain(
             transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
         )
+        let wantsVisualizeStudio = !continuingWhiteboard
+            && !VisualizeRouter.prefersDesktopWhiteboard(transcript)
+            && !ScreenAwareness.isScreenQuestion(transcript)
+            && !WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk(transcript)
+            && (VisualizeRouter.isExplicitVisualizeAsk(transcript)
+                || VisualizeRouter.isMechanismHowIsAsk(transcript)
+                || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript))
+        if wantsVisualizeStudio {
+            if let studio = await runVisualizeStudioTurn(transcript: transcript, speak: speak) {
+                return studio
+            }
+        }
         if continuingWhiteboard || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript) {
             if let visual = await runVisualExplainTurn(transcript: transcript, speak: speak, continuing: continuingWhiteboard) {
                 return visual
@@ -1924,6 +1941,43 @@ final class VoiceTurnController {
             wantedTargetID: nil,
             heldRevision: nil
         )
+    }
+
+    /// Launches Zeus's native Visualize Studio (Metal 3D CAD Engine A or 120Hz 2D Tactile Engine C)
+    /// for conceptual, physical, or algorithmic explanations, streaming NDJSON live in under one second
+    /// (or opening instant flagship parametric models in < 15 ms) while synchronizing speech with `Speaker`.
+    private func runVisualizeStudioTurn(transcript: String, speak: Bool) async -> TurnResult? {
+        guard !TopBarStyle.isSnapshot else { return nil }
+        let taskKind = RouterTask.classify(transcript)
+        let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
+            task: taskKind,
+            hasAnthropicKey: AnthropicAPIProvider.hasKey,
+            claude: brain,
+            preferAppClaude: false
+        )
+        let speaksNow = speak && SettingsStore.shared.bool("voice.speakReplies")
+        clearDrawingForNewTurn(preserveWhiteboard: false)
+        buddy.idle()
+
+        let result = await VisualizePresenter.shared.presentLive(
+            topic: transcript,
+            candidates: candidates,
+            speaker: speaker,
+            speak: speaksNow
+        )
+        guard !Task.isCancelled else {
+            VisualizePresenter.shared.stop(hide: false)
+            buddy.idle()
+            return TurnResult(cancelled: true)
+        }
+        let spoken = result.spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !spoken.isEmpty else { return nil }
+        VoiceLog.log("route", "visualize engine=\(result.engine.rawValue) steps=\(result.stepCount) builtin=\(result.usedBuiltin)")
+        buddy.showCaption(Self.captionTail(spoken))
+        buddy.hideCaption()
+        remember(transcript, spoken)
+        scheduleFinishChime(for: currentTurn, speak: speaksNow)
+        return TurnResult(spoken: spoken, actions: ["visualize.explain"])
     }
 
     /// Live HeyClicky-style visual explanation: streams structured NDJSON beats from Zeus's active

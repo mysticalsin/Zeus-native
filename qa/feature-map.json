@@ -764,6 +764,13 @@
       "scope": "Glass whiteboard session: clear board fill, click-through except ink and the tool chip, reference tools, arc-length reveal, reduced motion, undo, persistence, and the overlay-local projection handed to the explanation scene. No native window, capture, speech clock, or device acceptance."
     },
     {
+      "id": "portable-visualize",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "visualize",
+      "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps. No native Metal SceneKit rendering or macOS device acceptance."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -1415,6 +1422,14 @@
       "suite": "ActCanopyGuardsTests",
       "file": "Tests/ZeusAppTests/ActCanopyGuardsTests.swift",
       "scope": "Own-process Canopy earbuds presenter/output watch guards, including a blank device id and an empty session that must not publish battery levels, HandsHUD key and empty-peek lifecycle, and DriveController multi-step approval card previews. No CoreAudio hardware mutation or TCC prompts."
+    },
+    {
+      "id": "native-VisualizeStageAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VisualizeStageAppTests",
+      "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+      "scope": "Own-process native SceneKit CAD primitive builder (all 26 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -6239,6 +6254,52 @@
             {
               "file": "Tests/ZeusCoreTests/WhiteboardOverlayTests.swift",
               "function": "emptyGlassMouseDownWhileArmedStaysClickThroughUntilTheStrokeMoves"
+            }
+          ]
+        },
+        {
+          "id": "F09.visualize-studio",
+          "check": "portable-visualize",
+          "acceptance": "VisualizeRouter deterministically classifies physical mechanisms to Engine A (3D CAD) and conceptual/algorithmic systems to Engine C (2D Tactile) while keeping explicit whiteboard/sketch requests on desktop whiteboard. VisualizeExpr evaluates precedence, strings, and math functions safely across a 1000-seed fuzz with finite output. VisualizeStreamParser handles incremental chunked NDJSON, deduplication, bounds, and monolithic recovery. VisualizeDirectorState enforces Tesla Roadster 26 kN vs 17.65 kN hover and ceiling suction physics, preserves user-chosen non-default variants across steps, respects Reduce Motion, and VisualizeCalloutSolver separates overlapping badges within engine caps.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeStudioTests.swift",
+              "function": "routerClassifiesPhysicalAndConceptualTopicsDeterministically"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeStudioTests.swift",
+              "function": "exprSurvives1000SeedSplitMix64FuzzWithFiniteResults"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeStudioTests.swift",
+              "function": "streamParserStreamsChunksEnforcesBoundsAndRecoversMonolithicJSON"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeStudioTests.swift",
+              "function": "teslaRoadsterFlightPhysicsAndVariantPreservation"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeStudioTests.swift",
+              "function": "calloutSolverSeparatesOverlappingBadgesAndRespectsEngineCaps"
+            }
+          ]
+        },
+        {
+          "id": "F09.visualize-stage-native",
+          "check": "native-VisualizeStageAppTests",
+          "acceptance": "All 26 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "all26EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "scnHostViewMountsFlagshipSceneAndDisposesCleanly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "presenterStreamsNDJSONFromFakeProviderAndHandlesInstantBuiltins"
             }
           ]
         },

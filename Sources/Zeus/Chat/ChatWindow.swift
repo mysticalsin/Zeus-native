@@ -398,6 +398,14 @@ struct ChatComposer: View {
                 .accessibilityLabel("Message Zeus")
                 .onSubmit { chat.send() }
             if !chat.isSendingHere {
+                let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.busyElsewhere
+                GlyphButton(symbol: "cube.transparent",
+                            size: 11,
+                            tint: ready ? Theme.bolt : Theme.cloudQuiet,
+                            label: "Visualize",
+                            identifier: "chat.visualize") {
+                    chat.visualizeDraft()
+                }
                 GlyphButton(symbol: chat.attachScreen ? "eye.fill" : "eye",
                             size: 11,
                             tint: chat.attachScreen ? Theme.bolt : Theme.cloudQuiet,
