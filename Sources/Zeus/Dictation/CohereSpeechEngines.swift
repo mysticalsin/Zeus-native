@@ -113,16 +113,17 @@ final class CohereLocalEngine: StreamingTranscriptionEngine, @unchecked Sendable
     func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         let prepared = STTAudioPreparation.prepare(samples)
+        guard prepared.hasUsableSignal, !prepared.samples.isEmpty else { throw TranscriptionError.noSpeech }
         let models = try await loadedModels(progress: nil, allowDownload: false)
         beginUse()
         defer { endUse() }
 
         let cohereLang = Self.mapLanguage(language)
-        let text = try await Self.runInference(samples: prepared, models: models, language: cohereLang)
+        let text = try await Self.runInference(samples: prepared.samples, models: models, language: cohereLang)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
 
-        if let voiced = STTAudioPreparation.extractVoicedWindow(from: prepared) {
+        if let voiced = STTAudioPreparation.extractVoicedWindow(from: prepared.samples) {
             let retryText = try await Self.runInference(samples: voiced, models: models, language: cohereLang)
             return retryText.trimmingCharacters(in: .whitespacesAndNewlines)
         }

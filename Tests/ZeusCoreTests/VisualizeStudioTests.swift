@@ -241,7 +241,8 @@ struct VisualizeStudioTests {
         } else {
             Issue.record("Expected step 1 to stream immediately after header")
         }
-        let prettyScene = try #require(prettyParser.finish())
+        let finishedPretty = prettyParser.finish()
+        let prettyScene = try #require(finishedPretty)
         var plotDirector = VisualizeDirectorState(scene: prettyScene)
         let frameF2 = plotDirector.evaluate(at: 0)
         let plotF2 = try #require(frameF2.elementStates.first(where: { $0.id == "wave" }))

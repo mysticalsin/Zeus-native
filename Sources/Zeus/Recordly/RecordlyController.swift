@@ -566,9 +566,18 @@ final class RecordlyController {
             }
 
         case .window(let number, _):
-            if !force, thumbnailWindowID == number, thumbnailTask != nil { return }
-            if thumbnailWindowID != number { windowThumbnail = nil }
-            thumbnailWindowID = number
+            guard let windowID = UInt32(exactly: number) else {
+                thumbnailTaskGeneration &+= 1
+                thumbnailTask?.cancel()
+                thumbnailTask = nil
+                windowThumbnail = nil
+                thumbnailWindowID = nil
+                previewStatusMessage = "Window preview unavailable."
+                return
+            }
+            if !force, thumbnailWindowID == windowID, thumbnailTask != nil { return }
+            if thumbnailWindowID != windowID { windowThumbnail = nil }
+            thumbnailWindowID = windowID
             thumbnailDisplayID = nil
             previewStatusMessage = nil
             thumbnailTaskGeneration &+= 1
@@ -583,9 +592,9 @@ final class RecordlyController {
                     }
                 }
                 while !Task.isCancelled {
-                    guard self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == number, self.screenRecordingGranted else { return }
-                    let result = await RecordlyDisplays.captureWindowThumbnail(windowID: number)
-                    guard !Task.isCancelled, self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == number else { return }
+                    guard self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == windowID, self.screenRecordingGranted else { return }
+                    let result = await RecordlyDisplays.captureWindowThumbnail(windowID: windowID)
+                    guard !Task.isCancelled, self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == windowID else { return }
                     switch result {
                     case .image(let image):
                         self.windowThumbnail = image

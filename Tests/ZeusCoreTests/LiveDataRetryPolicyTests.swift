@@ -41,14 +41,19 @@ struct LiveDataRetryPolicyTests {
         var cache = ExpiringFailureCache(ttl: 30)
         let t0 = Date(timeIntervalSinceReferenceDate: 20_000)
 
-        #expect(!cache.isSuppressed("https://example.com/art.jpg", at: t0))
+        let before = cache.isSuppressed("https://example.com/art.jpg", at: t0)
+        #expect(!before)
         cache.recordFailure(for: "https://example.com/art.jpg", at: t0)
-        #expect(cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(10)))
-        #expect(cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(29.9)))
-        #expect(!cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(30.1)))
+        let at10 = cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(10))
+        let at29 = cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(29.9))
+        let at30 = cache.isSuppressed("https://example.com/art.jpg", at: t0.addingTimeInterval(30.1))
+        #expect(at10)
+        #expect(at29)
+        #expect(!at30)
 
         cache.recordFailure(for: "https://example.com/art2.jpg", at: t0)
         cache.clearAll()
-        #expect(!cache.isSuppressed("https://example.com/art2.jpg", at: t0.addingTimeInterval(1)))
+        let afterClear = cache.isSuppressed("https://example.com/art2.jpg", at: t0.addingTimeInterval(1))
+        #expect(!afterClear)
     }
 }
