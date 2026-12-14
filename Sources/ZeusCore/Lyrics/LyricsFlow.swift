@@ -134,8 +134,9 @@ public struct LyricsFlow: Equatable, Sendable {
         case .connectivityRecovered(let now):
             guard key != nil, phase == .unavailable else { return [] }
             backoff.recordSuccess()
+            let wasArmed = retryArmed
             retryArmed = false
-            return ask(now: now)
+            return (wasArmed ? [.cancelRetry] : []) + ask(now: now)
 
         case .privacyOff:
             return switchOff()

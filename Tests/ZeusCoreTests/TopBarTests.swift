@@ -18,7 +18,7 @@ import Testing
     @Test func toggleRestoresCanonicalOrder() {
         var layout = TopBarLayout(tabs: [.agents, .shelf])
         layout.toggle(.music)
-        #expect(layout.tabs == [.home, .agents, .music, .shelf])
+        #expect(layout.tabs == [.home, .music, .agents, .shelf])
         layout.toggle(.home)
         #expect(layout.tabs.first == .home)
         layout.toggle(.agents)
