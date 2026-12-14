@@ -274,10 +274,13 @@ struct HomeWidgetCard: View {
                 default: weatherSummary(weather)
                 }
             } else {
-                Button { topBar.selectedTab = .weather } label: {
+                Button {
+                    if !TopBarStyle.isSnapshot { topBar.refreshWeather() }
+                    topBar.selectedTab = .weather
+                } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .top) {
-                            caption("Weather", "Set location")
+                            caption("Weather", topBar.weatherError ?? "Loading live forecast...")
                             Spacer(minLength: 4)
                             Image(systemName: "cloud.sun.fill")
                                 .font(.system(size: 16, weight: .semibold))
@@ -293,6 +296,11 @@ struct HomeWidgetCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.weather.open")
+                .onAppear {
+                    if topBar.weather == nil && !TopBarStyle.isSnapshot {
+                        topBar.refreshWeather()
+                    }
+                }
             }
         }
     }

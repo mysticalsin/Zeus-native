@@ -92,10 +92,19 @@ final class RecordlyController {
     private(set) var displayNotice: String?
     /// Preflight only, refreshed on page open, source load and app activation. Never prompts.
     private(set) var screenRecordingGranted = false
-    /// A still of the selected display. Only taken when Screen Recording is already granted, on open and on selection.
+    /// Live preview frame of the selected display. Only taken when Screen Recording is already granted.
     private(set) var thumbnail: CGImage?
+    /// Live preview frame of the selected window when Window mode is active.
+    private(set) var windowThumbnail: CGImage?
+    /// Honest status line when ScreenCaptureKit preview capture is retrying or unavailable.
+    private(set) var previewStatusMessage: String?
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailTaskGeneration: UInt64 = 0
     @ObservationIgnored private var thumbnailDisplayID: UInt32?
+    @ObservationIgnored private var thumbnailWindowID: UInt32?
+    @ObservationIgnored private var activePageToken: UUID?
+    @ObservationIgnored private var activePageCount = 0
+    @ObservationIgnored private var previewRetry = LiveDataRetrySchedule(delays: [1.0, 2.0, 4.0, 8.0])
 
     private(set) var countdown = RecordlyCountdown()
     /// When the current countdown began, for the ring. Nil while no countdown runs.
@@ -104,7 +113,7 @@ final class RecordlyController {
     var countdownRemaining: Int? { countdown.remaining }
     @ObservationIgnored private var countdownTimer: Timer?
     @ObservationIgnored private weak var countdownTopBar: TopBarModel?
-    @ObservationIgnored private var screenObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private let observerBag = RecordlyObserverBag()
     var pickerState: RecordlySourcePicker.State { sourcePicker.state }
     var selectionIntent: RecordlySourceSelection.SelectionIntent? { sourcePicker.selectionIntent }
     var selectionNotice: String? { sourcePicker.selectionNotice }
@@ -289,9 +298,9 @@ final class RecordlyController {
         if case .failed = phase { retry() }
         if displays.isEmpty { displays = displayLister.displays() }
         if restoreCheckpointIfNeeded() { return }
+        screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
         guard phase == .idle, sourceKind != .region else { return }
         actionNotice = nil
-        screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
         if sourceKind == .display {
             // Displays come from AppKit, so they need no Screen Recording permission and no click.
             refreshDisplays()
@@ -311,6 +320,9 @@ final class RecordlyController {
            case .loaded(let snapshot, _) = sourcePicker.state,
            let first = snapshot.windows.first(where: { $0.number > 0 && $0.isPresent }) {
             _ = sourcePicker.selectSource(.window(number: first.number, identityToken: first.identityToken))
+        }
+        if case .window = sourcePicker.selectionIntent {
+            refreshThumbnail(force: false)
         }
     }
 
@@ -341,8 +353,12 @@ final class RecordlyController {
             if let stable = displays.first(where: { $0.id == id })?.stableID {
                 defaults.set(stable, forKey: Self.rememberedDisplayKey)
             }
-            // Clicking a monitor must refresh the still even when the same display stayed selected.
             screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+            previewRetry.resetBackoff()
+            refreshThumbnail(force: true)
+        } else if case .window = intent, sourcePicker.canStart {
+            screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+            previewRetry.resetBackoff()
             refreshThumbnail(force: true)
         }
     }
@@ -367,15 +383,38 @@ final class RecordlyController {
     /// Called when the Record page opens: watch for monitors coming and going, then load the sources. Displays
     /// list and the main one is selected without a click and without Screen Recording permission.
     func pageAppeared() {
+        activePageCount += 1
+        let token = UUID()
+        activePageToken = token
+        previewRetry.resetBackoff()
         installScreenObservers()
-        Task {
-            await loadSourceCatalog()
+        Task { [weak self] in
+            guard let self, self.activePageToken == token else { return }
+            await self.loadSourceCatalog()
+            guard self.activePageToken == token else { return }
+            self.refreshThumbnail(force: self.thumbnail == nil && self.windowThumbnail == nil)
+        }
+    }
+
+    /// Ensures the live preview capture loop is active when opening the detail preview stage.
+    func ensurePreviewActive() {
+        screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+        previewRetry.resetBackoff()
+        if thumbnailTask == nil || (thumbnail == nil && windowThumbnail == nil) {
             refreshThumbnail(force: true)
         }
     }
 
+    /// Manual retry from the preview placeholder.
+    func retryPreview() {
+        screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+        previewRetry.resetBackoff()
+        previewStatusMessage = nil
+        refreshThumbnail(force: true)
+    }
+
     private func installScreenObservers() {
-        guard screenObservers.isEmpty else { return }
+        guard observerBag.isEmpty else { return }
         let center = NotificationCenter.default
         // The blocks run on the main queue but are Sendable closures, so they hop to the main actor explicitly
         // instead of touching this isolated type directly (see test_source_lint.py).
@@ -383,16 +422,27 @@ final class RecordlyController {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.screensMayHaveChanged() }
             }
-            screenObservers.append(token)
+            observerBag.add(token, center: center)
+        }
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.screensMayHaveChanged() }
+            }
+            observerBag.add(token, center: wsCenter)
         }
     }
 
     private func screensMayHaveChanged() {
         screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
+        previewRetry.resetBackoff()
         if phase == .idle, sourceKind == .display {
             refreshDisplays()
         } else {
             displays = displayLister.displays()
+            if activePageToken != nil {
+                refreshThumbnail(force: true)
+            }
         }
     }
 
@@ -445,24 +495,130 @@ final class RecordlyController {
         return RecordlyDisplayChoice.title(list[index], position: index)
     }
 
-    /// One still of the selected display. Skipped without Screen Recording already granted; never requests it.
+    /// Live preview capture for the selected display or window. Skipped without Screen Recording already granted;
+    /// never prompts. Retries automatically on transient failures and refreshes smoothly while the Record page stays open.
     private func refreshThumbnail(force: Bool) {
         // A seeded snapshot fixture keeps the still it was given: a render must never take a real capture.
-        guard !holdsSeededStateForSnapshot else { return }
-        guard screenRecordingGranted, case .display(let id)? = sourcePicker.selectionIntent else {
+        guard !holdsSeededStateForSnapshot, !TopBarStyle.isSnapshot else { return }
+        guard screenRecordingGranted, let intent = sourcePicker.selectionIntent else {
+            thumbnailTaskGeneration &+= 1
             thumbnailTask?.cancel()
+            thumbnailTask = nil
             thumbnail = nil
+            windowThumbnail = nil
             thumbnailDisplayID = nil
+            thumbnailWindowID = nil
+            previewStatusMessage = nil
             return
         }
-        if !force, thumbnailDisplayID == id, thumbnail != nil { return }
-        if thumbnailDisplayID != id { thumbnail = nil }
-        thumbnailDisplayID = id
-        thumbnailTask?.cancel()
-        thumbnailTask = Task { @MainActor [weak self] in
-            let image = await RecordlyDisplays.thumbnail(displayID: id)
-            guard !Task.isCancelled, let self, self.thumbnailDisplayID == id else { return }
-            self.thumbnail = image
+
+        switch intent {
+        case .display(let id):
+            if !force, thumbnailDisplayID == id, thumbnailTask != nil { return }
+            if thumbnailDisplayID != id { thumbnail = nil }
+            thumbnailDisplayID = id
+            thumbnailWindowID = nil
+            windowThumbnail = nil
+            previewStatusMessage = nil
+            thumbnailTaskGeneration &+= 1
+            let gen = thumbnailTaskGeneration
+            thumbnailTask?.cancel()
+            let pageToken = activePageToken
+            thumbnailTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer {
+                    if self.thumbnailTaskGeneration == gen {
+                        self.thumbnailTask = nil
+                    }
+                }
+                while !Task.isCancelled {
+                    guard self.thumbnailTaskGeneration == gen, self.thumbnailDisplayID == id, self.screenRecordingGranted else { return }
+                    let result = await RecordlyDisplays.captureDisplayThumbnail(displayID: id)
+                    guard !Task.isCancelled, self.thumbnailTaskGeneration == gen, self.thumbnailDisplayID == id else { return }
+                    switch result {
+                    case .image(let image):
+                        self.thumbnail = image
+                        self.previewStatusMessage = nil
+                        self.previewRetry.recordSuccess()
+                        // Keep the preview live (~1 Hz) while the Record page is open and idle (single frame under Reduce Motion).
+                        guard self.activePageToken != nil,
+                              (pageToken == nil || self.activePageToken == pageToken),
+                              self.phase == .idle,
+                              !Motion.reduced else { return }
+                        try? await Task.sleep(for: .milliseconds(900))
+                    case .permissionDenied:
+                        self.screenRecordingGranted = false
+                        self.thumbnail = nil
+                        self.previewStatusMessage = "Screen Recording permission is required for live preview."
+                        return
+                    case .unavailable(let reason):
+                        // Preserve any last-good frame so transient ScreenCaptureKit hiccups never blank out the stage.
+                        if self.thumbnail == nil {
+                            self.previewStatusMessage = reason
+                        }
+                        guard self.activePageToken != nil,
+                              (pageToken == nil || self.activePageToken == pageToken),
+                              self.phase == .idle else { return }
+                        let delay = self.previewRetry.recordFailure()
+                        try? await Task.sleep(for: .seconds(delay))
+                    }
+                }
+            }
+
+        case .window(let number, _):
+            if !force, thumbnailWindowID == number, thumbnailTask != nil { return }
+            if thumbnailWindowID != number { windowThumbnail = nil }
+            thumbnailWindowID = number
+            thumbnailDisplayID = nil
+            previewStatusMessage = nil
+            thumbnailTaskGeneration &+= 1
+            let gen = thumbnailTaskGeneration
+            thumbnailTask?.cancel()
+            let pageToken = activePageToken
+            thumbnailTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer {
+                    if self.thumbnailTaskGeneration == gen {
+                        self.thumbnailTask = nil
+                    }
+                }
+                while !Task.isCancelled {
+                    guard self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == number, self.screenRecordingGranted else { return }
+                    let result = await RecordlyDisplays.captureWindowThumbnail(windowID: number)
+                    guard !Task.isCancelled, self.thumbnailTaskGeneration == gen, self.thumbnailWindowID == number else { return }
+                    switch result {
+                    case .image(let image):
+                        self.windowThumbnail = image
+                        self.previewStatusMessage = nil
+                        self.previewRetry.recordSuccess()
+                        guard self.activePageToken != nil,
+                              (pageToken == nil || self.activePageToken == pageToken),
+                              self.phase == .idle,
+                              !Motion.reduced else { return }
+                        try? await Task.sleep(for: .milliseconds(1100))
+                    case .permissionDenied:
+                        self.screenRecordingGranted = false
+                        self.windowThumbnail = nil
+                        self.previewStatusMessage = "Screen Recording permission is required for window preview."
+                        return
+                    case .unavailable(let reason):
+                        if self.windowThumbnail == nil {
+                            self.previewStatusMessage = reason
+                        }
+                        guard self.activePageToken != nil,
+                              (pageToken == nil || self.activePageToken == pageToken),
+                              self.phase == .idle else { return }
+                        let delay = self.previewRetry.recordFailure()
+                        try? await Task.sleep(for: .seconds(delay))
+                    }
+                }
+            }
+
+        case .region:
+            thumbnailTaskGeneration &+= 1
+            thumbnailTask?.cancel()
+            thumbnailTask = nil
+            previewStatusMessage = nil
         }
     }
 
@@ -503,12 +659,17 @@ final class RecordlyController {
     }
 
     /// The Record page went away (another page, the notch closed): a countdown must not start a capture the owner can
-    /// no longer see or cancel with Escape.
+    /// no longer see or cancel with Escape. Reference-counted so an outgoing transition never cancels a newer open page.
     func pageDisappeared() {
+        activePageCount = max(0, activePageCount - 1)
+        guard activePageCount == 0 else { return }
+        activePageToken = nil
         // A seeded snapshot fixture is drawn more than once (1x, 2x, flat); each render ending must not cancel its
         // countdown. The thumbnail request still stops, so a snapshot never keeps a real screen capture.
         if !holdsSeededStateForSnapshot { perform(countdown.send(.cancel)) }
+        thumbnailTaskGeneration &+= 1
         thumbnailTask?.cancel()
+        thumbnailTask = nil
         NoticeButtonVoice.close()
     }
 
@@ -1328,3 +1489,25 @@ final class RecordlyController {
     }
 
 }
+
+private final class RecordlyObserverBag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(NotificationCenter, NSObjectProtocol)] = []
+
+    var isEmpty: Bool { lock.withLock { entries.isEmpty } }
+
+    func add(_ token: NSObjectProtocol, center: NotificationCenter) {
+        lock.withLock { entries.append((center, token)) }
+    }
+
+    deinit {
+        let snapshot = lock.withLock { () -> [(NotificationCenter, NSObjectProtocol)] in
+            defer { entries.removeAll() }
+            return entries
+        }
+        for (center, token) in snapshot {
+            center.removeObserver(token)
+        }
+    }
+}
+

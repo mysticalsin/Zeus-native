@@ -48,6 +48,11 @@ enum KeyDownWarmer {
                     PersistentClaudeSession.shared.warm()
                 }
             }
+            if let account = TranscriptionEngineKind.cohereCloud.keyAccount,
+               Keychain.get(account)?.isEmpty == false,
+               due("cohere", window: httpWindow) {
+                await CohereCloudEngine.warmConnection()
+            }
         }
     }
 }

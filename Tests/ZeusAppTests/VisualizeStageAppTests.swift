@@ -24,7 +24,7 @@ private struct FakeNDJSONBrain: BrainProvider {
 @Suite("Visualize Studio native macOS SceneKit CAD & Presenter")
 struct VisualizeStageAppTests {
 
-    @Test @MainActor func all26EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes() {
+    @Test @MainActor func all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes() {
         let softLight = VisualizeCADGeometry.studioSoftboxEnvironment(theme: .light)
         let softDark = VisualizeCADGeometry.studioSoftboxEnvironment(theme: .dark)
         #expect(softLight.width == 256 && softLight.height == 128)
@@ -35,6 +35,7 @@ struct VisualizeStageAppTests {
             #expect(mat.diffuse.contents != nil)
         }
 
+        #expect(VisualizePartKind.allCases.count == 32)
         for kind in VisualizePartKind.allCases {
             let spec = VisualizePartSpec(
                 id: "test_\(kind.rawValue)",
@@ -57,6 +58,11 @@ struct VisualizeStageAppTests {
             let node = VisualizeCADGeometry.buildNode(for: spec, theme: .light)
             #expect(node.name == spec.id)
             #expect(!node.childNodes.isEmpty || node.geometry != nil)
+            if kind == .loftedShell {
+                #expect(node.childNode(withName: "canopy", recursively: true) == nil)
+            } else if kind == .carBody {
+                #expect(node.childNode(withName: "canopy", recursively: true) != nil)
+            }
             if kind.isVolumetric || kind == .combustorRing {
                 VisualizeCADGeometry.updateVolumetric(
                     node: node,

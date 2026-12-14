@@ -49,8 +49,8 @@ public enum DictationLanguage: String, CaseIterable, Hashable, Identifiable, Sen
 /// models need a one-time download and fall back to Apple until they are ready. The cloud
 /// engines need the person's own key and are only used when chosen: audio leaves the Mac.
 public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable, Sendable {
-    case parakeet, parakeetUltra, whisperKit, whisper, appleAnalyzer, apple, fasterWhisper
-    case elevenLabs, openAI, gemini
+    case parakeet, parakeetUltra, cohereTranscribe2Nano, cohereTranscribe2, whisperKit, whisper, appleAnalyzer, apple, fasterWhisper
+    case elevenLabs, openAI, gemini, cohereCloud
 
     public var id: String { rawValue }
 
@@ -61,7 +61,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
     }
 
     public var group: Group { isCloud ? .cloud : .onThisMac }
-    public var isCloud: Bool { self == .elevenLabs || self == .openAI || self == .gemini }
+    public var isCloud: Bool { self == .elevenLabs || self == .openAI || self == .gemini || self == .cohereCloud }
 
     public static func engines(in group: Group) -> [TranscriptionEngineKind] { allCases.filter { $0.group == group } }
 
@@ -69,6 +69,8 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         switch self {
         case .parakeet: "Parakeet v3"
         case .parakeetUltra: "Parakeet Ultra"
+        case .cohereTranscribe2Nano: "Cohere Transcribe 2 Nano"
+        case .cohereTranscribe2: "Cohere Transcribe 2"
         case .whisperKit: "Whisper turbo (WhisperKit)"
         case .whisper: "Whisper (whisper.cpp)"
         case .appleAnalyzer: "Apple SpeechAnalyzer"
@@ -77,6 +79,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         case .elevenLabs: "ElevenLabs Scribe v2"
         case .openAI: "OpenAI gpt-transcribe"
         case .gemini: "Gemini 3.5 Transcribe"
+        case .cohereCloud: "Cohere Transcribe 2 (Cloud)"
         }
     }
 
@@ -85,6 +88,8 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         switch self {
         case .parakeet: "Fastest here, on the Neural Engine. 25 European languages including English, French and Portuguese. About 480 MB, downloaded once."
         case .parakeetUltra: "Parakeet v3 retrained by Moondream: fewer errors on every published test, same speed and 25 languages. About 630 MB."
+        case .cohereTranscribe2Nano: "Cohere Transcribe 2 Nano (450M) on the Neural Engine. Ultra-fast across 14 languages with auto-detect and clean transcripts. About 510 MB."
+        case .cohereTranscribe2: "Cohere Transcribe 2 (2B) on the Neural Engine. Lowest open-weight error rate across 14 languages with auto-detect and clean transcripts. About 4.0 GB."
         case .whisperKit: "Whisper large-v3 turbo on the Neural Engine. 99 languages and follows your vocabulary. About 630 MB."
         case .whisper: "Whisper on the Mac's GPU. 99 languages with the large model and follows your vocabulary. 150 MB to 570 MB."
         case .appleAnalyzer: "Apple's newer on-device model, macOS 26 and later. Quick and punctuated. macOS manages the download."
@@ -93,6 +98,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         case .elevenLabs: "Streams while you speak. 90+ languages. Uses your ElevenLabs key. Audio leaves this Mac."
         case .openAI: "Sent when you stop talking. Many languages, follows your vocabulary. Uses your OpenAI key. Audio leaves this Mac."
         case .gemini: "Sent when you stop talking. 85+ languages, smart cleanup and follows your vocabulary. Uses your Gemini key. Audio leaves this Mac."
+        case .cohereCloud: "Cohere Transcribe 2 over Cohere's API. 14 languages with auto-detect and clean mode. Uses your Cohere key. Audio leaves this Mac."
         }
     }
 
@@ -103,6 +109,8 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         switch self {
         case .parakeet: 480
         case .parakeetUltra: 630
+        case .cohereTranscribe2Nano: 510
+        case .cohereTranscribe2: 4000
         case .whisperKit: 630
         default: nil
         }
@@ -114,6 +122,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
         case .elevenLabs: "elevenlabs.api-key"
         case .openAI: "assistant.key.openAI"
         case .gemini: "gemini-tts.api-key"
+        case .cohereCloud: "cohere.api-key"
         default: nil
         }
     }
@@ -122,7 +131,7 @@ public enum TranscriptionEngineKind: String, Codable, CaseIterable, Identifiable
     /// cloud keyterms). The others still get the vocabulary's corrections afterwards.
     public var takesVocabulary: Bool {
         switch self {
-        case .parakeet, .parakeetUltra, .appleAnalyzer: false
+        case .parakeet, .parakeetUltra, .cohereTranscribe2Nano, .cohereTranscribe2, .cohereCloud, .appleAnalyzer: false
         default: true
         }
     }
@@ -170,7 +179,7 @@ public protocol TranscriptionEngine: Sendable {
 /// engine in `fallbackOrder` (Apple last, so dictation always works). Cloud engines are never
 /// a fallback: audio only leaves the Mac when the person chose that engine.
 public enum EngineSelection {
-    public static let fallbackOrder: [TranscriptionEngineKind] = [.whisperKit, .whisper, .parakeet, .parakeetUltra, .appleAnalyzer, .fasterWhisper, .apple]
+    public static let fallbackOrder: [TranscriptionEngineKind] = [.cohereTranscribe2Nano, .cohereTranscribe2, .whisperKit, .whisper, .parakeet, .parakeetUltra, .appleAnalyzer, .fasterWhisper, .apple]
 
     public static func resolve(preferred: TranscriptionEngineKind,
                                availability: [TranscriptionEngineKind: EngineAvailability]) -> TranscriptionEngineKind {

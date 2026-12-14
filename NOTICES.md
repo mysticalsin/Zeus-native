@@ -16,8 +16,8 @@ never in the product UI.
 Every engine below is optional. Local models are downloaded only when the person clicks Download
 in Settings › Murmure; cloud engines run only when chosen and only with the person's own key.
 
-### FluidAudio (Parakeet engines on the Neural Engine)
-- Code: https://github.com/FluidInference/FluidAudio, Apache License 2.0 (Swift package, 0.18.x).
+### FluidAudio (Parakeet and Cohere Transcribe 2 engines on the Neural Engine)
+- Code: https://github.com/FluidInference/FluidAudio, Apache License 2.0 (Swift package, 0.18.7).
 - Parakeet TDT 0.6B v3: weights https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, CoreML
   conversion https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml, CC-BY-4.0
   (attribution: NVIDIA). Downloaded on request.
@@ -25,6 +25,9 @@ in Settings › Murmure; cloud engines run only when chosen and only with the pe
   post-training of NVIDIA Parakeet TDT 0.6B v3), CoreML conversion
   https://huggingface.co/FluidInference/parakeet-ultra-coreml, CC-BY-4.0 (attribution: NVIDIA,
   Moondream). Downloaded on request.
+- Cohere Transcribe 2 (2B) and Cohere Transcribe 2 Nano (450M): Cohere weights, CoreML
+  conversions via FluidAudio ModelHub (`cohereTranscribe2Coreml`, `cohereTranscribe2NanoCoreml`),
+  Apache License 2.0. Downloaded strictly on explicit request.
 
 ### Whisper (OpenAI model weights, MIT)
 - Whisper model weights: https://github.com/openai/whisper, MIT License.
@@ -46,6 +49,8 @@ in Settings › Murmure; cloud engines run only when chosen and only with the pe
   language assets are installed and managed by macOS.
 
 ### Cloud services (no code or weights included; the person's own key and account terms)
+- Cohere Transcribe 2 (`cohere-transcribe-2.0` via `POST https://api.cohere.com/v2/audio/transcriptions`),
+  https://cohere.com, Cohere terms.
 - ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`), https://elevenlabs.io, ElevenLabs terms.
 - OpenAI `gpt-transcribe`, https://platform.openai.com, OpenAI terms.
 
@@ -66,8 +71,6 @@ in Settings › Murmure; cloud engines run only when chosen and only with the pe
 - OpenAI-compatible `/v1/audio/speech` endpoints, provider terms.
 
 ### Considered and not shipped
-- Cohere Transcribe 03-2026 (FluidAudio has a CoreML port): its model card lists CC-BY-NC-4.0
-  (non-commercial) while the repo metadata says Apache 2.0. Not offered until that is settled.
 - Parakeet realtime EOU 120M (NVIDIA Open Model License): English only and emits lowercase text
   without punctuation, so not a dictation engine.
 
@@ -150,8 +153,8 @@ that each checkout HEAD equals the revision pinned in `Package.resolved`, and th
 is clean. Citations identify the upstream repository and exact revision/file; the text below is
 verbatim from that file.
 
-### FluidAudio 0.18.0 — Apache License 2.0
-Source: https://github.com/FluidInference/FluidAudio/blob/e15287985625dbf544a343df679436789ffb03fb/LICENSE
+### FluidAudio 0.18.7 — Apache License 2.0
+Source: https://github.com/FluidInference/FluidAudio/blob/a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb/LICENSE
 
                                  Apache License
                            Version 2.0, January 2004

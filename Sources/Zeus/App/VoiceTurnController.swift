@@ -166,6 +166,9 @@ final class VoiceTurnController {
 
     private var handsFreeTask: Task<Void, Never>?
 
+    /// Waits for Zeus's spoken reply to finish before reopening a wake hands-free turn.
+    private var wakeRearmTask: Task<Void, Never>?
+
     /// Hands-free follow-ups after the wake word (O20): end after 90 s of silence, Esc, or ✕.
     private var wakeConversationActive = false
 
@@ -177,6 +180,8 @@ final class VoiceTurnController {
 
     /// The Murmure engine for this turn when "Use for voice commands too" is on; nil is Apple live.
     private var turnEngine: (any TranscriptionEngine)?
+    /// Live incremental stream when `turnEngine` supports streaming (Cohere Transcribe 2, Parakeet, ElevenLabs).
+    private var voiceStream: (any TranscriptionStream)?
     private var providerTestDepth = 0
     private var savedProviderSettings: (auto: Bool, provider: VoiceTTSProvider)?
 
@@ -449,9 +454,12 @@ final class VoiceTurnController {
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
         fastRace?.cancel()
         VisualizePresenter.shared.stop(hide: false)
-        // A hands-free silence timer from an earlier turn must not release the key the owner is holding now.
+        // A hands-free silence timer or wake rearm from an earlier turn must not release the key the owner is holding now.
         handsFreeTask?.cancel()
         handsFreeTask = nil
+        wakeRearmTask?.cancel()
+        wakeRearmTask = nil
+        cancelVoiceStream()
         turnRun.invalidate()
         // A barge-in stops generation now, then the key-down warm-up gives the next turn a ready process.
         PersistentClaudeSession.shared.abortBusy()
@@ -481,6 +489,12 @@ final class VoiceTurnController {
             dictationController?.warmVoiceEngine(turnEngine)
         }
         speech.recordsSamples = turnEngine != nil
+        if let engine = turnEngine, let stream = dictationController?.openVoiceStream(for: engine) {
+            voiceStream = stream
+            speech.onSamples = { chunk in stream.send(chunk) }
+        } else {
+            speech.onSamples = nil
+        }
         // When a ready local engine handles the turn, Apple Speech is optional (live captions only);
         // disabling recognition when Apple Speech is unavailable lets WhisperKit/Parakeet run on mic alone.
         speech.recognizes = turnEngine == nil ? true : (VoicePermissions.speech == .authorized && speech.supportsOnDevice)
@@ -499,7 +513,10 @@ final class VoiceTurnController {
             spokenApprovalCardID = SpokenApprovalCapture.atSpeechStart(displayedCardID: notch.model.approval?.id)
         } catch {
             // A start throws before it touches a running capture, so a live turn keeps its handler and session.
-            if !listening { speech.onCaptureFailure = nil }
+            if !listening {
+                speech.onCaptureFailure = nil
+                cancelVoiceStream()
+            }
             speech.noteDelivered(generation: speechGeneration)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "can't start listening (mic \(VoicePermissions.mic), speech \(VoicePermissions.speech)): ")
             ZeusSound.play(.voiceError)
@@ -561,15 +578,15 @@ final class VoiceTurnController {
         seams.duckEnd()
         handsFreeTask?.cancel()
         handsFreeTask = nil
-        // If the user moved the pointer while talking, switched apps, or spoke for more than 2.5 s,
-        // refresh the screenshot and active tab in parallel with STT finalization so what Zeus sees matches release.
+        // Reuse the ready press-time capture unless the user switched apps, moved the pointer
+        // substantially (>240 px), or held a long (>12 s) turn.
         if seams.warmsOnPress {
             let now = Date()
             let nowMouse = NSEvent.mouseLocation
             let nowPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            let movedFar = pressCaptureMouse.map { hypot(nowMouse.x - $0.x, nowMouse.y - $0.y) > 80 } ?? false
+            let movedFar = pressCaptureMouse.map { hypot(nowMouse.x - $0.x, nowMouse.y - $0.y) > 240 } ?? false
             let appSwitched = pressCaptureAppPID != nil && nowPID != pressCaptureAppPID
-            let staleCapture = pressCaptureAt.map { now.timeIntervalSince($0) > 2.5 } ?? false
+            let staleCapture = pressCaptureAt.map { now.timeIntervalSince($0) > 12.0 } ?? false
             if movedFar || appSwitched || staleCapture {
                 screenshotsTask?.cancel()
                 screenshotsTask = Task { await seams.captureScreens() }
@@ -587,7 +604,7 @@ final class VoiceTurnController {
             let live = turnRun.finish(run)
             if live { self.onTurnFinished() }
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
-                handsFree()
+                rearmWakeHandsFree()
             }
             return result
         }
@@ -651,6 +668,14 @@ final class VoiceTurnController {
         if buddy.model.audioLevel != shown { buddy.model.audioLevel = shown }
     }
 
+    private func cancelVoiceStream() {
+        speech.onSamples = nil
+        if let stream = voiceStream {
+            voiceStream = nil
+            stream.cancel()
+        }
+    }
+
     @discardableResult
 
     private func endListeningWithoutSending() -> Bool {
@@ -662,6 +687,9 @@ final class VoiceTurnController {
         spokenApprovalCardID = nil
         handsFreeTask?.cancel()
         handsFreeTask = nil
+        wakeRearmTask?.cancel()
+        wakeRearmTask = nil
+        cancelVoiceStream()
         ahead.cancel()
         speech.cancel()
         screenshotsTask?.cancel()
@@ -686,6 +714,8 @@ final class VoiceTurnController {
         guard !listening else { return }
         clearDrawingForNewTurn(preserveWhiteboard: true)
         wakeConversationActive = true
+        wakeRearmTask?.cancel()
+        wakeRearmTask = nil
         buddy.call()
         let request = Self.dropWakeEchoes(request.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !request.isEmpty else { VoiceLog.log("wake", "no request after the phrase: listening hands-free"); handsFree(); return }
@@ -715,11 +745,27 @@ final class VoiceTurnController {
             let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation)
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
-                handsFree()
+                rearmWakeHandsFree()
             } else if live {
                 self.onTurnFinished()
             }
             return result
+        }
+    }
+
+    /// Waits for Zeus to finish speaking before reopening the wake follow-up mic so output audio
+    /// does not immediately trigger echo rejection or false silence timers.
+    private func rearmWakeHandsFree() {
+        wakeRearmTask?.cancel()
+        wakeRearmTask = Task { @MainActor [weak self] in
+            let deadline = ContinuousClock.now + .seconds(20)
+            while let self, !Task.isCancelled, self.wakeConversationActive, !self.listening,
+                  self.speaker.isSpeaking, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            guard let self, !Task.isCancelled, self.wakeConversationActive, !self.listening else { return }
+            self.wakeRearmTask = nil
+            self.handsFree()
         }
     }
 
@@ -734,7 +780,7 @@ final class VoiceTurnController {
         guard press() else { return }
         handsFreeTask?.cancel()
         let opened = ContinuousClock.now
-        let wakeSilenceMs = Self.milliseconds(.seconds(WakeConversationTiming.silenceAfterSpeech))
+        let wakeEndOfSpeechMs = WakeConversationTiming.endOfUtteranceSilenceMs
         let idleLimit: Duration = wakeConversationActive ? .seconds(WakeConversationTiming.silenceWhenEmpty) : .seconds(4)
         let hardLimit: Duration = wakeConversationActive ? .seconds(WakeConversationTiming.hardLimit) : .seconds(12)
         handsFreeTask = Task { @MainActor [weak self] in
@@ -745,7 +791,7 @@ final class VoiceTurnController {
                 let quietMs = Self.milliseconds(quietFor)
                 let stop: Bool
                 if self.heardSomething, self.wakeConversationActive {
-                    stop = STTQuiet.reached(quietForMs: quietMs, thresholdMs: wakeSilenceMs)
+                    stop = STTQuiet.reached(quietForMs: quietMs, thresholdMs: wakeEndOfSpeechMs)
                 } else if self.heardSomething {
                     stop = STTHandsFree.quietEnded(quietForMs: quietMs)
                 } else {
@@ -810,22 +856,31 @@ final class VoiceTurnController {
     private func finishTurn(session: Int?, run: UInt64) async -> TurnResult {
         let generation = speechGeneration
         let engine = turnEngine
+        let stream = voiceStream
+        voiceStream = nil
         speech.preferImmediateStop = (engine != nil)
         let live = await seams.speechStop(speech, session).trimmingCharacters(in: .whitespacesAndNewlines)
         speech.preferImmediateStop = false
+        speech.onSamples = nil
         guard stillCurrent(generation: generation, run: run) else {
+            stream?.cancel()
             return dropFinishedTurn(generation: generation)
         }
         var transcript = live
         if let engine, let session, let dictation = DictationHub.shared.controller {
             let samples = speech.takeSamples(owning: session)
             guard stillCurrent(generation: generation, run: run) else {
+                stream?.cancel()
                 return dropFinishedTurn(generation: generation)
             }
             if !samples.isEmpty {
-                transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine)
+                transcript = await dictation.transcribeVoice(samples: samples, live: transcript, with: engine, stream: stream)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                stream?.cancel()
             }
+        } else {
+            stream?.cancel()
         }
         guard stillCurrent(generation: generation, run: run) else {
             return dropFinishedTurn(generation: generation)
@@ -851,6 +906,7 @@ final class VoiceTurnController {
         speech.noteDelivered(generation: generation)
         if speechGeneration == generation && !listening {
             turnEngine = nil
+            cancelVoiceStream()
             liveSpeechAccepted = false
             liveEchoRejected = false
             lastRawMicLevel = 0
@@ -1035,14 +1091,20 @@ final class VoiceTurnController {
                                  pageText: !InstantTable.allowsScreenshots(route))
         }
         if let handled = await understand(transcript, finalAt: finalAt, speak: speak) { return handled }
-        let tab: TabContext? = loadCaptures ? chrome.prepare(await tabTask?.value) : activeTab
+        let wantsScreenContext = seeScreenConsent()
+            || drawConsent()
+            || ScreenAwareness.isScreenQuestion(transcript)
+            || BrainTurnPrep.usesFrontContext(transcript: transcript)
+        let tab: TabContext? = (loadCaptures && wantsScreenContext) ? chrome.prepare(await tabTask?.value) : activeTab
         let hasPageText = !(tab?.text?.isEmpty ?? true) || !(tab?.extract?.isEmpty ?? true)
         let pageTextOnly = InstantTable.needsPageTextOnly(route: route, hasPageText: hasPageText)
         let shots: [ScreenShot]
         if pageTextOnly {
             shots = []
-        } else if loadCaptures {
+        } else if loadCaptures && wantsScreenContext {
             shots = await screenshotsTask?.value ?? []
+        } else if loadCaptures {
+            shots = []
         } else {
             shots = screenshots
         }
@@ -1953,7 +2015,7 @@ final class VoiceTurnController {
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
             claude: brain,
-            preferAppClaude: false
+            preferAppClaude: true
         )
         let speaksNow = speak && SettingsStore.shared.bool("voice.speakReplies")
         clearDrawingForNewTurn(preserveWhiteboard: false)
@@ -1999,7 +2061,7 @@ final class VoiceTurnController {
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
             claude: brain,
-            preferAppClaude: !visualShots.isEmpty
+            preferAppClaude: true
         )
         let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
         guard !ordered.isEmpty else { return nil }

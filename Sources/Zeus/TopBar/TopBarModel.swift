@@ -539,10 +539,14 @@ final class TopBarModel {
         let addTiling = !defaults.bool(forKey: "topBar.row14.v1")
         if addTiling, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row14.v1") }
         if addTiling { upgraded = upgraded.upgradedToTilingRow() }
-        // To-do joins the daily logos (Today/Music/Calendar/Weather) in the one top-bar capsule — no row duplicate.
+        // To-do joins the daily logos (Today/Calendar/Weather) in the one top-bar capsule — no row duplicate.
         let dailyTodo = !defaults.bool(forKey: "topBar.row15.dailyTodo.v1")
         if dailyTodo, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row15.dailyTodo.v1") }
         if dailyTodo { upgraded = upgraded.upgradedToDailyTodoRow() }
+        // Music joins the primary row as the second option right after Home.
+        let musicSecond = !defaults.bool(forKey: "topBar.row16.musicSecond.v1")
+        if musicSecond, !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA { defaults.set(true, forKey: "topBar.row16.musicSecond.v1") }
+        if musicSecond { upgraded = upgraded.upgradedToMusicSecondRow() }
         // Repair, once per version: an earlier launch saved the flags above without the upgraded row, so on
         // this launch none of them is true and the row would stay old. Only a row that was saved is repaired.
         let needsRepair = defaults.integer(forKey: "topBar.layoutRepair") < TopBarLayoutRepair.version
@@ -556,7 +560,7 @@ final class TopBarModel {
         // Property observers don't run inside init, so save the upgraded row here. Otherwise the
         // one-time flags above stop the upgrade from running again while the old row stays saved.
         if !TopBarStyle.isSnapshot, !StartupPolicy.current.isQA {
-            if reorder || addPolyglot || addRecordly || addScribe || addAgents || addTiling || dailyTodo || repairedRow {
+            if reorder || addPolyglot || addRecordly || addScribe || addAgents || addTiling || dailyTodo || musicSecond || repairedRow {
                 defaults.set(upgraded.encoded(), forKey: "topBar.tabs")
                 defaults.set(TopBarLayout.knownEncoded(), forKey: "topBar.tabs.known")
             }

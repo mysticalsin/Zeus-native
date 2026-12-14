@@ -635,24 +635,58 @@ actor ScribeEngineHub {
     static let shared = ScribeEngineHub()
 
     private var router: TranscriptionRouter?
+    private var cachedStates: [TranscriptionEngineKind: EngineAvailability] = [:]
+    private var cachedStatesAt: Date = .distantPast
+    private var cachedPreferred: TranscriptionEngineKind?
 
     func transcribe(_ samples: [Float]) async throws -> String {
-        let preferred = await MainActor.run { DictationSettings.shared.engine }
+        let (preferred, language) = await MainActor.run {
+            (DictationSettings.shared.engine, DictationSettings.shared.language.localeIdentifier)
+        }
         let router = await currentRouter()
-        let transcript = try await router.transcribe(samples: samples, preferred: preferred)
-        return transcript.text
+        let states = await cachedAvailability(router: router, preferred: preferred)
+        let first = EngineSelection.resolve(preferred: preferred, availability: states)
+        let order = [first] + EngineSelection.fallbackOrder.filter { $0 != first && states[$0]?.isReady == true }
+        var lastError: Error = TranscriptionError.noEngine
+        for kind in order {
+            guard let engine = router.engines[kind] else { continue }
+            do {
+                let text = try await engine.transcribe(samples: samples, hints: [], language: language)
+                return TranscriptTextBox.trimmedText(text)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
     }
 
     /// A rolling preview: reads the audio with one on-device engine, chosen once for this request, and with
     /// nothing else. It never goes through the router, so no fallback and no later read of the dictation
     /// preference can send it to a cloud engine. Nil when no on-device engine is ready or the read fails.
     func transcribePreview(_ samples: [Float]) async -> String? {
-        let preferred = await MainActor.run { DictationSettings.shared.engine }
+        let (preferred, language) = await MainActor.run {
+            (DictationSettings.shared.engine, DictationSettings.shared.language.localeIdentifier)
+        }
         let router = await currentRouter()
-        let states = await router.availability()
+        let states = await cachedAvailability(router: router, preferred: preferred)
         guard let kind = ScribePreviewEngine.pick(preferred: preferred, availability: states),
               !kind.isCloud, let engine = router.engines[kind] else { return nil }
-        return try? await engine.transcribe(samples: samples, hints: [], language: nil)
+        return try? await engine.transcribe(samples: samples, hints: [], language: language)
+    }
+
+    private func cachedAvailability(
+        router: TranscriptionRouter,
+        preferred: TranscriptionEngineKind
+    ) async -> [TranscriptionEngineKind: EngineAvailability] {
+        let now = Date()
+        if cachedPreferred == preferred, !cachedStates.isEmpty, now.timeIntervalSince(cachedStatesAt) < 2.0 {
+            return cachedStates
+        }
+        let fresh = await router.availability()
+        cachedStates = fresh
+        cachedStatesAt = now
+        cachedPreferred = preferred
+        return fresh
     }
 
     private func currentRouter() async -> TranscriptionRouter {
@@ -666,9 +700,17 @@ actor ScribeEngineHub {
 
     @MainActor
     private static func makeRouter() -> TranscriptionRouter {
+        // Share already-warm engine instances with DictationController when present so Scribe never cold-loads
+        // duplicate CoreML models (Cohere Transcribe 2 / Parakeet / WhisperKit) in RAM/ANE.
+        if let dictation = DictationHub.shared.controller {
+            let sharedEngines = TranscriptionEngineKind.allCases.map { dictation.engine($0) }
+            return TranscriptionRouter(engines: sharedEngines)
+        }
         let engines: [any TranscriptionEngine] = [
             ParakeetEngine(),
             ParakeetEngine(.parakeetUltra),
+            CohereLocalEngine(.cohereTranscribe2Nano),
+            CohereLocalEngine(.cohereTranscribe2),
             WhisperKitEngine(),
             WhisperCppEngine(),
             AppleAnalyzerEngine(),
@@ -677,6 +719,7 @@ actor ScribeEngineHub {
             ElevenLabsScribeEngine(),
             OpenAITranscribeEngine(),
             GeminiTranscribeEngine(),
+            CohereCloudEngine(),
         ]
         return TranscriptionRouter(engines: engines)
     }

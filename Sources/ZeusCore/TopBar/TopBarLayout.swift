@@ -97,11 +97,11 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     /// Glance's seven, as the live app labels them when selected (glance-clone-proof/parity/tabs):
     /// Home, Chat, Alerts, Clipboard, Shelf, then Zeus To-do and Murmure.
     public static let glanceSeven: [TopBarTab] = [.home, .chat, .notifications, .clipboard, .shelf, .todo, .dictation]
-    /// Primary row: Home, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
-    /// Insomnia, Polyglot, Recordly and Scribe. Today/Music/Calendar/To-do/Weather join the same
+    /// Primary row: Home, Music, Tiling, Agents, Chat, Alerts, Clipboard, Shelf, Murmure, Teleprompter,
+    /// Insomnia, Polyglot, Recordly and Scribe. Today/Calendar/To-do/Weather join the same
     /// top-bar capsule when omitted here, so the checklist glyph is not duplicated in the row.
     public static let defaultRow: [TopBarTab] = [
-        .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
+        .home, .music, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
         .teleprompter, .insomnia, .polyglot, .recordly, .scribe,
     ]
     public static let standard = TopBarLayout(tabs: defaultRow)
@@ -146,11 +146,16 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
     }
 
     /// One-time upgrade: drop To-do and the other daily-quick tabs from the saved primary row.
-    /// The same top-bar capsule still surfaces Today/Music/Calendar/To-do/Weather via
-    /// `dailyQuickTabs` even when they are off in Settings › Top Bar, without a duplicate checklist.
+    /// Music stays in the primary row right after Home; Today/Calendar/To-do/Weather still join
+    /// the same top-bar capsule via `dailyQuickTabs` without a duplicate checklist.
     public func upgradedToDailyTodoRow() -> TopBarLayout {
-        let daily: Set<TopBarTab> = [.today, .music, .calendar, .todo, .weather, .reminders]
+        let daily: Set<TopBarTab> = [.today, .calendar, .todo, .weather, .reminders]
         return TopBarLayout(tabs: tabs.filter { !daily.contains($0) }).defaultRowOrdered()
+    }
+
+    /// One-time upgrade: promote Music to the second option right after Home.
+    public func upgradedToMusicSecondRow() -> TopBarLayout {
+        TopBarLayout(tabs: tabs + [.music].filter { !tabs.contains($0) }).defaultRowOrdered()
     }
 
     private func ordered(first order: [TopBarTab]) -> TopBarLayout {
@@ -177,9 +182,9 @@ public struct TopBarLayout: Codable, Equatable, Sendable {
         }
     }
 
-    /// Where a tab goes when it is switched back on: the case order, except Tiling, which sits right after Home
-    /// where the default row puts it. Without this, a tab switched back on would land in front of Tiling.
-    private static let canonicalOrder: [TopBarTab] = [.home, .tiling] + TopBarTab.allCases.filter { $0 != .home && $0 != .tiling }
+    /// Where a tab goes when it is switched back on: Music sits right after Home, then Tiling, then
+    /// case order. Without this, a tab switched back on would land in front of Music or Tiling.
+    private static let canonicalOrder: [TopBarTab] = [.home, .music, .tiling] + TopBarTab.allCases.filter { $0 != .home && $0 != .music && $0 != .tiling }
 
     public mutating func move(_ tab: TopBarTab, by offset: Int) {
         guard tab != .home, let index = tabs.firstIndex(of: tab) else { return }

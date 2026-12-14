@@ -310,12 +310,14 @@ enum VisualizeCADGeometry {
             finish: spec.finish,
             opacity: spec.opacity,
             theme: theme,
-            doubleSided: spec.kind == .cutawayCylinder || spec.kind == .loftedShell || spec.kind == .glassVessel
+            doubleSided: spec.kind == .cutawayCylinder || spec.kind == .loftedShell || spec.kind == .carBody || spec.kind == .glassVessel
         )
 
         switch spec.kind {
         case .loftedShell:
-            attach(buildLoftedShell(spec: spec, material: mat, theme: theme), to: root)
+            attach(buildLoftedShell(spec: spec, material: mat, theme: theme, includeCanopy: false), to: root)
+        case .carBody:
+            attach(buildLoftedShell(spec: spec, material: mat, theme: theme, includeCanopy: true), to: root)
         case .airfoilWing:
             attach(buildAirfoilWing(spec: spec, material: mat, theme: theme), to: root)
         case .curvedRim:
@@ -358,6 +360,14 @@ enum VisualizeCADGeometry {
             attach(buildTunedStrings(spec: spec, material: mat), to: root)
         case .baseMount:
             attach(buildBaseMount(spec: spec, material: mat, theme: theme), to: root)
+        case .sphere:
+            attach(buildSphere(spec: spec, material: mat), to: root)
+        case .cone:
+            attach(buildCone(spec: spec, material: mat), to: root)
+        case .torus:
+            attach(buildTorus(spec: spec, material: mat), to: root)
+        case .arrow3D:
+            attach(buildArrow3D(spec: spec, material: mat, theme: theme), to: root)
         case .airVolume:
             attach(buildAirVolume(spec: spec, theme: theme), to: root)
         case .jetPlume:
@@ -366,6 +376,8 @@ enum VisualizeCADGeometry {
             attach(buildMistCone(spec: spec, theme: theme), to: root)
         case .flowRibbon:
             attach(buildFlowRibbon(spec: spec, theme: theme), to: root)
+        case .rayBeam:
+            attach(buildRayBeam(spec: spec, theme: theme), to: root)
         }
 
         root.position = scnVec(spec.position)
@@ -393,11 +405,11 @@ enum VisualizeCADGeometry {
             let shimmer = reducedMotion ? 1.0 : (0.94 + 0.08 * sin(animT * 18.0))
             let lenScale = CGFloat((0.28 + clamped * 0.92) * shimmer)
             let radScale = CGFloat((0.75 + clamped * 0.32) * (2.0 - shimmer))
-            if let plumeGroup = node.childNode(withName: "plumeBody", recursively: false) {
+            if let plumeGroup = node.childNode(withName: "plumeBody", recursively: true) {
                 plumeGroup.scale = SCNVector3(radScale, lenScale, radScale)
                 plumeGroup.opacity = CGFloat(0.22 + clamped * 0.78)
             }
-            if let diamonds = node.childNode(withName: "shockDiamonds", recursively: false) {
+            if let diamonds = node.childNode(withName: "shockDiamonds", recursively: true) {
                 for (idx, ring) in diamonds.childNodes.enumerated() {
                     let phase = (animT * 3.8 + Double(idx) * 0.24).truncatingRemainder(dividingBy: 1.0)
                     let y = -0.15 - phase * 1.15
@@ -410,11 +422,11 @@ enum VisualizeCADGeometry {
 
         case .mistCone:
             node.isHidden = clamped < 0.02
-            if let cone = node.childNode(withName: "mistBody", recursively: false) {
+            if let cone = node.childNode(withName: "mistBody", recursively: true) {
                 cone.scale = SCNVector3(CGFloat(0.8 + clamped * 0.35), CGFloat(0.25 + clamped * 0.95), CGFloat(0.8 + clamped * 0.35))
                 cone.opacity = CGFloat(0.14 + clamped * 0.76)
             }
-            if let droplets = node.childNode(withName: "mistDroplets", recursively: false) {
+            if let droplets = node.childNode(withName: "mistDroplets", recursively: true) {
                 for (idx, bead) in droplets.childNodes.enumerated() {
                     let golden = Double(idx) * 2.399963
                     let phase = (animT * 2.2 + Double(idx) * 0.09).truncatingRemainder(dividingBy: 1.0)
@@ -432,7 +444,7 @@ enum VisualizeCADGeometry {
 
         case .airVolume:
             node.isHidden = clamped < 0.02
-            if let tracers = node.childNode(withName: "airTracers", recursively: false) {
+            if let tracers = node.childNode(withName: "airTracers", recursively: true) {
                 let count = max(1, tracers.childNodes.count)
                 for (idx, tracer) in tracers.childNodes.enumerated() {
                     let lane = Double(idx) / Double(count)
@@ -442,24 +454,44 @@ enum VisualizeCADGeometry {
                     tracer.opacity = CGFloat(clamped * sin(phase * .pi) * 0.9)
                 }
             }
-            if let envelope = node.childNode(withName: "airEnvelope", recursively: false) {
+            if let envelope = node.childNode(withName: "airEnvelope", recursively: true) {
                 envelope.opacity = CGFloat(0.06 + clamped * 0.24)
             }
 
         case .flowRibbon:
             node.isHidden = clamped < 0.02
-            if let motes = node.childNode(withName: "ribbonMotes", recursively: false) {
+            if let motes = node.childNode(withName: "ribbonMotes", recursively: true) {
+                let waypoints = (motes as? FlowRibbonMotesNode)?.waypoints ?? []
                 for (idx, mote) in motes.childNodes.enumerated() {
                     let phase = (animT * 1.4 + Double(idx) * 0.18).truncatingRemainder(dividingBy: 1.0)
-                    let x = -1.2 + phase * 2.4
-                    let y = sin(phase * .pi * 2.0) * 0.18
-                    mote.position = SCNVector3(CGFloat(x), CGFloat(y), 0)
+                    if waypoints.count >= 2 {
+                        let p = samplePolyline(waypoints, t: Float(phase))
+                        mote.position = SCNVector3(CGFloat(p.x), CGFloat(p.y), CGFloat(p.z))
+                    } else {
+                        let x = -1.2 + phase * 2.4
+                        let y = sin(phase * .pi * 2.0) * 0.18
+                        mote.position = SCNVector3(CGFloat(x), CGFloat(y), 0)
+                    }
+                    mote.opacity = CGFloat(clamped * sin(phase * .pi))
+                }
+            }
+
+        case .rayBeam:
+            node.isHidden = clamped < 0.02
+            let pulse = reducedMotion ? 1.0 : (0.90 + 0.12 * sin(animT * 12.0))
+            node.opacity = CGFloat(min(1.0, (0.25 + clamped * 0.75) * pulse))
+            if let motes = node.childNode(withName: "rayPulses", recursively: true),
+               let waypoints = (motes as? FlowRibbonMotesNode)?.waypoints, waypoints.count >= 2 {
+                for (idx, mote) in motes.childNodes.enumerated() {
+                    let phase = (animT * 2.2 + Double(idx) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                    let p = samplePolyline(waypoints, t: Float(phase))
+                    mote.position = SCNVector3(CGFloat(p.x), CGFloat(p.y), CGFloat(p.z))
                     mote.opacity = CGFloat(clamped * sin(phase * .pi))
                 }
             }
 
         case .combustorRing:
-            if let flames = node.childNode(withName: "combustorFlames", recursively: false) {
+            if let flames = node.childNode(withName: "combustorFlames", recursively: true) {
                 let shimmer = reducedMotion ? 1.0 : (0.92 + 0.14 * sin(animT * 14.0))
                 let s = CGFloat((0.45 + clamped * 0.65) * shimmer)
                 flames.scale = SCNVector3(s, s, s)
@@ -467,7 +499,7 @@ enum VisualizeCADGeometry {
             }
 
         case .liquidVolume:
-            if let col = node.childNode(withName: "liquidColumn", recursively: false) {
+            if let col = node.childNode(withName: "liquidColumn", recursively: true) {
                 let h = CGFloat(max(0.05, fill))
                 col.scale = SCNVector3(1, h, 1)
             }
@@ -483,7 +515,7 @@ enum VisualizeCADGeometry {
 
     // MARK: - Primitive Implementations (All 26 Kinds)
 
-    private static func buildLoftedShell(spec: VisualizePartSpec, material: SCNMaterial, theme: VisualizeTheme) -> SCNNode {
+    private static func buildLoftedShell(spec: VisualizePartSpec, material: SCNMaterial, theme: VisualizeTheme, includeCanopy: Bool) -> SCNNode {
         let len = Float(max(0.4, spec.size.x))
         let h = Float(max(0.25, spec.size.y))
         let w = Float(max(0.3, spec.size.z))
@@ -514,7 +546,7 @@ enum VisualizeCADGeometry {
                 let theta = Float(j) / Float(ringSegs) * .pi * 2
                 let cz = cos(theta)
                 let sy = sin(theta)
-                // Superellipse cross-section for crisp sculpted automotive shoulders
+                // Superellipse cross-section for crisp sculpted shoulders
                 let ez = (cz >= 0 ? 1 : -1) * pow(abs(cz), 0.72)
                 let ey = (sy >= 0 ? 1 : -1) * pow(abs(sy), 0.78)
                 let p = SIMD3<Float>(x, midY + ey * radY, ez * radZ)
@@ -545,13 +577,15 @@ enum VisualizeCADGeometry {
 
         let group = builder.makeNode(material: material, edgeColor: nsColor(theme.contourEdge, alpha: 0.22), edgeThresholdDeg: spec.edgeThresholdDeg)
 
-        // Subtle dark tinted glass greenhouse canopy inset
-        let canopy = SCNBox(width: CGFloat(len * 0.36), height: CGFloat(h * 0.34), length: CGFloat(w * 0.68), chamferRadius: CGFloat(h * 0.14))
-        canopy.materials = [makeMaterial(tone: .graphite, finish: .lacquer, opacity: 0.85, theme: theme)]
-        let canopyNode = SCNNode(geometry: canopy)
-        canopyNode.name = "canopy"
-        canopyNode.position = SCNVector3(CGFloat(-len * 0.04), CGFloat(h * 0.34), 0)
-        group.addChildNode(canopyNode)
+        if includeCanopy {
+            // Subtle dark tinted glass greenhouse canopy inset (carBody only)
+            let canopy = SCNBox(width: CGFloat(len * 0.36), height: CGFloat(h * 0.34), length: CGFloat(w * 0.68), chamferRadius: CGFloat(h * 0.14))
+            canopy.materials = [makeMaterial(tone: .graphite, finish: .lacquer, opacity: 0.85, theme: theme)]
+            let canopyNode = SCNNode(geometry: canopy)
+            canopyNode.name = "canopy"
+            canopyNode.position = SCNVector3(CGFloat(-len * 0.04), CGFloat(h * 0.34), 0)
+            group.addChildNode(canopyNode)
+        }
         return group
     }
 
@@ -1150,6 +1184,111 @@ enum VisualizeCADGeometry {
         return group
     }
 
+    private static func buildSphere(spec: VisualizePartSpec, material: SCNMaterial) -> SCNNode {
+        let r = CGFloat(spec.radius ?? max(0.15, spec.size.x * 0.5))
+        let sphere = SCNSphere(radius: r)
+        sphere.segmentCount = 32
+        sphere.materials = [material]
+        let node = SCNNode(geometry: sphere)
+        node.name = "spinGroup"
+        return node
+    }
+
+    private static func buildCone(spec: VisualizePartSpec, material: SCNMaterial) -> SCNNode {
+        let bottomR = CGFloat(spec.radius ?? max(0.15, spec.size.x * 0.5))
+        let topR = CGFloat(spec.innerRadius ?? 0.0)
+        let height = CGFloat(spec.length ?? max(0.25, spec.size.y))
+        let cone = SCNCone(topRadius: topR, bottomRadius: bottomR, height: height)
+        cone.radialSegmentCount = 28
+        cone.materials = [material]
+        return SCNNode(geometry: cone)
+    }
+
+    private static func buildTorus(spec: VisualizePartSpec, material: SCNMaterial) -> SCNNode {
+        let ringR = CGFloat(spec.radius ?? max(0.25, spec.size.x * 0.5))
+        let pipeR = CGFloat(spec.thickness ?? max(0.05, ringR * 0.22))
+        let torus = SCNTorus(ringRadius: ringR, pipeRadius: pipeR)
+        torus.ringSegmentCount = 36
+        torus.pipeSegmentCount = 18
+        torus.materials = [material]
+        let node = SCNNode(geometry: torus)
+        node.name = "spinGroup"
+        return node
+    }
+
+    private static func buildArrow3D(spec: VisualizePartSpec, material: SCNMaterial, theme: VisualizeTheme) -> SCNNode {
+        let group = SCNNode()
+        let start: SIMD3<Float>
+        let end: SIMD3<Float>
+        if let profile = spec.profile, profile.count >= 2, let p0 = profile.first, let p1 = profile.last {
+            start = SIMD3<Float>(Float(p0.x), Float(p0.y), Float(p0.z))
+            end = SIMD3<Float>(Float(p1.x), Float(p1.y), Float(p1.z))
+        } else {
+            let len = Float(spec.length ?? max(0.6, spec.size.y))
+            start = SIMD3<Float>(0, 0, 0)
+            end = SIMD3<Float>(0, len, 0)
+        }
+        let delta = end - start
+        let totalLen = max(0.12, simd_length(delta))
+        let dir = simd_length(delta) > 1e-4 ? simd_normalize(delta) : SIMD3<Float>(0, 1, 0)
+        let shaftR = CGFloat(spec.radius ?? Double(max(0.035, totalLen * 0.045)))
+        let headH = CGFloat(min(totalLen * 0.36, Float(shaftR) * 4.5))
+        let shaftLen = CGFloat(max(0.04, totalLen - Float(headH)))
+
+        let arrowBody = SCNNode()
+        let shaft = SCNCylinder(radius: shaftR, height: shaftLen)
+        shaft.materials = [material]
+        let shaftNode = SCNNode(geometry: shaft)
+        shaftNode.position = SCNVector3(0, shaftLen * 0.5, 0)
+        arrowBody.addChildNode(shaftNode)
+
+        let head = SCNCone(topRadius: 0, bottomRadius: shaftR * 2.2, height: headH)
+        head.materials = [material]
+        let headNode = SCNNode(geometry: head)
+        headNode.position = SCNVector3(0, shaftLen + headH * 0.5, 0)
+        arrowBody.addChildNode(headNode)
+
+        arrowBody.position = SCNVector3(CGFloat(start.x), CGFloat(start.y), CGFloat(start.z))
+        let up = SIMD3<Float>(0, 1, 0)
+        let dot = max(-1.0, min(1.0, simd_dot(up, dir)))
+        if dot < -0.999 {
+            arrowBody.simdOrientation = simd_quatf(angle: .pi, axis: SIMD3<Float>(1, 0, 0))
+        } else if dot < 0.999 {
+            let axis = simd_normalize(simd_cross(up, dir))
+            arrowBody.simdOrientation = simd_quatf(angle: acos(dot), axis: axis)
+        }
+        group.addChildNode(arrowBody)
+        return group
+    }
+
+    private static func buildRayBeam(spec: VisualizePartSpec, theme: VisualizeTheme) -> SCNNode {
+        let tone = spec.tone.isAccent ? spec.tone : .gold
+        let pts: [SIMD3<Float>] = {
+            if let profile = spec.profile, profile.count >= 2 {
+                return profile.map { SIMD3<Float>(Float($0.x), Float($0.y), Float($0.z)) }
+            }
+            let len = Float(spec.length ?? max(1.2, spec.size.x))
+            return [SIMD3<Float>(-len * 0.5, 0, 0), SIMD3<Float>(len * 0.5, 0, 0)]
+        }()
+        let outerR = Float(spec.radius ?? 0.055)
+        let group = SCNNode()
+        let outerMat = makeMaterial(tone: tone, finish: .emissive, opacity: 0.42, theme: theme)
+        group.addChildNode(buildTubeAlongPoints(pts, radius: outerR, radialSegs: 10, material: outerMat))
+        let coreMat = makeMaterial(tone: .clayLight, finish: .emissive, opacity: 0.92, theme: theme)
+        group.addChildNode(buildTubeAlongPoints(pts, radius: outerR * 0.38, radialSegs: 8, material: coreMat))
+
+        let pulses = FlowRibbonMotesNode(waypoints: pts)
+        pulses.name = "rayPulses"
+        let pulseMat = makeMaterial(tone: .clayLight, finish: .emissive, opacity: 0.95, theme: theme)
+        for _ in 0..<3 {
+            let orb = SCNSphere(radius: CGFloat(outerR * 1.1))
+            orb.materials = [pulseMat]
+            pulses.addChildNode(SCNNode(geometry: orb))
+        }
+        group.addChildNode(pulses)
+        return group
+    }
+
     private static func buildFlowRibbon(spec: VisualizePartSpec, theme: VisualizeTheme) -> SCNNode {
         let tone = spec.tone.isAccent ? spec.tone : .orange
         let mat = makeMaterial(tone: tone, finish: .emissive, opacity: 0.68, theme: theme)
@@ -1167,7 +1306,7 @@ enum VisualizeCADGeometry {
         let group = SCNNode()
         group.addChildNode(buildTubeAlongPoints(pts, radius: Float(spec.radius ?? 0.045), radialSegs: 10, material: mat))
 
-        let motes = SCNNode()
+        let motes = FlowRibbonMotesNode(waypoints: pts)
         motes.name = "ribbonMotes"
         let moteMat = makeMaterial(tone: .clayLight, finish: .emissive, opacity: 0.9, theme: theme)
         for _ in 0..<6 {
@@ -1177,6 +1316,27 @@ enum VisualizeCADGeometry {
         }
         group.addChildNode(motes)
         return group
+    }
+
+    private static func samplePolyline(_ points: [SIMD3<Float>], t: Float) -> SIMD3<Float> {
+        guard points.count >= 2 else { return points.first ?? .zero }
+        let clamped = max(0, min(1, t))
+        var lengths: [Float] = [0]
+        var total: Float = 0
+        for i in 1..<points.count {
+            total += simd_length(points[i] - points[i - 1])
+            lengths.append(total)
+        }
+        guard total > 1e-5 else { return points[0] }
+        let target = clamped * total
+        for i in 1..<points.count {
+            if target <= lengths[i] || i == points.count - 1 {
+                let segLen = max(1e-5, lengths[i] - lengths[i - 1])
+                let u = max(0, min(1, (target - lengths[i - 1]) / segLen))
+                return points[i - 1] + (points[i] - points[i - 1]) * u
+            }
+        }
+        return points.last ?? .zero
     }
 
     // MARK: - Parallel-Transport Tube Sweeper & Custom Mesh Builder
@@ -1388,6 +1548,20 @@ private final class AirTracerNode: SCNNode {
         self.spanX = spanX
         super.init()
         self.geometry = geometry
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+}
+
+private final class FlowRibbonMotesNode: SCNNode {
+    let waypoints: [SIMD3<Float>]
+
+    init(waypoints: [SIMD3<Float>]) {
+        self.waypoints = waypoints
+        super.init()
     }
 
     @available(*, unavailable)

@@ -37,8 +37,8 @@ enum TTSHTTP {
         case .worker(let url, _):
             request = URLRequest(url: url, timeoutInterval: 6)
         }
-        request.httpMethod = "GET"
-        // The response does not matter: the connection stays open for the sentence request.
+        request.httpMethod = "HEAD"
+        // The response does not matter: the TLS + HTTP/2 connection stays warm for the first sentence.
         let reached = (try? await Speaker.elevenLabsSession.data(for: request)) != nil
         VoiceLog.log("voice", "tts prewarm engine=elevenlabs ok=\(reached)")
     }

@@ -217,7 +217,7 @@ final class ChatModel {
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
             claude: brain,
-            preferAppClaude: false
+            preferAppClaude: true
         )
         sendTask = Task { [weak self] in
             let result = await VisualizePresenter.shared.presentLive(

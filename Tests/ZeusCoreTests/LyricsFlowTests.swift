@@ -258,4 +258,13 @@ import Testing
         #expect(flow.key == "song")
         #expect(flow.phase == .answered(.plain("la")))
     }
+
+    @Test func connectivityRecoveryRetriesUnavailableTrackImmediately() {
+        var flow = failed()
+        #expect(flow.phase == .unavailable)
+        let effects = flow.reduce(.connectivityRecovered(now: t0.addingTimeInterval(2)))
+        #expect(effects == [.cancelRetry, .sendLookup])
+        #expect(flow.phase == .loading)
+        #expect(flow.backoff.failures == 0)
+    }
 }

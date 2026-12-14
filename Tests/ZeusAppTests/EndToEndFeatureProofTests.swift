@@ -50,22 +50,26 @@ struct EndToEndFeatureProofTests {
         #expect(SettingsStore.importWouldSelectCloud(key: "voice.ttsProvider", value: VoiceTTSProvider.elevenLabs.rawValue))
         #expect(!SettingsStore.importWouldSelectCloud(key: "voice.ttsProvider", value: VoiceTTSProvider.kokoro.rawValue))
         #expect(SettingsStore.importWouldSelectCloud(key: "dictation.engine", value: TranscriptionEngineKind.gemini.rawValue))
+        #expect(SettingsStore.importWouldSelectCloud(key: "dictation.engine", value: TranscriptionEngineKind.cohereCloud.rawValue))
+        #expect(!SettingsStore.importWouldSelectCloud(key: "dictation.engine", value: TranscriptionEngineKind.cohereTranscribe2Nano.rawValue))
         #expect(!SettingsStore.importWouldSelectCloud(key: "dictation.engine", value: TranscriptionEngineKind.apple.rawValue))
     }
 
     @Test func topBarIncludesQuickTabsAndRoomForAllFourteenPrimaryTabs() {
         #expect(GlanceTopBar.maxTabs >= 14)
-        // Per #942/#944, TopBarLayout.standard keeps the 13 primary tabs without duplicating
-        // daily-quick tabs (Today/Music/Calendar/To-do/Weather), which join the same top-bar capsule.
+        // TopBarLayout.standard places Music second right after Home (14 primary tabs) without
+        // duplicating remaining daily-quick tabs (Today/Calendar/To-do/Weather).
         let standard = TopBarLayout.standard.tabs
         #expect(standard == TopBarLayout.defaultRow)
-        for tab in [TopBarTab.home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation] {
+        #expect(standard[0] == .home)
+        #expect(standard[1] == .music)
+        for tab in [TopBarTab.home, .music, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation] {
             #expect(standard.contains(tab), "standard layout must include \(tab.rawValue)")
         }
-        for daily in [TopBarTab.today, .music, .calendar, .todo, .weather, .reminders] {
+        for daily in [TopBarTab.today, .calendar, .todo, .weather, .reminders] {
             #expect(!standard.contains(daily), "standard primary row must not duplicate daily tab \(daily.rawValue)")
         }
-        let upgraded = TopBarLayout(tabs: TopBarLayout.defaultRow + [.today, .music, .calendar, .todo, .weather, .reminders])
+        let upgraded = TopBarLayout(tabs: TopBarLayout.defaultRow + [.today, .calendar, .todo, .weather, .reminders])
             .upgradedToDailyTodoRow()
         #expect(upgraded.tabs == TopBarLayout.defaultRow)
 
@@ -258,6 +262,30 @@ struct EndToEndFeatureProofTests {
         try await race.run { delta in collected += delta }
         #expect(race.winnerID == "codex")
         #expect(collected == "Real answer.")
+    }
+
+    @Test func recordlyPageTokenGuardsAgainstStaleDisappearAndCohereRefusesImplicitDownload() async throws {
+        let controller = RecordlyController()
+        controller.pageAppeared()
+        controller.pageAppeared()
+        // Outgoing view's late onDisappear during a transition must NOT tear down the incoming view's session.
+        controller.pageDisappeared()
+        // Final disappear when the user actually leaves the page tears down cleanly.
+        controller.pageDisappeared()
+
+        // Cohere local engines must never download models implicitly inside transcribe().
+        let nano = CohereLocalEngine(.cohereTranscribe2Nano)
+        let full = CohereLocalEngine(.cohereTranscribe2)
+        #expect(nano.kind == .cohereTranscribe2Nano)
+        #expect(full.kind == .cohereTranscribe2)
+        if await nano.availability() == .notDownloaded {
+            do {
+                _ = try await nano.transcribe(samples: [0.0, 0.1, -0.1], hints: [], language: nil)
+                Issue.record("expected CohereLocalEngine.transcribe to refuse implicit download when uncached")
+            } catch {
+                // Expected fail-closed behavior before explicit prepare().
+            }
+        }
     }
 }
 

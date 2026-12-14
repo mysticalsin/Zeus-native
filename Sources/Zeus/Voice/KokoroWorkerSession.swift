@@ -86,6 +86,10 @@ actor KokoroWorkerSession {
         input?.stop(); output?.stop()
         pending?.timer.cancel()
         pending?.continuation.resume(returning: nil)
+        for waiter in prewarmWaiters.values {
+            waiter.timeout.cancel()
+            waiter.continuation.resume()
+        }
         if let directory = pending?.directory { try? FileManager.default.removeItem(at: directory) }
         if let child { Task { await Self.finishChild(child) } }
     }
@@ -94,6 +98,44 @@ actor KokoroWorkerSession {
     var pendingRequestCount: Int { pending == nil ? 0 : 1 }
 
     private var pendingIsPrewarm = false
+    private var prewarmWaiters: [UUID: (continuation: CheckedContinuation<Void, Never>, timeout: Task<Void, Never>)] = [:]
+
+    private func notifyPrewarmWaiters() {
+        guard !prewarmWaiters.isEmpty else { return }
+        let waiters = Array(prewarmWaiters.values)
+        prewarmWaiters.removeAll()
+        for waiter in waiters {
+            waiter.timeout.cancel()
+            waiter.continuation.resume()
+        }
+    }
+
+    private func waitForPrewarm(timeoutSeconds: Double) async {
+        guard pendingIsPrewarm else { return }
+        let waiterID = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard self.pendingIsPrewarm, !Task.isCancelled else {
+                    continuation.resume()
+                    return
+                }
+                let timer = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(timeoutSeconds))
+                    await self?.resumePrewarmWaiter(waiterID)
+                }
+                self.prewarmWaiters[waiterID] = (continuation, timer)
+            }
+        } onCancel: {
+            Task { [weak self] in await self?.resumePrewarmWaiter(waiterID) }
+        }
+    }
+
+    private func resumePrewarmWaiter(_ id: UUID) {
+        if let waiter = prewarmWaiters.removeValue(forKey: id) {
+            waiter.timeout.cancel()
+            waiter.continuation.resume()
+        }
+    }
 
     func prewarm(voice: String, speed: Double) async {
         guard !closed, !isRunning, pending == nil, closing == nil, launching == nil else { return }
@@ -115,7 +157,12 @@ actor KokoroWorkerSession {
               requestTimeout.isFinite, requestTimeout > 0, requestTimeout <= 300,
               idleTimeout.isFinite, idleTimeout > 0 else { return nil }
         if !isPrewarm {
-            // A real speech request must never be rejected just because a background prewarm is in flight.
+            // If a tiny "." prewarm is already booting or warming the worker, let it finish (bounded)
+            // so we immediately reuse the warm worker instead of killing it and cold-booting twice.
+            if pendingIsPrewarm {
+                await waitForPrewarm(timeoutSeconds: min(3.5, requestTimeout * 0.5))
+                guard !closed, !Task.isCancelled else { return nil }
+            }
             var cancelledPrewarm = false
             if pendingIsPrewarm, let prewarmID = pending?.id {
                 cancelledPrewarm = true
@@ -181,6 +228,7 @@ actor KokoroWorkerSession {
         closed = true
         pending?.cancellation.cancel()
         failPending()
+        notifyPrewarmWaiters()
         stopWorker()
         // Process.run is not interruptible. Join its handoff and any late child cleanup.
         if let launching { await launching.value }
@@ -341,9 +389,11 @@ actor KokoroWorkerSession {
                     failPending(); stopWorker(); return false
                 }
                 request.timer.cancel()
+                let wasPrewarm = pendingIsPrewarm
                 pending = nil
                 pendingIsPrewarm = false
                 request.continuation.resume(returning: published)
+                if wasPrewarm { notifyPrewarmWaiters() }
                 armIdleShutdown()
             } else {
                 guard buffer.count < Self.maximumReplyBytes else { failPending(); stopWorker(); return false }
@@ -371,11 +421,13 @@ actor KokoroWorkerSession {
 
     private func failPending() {
         guard let request = pending else { return }
+        let wasPrewarm = pendingIsPrewarm
         pending = nil
         pendingIsPrewarm = false
         request.timer.cancel()
         try? FileManager.default.removeItem(at: request.directory)
         request.continuation.resume(returning: nil)
+        if wasPrewarm { notifyPrewarmWaiters() }
     }
 
     private func ended(_ current: UUID) {

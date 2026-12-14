@@ -23,7 +23,8 @@ final class ArtworkStore {
     @ObservationIgnored private var memory: [String: (image: NSImage, glow: ArtworkColor.RGB?)] = [:]
     @ObservationIgnored private var order: [String] = []
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var failed: Set<String> = []
+    @ObservationIgnored private var taskGeneration: UInt64 = 0
+    @ObservationIgnored private var failedCache = ExpiringFailureCache(ttl: 30)
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private let directory: URL
 
@@ -65,18 +66,31 @@ final class ArtworkStore {
 
     // MARK: Requests
 
+    /// Clears transient failure suppression after wake or network recovery and retries missing cover art.
+    func retryAfterConnectivityChange(for playing: NowPlaying?) {
+        failedCache.clearAll()
+        guard let playing, image(for: playing) == nil else { return }
+        currentKey = nil
+        request(for: playing)
+    }
+
     /// Call whenever the track changes (and with nil when playback ends).
     func request(for playing: NowPlaying?) {
         guard let playing else {
+            taskGeneration &+= 1
             task?.cancel()
+            task = nil
             currentKey = nil
             image = nil
             glow = nil
             return
         }
         let key = ArtworkSource.cacheKey(for: playing)
-        guard key != currentKey else { return }
+        if key == currentKey, image != nil || failedCache.isSuppressed(key) || task != nil { return }
+        taskGeneration &+= 1
+        let gen = taskGeneration
         task?.cancel()
+        task = nil
         currentKey = key
         image = nil
         glow = nil
@@ -85,7 +99,7 @@ final class ArtworkStore {
             glow = hit.glow
             return
         }
-        guard !failed.contains(key) else { return }
+        guard !failedCache.isSuppressed(key) else { return }
         let dir = directory
         let urlSession = session
         task = Task { [weak self] in
@@ -98,10 +112,12 @@ final class ArtworkStore {
                 work.cancel()
             }
             guard let self else { return }
-            guard !Task.isCancelled, let loaded, let image = NSImage(data: loaded.data) else {
-                if !Task.isCancelled { self.failed.insert(key) }
+            if self.taskGeneration == gen { self.task = nil }
+            guard !Task.isCancelled, self.taskGeneration == gen, let loaded, let image = NSImage(data: loaded.data) else {
+                if !Task.isCancelled && self.taskGeneration == gen { self.failedCache.recordFailure(for: key) }
                 return
             }
+            self.failedCache.clear(key)
             let glow = loaded.glow ?? Self.glow(of: image)
             self.remember(key, image: image, glow: glow)
             if self.currentKey == key {

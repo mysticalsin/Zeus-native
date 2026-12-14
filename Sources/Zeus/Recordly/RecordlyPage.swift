@@ -557,9 +557,10 @@ private struct RecordlySourceSwitcher: View {
                    let topBar = NotchControllerBridge.controller?.topBar {
                     CaptureEditorController.shared.startAreaRecordingSelection(topBar: topBar)
                 }
+            } else if kind == .display {
+                onMonitor()
             } else {
                 Task { await recordly.loadSourceCatalog() }
-                if kind == .display { onMonitor() }
             }
         } label: {
             HStack(spacing: 5) {
@@ -890,39 +891,77 @@ private struct RecordlyDetail: View {
 
     @ViewBuilder
     private var preview: some View {
-        switch intent {
-        case .display:
-            let displayName = display.map { RecordlyDisplayChoice.title($0.0, position: $0.1) } ?? "Display"
-            if recordly.isSelected(intent), let thumbnail = recordly.thumbnail {
-                Color.clear
-                    .overlay { Image(decorative: thumbnail, scale: 1).resizable().scaledToFill() }
-                    .clipped()
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Screen preview, \(displayName)")
-                    .accessibilityIdentifier("record.screenPreview")
-            } else {
-                let status = localScreenPreviewID != nil
-                    ? (recordly.screenRecordingGranted ? "Refreshing this display." : "No still until Screen Recording is on.")
-                    : display.map { RecordlyDisplayChoice.size($0.0) }
-                placeholder(symbol: "display", title: displayName, detail: status)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Screen preview, \(displayName)")
-                    .accessibilityIdentifier("record.screenPreview")
+        Group {
+            switch intent {
+            case .display:
+                let displayName = display.map { RecordlyDisplayChoice.title($0.0, position: $0.1) } ?? "Display"
+                if recordly.isSelected(intent), let thumbnail = recordly.thumbnail {
+                    Color.black.opacity(0.32)
+                        .overlay {
+                            Image(decorative: thumbnail, scale: 1)
+                                .resizable()
+                                .scaledToFit()
+                        }
+                        .clipped()
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Screen preview, \(displayName)")
+                        .accessibilityIdentifier("record.screenPreview")
+                } else {
+                    let status = recordly.previewStatusMessage ?? (
+                        localScreenPreviewID != nil
+                            ? (recordly.screenRecordingGranted ? "Loading live screen preview..." : "No preview until Screen Recording is on.")
+                            : display.map { RecordlyDisplayChoice.size($0.0) }
+                    )
+                    placeholder(symbol: "display", title: displayName, detail: status, showRetry: recordly.screenRecordingGranted)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Screen preview, \(displayName)")
+                        .accessibilityIdentifier("record.screenPreview")
+                }
+            case .window:
+                if recordly.isSelected(intent), let windowImage = recordly.windowThumbnail {
+                    Color.black.opacity(0.32)
+                        .overlay {
+                            Image(decorative: windowImage, scale: 1)
+                                .resizable()
+                                .scaledToFit()
+                        }
+                        .clipped()
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Window preview, \(windowTitle)")
+                        .accessibilityIdentifier("record.screenPreview")
+                } else {
+                    placeholder(
+                        symbol: "macwindow",
+                        title: windowTitle,
+                        detail: recordly.previewStatusMessage ?? windowOwner,
+                        showRetry: recordly.screenRecordingGranted
+                    )
+                }
+            case .region:
+                placeholder(symbol: "rectangle.dashed", title: "Area recording", detail: "Select Area to drag any screen region.", showRetry: false)
             }
-        case .window:
-            placeholder(symbol: "macwindow", title: windowTitle, detail: windowOwner)
-        case .region:
-            placeholder(symbol: "rectangle.dashed", title: "Area recording", detail: "Select Area to drag any screen region.")
+        }
+        .onAppear {
+            if !TopBarStyle.isSnapshot {
+                recordly.ensurePreviewActive()
+            }
         }
     }
 
-    private func placeholder(symbol: String, title: String, detail: String?) -> some View {
+    private func placeholder(symbol: String, title: String, detail: String?, showRetry: Bool = false) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(Theme.cloudSecondary)
             Text(title).font(TopBarStyle.label(12, .semibold)).foregroundStyle(Theme.cloudPrimary)
                 .multilineTextAlignment(.center).lineLimit(2)
             if let detail {
                 Text(detail).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudSecondary).lineLimit(1)
+            }
+            if showRetry && !TopBarStyle.isSnapshot {
+                Button("Retry preview") { recordly.retryPreview() }
+                    .buttonStyle(.plain)
+                    .font(TopBarStyle.label(10, .semibold))
+                    .foregroundStyle(Theme.bolt)
+                    .padding(.top, 2)
             }
         }
         .padding(.horizontal, 16)

@@ -12,10 +12,11 @@ import Testing
         let standard = WalkthroughTopBarPath.standard(reduceMotion: true)
         #expect(standard.liveHostAvailable == false)
         #expect(standard.controls[0].tabID == "home")
-        #expect(standard.controls[1].tabID == "tiling")
+        #expect(standard.controls[1].tabID == "music")
+        #expect(standard.controls[2].tabID == "tiling")
         #expect(standard.controls.last?.id == "topbar.more")
         #expect(standard.controls.count == WalkthroughTopBarPath.defaultRow.count + 1)
-        #expect(standard.controls.contains { $0.tabID == "music" } == false)
+        #expect(standard.controls.contains { $0.tabID == "music" } == true)
         #expect(standard.controls.contains { $0.tabID == "todo" } == false)
         let home = standard.controls[0]
         #expect(home.frame.minX == GlanceTopBar.tabRowInset + GlanceTopBar.capsuleInset.width)
@@ -23,8 +24,12 @@ import Testing
         #expect(home.frame.width == GlanceTopBar.selectedPillWidth(title: "Home"))
         #expect(home.frame.height == GlanceTopBar.selectedPill.height)
         #expect(home.textAlternative == "Home")
-        let tiling = standard.controls[1]
-        #expect(tiling.frame.minX == home.frame.maxX + GlanceTopBar.tabSpacing)
+        let music = standard.controls[1]
+        #expect(music.frame.minX == home.frame.maxX + GlanceTopBar.tabSpacing)
+        #expect(music.frame.width == GlanceTopBar.tabIcon + 2 * GlanceTopBar.tabPadding)
+        #expect(music.textAlternative == "Music")
+        let tiling = standard.controls[2]
+        #expect(tiling.frame.minX == music.frame.maxX + GlanceTopBar.tabSpacing)
         #expect(tiling.frame.width == GlanceTopBar.tabIcon + 2 * GlanceTopBar.tabPadding)
         #expect(tiling.textAlternative == "Tiling: arrange your windows from the keyboard")
         let more = standard.controls[standard.controls.count - 1]

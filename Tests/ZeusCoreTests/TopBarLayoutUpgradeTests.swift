@@ -20,18 +20,20 @@ import Testing
 }
 
 @Suite struct TenTabRowTests {
-    @Test func defaultRowIsThirteenWithTilingSecondAgentsThirdAndScribeLast() {
-        // To-do left the primary row for the shared daily logos; thirteen tabs stay in defaultRow.
-        #expect(TopBarLayout.defaultRow.count == 13)
+    @Test func defaultRowIsFourteenWithMusicSecondTilingThirdAgentsFourthAndScribeLast() {
+        // Music sits second right after Home; To-do stays among the daily quick tabs.
+        #expect(TopBarLayout.defaultRow.count == 14)
         #expect(!TopBarLayout.defaultRow.contains(.todo))
-        #expect(TopBarLayout.defaultRow[1] == .tiling)
-        #expect(TopBarLayout.defaultRow[2] == .agents)
+        #expect(TopBarLayout.defaultRow[0] == .home)
+        #expect(TopBarLayout.defaultRow[1] == .music)
+        #expect(TopBarLayout.defaultRow[2] == .tiling)
+        #expect(TopBarLayout.defaultRow[3] == .agents)
         #expect(TopBarLayout.defaultRow.last == .scribe)
         let recordly = TopBarLayout.defaultRow.firstIndex(of: .recordly)
         let scribe = TopBarLayout.defaultRow.firstIndex(of: .scribe)
         #expect(recordly != nil && scribe != nil && recordly! < scribe!)
-        // Polyglot sits eleventh (index 10) once To-do is off the primary row.
-        #expect(TopBarLayout.defaultRow[10] == .polyglot)
+        // Polyglot sits twelfth (index 11) once Music is second and To-do is off the primary row.
+        #expect(TopBarLayout.defaultRow[11] == .polyglot)
         #expect(TopBarTab.polyglot.title == "Polyglot")
         #expect(TopBarTab.polyglot.symbol == "globe")
         #expect(TopBarTab.scribe.title == "Scribe")
@@ -40,12 +42,12 @@ import Testing
         #expect(TopBarTab.home.symbol == "square.grid.2x2.fill")
         #expect(TopBarTab.todo.symbol == "checklist")
         #expect(TopBarTab.reminders.symbol == "list.bullet.rectangle")
-        #expect(TopBarLayout.standard.tabs.prefix(13).elementsEqual(TopBarLayout.defaultRow))
+        #expect(TopBarLayout.standard.tabs.prefix(14).elementsEqual(TopBarLayout.defaultRow))
         #expect(!TopBarLayout.standard.contains(.todo))
         #expect(GlanceTopBar.maxTabs == 14)
     }
 
-    @Test func dailyTodoUpgradeRemovesTodoFromPrimaryRow() {
+    @Test func dailyTodoUpgradeRemovesTodoFromPrimaryRowAndMusicSecondPromotesMusic() {
         let withTodoOnLeft = TopBarLayout(tabs: [
             .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation,
             .teleprompter, .insomnia, .polyglot, .recordly, .scribe, .reminders, .today, .music,
@@ -53,9 +55,19 @@ import Testing
         let upgraded = withTodoOnLeft.upgradedToDailyTodoRow()
         #expect(upgraded.tabs == TopBarLayout.defaultRow)
         #expect(!upgraded.contains(.todo))
-        #expect(!upgraded.contains(.music))
+        #expect(upgraded.tabs[1] == .music)
         #expect(!GlanceTabRow.visible(upgraded.tabs, selected: .home).contains(.todo))
         #expect(upgraded.upgradedToDailyTodoRow() == upgraded)
+
+        // Existing install where dailyTodo had previously removed Music promotes Music to slot 2 once.
+        let withoutMusic = TopBarLayout(tabs: [
+            .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
+            .teleprompter, .insomnia, .polyglot, .recordly, .scribe,
+        ])
+        let promoted = withoutMusic.upgradedToMusicSecondRow()
+        #expect(promoted.tabs == TopBarLayout.defaultRow)
+        #expect(promoted.tabs[1] == .music)
+        #expect(promoted.upgradedToMusicSecondRow() == promoted)
     }
 
     @Test func agentsUpgradePutsAgentsAfterHomeOnce() {
@@ -94,7 +106,7 @@ import Testing
     }
 
     @Test func scribeUpgradeKeepsTheSelectedTabVisible() {
-        // Usage sits past the 13-tab primary row; selecting it still forces it into the visible capsule.
+        // Usage sits past the 14-tab primary row; selecting it still forces it into the visible capsule.
         let layout = TopBarLayout(tabs: TopBarLayout.defaultRow + [.usage]).upgradedToScribeRow()
         let visible = GlanceTabRow.visible(layout.tabs, selected: TopBarTab.usage)
         #expect(visible.count == GlanceTopBar.maxTabs)

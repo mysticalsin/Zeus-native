@@ -6291,7 +6291,7 @@
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
-              "function": "all26EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
+              "function": "all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",

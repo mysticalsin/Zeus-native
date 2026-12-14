@@ -39,6 +39,7 @@ final class VisualizePresenter {
     @ObservationIgnored private let panel = VisualizeStagePanel()
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var activeRace: FastRaceRun?
+    @ObservationIgnored private var reducedMotionStepTask: Task<Void, Never>?
     @ObservationIgnored private weak var activeSpeaker: (any LineSpeaking)?
     @ObservationIgnored private var speaksSteps: Bool = false
     @ObservationIgnored private var manualTakeover: Bool = false
@@ -77,6 +78,7 @@ final class VisualizePresenter {
         generation &+= 1
         let gen = generation
         cancelActiveStream()
+        cancelReducedMotionStepLoop()
         stopActiveNarrationIfNeeded()
         director.reducedMotion = Motion.reduced
         activeSpeaker = speaker
@@ -94,6 +96,7 @@ final class VisualizePresenter {
             statusText = nil
             mountScene(builtin, resetState: true)
             speakStepIfAllowed(index: 0, generation: gen)
+            startReducedMotionStepLoopIfNeeded(generation: gen)
             return PresentationResult(
                 title: builtin.header.title,
                 engine: builtin.header.engine,
@@ -121,6 +124,7 @@ final class VisualizePresenter {
             statusText = nil
             mountScene(fallback, resetState: true)
             speakStepIfAllowed(index: 0, generation: gen)
+            startReducedMotionStepLoopIfNeeded(generation: gen)
             return PresentationResult(
                 title: fallback.header.title,
                 engine: fallback.header.engine,
@@ -145,7 +149,7 @@ final class VisualizePresenter {
             history: [],
             systemPrompt: VisualizePrompt.systemPrompt(for: route),
             deep: false,
-            firstTextBudget: nil,
+            firstTextBudget: 8,
             carriesDrawImage: false,
             screenReason: nil,
             maxTokens: 3072
@@ -237,6 +241,7 @@ final class VisualizePresenter {
             if spokenStepIndices.isEmpty {
                 speakStepIfAllowed(index: 0, generation: gen)
             }
+            startReducedMotionStepLoopIfNeeded(generation: gen)
             let spoken = director.scene.combinedNarration.isEmpty ? director.scene.header.subtitle : director.scene.combinedNarration
             return PresentationResult(
                 title: director.scene.header.title,
@@ -251,6 +256,7 @@ final class VisualizePresenter {
         let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
         mountScene(fallback, resetState: true)
         speakStepIfAllowed(index: 0, generation: gen)
+        startReducedMotionStepLoopIfNeeded(generation: gen)
         return PresentationResult(
             title: fallback.header.title,
             engine: fallback.header.engine,
@@ -265,6 +271,7 @@ final class VisualizePresenter {
         generation &+= 1
         let gen = generation
         cancelActiveStream()
+        cancelReducedMotionStepLoop()
         stopActiveNarrationIfNeeded()
         isStreaming = false
         statusText = nil
@@ -274,6 +281,7 @@ final class VisualizePresenter {
         spokenStepIndices.removeAll()
         mountScene(scene, resetState: true)
         speakStepIfAllowed(index: 0, generation: gen)
+        startReducedMotionStepLoopIfNeeded(generation: gen)
     }
 
     // MARK: - Single-Pass Display Sampling & Post-Render Tick Commit
@@ -358,11 +366,15 @@ final class VisualizePresenter {
         director.isPlaying.toggle()
         lastTickDate = nil
         if !director.isPlaying {
+            cancelReducedMotionStepLoop()
             markManualTakeover()
+        } else {
+            startReducedMotionStepLoopIfNeeded(generation: generation)
         }
     }
 
     func selectStep(_ index: Int) {
+        cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
         liveStepHoldElapsed = 0
@@ -371,6 +383,7 @@ final class VisualizePresenter {
     }
 
     func nextStep() {
+        cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
         liveStepHoldElapsed = 0
@@ -379,6 +392,7 @@ final class VisualizePresenter {
     }
 
     func previousStep() {
+        cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
         liveStepHoldElapsed = 0
@@ -423,6 +437,7 @@ final class VisualizePresenter {
     func stop(hide: Bool = false) {
         generation &+= 1
         cancelActiveStream()
+        cancelReducedMotionStepLoop()
         stopActiveNarrationIfNeeded()
         isStreaming = false
         statusText = nil
@@ -466,6 +481,7 @@ final class VisualizePresenter {
     }
 
     private func mountScene(_ scene: VisualizeScene, resetState: Bool) {
+        WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
         if resetState {
             director = VisualizeDirectorState(scene: scene, reducedMotion: Motion.reduced)
             sceneEpoch &+= 1
@@ -475,6 +491,43 @@ final class VisualizePresenter {
         panel.show {
             VisualizeStageView(presenter: self)
         }
+    }
+
+    /// Under Reduce Motion (`shouldTick == false`), continuous 120 Hz ticks are disabled, so steps
+    /// still advance cleanly on a calm discrete timer synchronized with spoken narration.
+    private func startReducedMotionStepLoopIfNeeded(generation gen: UInt64) {
+        cancelReducedMotionStepLoop()
+        guard Motion.reduced, isVisible, director.isPlaying, director.scene.steps.count > 1 else { return }
+        reducedMotionStepTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.generation == gen,
+                  Motion.reduced, self.isVisible, self.director.isPlaying {
+                guard let step = self.director.currentStep else { break }
+                let waitSeconds = max(2.5, step.duration)
+                try? await Task.sleep(for: .seconds(waitSeconds))
+                guard !Task.isCancelled, self.generation == gen, self.isVisible, self.director.isPlaying else { break }
+                var held = 0.0
+                while self.speaksSteps && !self.manualTakeover && (self.activeSpeaker?.isSpeaking == true) && held < 16.0 {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled, self.generation == gen, self.isVisible, self.director.isPlaying else { return }
+                    held += 0.25
+                }
+                let outcome = self.director.commitStepAdvance(advanceCameraOnStep: !self.manualTakeover)
+                switch outcome {
+                case .stepped(let nextIndex):
+                    self.speakStepIfAllowed(index: nextIndex, generation: gen)
+                case .wrappedToStart:
+                    self.speaksSteps = false
+                    return
+                case .none:
+                    return
+                }
+            }
+        }
+    }
+
+    private func cancelReducedMotionStepLoop() {
+        reducedMotionStepTask?.cancel()
+        reducedMotionStepTask = nil
     }
 
     private func resetLiveClock(settleSeconds: Double) {

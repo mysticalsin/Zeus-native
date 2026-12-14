@@ -175,9 +175,9 @@ struct VisualizeStudioTests {
             events.append(contentsOf: parser.feed(String(ndjson[idx..<end])))
             idx = end
         }
-        // Final trailing line without '\n' must surface via flushPending()
+        // Brace-depth scanner emits complete JSON objects immediately upon '}' without waiting for '\n'
         let flushed = parser.flushPending()
-        #expect(flushed.count == 1)
+        #expect(flushed.isEmpty)
         events.append(contentsOf: flushed)
 
         let finishedScene = parser.finish()
@@ -192,6 +192,64 @@ struct VisualizeStudioTests {
         #expect(scene.steps[0].id != scene.steps[1].id)
         #expect(scene.steps[0].callouts.count == 2)
         #expect(events.count == 6)
+
+        // Pretty-printed multi-line JSON objects with step-1 emitted BEFORE parts stream cleanly
+        let pretty = """
+        Here is the live scene:
+        ```json
+        [
+          {
+            "op": "header",
+            "engine": "C",
+            "title": "Wave Interference",
+            "controls": [
+              {"id": "freq", "label": "Frequency", "min": 1, "max": 5, "step": 1, "defaultValue": 2}
+            ]
+          },
+          {
+            "op": "step",
+            "id": "s1",
+            "label": "01 Superposition",
+            "narration": "Two waves combine live as you slide the frequency control."
+          },
+          {
+            "op": "element",
+            "id": "wave",
+            "kind": "plot",
+            "label": "Wave Curve",
+            "x": 80, "y": 110, "width": 520, "height": 240,
+            "expr": "sin(x * freq)",
+            "xMin": 0, "xMax": 6.2831853, "yMin": -1.5, "yMax": 1.5
+          },
+          {
+            "op": "element",
+            "id": "attn",
+            "kind": "matrix",
+            "label": "Weights",
+            "x": 640, "y": 110, "width": 260, "height": 240,
+            "rows": 2, "cols": 2,
+            "values": [0.9, 0.1, 0.3, 0.7]
+          }
+        ]
+        ```
+        """
+        var prettyParser = VisualizeStreamParser()
+        let prettyEvents = prettyParser.feed(pretty)
+        #expect(prettyEvents.count == 4)
+        if case .step(let firstStep) = prettyEvents[1] {
+            #expect(firstStep.narration.contains("Two waves combine"))
+        } else {
+            Issue.record("Expected step 1 to stream immediately after header")
+        }
+        let prettyScene = try #require(prettyParser.finish())
+        var plotDirector = VisualizeDirectorState(scene: prettyScene)
+        let frameF2 = plotDirector.evaluate(at: 0)
+        let plotF2 = try #require(frameF2.elementStates.first(where: { $0.id == "wave" }))
+        #expect(plotF2.plotPoints.count == 48)
+        plotDirector.setControl("freq", value: 4, byUser: true)
+        let frameF4 = plotDirector.evaluate(at: 0)
+        let plotF4 = try #require(frameF4.elementStates.first(where: { $0.id == "wave" }))
+        #expect(plotF2.plotPoints != plotF4.plotPoints)
 
         // Engine mismatch (Engine A header with only Engine C elements) must not pass finish() as renderable
         var mismatched = VisualizeStreamParser()
@@ -217,7 +275,7 @@ struct VisualizeStudioTests {
         let matched = try #require(VisualizeBuiltinScenes.matchBuiltin(for: "how is a Tesla car able to fly"))
         #expect(matched.header.engine == .engineA)
         #expect(matched.steps.count == 5)
-        #expect(matched.parts.contains(where: { $0.kind == .loftedShell }))
+        #expect(matched.parts.contains(where: { $0.kind == .carBody }))
         #expect(matched.parts.contains(where: { $0.kind == .forgedWheel }))
         #expect(matched.parts.contains(where: { $0.kind == .cutawayCylinder }))
         #expect(matched.parts.contains(where: { $0.kind == .jetPlume }))

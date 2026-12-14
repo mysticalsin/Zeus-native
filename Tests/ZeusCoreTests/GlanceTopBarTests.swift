@@ -64,9 +64,9 @@ struct GlanceTopBarTests {
     }
 
     @Test func glanceSevenComeFirst() {
-        // Primary row: Home, Tiling, Agents, then Glance core without To-do (To-do is among the daily logos).
-        #expect(Array(TopBarLayout.standard.tabs.prefix(8)) == [
-            .home, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
+        // Primary row: Home, Music, Tiling, Agents, then Glance core without To-do (To-do is among the daily logos).
+        #expect(Array(TopBarLayout.standard.tabs.prefix(9)) == [
+            .home, .music, .tiling, .agents, .chat, .notifications, .clipboard, .shelf, .dictation,
         ])
         #expect(!TopBarLayout.defaultRow.contains(.todo))
         let saved = TopBarLayout(tabs: [.home, .today, .agents, .music, .clipboard, .usage, .chat])

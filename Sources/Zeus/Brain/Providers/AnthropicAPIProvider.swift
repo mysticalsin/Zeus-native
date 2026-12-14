@@ -52,6 +52,24 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
 
     private let inFlightLock = NSLock()
     private var inFlight: [UUID: Task<Void, Never>] = [:]
+    private static let attemptCacheLock = NSLock()
+    private nonisolated(unsafe) static var rejectedAttempts: Set<String> = []
+
+    private static func attemptKey(_ attempt: (model: String, lean: Bool)) -> String {
+        "\(attempt.model)|\(attempt.lean ? "lean" : "plain")"
+    }
+
+    private static func filteredAttempts(_ raw: [(model: String, lean: Bool)]) -> [(model: String, lean: Bool)] {
+        guard raw.count > 1 else { return raw }
+        let kept = attemptCacheLock.withLock {
+            raw.filter { !rejectedAttempts.contains(attemptKey($0)) }
+        }
+        return kept.isEmpty ? [raw[raw.count - 1]] : kept
+    }
+
+    private static func markRejected(_ attempt: (model: String, lean: Bool)) {
+        attemptCacheLock.withLock { _ = rejectedAttempts.insert(attemptKey(attempt)) }
+    }
 
     /// Cancels the request for this turn; the stream then finishes with a CancellationError.
     func cancel(turn: UUID) async {
@@ -67,10 +85,12 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
             }
             let fastModel = ModelCap.httpModel(.anthropic, tier: .fast) ?? "claude-haiku-4-5"
             let deepModel = ModelCap.httpModel(.anthropic, tier: .deep) ?? "claude-sonnet-4-5"
-            // Deep answers keep one plain try on Sonnet; spoken answers try the lean Haiku first.
-            let attempts: [(model: String, lean: Bool)] = request.deep
+            // Deep answers keep one plain try on Sonnet; spoken answers try the lean Haiku first,
+            // skipping any model/lean form that already returned a retryable 400/404 this launch.
+            let rawAttempts: [(model: String, lean: Bool)] = request.deep
                 ? [(deepModel, false)]
                 : AnthropicVoiceBody.fastAttempts(current: fastModel)
+            let attempts = Self.filteredAttempts(rawAttempts)
             let timeout: TimeInterval = request.deep ? 45 : (request.firstTextBudget ?? 45)
             let maxTokens = request.maxTokens ?? (request.deep ? 1024 : 512)
 
@@ -120,6 +140,7 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
                             var data = Data()
                             for try await byte in bytes { data.append(byte); if data.count > 4096 { break } }
                             if AnthropicVoiceBody.shouldRetry(status: http.statusCode), index + 1 < attempts.count {
+                                Self.markRejected(attempt)
                                 VoiceLog.log("brain", "engine=anthropic-api model=\(attempt.model) lean=\(attempt.lean) HTTP \(http.statusCode); trying the next form")
                                 continue
                             }

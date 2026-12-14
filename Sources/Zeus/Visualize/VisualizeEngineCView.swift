@@ -14,51 +14,102 @@ struct VisualizeEngineCView: View {
     let isPlaying: Bool
 
     @State private var animator = EngineCSpringAnimator()
+    @State private var inspectedID: String?
+    @State private var inspectedDetail: String?
 
     nonisolated static let virtualWidth: Double = 1000
     nonisolated static let virtualHeight: Double = 640
 
     var body: some View {
-        Canvas(opaque: true, rendersAsynchronously: false) { ctx, size in
-            let layout = StageLayout(viewport: size)
+        GeometryReader { geo in
+            let viewport = geo.size
+            ZStack(alignment: .topLeading) {
+                Canvas(opaque: true, rendersAsynchronously: false) { ctx, size in
+                    let layout = StageLayout(viewport: size)
 
-            // 1. Braun/Rams architectural paper or dark obsidian backdrop + batched dot grid
-            drawBackdrop(ctx: &ctx, size: size)
+                    // 1. Braun/Rams architectural paper or dark obsidian backdrop + batched dot grid
+                    drawBackdrop(ctx: &ctx, size: size)
 
-            // 2. Precompute resolved port rectangles for all non-connector elements
-            var rects: [String: CGRect] = [:]
-            for elem in frame.elementStates where elem.kind != .arcLink && elem.kind != .flowPipe {
-                rects[elem.id] = layout.rect(x: elem.x, y: elem.y, width: elem.width, height: elem.height)
-            }
+                    // 2. Precompute resolved port rectangles for all non-connector elements
+                    var rects: [String: CGRect] = [:]
+                    for elem in frame.elementStates where elem.kind != .arcLink && elem.kind != .flowPipe {
+                        rects[elem.id] = layout.rect(x: elem.x, y: elem.y, width: elem.width, height: elem.height)
+                    }
 
-            // 3. Draw flow pipes behind nodes
-            for elem in frame.elementStates where elem.kind == .flowPipe {
-                drawFlowPipe(elem, rects: rects, layout: layout, ctx: &ctx)
-            }
+                    // 3. Draw flow pipes behind nodes
+                    for elem in frame.elementStates where elem.kind == .flowPipe {
+                        drawFlowPipe(elem, rects: rects, layout: layout, ctx: &ctx)
+                    }
 
-            // 4. Draw structural modules, strips, and milled tracks
-            for elem in frame.elementStates {
-                switch elem.kind {
-                case .stageNode:
-                    drawStageNode(elem, rect: rects[elem.id] ?? .zero, ctx: &ctx)
-                case .strip:
-                    drawStrip(elem, rect: rects[elem.id] ?? .zero, ctx: &ctx)
-                case .track:
-                    drawTrack(elem, rect: rects[elem.id] ?? .zero, ctx: &ctx)
-                case .arcLink, .flowPipe:
-                    break
+                    // 4. Draw structural modules, strips, milled tracks, live plots, and matrices
+                    for elem in frame.elementStates {
+                        let rect = rects[elem.id] ?? .zero
+                        let isSelected = (inspectedID == elem.id)
+                        switch elem.kind {
+                        case .stageNode:
+                            drawStageNode(elem, rect: rect, selected: isSelected, ctx: &ctx)
+                        case .strip:
+                            drawStrip(elem, rect: rect, selected: isSelected, ctx: &ctx)
+                        case .track:
+                            drawTrack(elem, rect: rect, selected: isSelected, ctx: &ctx)
+                        case .plot:
+                            drawPlot(elem, rect: rect, selected: isSelected, ctx: &ctx)
+                        case .matrix:
+                            drawMatrix(elem, rect: rect, selected: isSelected, ctx: &ctx)
+                        case .arcLink, .flowPipe:
+                            break
+                        }
+                    }
+
+                    // 5. Draw single-active-thread Bezier arcs on top so active pointers read crisply
+                    for elem in frame.elementStates where elem.kind == .arcLink {
+                        drawArcLink(elem, rects: rects, layout: layout, ctx: &ctx)
+                    }
                 }
-            }
+                .contentShape(Rectangle())
+                .gesture(
+                    SpatialTapGesture()
+                        .onEnded { value in
+                            handleTap(at: value.location, viewport: viewport)
+                        }
+                )
 
-            // 5. Draw single-active-thread Bezier arcs on top so active pointers read crisply
-            for elem in frame.elementStates where elem.kind == .arcLink {
-                drawArcLink(elem, rects: rects, layout: layout, ctx: &ctx)
+                if let detail = inspectedDetail, let id = inspectedID,
+                   let elem = frame.elementStates.first(where: { $0.id == id }) {
+                    let layout = StageLayout(viewport: viewport)
+                    let rect = layout.rect(x: elem.x, y: elem.y, width: elem.width, height: elem.height)
+                    let pillX = min(max(120, rect.midX), max(120, viewport.width - 120))
+                    let pillY = max(72, rect.minY - 18)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(color((elem.accent ?? .orange).rgb))
+                            .frame(width: 6, height: 6)
+                        Text(detail)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(color(theme.inkPrimary))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(theme == .light ? Color(.sRGB, red: 0.99, green: 0.99, blue: 0.97, opacity: 0.95) : Color(.sRGB, red: 0.12, green: 0.14, blue: 0.19, opacity: 0.95))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(color((elem.accent ?? .orange).rgb, alpha: 0.55), lineWidth: 1)
+                    )
+                    .position(x: pillX, y: pillY)
+                    .allowsHitTesting(false)
+                }
             }
         }
         .onAppear {
             animator.step(frame: frame, dt: 0, snap: true)
         }
         .onChange(of: sceneEpoch) { _, _ in
+            inspectedID = nil
+            inspectedDetail = nil
             animator.reset()
             animator.step(frame: frame, dt: 0, snap: true)
         }
@@ -70,6 +121,59 @@ struct VisualizeEngineCView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
+    }
+
+    private func handleTap(at point: CGPoint, viewport: CGSize) {
+        let layout = StageLayout(viewport: viewport)
+        for elem in frame.elementStates.reversed() where elem.kind != .arcLink && elem.kind != .flowPipe {
+            let rect = layout.rect(x: elem.x, y: elem.y, width: elem.width, height: elem.height)
+            guard rect.contains(point) else { continue }
+            if inspectedID == elem.id {
+                inspectedID = nil
+                inspectedDetail = nil
+                return
+            }
+            inspectedID = elem.id
+            switch elem.kind {
+            case .strip, .track:
+                if !elem.items.isEmpty {
+                    let frac = max(0, min(0.999, (point.x - rect.minX) / max(1, rect.width)))
+                    let idx = Int(frac * CGFloat(elem.items.count))
+                    inspectedDetail = "\(elem.label): [\(idx)] \(elem.items[idx])"
+                } else {
+                    inspectedDetail = elem.label
+                }
+            case .plot:
+                if !elem.plotPoints.isEmpty {
+                    let frac = max(0, min(1, (point.x - (rect.minX + 36)) / max(1, rect.width - 52)))
+                    let idx = min(elem.plotPoints.count - 1, max(0, Int((frac * CGFloat(elem.plotPoints.count - 1)).rounded())))
+                    let pt = elem.plotPoints[idx]
+                    inspectedDetail = "\(elem.label): x=\(String(format: "%.2f", pt.x)), y=\(String(format: "%.2f", pt.y))"
+                } else {
+                    inspectedDetail = elem.label
+                }
+            case .matrix:
+                let rCount = max(1, elem.rows)
+                let cCount = max(1, elem.cols)
+                let gridRect = CGRect(x: rect.minX + 14, y: rect.minY + 34, width: max(20, rect.width - 28), height: max(20, rect.height - 46))
+                let col = min(cCount - 1, max(0, Int(((point.x - gridRect.minX) / max(1, gridRect.width)) * CGFloat(cCount))))
+                let row = min(rCount - 1, max(0, Int(((point.y - gridRect.minY) / max(1, gridRect.height)) * CGFloat(rCount))))
+                let flat = row * cCount + col
+                if flat < elem.values.count {
+                    inspectedDetail = "\(elem.label) [\(row),\(col)] = \(String(format: "%.2f", elem.values[flat]))"
+                } else if flat < elem.items.count {
+                    inspectedDetail = "\(elem.label) [\(row),\(col)] = \(elem.items[flat])"
+                } else {
+                    inspectedDetail = "\(elem.label) [\(row),\(col)]"
+                }
+            default:
+                let extra = elem.badge ?? elem.subtitle ?? ""
+                inspectedDetail = extra.isEmpty ? elem.label : "\(elem.label): \(extra)"
+            }
+            return
+        }
+        inspectedID = nil
+        inspectedDetail = nil
     }
 
     private var accessibilitySummary: String {
@@ -111,12 +215,12 @@ struct VisualizeEngineCView: View {
 
     // MARK: - Braun Stage Node
 
-    private func drawStageNode(_ elem: VisualizeElementState, rect: CGRect, ctx: inout GraphicsContext) {
-        let alpha = 0.38 + elem.focusWeight * 0.62
+    private func drawStageNode(_ elem: VisualizeElementState, rect: CGRect, selected: Bool, ctx: inout GraphicsContext) {
+        let alpha = selected ? 1.0 : (0.38 + elem.focusWeight * 0.62)
         let accentTone = elem.accent ?? .orange
         let cardColor = theme == .light ? color(VisualizeRGB(hex: 0xFFFFFF), alpha: alpha) : color(VisualizeRGB(hex: 0x1A1D24), alpha: alpha)
-        let borderColor = elem.accentWeight > 0.2
-            ? color(accentTone.rgb, alpha: 0.92)
+        let borderColor = (selected || elem.accentWeight > 0.2)
+            ? color(accentTone.rgb, alpha: 0.95)
             : color(theme.contourEdge, alpha: 0.22 * alpha)
 
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -125,7 +229,7 @@ struct VisualizeEngineCView: View {
         let shadowRect = rect.offsetBy(dx: 0, dy: 3)
         ctx.fill(shape.path(in: shadowRect), with: .color(Color.black.opacity(theme == .light ? 0.06 * alpha : 0.25 * alpha)))
         ctx.fill(path, with: .color(cardColor))
-        ctx.stroke(path, with: .color(borderColor), lineWidth: elem.accentWeight > 0.2 ? 2.0 : 1.0)
+        ctx.stroke(path, with: .color(borderColor), lineWidth: (selected || elem.accentWeight > 0.2) ? 2.0 : 1.0)
 
         let barRect = CGRect(x: rect.minX + 10, y: rect.minY + 14, width: 4, height: max(12, rect.height - 28))
         ctx.fill(Path(roundedRect: barRect, cornerRadius: 2), with: .color(color(accentTone.rgb, alpha: alpha)))
@@ -156,13 +260,13 @@ struct VisualizeEngineCView: View {
 
     // MARK: - Braun Switchboard Strip (`strip`)
 
-    private func drawStrip(_ elem: VisualizeElementState, rect: CGRect, ctx: inout GraphicsContext) {
-        let alpha = 0.38 + elem.focusWeight * 0.62
+    private func drawStrip(_ elem: VisualizeElementState, rect: CGRect, selected: Bool, ctx: inout GraphicsContext) {
+        let alpha = selected ? 1.0 : (0.38 + elem.focusWeight * 0.62)
         let accentTone = elem.accent ?? .orange
         let housing = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let housingFill = theme == .light ? color(VisualizeRGB(hex: 0xEAE8DF), alpha: alpha) : color(VisualizeRGB(hex: 0x1A1D24), alpha: alpha)
         ctx.fill(housing.path(in: rect), with: .color(housingFill))
-        ctx.stroke(housing.path(in: rect), with: .color(color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: 1)
+        ctx.stroke(housing.path(in: rect), with: .color(selected ? color(accentTone.rgb, alpha: 0.9) : color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: selected ? 1.8 : 1.0)
 
         let title = Text(elem.label)
             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
@@ -219,14 +323,14 @@ struct VisualizeEngineCView: View {
 
     // MARK: - Milled Ordered Track with Lift-Arc & Eviction Drop-Off (`track`)
 
-    private func drawTrack(_ elem: VisualizeElementState, rect: CGRect, ctx: inout GraphicsContext) {
-        let alpha = 0.40 + elem.focusWeight * 0.60
+    private func drawTrack(_ elem: VisualizeElementState, rect: CGRect, selected: Bool, ctx: inout GraphicsContext) {
+        let alpha = selected ? 1.0 : (0.40 + elem.focusWeight * 0.60)
         let accentTone = elem.accent ?? .orange
 
         let rail = RoundedRectangle(cornerRadius: 14, style: .continuous)
         let railFill = theme == .light ? color(VisualizeRGB(hex: 0xE6E4DC), alpha: alpha) : color(VisualizeRGB(hex: 0x181B22), alpha: alpha)
         ctx.fill(rail.path(in: rect), with: .color(railFill))
-        ctx.stroke(rail.path(in: rect), with: .color(color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: 1.2)
+        ctx.stroke(rail.path(in: rect), with: .color(selected ? color(accentTone.rgb, alpha: 0.9) : color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: selected ? 1.8 : 1.2)
 
         let title = Text(elem.label)
             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
@@ -294,13 +398,13 @@ struct VisualizeEngineCView: View {
                 .foregroundColor(color(theme.inkPrimary, alpha: alpha))
             ctx.draw(txt, at: CGPoint(x: tileRect.midX, y: tileRect.midY), anchor: .center)
 
-            if idx == 0 {
-                let tag = Text("HEAD")
+            if idx == 0, let head = elem.headLabel, !head.isEmpty {
+                let tag = Text(head)
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundColor(color(VisualizeTone.teal.rgb, alpha: alpha))
                 ctx.draw(tag, at: CGPoint(x: tileRect.maxX - 8, y: tileRect.minY + 10), anchor: .trailing)
-            } else if idx == items.count - 1 {
-                let tag = Text("TAIL")
+            } else if idx == items.count - 1, let tail = elem.tailLabel, !tail.isEmpty {
+                let tag = Text(tail)
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundColor(color(VisualizeTone.ember.rgb, alpha: alpha))
                 ctx.draw(tag, at: CGPoint(x: tileRect.maxX - 8, y: tileRect.minY + 10), anchor: .trailing)
@@ -328,6 +432,179 @@ struct VisualizeEngineCView: View {
         }
     }
 
+    // MARK: - Live Interactive 2D Plot (`plot`)
+
+    private func drawPlot(_ elem: VisualizeElementState, rect: CGRect, selected: Bool, ctx: inout GraphicsContext) {
+        let alpha = selected ? 1.0 : (0.42 + elem.focusWeight * 0.58)
+        let accentTone = elem.accent ?? .orange
+        let cardColor = theme == .light ? color(VisualizeRGB(hex: 0xFFFFFF), alpha: alpha) : color(VisualizeRGB(hex: 0x181C24), alpha: alpha)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        ctx.fill(shape.path(in: rect), with: .color(cardColor))
+        ctx.stroke(shape.path(in: rect), with: .color(selected ? color(accentTone.rgb, alpha: 0.9) : color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: selected ? 1.8 : 1.0)
+
+        let title = Text(elem.label)
+            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundColor(color(theme.inkPrimary, alpha: alpha))
+        ctx.draw(title, at: CGPoint(x: rect.minX + 14, y: rect.minY + 16), anchor: .leading)
+
+        if let sub = elem.subtitle, !sub.isEmpty {
+            let subText = Text(sub)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(color(theme.inkSecondary, alpha: alpha))
+            ctx.draw(subText, at: CGPoint(x: rect.maxX - 14, y: rect.minY + 16), anchor: .trailing)
+        }
+
+        let plotRect = CGRect(
+            x: rect.minX + 36,
+            y: rect.minY + 30,
+            width: max(40, rect.width - 52),
+            height: max(30, rect.height - 52)
+        )
+        let gridFill = theme == .light ? color(VisualizeRGB(hex: 0xF5F4EE), alpha: alpha) : color(VisualizeRGB(hex: 0x12151C), alpha: alpha)
+        ctx.fill(Path(roundedRect: plotRect, cornerRadius: 6), with: .color(gridFill))
+
+        // Subtle gridlines and zero axis
+        var grid = Path()
+        for step in 1..<4 {
+            let frac = CGFloat(step) / 4.0
+            let gx = plotRect.minX + plotRect.width * frac
+            let gy = plotRect.minY + plotRect.height * frac
+            grid.move(to: CGPoint(x: gx, y: plotRect.minY))
+            grid.addLine(to: CGPoint(x: gx, y: plotRect.maxY))
+            grid.move(to: CGPoint(x: plotRect.minX, y: gy))
+            grid.addLine(to: CGPoint(x: plotRect.maxX, y: gy))
+        }
+        ctx.stroke(grid, with: .color(color(theme.contourEdge, alpha: 0.12 * alpha)), lineWidth: 0.8)
+
+        if elem.yMin < 0 && elem.yMax > 0 {
+            let zeroFrac = CGFloat((0 - elem.yMin) / max(1e-6, elem.yMax - elem.yMin))
+            let zy = plotRect.maxY - zeroFrac * plotRect.height
+            var zeroLine = Path()
+            zeroLine.move(to: CGPoint(x: plotRect.minX, y: zy))
+            zeroLine.addLine(to: CGPoint(x: plotRect.maxX, y: zy))
+            ctx.stroke(zeroLine, with: .color(color(theme.contourEdge, alpha: 0.28 * alpha)), lineWidth: 1.0)
+        }
+
+        // Smooth evaluated curve
+        let pts = elem.plotPoints
+        if pts.count >= 2 {
+            let dx = max(1e-6, elem.xMax - elem.xMin)
+            let dy = max(1e-6, elem.yMax - elem.yMin)
+            func mapPoint(_ p: VisualizePoint2D) -> CGPoint {
+                let nx = max(0, min(1, (p.x - elem.xMin) / dx))
+                let ny = max(0, min(1, (p.y - elem.yMin) / dy))
+                return CGPoint(
+                    x: plotRect.minX + CGFloat(nx) * plotRect.width,
+                    y: plotRect.maxY - CGFloat(ny) * plotRect.height
+                )
+            }
+            var curve = Path()
+            var area = Path()
+            let firstPt = mapPoint(pts[0])
+            curve.move(to: firstPt)
+            area.move(to: CGPoint(x: firstPt.x, y: plotRect.maxY))
+            area.addLine(to: firstPt)
+            for i in 1..<pts.count {
+                let p = mapPoint(pts[i])
+                curve.addLine(to: p)
+                area.addLine(to: p)
+            }
+            let lastPt = mapPoint(pts[pts.count - 1])
+            area.addLine(to: CGPoint(x: lastPt.x, y: plotRect.maxY))
+            area.closeSubpath()
+
+            ctx.fill(area, with: .color(color(accentTone.rgb, alpha: 0.12 * alpha)))
+            ctx.stroke(curve, with: .color(color(accentTone.rgb, alpha: 0.95 * alpha)), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+
+            // Animated live sample indicator gliding along the curve
+            let probePhase = (frame.reducedMotion || !isPlaying)
+                ? 0.55
+                : (frame.time * max(0.18, abs(elem.rate) * 0.22)).truncatingRemainder(dividingBy: 1.0)
+            let sampleIdx = min(pts.count - 1, max(0, Int((probePhase * Double(pts.count - 1)).rounded())))
+            let probePt = mapPoint(pts[sampleIdx])
+            ctx.fill(Path(ellipseIn: CGRect(x: probePt.x - 6, y: probePt.y - 6, width: 12, height: 12)), with: .color(color(accentTone.rgb, alpha: 0.24 * alpha)))
+            ctx.fill(Path(ellipseIn: CGRect(x: probePt.x - 3.2, y: probePt.y - 3.2, width: 6.4, height: 6.4)), with: .color(color(accentTone.rgb, alpha: alpha)))
+        }
+
+        if let xLabel = elem.xLabel, !xLabel.isEmpty {
+            let txt = Text(xLabel)
+                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                .foregroundColor(color(theme.inkSecondary, alpha: alpha))
+            ctx.draw(txt, at: CGPoint(x: plotRect.midX, y: rect.maxY - 9), anchor: .center)
+        }
+        if let yLabel = elem.yLabel, !yLabel.isEmpty {
+            let txt = Text(yLabel)
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundColor(color(theme.inkSecondary, alpha: alpha))
+            ctx.draw(txt, at: CGPoint(x: rect.minX + 18, y: plotRect.midY), anchor: .center)
+        }
+    }
+
+    // MARK: - Tactile 2D Matrix / Attention Heatmap (`matrix`)
+
+    private func drawMatrix(_ elem: VisualizeElementState, rect: CGRect, selected: Bool, ctx: inout GraphicsContext) {
+        let alpha = selected ? 1.0 : (0.42 + elem.focusWeight * 0.58)
+        let accentTone = elem.accent ?? .cobalt
+        let housing = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let fill = theme == .light ? color(VisualizeRGB(hex: 0xEAE8DF), alpha: alpha) : color(VisualizeRGB(hex: 0x1A1D24), alpha: alpha)
+        ctx.fill(housing.path(in: rect), with: .color(fill))
+        ctx.stroke(housing.path(in: rect), with: .color(selected ? color(accentTone.rgb, alpha: 0.9) : color(theme.contourEdge, alpha: 0.24 * alpha)), lineWidth: selected ? 1.8 : 1.0)
+
+        let title = Text(elem.label)
+            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundColor(color(theme.inkPrimary, alpha: alpha))
+        ctx.draw(title, at: CGPoint(x: rect.minX + 14, y: rect.minY + 17), anchor: .leading)
+
+        let rows = max(1, elem.rows)
+        let cols = max(1, elem.cols)
+        let pad: CGFloat = 12
+        let gap: CGFloat = 5
+        let gridTop = rect.minY + 32
+        let usableW = max(24, rect.width - pad * 2 - gap * CGFloat(max(0, cols - 1)))
+        let usableH = max(24, rect.height - 44 - gap * CGFloat(max(0, rows - 1)))
+        let cellW = usableW / CGFloat(cols)
+        let cellH = usableH / CGFloat(rows)
+
+        let maxVal = max(0.001, elem.values.map { abs($0) }.max() ?? 1.0)
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let idx = r * cols + c
+                let cellRect = CGRect(
+                    x: rect.minX + pad + CGFloat(c) * (cellW + gap),
+                    y: gridTop + CGFloat(r) * (cellH + gap),
+                    width: cellW,
+                    height: cellH
+                )
+                let rawVal = idx < elem.values.count ? elem.values[idx] : 0.0
+                let weight = min(1.0, max(0.0, abs(rawVal) / maxVal))
+                let isActive = elem.activeIndex == idx
+                let baseCell = theme == .light ? color(VisualizeRGB(hex: 0xFAF9F4), alpha: alpha) : color(VisualizeRGB(hex: 0x252A34), alpha: alpha)
+                ctx.fill(Path(roundedRect: cellRect, cornerRadius: 6), with: .color(baseCell))
+                ctx.fill(Path(roundedRect: cellRect, cornerRadius: 6), with: .color(color(accentTone.rgb, alpha: (0.08 + weight * 0.52) * alpha)))
+                ctx.stroke(
+                    Path(roundedRect: cellRect, cornerRadius: 6),
+                    with: .color(isActive ? color(VisualizeTone.orange.rgb, alpha: alpha) : color(theme.contourEdge, alpha: 0.2 * alpha)),
+                    lineWidth: isActive ? 2.0 : 0.9
+                )
+
+                let cellText: String
+                if idx < elem.items.count, !elem.items[idx].isEmpty {
+                    cellText = elem.items[idx]
+                } else if idx < elem.values.count {
+                    cellText = String(format: "%.2f", rawVal)
+                } else {
+                    cellText = ""
+                }
+                if !cellText.isEmpty {
+                    let txt = Text(cellText)
+                        .font(.system(size: min(11, max(8.5, cellH * 0.34)), weight: isActive ? .bold : .semibold, design: .monospaced))
+                        .foregroundColor(color(theme.inkPrimary, alpha: alpha))
+                    ctx.draw(txt, at: CGPoint(x: cellRect.midX, y: cellRect.midY), anchor: .center)
+                }
+            }
+        }
+    }
+
     // MARK: - Single-Active-Thread Bezier Arc (`arcLink`)
 
     private func drawArcLink(
@@ -336,13 +613,20 @@ struct VisualizeEngineCView: View {
         layout: StageLayout,
         ctx: inout GraphicsContext
     ) {
-        guard let fromPt = resolvePort(elem.from, rects: rects, elements: frame.elementStates, preferBottom: true),
-              let toPt = resolvePort(elem.to, rects: rects, elements: frame.elementStates, preferBottom: false) else {
+        guard let fromBase = elem.from?.split(separator: ":").first.map(String.init),
+              let toBase = elem.to?.split(separator: ":").first.map(String.init),
+              let fromRect = rects[fromBase],
+              let toRect = rects[toBase] else {
+            return
+        }
+        let goingDown = toRect.midY >= fromRect.midY
+        guard let fromPt = resolvePort(elem.from, rects: rects, elements: frame.elementStates, preferBottom: goingDown),
+              let toPt = resolvePort(elem.to, rects: rects, elements: frame.elementStates, preferBottom: !goingDown) else {
             return
         }
         let alpha = 0.32 + elem.focusWeight * 0.68
         let accentTone = elem.accent ?? elem.tone
-        let bow = CGFloat(elem.laneOffset == 0 ? 48 : elem.laneOffset) * layout.scale
+        let bow = CGFloat(elem.laneOffset == 0 ? 48 : elem.laneOffset) * layout.scale * (goingDown ? 1 : -1)
         let c1 = CGPoint(x: fromPt.x, y: fromPt.y + bow)
         let c2 = CGPoint(x: toPt.x, y: toPt.y - bow)
 
@@ -380,9 +664,19 @@ struct VisualizeEngineCView: View {
         }
         let alpha = 0.34 + elem.focusWeight * 0.66
         let accentTone = elem.accent ?? elem.tone
-        let goingRight = toRect.midX >= fromRect.midX
-        let start = CGPoint(x: goingRight ? fromRect.maxX : fromRect.minX, y: fromRect.midY)
-        let end = CGPoint(x: goingRight ? toRect.minX : toRect.maxX, y: toRect.midY)
+        let dx = toRect.midX - fromRect.midX
+        let dy = toRect.midY - fromRect.midY
+        let start: CGPoint
+        let end: CGPoint
+        if abs(dx) >= abs(dy) {
+            let goingRight = dx >= 0
+            start = CGPoint(x: goingRight ? fromRect.maxX : fromRect.minX, y: fromRect.midY)
+            end = CGPoint(x: goingRight ? toRect.minX : toRect.maxX, y: toRect.midY)
+        } else {
+            let goingDown = dy >= 0
+            start = CGPoint(x: fromRect.midX, y: goingDown ? fromRect.maxY : fromRect.minY)
+            end = CGPoint(x: toRect.midX, y: goingDown ? toRect.minY : toRect.maxY)
+        }
 
         var conduit = Path()
         conduit.move(to: start)
