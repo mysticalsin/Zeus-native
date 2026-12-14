@@ -9,7 +9,7 @@ public enum PCM16 {
         let byteCount = samples.count * 2
         guard byteCount > 0 else { return Data() }
         var data = Data(count: byteCount)
-        data.withUnsafeMutableBytes { raw in
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
             samples.withUnsafeBufferPointer { src in
                 for i in 0..<src.count {
                     let s = src[i]

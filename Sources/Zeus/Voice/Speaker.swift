@@ -1393,7 +1393,7 @@ final class PCMStreamFeeder {
         }
         let processed = process(samples, 24_000)
         var out = Data(count: processed.count * 2)
-        out.withUnsafeMutableBytes { raw in
+        out.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
             for index in 0..<processed.count {
                 let sample = processed[index]
                 let bounded = sample.isFinite ? max(-1.0, min(1.0, sample)) : 0
