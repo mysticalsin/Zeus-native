@@ -98,7 +98,7 @@ public enum VisualizeBuiltinScenes {
             ),
             VisualizePartSpec(
                 id: "body",
-                kind: .loftedShell,
+                kind: .carBody,
                 label: "Roadster Aero Body",
                 parent: "chassis",
                 position: VisualizeVec3(x: 0, y: 0.46, z: 0),
@@ -582,7 +582,8 @@ public enum VisualizeBuiltinScenes {
                 activeIndex: 2,
                 promotedIndex: nil,
                 evictedLabel: nil,
-                tone: .clayMid, accent: .orange
+                tone: .clayMid, accent: .orange,
+                headLabel: "HEAD", tailLabel: "TAIL"
             ),
         ]
 

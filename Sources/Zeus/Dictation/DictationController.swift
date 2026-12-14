@@ -329,6 +329,8 @@ final class DictationController {
     private var lastModelToken: UInt64 = 0
     let parakeet = ParakeetEngine()
     let parakeetUltra = ParakeetEngine(.parakeetUltra)
+    let cohereTranscribe2Nano = CohereLocalEngine(.cohereTranscribe2Nano)
+    let cohereTranscribe2 = CohereLocalEngine(.cohereTranscribe2)
     let whisperKit = WhisperKitEngine()
     let whisper = WhisperCppEngine()
     let appleAnalyzer = AppleAnalyzerEngine()
@@ -337,6 +339,7 @@ final class DictationController {
     let elevenLabs = ElevenLabsScribeEngine()
     let openAI = OpenAITranscribeEngine()
     let gemini = GeminiTranscribeEngine()
+    let cohereCloud = CohereCloudEngine()
     private lazy var router = TranscriptionRouter(engines: TranscriptionEngineKind.allCases.map { engine($0) })
     /// The chosen engine for this turn, when it is ready.
     private var turnEngine: (any TranscriptionEngine)?
@@ -351,6 +354,8 @@ final class DictationController {
         switch kind {
         case .parakeet: parakeet
         case .parakeetUltra: parakeetUltra
+        case .cohereTranscribe2Nano: cohereTranscribe2Nano
+        case .cohereTranscribe2: cohereTranscribe2
         case .whisperKit: whisperKit
         case .whisper: whisper
         case .appleAnalyzer: appleAnalyzer
@@ -359,6 +364,7 @@ final class DictationController {
         case .elevenLabs: elevenLabs
         case .openAI: openAI
         case .gemini: gemini
+        case .cohereCloud: cohereCloud
         }
     }
 
@@ -368,11 +374,13 @@ final class DictationController {
         switch kind {
         case .parakeet: parakeet.isDownloaded
         case .parakeetUltra: parakeetUltra.isDownloaded
+        case .cohereTranscribe2Nano: cohereTranscribe2Nano.isDownloaded
+        case .cohereTranscribe2: cohereTranscribe2.isDownloaded
         case .whisperKit: whisperKit.isDownloaded
         case .whisper: whisper.isDownloaded
         case .appleAnalyzer: SpeechEngineBoard.shared.states[.appleAnalyzer] == .ready
         case .fasterWhisper: fasterWhisper.isDownloaded
-        case .elevenLabs, .openAI, .gemini: CloudKeys.has(kind)
+        case .elevenLabs, .openAI, .gemini, .cohereCloud: CloudKeys.has(kind)
         case .apple: false
         }
     }
@@ -458,6 +466,8 @@ final class DictationController {
         // so startup never triggers Argmax tokenizer network fetches.
         if settings.engine == .parakeet, parakeet.isDownloaded { prepareModel(announce: false, explicit: false) }
         if settings.engine == .parakeetUltra, parakeetUltra.isDownloaded { Task { try? await parakeetUltra.prepare(progress: nil) } }
+        if settings.engine == .cohereTranscribe2Nano, cohereTranscribe2Nano.isDownloaded { cohereTranscribe2Nano.prewarm() }
+        if settings.engine == .cohereTranscribe2, cohereTranscribe2.isDownloaded { cohereTranscribe2.prewarm() }
         Task { await SpeechEngineBoard.shared.refresh() }
     }
 
@@ -678,8 +688,10 @@ final class DictationController {
         let speechAllowed = real?.speech ?? (SFSpeechRecognizer.authorizationStatus() == .authorized)
         let languageAvailable = real?.language ?? speech.configure(localeIdentifier: settings.language.localeIdentifier)
         if let override = seams.readyEngine { turnEngine = override() } else { turnEngine = readyEngine }
-        // Key down: prewarm the active local speech model so weights are hot before release.
+        // Key down: prewarm the active local/cloud speech model so weights and TLS are hot before release.
         (turnEngine as? ParakeetEngine)?.prewarm()
+        (turnEngine as? CohereLocalEngine)?.prewarm()
+        (turnEngine as? CohereCloudEngine)?.prewarm()
         (turnEngine as? WhisperKitEngine)?.prewarm()
         let local = turnEngine != nil
         // A local model only needs the microphone; Apple also needs Speech Recognition.
@@ -1337,16 +1349,34 @@ final class DictationController {
         settings.engineForVoice ? readyEngine : nil
     }
 
-    /// Warms an already-downloaded local model on talk key-down so weights are ready on release.
+    /// Warms an already-downloaded local model or cloud TLS on talk key-down so weights are ready on release.
     func warmVoiceEngine(_ engine: (any TranscriptionEngine)?) {
         (engine as? ParakeetEngine)?.prewarm()
+        (engine as? CohereLocalEngine)?.prewarm()
+        (engine as? CohereCloudEngine)?.prewarm()
         (engine as? WhisperKitEngine)?.prewarm()
     }
 
-    /// A voice turn's recording through `engine`, falling back to another ready engine or Apple's live words.
-    func transcribeVoice(samples: [Float], live: String, with engine: any TranscriptionEngine) async -> String {
-        guard !samples.isEmpty else { return live }
-        let (text, _, _, _) = await resolve(engine: engine, stream: nil, samples: samples, live: live)
+    /// Opens a live streaming transcription session on talk key-down when the chosen engine supports streaming
+    /// (Cohere Transcribe 2, Parakeet, ElevenLabs) so speech decodes while the user talks.
+    func openVoiceStream(for engine: any TranscriptionEngine) -> (any TranscriptionStream)? {
+        guard let streaming = engine as? any StreamingTranscriptionEngine else { return nil }
+        let hints = DictationVocabularyPrompt.terms(fullVocabulary)
+        return streaming.openStream(hints: hints, language: settings.language.localeIdentifier)
+    }
+
+    /// A voice turn's recording through `engine` (reusing its live stream when available), falling back to another ready engine or Apple's live words.
+    func transcribeVoice(
+        samples: [Float],
+        live: String,
+        with engine: any TranscriptionEngine,
+        stream: (any TranscriptionStream)? = nil
+    ) async -> String {
+        guard !samples.isEmpty else {
+            stream?.cancel()
+            return live
+        }
+        let (text, _, _, _) = await resolve(engine: engine, stream: stream, samples: samples, live: live)
         return fullVocabulary.apply(to: TranscriptPolish.tidy(text))
     }
 

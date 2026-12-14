@@ -18,8 +18,10 @@ struct TopBarIconStripTests {
     @Test func dailyTabsStayOnTheSameStripAsThePrimaryLogos() {
         let tabs = standardTabs()
         #expect(tabs.first == .home)
+        #expect(tabs[1] == .music)
         #expect(tabs.last == .weather)
         #expect(tabs.contains(.today) && tabs.contains(.music) && tabs.contains(.calendar) && tabs.contains(.todo))
+        #expect(tabs.filter { $0 == .music }.count == 1, "Music is not drawn twice")
         #expect(tabs.filter { $0 == .todo }.count == 1, "To-do is not drawn twice")
         let already = TopBarIconStripLayout.orderedTabs(primary: [.home, .todo, .chat], daily: TopBarIconStripLayout.dailyOrder)
         #expect(already.filter { $0 == .todo }.count == 1)

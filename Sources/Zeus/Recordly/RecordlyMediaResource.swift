@@ -145,9 +145,11 @@ final class RecordlyMediaPreviewModel {
     private(set) var failure: String?
     @ObservationIgnored private var loader: RecordlyMediaResourceLoader?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+    @ObservationIgnored private var activeOwnerToken: UUID?
 
-    func start(media: RecordlyValidatedMedia) {
+    func start(media: RecordlyValidatedMedia, owner: UUID? = nil) {
         stop()
+        activeOwnerToken = owner
         guard let loader = RecordlyMediaResourceLoader(media: media) else {
             failure = "Preview unavailable: the recording is larger than the 512 MiB preview limit."
             return
@@ -165,7 +167,9 @@ final class RecordlyMediaPreviewModel {
         player = AVPlayer(playerItem: item)
     }
 
-    func stop() {
+    func stop(owner: UUID? = nil) {
+        if let owner, let activeOwnerToken, activeOwnerToken != owner { return }
+        activeOwnerToken = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
@@ -182,6 +186,7 @@ struct RecordlyMediaPreview: View {
     let unavailableReason: String?
     // This toolchain has no SwiftUI @State macro; one shared preview model (start replaces).
     private let model = RecordlyMediaPreviewModel.shared
+    @State private var ownerToken = UUID()
 
     var body: some View {
         Group {
@@ -196,9 +201,9 @@ struct RecordlyMediaPreview: View {
             }
         }
         .task(id: media.map(ObjectIdentifier.init)) {
-            if let media { model.start(media: media) } else { model.stop() }
+            if let media { model.start(media: media, owner: ownerToken) } else { model.stop(owner: ownerToken) }
         }
-        .onDisappear { model.stop() }
+        .onDisappear { model.stop(owner: ownerToken) }
     }
 
     private func note(_ text: String) -> some View {

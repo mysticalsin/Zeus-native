@@ -3,6 +3,7 @@ import CoreAudio
 import AudioToolbox
 import EventKit
 import IOKit.ps
+import Network
 import ZeusCore
 
 /// Feeds `TopBarModel` from the system. Every source is optional: nothing here asks for a
@@ -20,6 +21,7 @@ final class TopBarServices {
     private var clipboardPollTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var workspaceClipboardObservers: [NSObjectProtocol] = []
+    private var workspaceLiveObservers: [NSObjectProtocol] = []
     private var distributedClipboardObservers: [NSObjectProtocol] = []
     private var flagsMonitor: Any?
     private var capsOn = NSEvent.modifierFlags.contains(.capsLock)
@@ -34,7 +36,12 @@ final class TopBarServices {
     private var volumeListeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var lastVolume: Float32 = -1
     private var lastMuted = false
-    private var lastWeatherFetch = Date.distantPast
+    private var weatherRetry = LiveDataRetrySchedule(delays: [2, 5, 12, 30, 60])
+    private var weatherTask: Task<Void, Never>?
+    private var weatherTaskGeneration: UInt64 = 0
+    private var weatherRetryTask: Task<Void, Never>?
+    private var networkMonitor: NWPathMonitor?
+    private var lastNetworkSatisfied: Bool?
     private var lastBatteryCue: Int?
     private var keyMonitor: Any?
     private var systemKeyMonitor: Any?
@@ -74,10 +81,20 @@ final class TopBarServices {
         monitor.start(volumeDevice: { [weak self] in self?.volumeDevice ?? AudioObjectID(kAudioObjectUnknown) },
                       currentVolume: { [weak self] in self?.currentVolume() })
         pollBattery()
+        PowerMonitor.shared.onTopBarChange = { [weak self] in self?.pollBattery() }
+        PowerMonitor.shared.start(for: .topBar)
         refreshCalendarIfAllowed()
+        // Auto-pull every live TopBar feed on startup without waiting for a manual click (never prompts for OS permissions).
+        fetchWeather(force: true)
+        RemindersController.shared.refresh()
+        NotificationsController.shared.refresh()
+        if !TopBarStyle.isSnapshot {
+            Task { await TodayController.shared.refresh(force: true) }
+        }
         updateIntakeWatcher()
         updateFlingService()
         BannerAutoDismisser.shared.update()
+        startLiveDataMonitors()
 
         every(1) { [weak self] in
             self?.tickFocus()
@@ -87,8 +104,11 @@ final class TopBarServices {
             guard let self else { return }
             self.pollBattery()
             self.refreshCalendarIfAllowed()
-            if self.model.weather != nil || !self.model.weatherCity.isEmpty {
-                self.fetchWeather(force: false)
+            self.fetchWeather(force: false)
+            RemindersController.shared.refresh()
+            NotificationsController.shared.refresh()
+            if !TopBarStyle.isSnapshot {
+                Task { await TodayController.shared.refresh(force: false) }
             }
             self.updateIntakeWatcher()
             BannerAutoDismisser.shared.update()
@@ -97,10 +117,60 @@ final class TopBarServices {
         observers.append(center.addObserver(forName: .EKEventStoreChanged, object: eventStore, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshCalendarIfAllowed() }
         })
+        observers.append(center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.handleLiveDataWakeOrDayChange(forceWeather: true) }
+        })
+    }
+
+    /// Watches sleep/wake and network reachability so every live feed reloads automatically when online or awake.
+    private func startLiveDataMonitors() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            workspaceLiveObservers.append(wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.handleLiveDataWakeOrDayChange(forceWeather: true) }
+            })
+        }
+        networkMonitor?.cancel()
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let wasSatisfied = self.lastNetworkSatisfied
+                self.lastNetworkSatisfied = satisfied
+                // Only reload on genuine offline -> online transitions (not the initial launch status callback).
+                if satisfied && wasSatisfied == false {
+                    self.handleLiveDataWakeOrDayChange(forceWeather: self.model.weather == nil)
+                }
+            }
+        }
+        monitor.start(queue: .main)
+        networkMonitor = monitor
+    }
+
+    private func handleLiveDataWakeOrDayChange(forceWeather: Bool) {
+        guard !TopBarStyle.isSnapshot else { return }
+        weatherRetry.resetBackoff()
+        fetchWeather(force: forceWeather || model.weather == nil)
+        pollBattery()
+        refreshCalendarIfAllowed()
+        RemindersController.shared.refresh()
+        NotificationsController.shared.refresh()
+        Task { await TodayController.shared.refresh(force: true) }
+        ArtworkStore.shared.retryAfterConnectivityChange(for: model.nowPlaying)
+        LyricsStore.shared.retryIfUnavailable()
+        UpdateCoordinator.shared.handleConnectivityOrWake()
     }
 
     /// Tears down all timers, monitors, observers, CoreAudio listeners, intake watcher, HUD monitor, and Fling.
     func stop() {
+        weatherTaskGeneration &+= 1
+        weatherTask?.cancel(); weatherTask = nil
+        weatherRetryTask?.cancel(); weatherRetryTask = nil
+        networkMonitor?.cancel(); networkMonitor = nil
+        lastNetworkSatisfied = nil
+        PowerMonitor.shared.onTopBarChange = {}
+        PowerMonitor.shared.stop(for: .topBar)
         browserFeed.stop()
         musicFeed.stop()
         clipboardPollTimer?.invalidate()
@@ -113,6 +183,8 @@ final class TopBarServices {
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceClipboardObservers { wsCenter.removeObserver(observer) }
         workspaceClipboardObservers.removeAll()
+        for observer in workspaceLiveObservers { wsCenter.removeObserver(observer) }
+        workspaceLiveObservers.removeAll()
         let distCenter = DistributedNotificationCenter.default()
         for observer in distributedClipboardObservers { distCenter.removeObserver(observer) }
         distributedClipboardObservers.removeAll()
@@ -762,21 +834,27 @@ final class TopBarServices {
     }
 
     private func refreshCalendarIfAllowed() {
-        let status = EKEventStore.authorizationStatus(for: .event)
-        switch status {
-        case .fullAccess: model.calendarAccess = .granted
-        case .denied, .restricted, .writeOnly: model.calendarAccess = .denied; return
-        default: model.calendarAccess = .unknown; return
-        }
         let start = Calendar.current.startOfDay(for: Date())
         let end = Calendar.current.date(byAdding: .day, value: 2, to: start) ?? start
-        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
-        model.events = eventStore.events(matching: predicate)
-            .filter { $0.status != .canceled }
-            .sorted { $0.startDate < $1.startDate }
-            .prefix(20)
-            .map(Self.item)
-        model.refreshCalendarMonth()
+
+        let status = EKEventStore.authorizationStatus(for: .event)
+        switch status {
+        case .fullAccess:
+            model.calendarAccess = .granted
+            let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
+            model.events = eventStore.events(matching: predicate)
+                .filter { $0.status != .canceled }
+                .sorted { $0.startDate < $1.startDate }
+                .prefix(20)
+                .map(Self.item)
+            model.refreshCalendarMonth()
+        case .denied, .restricted, .writeOnly:
+            model.calendarAccess = .denied
+        default:
+            model.calendarAccess = .unknown
+        }
+
+        // Reminders permission is independent of Calendar permission: always load if Reminders is granted.
         guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return }
         let reminderPredicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: end, calendars: nil)
         eventStore.fetchReminders(matching: reminderPredicate) { [weak self] reminders in
@@ -784,7 +862,7 @@ final class TopBarServices {
                 TopBarModel.ReminderItem(id: $0.calendarItemIdentifier, title: $0.title ?? "Reminder",
                                          due: $0.dueDateComponents?.date, done: $0.isCompleted)
             }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.model.reminders = Array(items) } }
+            Task { @MainActor [weak self] in self?.model.reminders = Array(items) }
         }
     }
 
@@ -796,21 +874,49 @@ final class TopBarServices {
     // MARK: Weather (Open-Meteo: free, no key; the city comes from Settings or the time zone)
 
     private func fetchWeather(force: Bool) {
-        guard force || Date().timeIntervalSince(lastWeatherFetch) > 20 * 60 else { return }
-        lastWeatherFetch = Date()
-        let city = model.weatherCity.isEmpty ? Self.cityFromTimeZone() : model.weatherCity
+        guard !TopBarStyle.isSnapshot else { return }
+        guard weatherRetry.shouldRefresh(hasData: model.weather != nil, refreshInterval: 20 * 60, force: force) else { return }
+        if !force && weatherTask != nil { return }
+        let configured = model.weatherCity.trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = configured.isEmpty ? Self.cityFromTimeZone() : configured
         guard !city.isEmpty else { return }
-        Task { @MainActor in
+
+        weatherRetryTask?.cancel()
+        weatherRetryTask = nil
+        weatherTaskGeneration &+= 1
+        let gen = weatherTaskGeneration
+        weatherTask?.cancel()
+        weatherTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.weatherTaskGeneration == gen {
+                    self.weatherTask = nil
+                }
+            }
             do {
                 let place = try await Self.geocode(city)
+                guard !Task.isCancelled, self.weatherTaskGeneration == gen else { return }
                 let (data, _) = try await URLSession.shared.data(from: WeatherSnapshot.url(latitude: place.lat, longitude: place.lon))
+                guard !Task.isCancelled, self.weatherTaskGeneration == gen else { return }
                 let snapshot = try WeatherSnapshot.decode(data)
-                model.weather = snapshot
-                if let minutes = rainGate.minutesUntilRain(snapshot) { model.show(.rain(minutes: minutes)) }
-                model.weatherPlace = place.name
-                model.weatherError = nil
+                self.weatherRetry.recordSuccess()
+                self.model.weather = snapshot
+                if let minutes = self.rainGate.minutesUntilRain(snapshot) { self.model.show(.rain(minutes: minutes)) }
+                self.model.weatherPlace = place.name
+                self.model.weatherError = nil
             } catch {
-                model.weatherError = "Weather is unavailable right now."
+                guard !Task.isCancelled, self.weatherTaskGeneration == gen else { return }
+                if self.model.weather == nil {
+                    self.model.weatherError = "Retrying live weather..."
+                }
+                let delay = self.weatherRetry.recordFailure()
+                self.weatherRetryTask?.cancel()
+                self.weatherRetryTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard !Task.isCancelled, let self else { return }
+                    self.weatherRetryTask = nil
+                    self.fetchWeather(force: true)
+                }
             }
         }
     }

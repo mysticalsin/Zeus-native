@@ -10,7 +10,7 @@ final class PowerMonitor {
     static let shared = PowerMonitor()
 
     /// Who is listening. The readings stay on until the last client stops.
-    enum Client { case keepAwake, music, autoTriggers }
+    enum Client { case keepAwake, music, autoTriggers, topBar }
 
     private(set) var power = KeepAwakeRules.Power()
     /// The keep-awake session's callback. Called after every change, on the main thread.
@@ -19,6 +19,8 @@ final class PowerMonitor {
     @ObservationIgnored var onMusicChange: () -> Void = {}
     /// Automatic Keep Awake trigger callback (AC plug/unplug and thermal changes).
     @ObservationIgnored var onAutoTriggerChange: () -> Void = {}
+    /// TopBar battery live-update callback.
+    @ObservationIgnored var onTopBarChange: () -> Void = {}
 
     @ObservationIgnored private var source: CFRunLoopSource?
     @ObservationIgnored private var thermalObserver: NSObjectProtocol?
@@ -65,6 +67,7 @@ final class PowerMonitor {
         onChange()
         onMusicChange()
         onAutoTriggerChange()
+        onTopBarChange()
     }
 
     /// The internal battery, if there is one. A desktop Mac reads as on AC with no percent.

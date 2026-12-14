@@ -1108,6 +1108,9 @@ extension CommandCenter {
         switch raw.lowercased() {
         case "parakeet": return .parakeet
         case "parakeet-ultra", "parakeetultra": return .parakeetUltra
+        case "cohere-nano", "cohere-transcribe-2-nano", "transcribe-2-nano", "coheretranscribe2nano": return .cohereTranscribe2Nano
+        case "cohere", "cohere-2", "cohere-transcribe-2", "transcribe-2", "coheretranscribe2": return .cohereTranscribe2
+        case "cohere-cloud", "coherecloud", "cohere-api": return .cohereCloud
         case "whisperkit", "whisper-kit": return .whisperKit
         case "whisper", "whispercpp", "whisper.cpp": return .whisper
         case "apple-analyzer", "appleanalyzer": return .appleAnalyzer

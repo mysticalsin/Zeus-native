@@ -1326,13 +1326,16 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
     }
 }
 
-/// Schedules streamed PCM for one sentence with a one-buffer look-ahead, so the last buffer of the sentence
-/// can take its tail fade and the first its head fade (`AudioEdge`): sentences join without a click.
+/// Schedules streamed PCM for one sentence immediately on chunk 0, keeping only a tiny 10 ms tail
+/// look-ahead (480 bytes at 24 kHz mono Int16) so the first audio starts right away while the last
+/// buffer still receives its tail fade (`AudioEdge`) and sentences join without a click.
 @MainActor
 final class PCMStreamFeeder {
+    private static let tailHoldBytes = 480 // 10 ms at 24 kHz 16-bit mono PCM
+
     private let chain: UltronAudioChain
     private let onFirstAudio: () -> Void
-    private var pending: Data?
+    private var pending = Data()
     private var first = true
     private(set) var receivedAny = false
     private(set) var scheduledAny = false
@@ -1347,18 +1350,25 @@ final class PCMStreamFeeder {
     func push(_ data: Data) {
         guard !data.isEmpty else { return }
         receivedAny = true
-        if let held = pending { flush(held, tail: false) }
-        pending = data
+        pending.append(data)
+        let available = pending.count - Self.tailHoldBytes
+        let emitBytes = available & ~1
+        if emitBytes >= 2 {
+            let chunk = Data(pending.prefix(emitBytes))
+            pending.removeFirst(emitBytes)
+            flush(chunk, tail: false)
+        }
     }
 
     /// The sentence's last buffer, with its tail fade.
     func finish() {
-        guard let held = pending else { return }
-        pending = nil
+        guard !pending.isEmpty else { return }
+        let held = pending
+        pending.removeAll(keepingCapacity: false)
         flush(held, tail: true)
     }
 
-    func discard() { pending = nil }
+    func discard() { pending.removeAll(keepingCapacity: false) }
 
     private func flush(_ data: Data, tail: Bool) {
         let shaped = Self.shaped(data, using: process)
@@ -1369,7 +1379,7 @@ final class PCMStreamFeeder {
         first = false
     }
 
-    /// Runs the injected processor. The identity default round-trips 16-bit PCM unchanged.
+    /// Runs the injected processor. Single contiguous output allocation avoids per-sample heap churn.
     private static func shaped(_ data: Data, using process: ([Float], Double) -> [Float]) -> Data {
         let frames = data.count / 2
         guard frames > 0 else { return data }
@@ -1382,10 +1392,16 @@ final class PCMStreamFeeder {
             }
         }
         let processed = process(samples, 24_000)
-        var out = Data(capacity: processed.count * 2)
-        for sample in processed {
-            var unit = Int16(max(-32_768, min(32_767, Int(sample * 32_768))))
-            out.append(Data(bytes: &unit, count: 2))
+        var out = Data(count: processed.count * 2)
+        out.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
+            for index in 0..<processed.count {
+                let sample = processed[index]
+                let bounded = sample.isFinite ? max(-1.0, min(1.0, sample)) : 0
+                let clamped = max(-32_768, min(32_767, Int(bounded * 32_768)))
+                let bits = UInt16(bitPattern: Int16(clamped))
+                raw[index * 2] = UInt8(truncatingIfNeeded: bits)
+                raw[index * 2 + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+            }
         }
         return out
     }

@@ -202,7 +202,7 @@ struct OpenAILiveProtocolTests {
         let allVoice = UltronEngineAvailability(elevenLabsConfigured: true, geminiConfigured: true, googleCloudConfigured: true, kokoroReady: true)
         #expect(UltronEngineRouter.chain(choice: .auto, availability: allVoice).first?.engine == .kokoro)
 
-        #expect(EngineSelection.fallbackOrder.prefix(2) == [.whisperKit, .whisper])
+        #expect(EngineSelection.fallbackOrder.prefix(4) == [.cohereTranscribe2Nano, .cohereTranscribe2, .whisperKit, .whisper])
         #expect(EngineSelection.fallbackOrder.last == .apple)
         #expect(!EngineSelection.fallbackOrder.contains { $0.isCloud })
         #expect(EngineSelection.resolve(preferred: .whisperKit, availability: [.whisperKit: .notDownloaded, .whisper: .ready, .apple: .ready]) == .whisper)

@@ -17,6 +17,8 @@ final class UpdateCoordinator {
     private var refreshState = UpdateRefresh.State.idle
     private var refreshTask: Task<Void, Never>?
     private var lastRefreshToken: UInt64 = 0
+    private var lastFeedSucceeded = false
+    private var retrySchedule = LiveDataRetrySchedule(delays: [15, 60, 300, 3600])
 
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -30,8 +32,21 @@ final class UpdateCoordinator {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.pollFeedIfNeeded()
-                try? await Task.sleep(for: .seconds(3600))
+                let sleepSeconds: TimeInterval = await MainActor.run { [weak self] in
+                    guard let self else { return 3600 }
+                    guard SettingsStore.shared.bool("about.autoUpdate"), !self.lastFeedSucceeded else { return 3600 }
+                    return self.retrySchedule.recordFailure()
+                }
+                try? await Task.sleep(for: .seconds(sleepSeconds))
             }
+        }
+    }
+
+    func handleConnectivityOrWake() {
+        guard !TopBarStyle.isSnapshot else { return }
+        retrySchedule.resetBackoff()
+        if SettingsStore.shared.bool("about.autoUpdate"), !lastFeedSucceeded {
+            refreshBadge()
         }
     }
 
@@ -62,6 +77,7 @@ final class UpdateCoordinator {
     /// Only the newest request writes the badge: an older check that finishes late is dropped.
     private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, feedURL: String, fake: String?) async {
         var offer = await source.latestOffer(feedEnabled: feedOn, feedURL: feedURL)
+        let fetchedLive = offer != nil
         if offer == nil, let fake, let v = ZeusVersion(parsing: fake) {
             offer = UpdateOffer(latest: v)
         }
@@ -69,6 +85,12 @@ final class UpdateCoordinator {
         refreshState = next
         guard effects.contains(.apply(token: token)) else { return }
         refreshTask = nil
+        if fetchedLive || !feedOn {
+            lastFeedSucceeded = true
+            retrySchedule.recordSuccess()
+        } else {
+            lastFeedSucceeded = false
+        }
         badgeState = UpdateBadgeLogic.badgeState(
             current: current,
             offer: offer,
@@ -111,7 +133,11 @@ final class UpdateCoordinator {
     }
 
     private func pollFeedIfNeeded() async {
-        await MainActor.run { refreshBadge() }
+        let task: Task<Void, Never>? = await MainActor.run {
+            refreshBadge()
+            return refreshTask
+        }
+        await task?.value
     }
 
     private func maybePresentHUD() {

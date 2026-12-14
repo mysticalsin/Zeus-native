@@ -50,6 +50,7 @@ final class WhiteboardExplainPresenter {
             revealedBeats.removeAll()
         }
         isActive = true
+        VisualizePresenter.shared.stop(hide: true)
         currentTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if let buddy { activeBuddy = buddy }
         activeDisplay = WhiteboardGlassOverlay.shared.beginExplanation(title: title, keepExisting: keepExisting)

@@ -166,7 +166,7 @@ struct SpeechEngineCard: View {
     private func symbol(_ kind: TranscriptionEngineKind) -> String {
         switch kind {
         case .apple, .appleAnalyzer: "applelogo"
-        case .elevenLabs, .openAI, .gemini: "cloud"
+        case .elevenLabs, .openAI, .gemini, .cohereCloud: "cloud"
         default: "waveform.and.mic"
         }
     }
@@ -190,6 +190,7 @@ struct SpeechEngineCard: View {
         switch kind {
         case .openAI: placeholder = "sk-\u{2026}"
         case .gemini: placeholder = "AIza\u{2026}"
+        case .cohereCloud: placeholder = "Paste your Cohere API key"
         default: placeholder = "Paste your ElevenLabs key"
         }
         return HStack(spacing: 10) {

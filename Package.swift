@@ -22,8 +22,8 @@ let package = Package(
         .library(name: "ZeusCore", targets: ["ZeusCore"]),
     ],
     dependencies: [
-        // Parakeet speech-to-text on the Neural Engine (see docs/dictation-bench.md).
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", .upToNextMinor(from: "0.18.0")),
+        // Parakeet & Cohere Transcribe 2 speech-to-text on the Neural Engine (see docs/dictation-bench.md).
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", .upToNextMinor(from: "0.18.7")),
         // Whisper large-v3 turbo on CoreML (WhisperKit, MIT). The model downloads only on click.
         .package(url: "https://github.com/argmaxinc/argmax-oss-swift.git", from: "1.1.1"),
     ],

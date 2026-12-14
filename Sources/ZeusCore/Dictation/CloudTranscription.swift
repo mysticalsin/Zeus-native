@@ -3,36 +3,44 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// 16 kHz mono Float samples as 16-bit little-endian PCM, the format both cloud APIs take.
+/// 16 kHz mono Float samples as 16-bit little-endian PCM, the format cloud APIs take.
 public enum PCM16 {
     public static func encode(_ samples: [Float]) -> Data {
-        var data = Data(capacity: samples.count * 2)
-        for sample in samples {
-            let clamped = max(-1, min(1, sample.isFinite ? sample : 0))
-            let value = Int16((clamped * Float(Int16.max)).rounded())
-            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        let byteCount = samples.count * 2
+        guard byteCount > 0 else { return Data() }
+        var data = Data(count: byteCount)
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
+            samples.withUnsafeBufferPointer { src in
+                for i in 0..<src.count {
+                    let s = src[i]
+                    let clamped = max(-1.0 as Float, min(1.0 as Float, s.isFinite ? s : 0))
+                    let bits = UInt16(bitPattern: Int16((clamped * Float(Int16.max)).rounded()))
+                    raw[i * 2] = UInt8(truncatingIfNeeded: bits)
+                    raw[i * 2 + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+                }
+            }
         }
         return data
     }
 
-    /// A complete WAV file (RIFF header plus PCM) for upload.
+    /// A complete WAV file (RIFF header plus PCM) for upload in a single allocation.
     public static func wav(_ samples: [Float], sampleRate: Int = 16_000) -> Data {
-        let pcm = encode(samples)
-        var data = Data()
+        let pcmBytes = samples.count * 2
+        var data = Data(capacity: 44 + pcmBytes)
         func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
-        data.append(contentsOf: Array("RIFF".utf8))
-        append(UInt32(36 + pcm.count))
-        data.append(contentsOf: Array("WAVEfmt ".utf8))
-        append(UInt32(16))           // fmt chunk size
-        append(UInt16(1))            // PCM
-        append(UInt16(1))            // mono
+        data.append(contentsOf: [0x52, 0x49, 0x46, 0x46]) // RIFF
+        append(UInt32(36 + pcmBytes))
+        data.append(contentsOf: [0x57, 0x41, 0x56, 0x45, 0x66, 0x6D, 0x74, 0x20]) // WAVEfmt 
+        append(UInt32(16))             // fmt chunk size
+        append(UInt16(1))              // PCM
+        append(UInt16(1))              // mono
         append(UInt32(sampleRate))
         append(UInt32(sampleRate * 2)) // byte rate
-        append(UInt16(2))            // block align
-        append(UInt16(16))           // bits per sample
-        data.append(contentsOf: Array("data".utf8))
-        append(UInt32(pcm.count))
-        data.append(pcm)
+        append(UInt16(2))              // block align
+        append(UInt16(16))             // bits per sample
+        data.append(contentsOf: [0x64, 0x61, 0x74, 0x61]) // data
+        append(UInt32(pcmBytes))
+        data.append(encode(samples))
         return data
     }
 }

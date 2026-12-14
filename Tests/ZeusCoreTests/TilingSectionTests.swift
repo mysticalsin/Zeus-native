@@ -47,13 +47,14 @@ extension TilingSectionTests {
             #expect(TopBarTab(rawValue: "tiling") == .tiling)
         }
 
-        @Test func theTilingTabIsSecondInTheDefaultRowRightAfterHome() {
+        @Test func theTilingTabSitsThirdRightAfterHomeAndMusic() {
             #expect(TopBarLayout.defaultRow[0] == .home)
-            #expect(TopBarLayout.defaultRow[1] == .tiling)
-            #expect(TopBarLayout.defaultRow[2] == .agents)
-            #expect(TopBarLayout.defaultRow.count == 13)
+            #expect(TopBarLayout.defaultRow[1] == .music)
+            #expect(TopBarLayout.defaultRow[2] == .tiling)
+            #expect(TopBarLayout.defaultRow[3] == .agents)
+            #expect(TopBarLayout.defaultRow.count == 14)
             #expect(!TopBarLayout.defaultRow.contains(.todo))
-            #expect(TopBarLayout.standard.tabs.prefix(13).elementsEqual(TopBarLayout.defaultRow))
+            #expect(TopBarLayout.standard.tabs.prefix(14).elementsEqual(TopBarLayout.defaultRow))
             #expect(Array(GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).prefix(TopBarLayout.defaultRow.count)) == TopBarLayout.defaultRow)
             #expect(!GlanceTabRow.visible(TopBarLayout.standard.tabs, selected: .home).contains(.todo))
         }
@@ -78,8 +79,8 @@ extension TilingSectionTests {
             #expect(GlanceTabRow.visible(tabs, selected: 15) == Array(1...13) + [15])
         }
 
-        @Test func theTilingUpgradePutsTilingRightAfterHomeAndIsIdempotent() {
-            let saved = TopBarLayout(tabs: [.home, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter,
+        @Test func theTilingUpgradePutsTilingRightAfterHomeAndMusicAndIsIdempotent() {
+            let saved = TopBarLayout(tabs: [.home, .music, .agents, .chat, .notifications, .clipboard, .shelf, .todo, .dictation, .teleprompter,
                                             .insomnia, .polyglot, .recordly, .scribe, .reminders, .usage])
             let upgraded = saved.upgradedToTilingRow()
             #expect(Array(upgraded.tabs.prefix(TopBarLayout.defaultRow.count)) == TopBarLayout.defaultRow)
@@ -101,17 +102,21 @@ extension TilingSectionTests {
             #expect(!saved.contains(.tiling))
         }
 
-        @Test func switchingTilingBackOnReturnsItToItsPlaceAndNoOtherTabJumpsBeforeIt() {
+        @Test func switchingMusicAndTilingBackOnReturnsThemToTheirPlacesAndNoOtherTabJumpsBeforeThem() {
             var layout = TopBarLayout.standard
-            layout.toggle(.tiling)
-            layout.toggle(.tiling)
-            #expect(layout.tabs[1] == .tiling)
-            // Music is a daily-quick tab (off the primary row); adding it once must land after Tiling.
             layout.toggle(.music)
-            #expect(layout.tabs[1] == .tiling)
-            let music = layout.tabs.firstIndex(of: .music)
+            layout.toggle(.music)
+            #expect(layout.tabs[1] == .music)
+            layout.toggle(.tiling)
+            layout.toggle(.tiling)
+            #expect(layout.tabs[2] == .tiling)
+            // Adding a daily-quick tab (e.g. weather) must land after Music and Tiling.
+            layout.toggle(.weather)
+            #expect(layout.tabs[1] == .music)
+            #expect(layout.tabs[2] == .tiling)
+            let weather = layout.tabs.firstIndex(of: .weather)
             let tiling = layout.tabs.firstIndex(of: .tiling)
-            #expect(music != nil && tiling != nil && music! > tiling!)
+            #expect(weather != nil && tiling != nil && weather! > tiling!)
         }
 
         @Test func aLayoutSavedBeforeTilingShowsItInItsPlace() {
@@ -121,13 +126,16 @@ extension TilingSectionTests {
             #expect(layout.contains(.tiling))
         }
 
-        @Test func theLayoutRepairSwitchesTilingOnForARowThatSavedItsFlagWithoutTheRow() {
+        @Test func theLayoutRepairSwitchesMusicAndTilingOnForARowThatSavedItsFlagWithoutTheRow() {
+            #expect(TopBarLayoutRepair.upgradeTabs.contains(.music))
             #expect(TopBarLayoutRepair.upgradeTabs.contains(.tiling))
             #expect(TopBarLayoutRepair.version == 2)
             let old = TopBarLayout(tabs: TopBarLayout.glanceSeven)
             let repaired = TopBarLayoutRepair.repaired(old, savedKnown: nil)
+            #expect(repaired.contains(.music))
             #expect(repaired.contains(.tiling))
-            #expect(repaired.tabs[1] == .tiling)
+            #expect(repaired.tabs[1] == .music)
+            #expect(repaired.tabs[2] == .tiling)
             // A person who removed it while the build knew it keeps it removed.
             let known = TopBarLayout.knownEncoded()
             #expect(!TopBarLayoutRepair.repaired(TopBarLayout(tabs: TopBarLayout.glanceSeven), savedKnown: known).contains(.tiling))

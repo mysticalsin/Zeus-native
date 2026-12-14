@@ -8,7 +8,7 @@ public enum DictationSetupAsk {
     public static let unread = "I can't read how dictation is set."
     public static let languages = ["Automatic", "English (US)", "English (UK)", "Portuguese (Brazil)", "French", "Spanish", "German", "Persian"]
     public static let keys = ["Hold to speak", "Press to start and stop"]
-    public static let engines = ["Parakeet v3", "Parakeet Ultra", "Whisper turbo (WhisperKit)", "Whisper (whisper.cpp)", "Apple SpeechAnalyzer", "Apple on-device", "faster-whisper", "ElevenLabs Scribe v2", "OpenAI gpt-transcribe"]
+    public static let engines = ["Parakeet v3", "Parakeet Ultra", "Cohere Transcribe 2 Nano", "Cohere Transcribe 2", "Whisper turbo (WhisperKit)", "Whisper (whisper.cpp)", "Apple SpeechAnalyzer", "Apple on-device", "faster-whisper", "ElevenLabs Scribe v2", "OpenAI gpt-transcribe", "Gemini 3.5 Transcribe", "Cohere Transcribe 2 (Cloud)"]
 
     /// True for a direct ask about the dictation setup. The live phase is not this ask.
     public static func matches(_ text: String) -> Bool {

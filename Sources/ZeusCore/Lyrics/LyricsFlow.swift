@@ -42,6 +42,8 @@ public struct LyricsFlow: Equatable, Sendable {
         case retryStopped
         case viewerAppeared
         case viewerLeft
+        /// Wake or network connectivity restored while lyrics are unavailable.
+        case connectivityRecovered(now: Date)
         /// The privacy switch went off, from a lyric view or from a step that found it off.
         case privacyOff
         /// Snapshots and tests: the answer for a track, without the network.
@@ -128,6 +130,13 @@ public struct LyricsFlow: Equatable, Sendable {
             guard viewers == 0 else { return [] }
             retryArmed = false
             return [.cancelRetry]
+
+        case .connectivityRecovered(let now):
+            guard key != nil, phase == .unavailable else { return [] }
+            backoff.recordSuccess()
+            let wasArmed = retryArmed
+            retryArmed = false
+            return (wasArmed ? [.cancelRetry] : []) + ask(now: now)
 
         case .privacyOff:
             return switchOff()

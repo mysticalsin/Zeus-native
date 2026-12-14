@@ -160,11 +160,23 @@ enum ScreenCapture {
             $0.owningApplication?.processID == ownPID || ownWindowIDs.contains(Int($0.windowID))
         }
 
-        var captured: [(shot: (Data, Int, Int, CGRect), cursor: CGPoint?)] = []
-        var sawPermissionDenied = false
+        struct DisplayCaptureJob: @unchecked Sendable {
+            let order: Int
+            let displayID: CGDirectDisplayID
+            let spec: DisplaySpec
+            let filter: SCContentFilter
+            let configuration: SCStreamConfiguration
+        }
 
-        for display in content.displays {
-            guard !Task.isCancelled else { break }
+        struct SingleCaptureResult: Sendable {
+            let order: Int
+            let shot: (Data, Int, Int, CGRect)?
+            let cursor: CGPoint?
+            let permissionDenied: Bool
+        }
+
+        var jobs: [DisplayCaptureJob] = []
+        for (order, display) in content.displays.enumerated() {
             guard let spec = screenSpecs.first(where: { $0.id == display.displayID }) else { continue }
             guard let size = ScreenCaptureSizing.pixelSize(
                 displayWidth: Double(spec.frame.width),
@@ -186,20 +198,46 @@ enum ScreenCapture {
             } else {
                 filter = SCContentFilter(display: display, excludingWindows: ownWindows)
             }
+            jobs.append(DisplayCaptureJob(order: order, displayID: display.displayID, spec: spec, filter: filter, configuration: configuration))
+        }
 
-            do {
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-                guard let jpeg = encodeJPEG(image, quality: 0.82) else { continue }
-                let cursor = ScreenCaptureSizing.containsCursor(mouse, in: spec.frame)
-                    ? ScreenAwareness.cursorPixel(mouse, frame: spec.frame, width: image.width, height: image.height)
-                    : nil
-                captured.append(((jpeg, image.width, image.height, spec.frame), cursor))
-            } catch {
-                let ns = error as NSError
-                if ScreenCaptureSizing.isPermissionDenied(domain: ns.domain, code: ns.code) {
-                    sawPermissionDenied = true
+        var rawResults: [SingleCaptureResult] = []
+        rawResults.reserveCapacity(jobs.count)
+        await withTaskGroup(of: SingleCaptureResult.self) { group in
+            for job in jobs {
+                group.addTask {
+                    guard !Task.isCancelled else {
+                        return SingleCaptureResult(order: job.order, shot: nil, cursor: nil, permissionDenied: false)
+                    }
+                    do {
+                        let image = try await SCScreenshotManager.captureImage(contentFilter: job.filter, configuration: job.configuration)
+                        guard let jpeg = encodeJPEG(image, quality: 0.82) else {
+                            return SingleCaptureResult(order: job.order, shot: nil, cursor: nil, permissionDenied: false)
+                        }
+                        let cursor = ScreenCaptureSizing.containsCursor(mouse, in: job.spec.frame)
+                            ? ScreenAwareness.cursorPixel(mouse, frame: job.spec.frame, width: image.width, height: image.height)
+                            : nil
+                        return SingleCaptureResult(order: job.order, shot: (jpeg, image.width, image.height, job.spec.frame), cursor: cursor, permissionDenied: false)
+                    } catch {
+                        let ns = error as NSError
+                        let denied = ScreenCaptureSizing.isPermissionDenied(domain: ns.domain, code: ns.code)
+                        NSLog("[ZEUS] display %u capture failed: %@", job.displayID, String(describing: error))
+                        return SingleCaptureResult(order: job.order, shot: nil, cursor: nil, permissionDenied: denied)
+                    }
                 }
-                NSLog("[ZEUS] display %u capture failed: %@", display.displayID, String(describing: error))
+            }
+            for await result in group {
+                rawResults.append(result)
+            }
+        }
+        rawResults.sort { $0.order < $1.order }
+
+        var captured: [(shot: (Data, Int, Int, CGRect), cursor: CGPoint?)] = []
+        var sawPermissionDenied = false
+        for result in rawResults {
+            if result.permissionDenied { sawPermissionDenied = true }
+            if let shot = result.shot {
+                captured.append((shot, result.cursor))
             }
         }
 

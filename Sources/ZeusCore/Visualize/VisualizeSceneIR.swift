@@ -318,9 +318,11 @@ public enum VisualizeFinish: String, Codable, Equatable, Sendable, CaseIterable 
     }
 }
 
-/// All 26 Engine A procedural CAD & volumetric primitives adapted from Aaryan1524/Visualize.
+/// All 32 Engine A procedural CAD & volumetric primitives (26 base primitives adapted from Aaryan1524/Visualize
+/// plus carBody, sphere, cone, torus, arrow3D, and rayBeam for physics, optics, and vehicle cutaways).
 public enum VisualizePartKind: String, Codable, Equatable, Sendable, CaseIterable {
     case loftedShell
+    case carBody
     case airfoilWing
     case curvedRim
     case forgedWheel
@@ -342,14 +344,19 @@ public enum VisualizePartKind: String, Codable, Equatable, Sendable, CaseIterabl
     case strutBatch
     case tunedStrings
     case baseMount
+    case sphere
+    case cone
+    case torus
+    case arrow3D
     case airVolume
     case jetPlume
     case mistCone
     case flowRibbon
+    case rayBeam
 
     public var isVolumetric: Bool {
         switch self {
-        case .airVolume, .jetPlume, .mistCone, .flowRibbon, .gasVolume, .liquidVolume: true
+        case .airVolume, .jetPlume, .mistCone, .flowRibbon, .gasVolume, .liquidVolume, .rayBeam: true
         default: false
         }
     }
@@ -359,9 +366,10 @@ public enum VisualizePartKind: String, Codable, Equatable, Sendable, CaseIterabl
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let exact = VisualizePartKind(rawValue: key) { return exact }
         switch key.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: "") {
-        case "loftedshell", "shell", "carbody", "fuselage", "hull", "nacelle": return .loftedShell
+        case "carbody", "roadster", "car", "automobile", "vehicle": return .carBody
+        case "loftedshell", "shell", "fuselage", "hull", "nacelle", "pod": return .loftedShell
         case "airfoilwing", "airfoil", "wing", "spoiler": return .airfoilWing
-        case "curvedrim", "rim", "ring", "torus", "shroud": return .curvedRim
+        case "curvedrim", "rim", "ring", "shroud": return .curvedRim
         case "forgedwheel", "wheel", "tire": return .forgedWheel
         case "cutawaycylinder", "cutaway", "tank", "copv", "cylinder", "casing", "drum": return .cutawayCylinder
         case "bladering", "fan", "rotor", "turbine", "compressor", "propeller", "impeller": return .bladeRing
@@ -381,10 +389,15 @@ public enum VisualizePartKind: String, Codable, Equatable, Sendable, CaseIterabl
         case "strutbatch", "truss", "frame", "lattice": return .strutBatch
         case "tunedstrings", "strings", "wires", "cables": return .tunedStrings
         case "basemount", "base", "track", "ground", "stand", "plinth": return .baseMount
+        case "sphere", "orb", "planet", "ball", "atom", "nucleus", "electron": return .sphere
+        case "cone", "nozzle", "funnel", "nosecone": return .cone
+        case "torus", "donut", "ringcoil", "solenoid": return .torus
+        case "arrow3d", "arrow", "vector", "forcevector", "velocityvector": return .arrow3D
         case "airvolume", "airflow", "suction", "bypass": return .airVolume
         case "jetplume", "plume", "thruster", "exhaust", "jet": return .jetPlume
         case "mistcone", "mist", "spray", "coldgas", "nozzleplume": return .mistCone
         case "flowribbon", "ribbon", "streamline", "thermal": return .flowRibbon
+        case "raybeam", "ray", "laser", "beam", "lightray", "photon": return .rayBeam
         default: return .boxPlate
         }
     }
@@ -568,6 +581,8 @@ public enum VisualizeElementKind: String, Codable, Equatable, Sendable, CaseIter
     case arcLink
     case stageNode
     case flowPipe
+    case plot
+    case matrix
 
     public static func parse(_ raw: String?) -> VisualizeElementKind {
         guard let raw else { return .stageNode }
@@ -577,6 +592,8 @@ public enum VisualizeElementKind: String, Codable, Equatable, Sendable, CaseIter
         case "track", "lane", "list", "queue", "ring", "slots": return .track
         case "arclink", "arc", "link", "pointer", "wire", "thread": return .arcLink
         case "flowpipe", "pipe", "bus", "channel", "stream": return .flowPipe
+        case "plot", "graph", "chart", "curve", "wave", "function": return .plot
+        case "matrix", "grid", "heatmap", "tensor", "attention", "table2d": return .matrix
         default: return .stageNode
         }
     }
@@ -602,6 +619,18 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
     public let tone: VisualizeTone
     public let accent: VisualizeTone?
     public let badge: String?
+    public let headLabel: String?
+    public let tailLabel: String?
+    public let expr: String?
+    public let xMin: Double?
+    public let xMax: Double?
+    public let yMin: Double?
+    public let yMax: Double?
+    public let xLabel: String?
+    public let yLabel: String?
+    public let rows: Int?
+    public let cols: Int?
+    public let values: [Double]?
 
     public init(
         id: String,
@@ -622,7 +651,19 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         rate: Double = 1.0,
         tone: VisualizeTone = .clayLight,
         accent: VisualizeTone? = nil,
-        badge: String? = nil
+        badge: String? = nil,
+        headLabel: String? = nil,
+        tailLabel: String? = nil,
+        expr: String? = nil,
+        xMin: Double? = nil,
+        xMax: Double? = nil,
+        yMin: Double? = nil,
+        yMax: Double? = nil,
+        xLabel: String? = nil,
+        yLabel: String? = nil,
+        rows: Int? = nil,
+        cols: Int? = nil,
+        values: [Double]? = nil
     ) {
         self.id = id.trimmingCharacters(in: .whitespacesAndNewlines)
         self.kind = kind
@@ -632,7 +673,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         self.y = min(600, max(40, y.isFinite ? y : 140))
         self.width = min(920, max(40, width.isFinite ? width : 220))
         self.height = min(460, max(32, height.isFinite ? height : 92))
-        self.items = Array(items.prefix(12))
+        self.items = Array(items.prefix(36))
         self.activeIndex = activeIndex
         self.promotedIndex = promotedIndex
         self.evictedLabel = evictedLabel
@@ -643,12 +684,26 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         self.tone = tone
         self.accent = accent
         self.badge = badge
+        self.headLabel = headLabel
+        self.tailLabel = tailLabel
+        self.expr = expr?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.xMin = xMin.flatMap { $0.isFinite ? $0 : nil }
+        self.xMax = xMax.flatMap { $0.isFinite ? $0 : nil }
+        self.yMin = yMin.flatMap { $0.isFinite ? $0 : nil }
+        self.yMax = yMax.flatMap { $0.isFinite ? $0 : nil }
+        self.xLabel = xLabel
+        self.yLabel = yLabel
+        self.rows = rows.map { min(8, max(1, $0)) }
+        self.cols = cols.map { min(8, max(1, $0)) }
+        self.values = values.map { Array($0.prefix(64)).map { $0.isFinite ? $0 : 0 } }
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, label, subtitle, x, y, width, w, height, h
         case items, tiles, activeIndex, promotedIndex, evictedLabel
         case from, to, laneOffset, rate, tone, accent, badge
+        case headLabel, tailLabel, expr, xMin, xMax, yMin, yMax, xLabel, yLabel
+        case rows, cols, values
     }
 
     public init(from decoder: Decoder) throws {
@@ -681,12 +736,27 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         let accentRaw = try? c.decodeIfPresent(String.self, forKey: .accent)
         let accent = accentRaw.map { VisualizeTone.parse($0, default: .orange) }
         let badge = try? c.decodeIfPresent(String.self, forKey: .badge)
+        let headLabel = try? c.decodeIfPresent(String.self, forKey: .headLabel)
+        let tailLabel = try? c.decodeIfPresent(String.self, forKey: .tailLabel)
+        let expr = try? c.decodeIfPresent(String.self, forKey: .expr)
+        let xMin = try? c.decodeIfPresent(Double.self, forKey: .xMin)
+        let xMax = try? c.decodeIfPresent(Double.self, forKey: .xMax)
+        let yMin = try? c.decodeIfPresent(Double.self, forKey: .yMin)
+        let yMax = try? c.decodeIfPresent(Double.self, forKey: .yMax)
+        let xLabel = try? c.decodeIfPresent(String.self, forKey: .xLabel)
+        let yLabel = try? c.decodeIfPresent(String.self, forKey: .yLabel)
+        let rows = try? c.decodeIfPresent(Int.self, forKey: .rows)
+        let cols = try? c.decodeIfPresent(Int.self, forKey: .cols)
+        let values = try? c.decodeIfPresent([Double].self, forKey: .values)
         self.init(
             id: id, kind: kind, label: label, subtitle: subtitle,
             x: x, y: y, width: width, height: height, items: items,
             activeIndex: activeIndex, promotedIndex: promotedIndex,
             evictedLabel: evictedLabel, from: from, to: to,
-            laneOffset: laneOffset, rate: rate, tone: tone, accent: accent, badge: badge
+            laneOffset: laneOffset, rate: rate, tone: tone, accent: accent, badge: badge,
+            headLabel: headLabel, tailLabel: tailLabel, expr: expr,
+            xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax,
+            xLabel: xLabel, yLabel: yLabel, rows: rows, cols: cols, values: values
         )
     }
 
@@ -711,6 +781,18 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         try c.encode(tone, forKey: .tone)
         try c.encodeIfPresent(accent, forKey: .accent)
         try c.encodeIfPresent(badge, forKey: .badge)
+        try c.encodeIfPresent(headLabel, forKey: .headLabel)
+        try c.encodeIfPresent(tailLabel, forKey: .tailLabel)
+        try c.encodeIfPresent(expr, forKey: .expr)
+        try c.encodeIfPresent(xMin, forKey: .xMin)
+        try c.encodeIfPresent(xMax, forKey: .xMax)
+        try c.encodeIfPresent(yMin, forKey: .yMin)
+        try c.encodeIfPresent(yMax, forKey: .yMax)
+        try c.encodeIfPresent(xLabel, forKey: .xLabel)
+        try c.encodeIfPresent(yLabel, forKey: .yLabel)
+        try c.encodeIfPresent(rows, forKey: .rows)
+        try c.encodeIfPresent(cols, forKey: .cols)
+        try c.encodeIfPresent(values, forKey: .values)
     }
 }
 
@@ -724,6 +806,8 @@ public struct VisualizeElementOverride: Codable, Equatable, Sendable {
     public var rate: Double?
     public var badge: String?
     public var accent: VisualizeTone?
+    public var values: [Double]?
+    public var expr: String?
 
     public init(
         items: [String]? = nil,
@@ -734,7 +818,9 @@ public struct VisualizeElementOverride: Codable, Equatable, Sendable {
         to: String? = nil,
         rate: Double? = nil,
         badge: String? = nil,
-        accent: VisualizeTone? = nil
+        accent: VisualizeTone? = nil,
+        values: [Double]? = nil,
+        expr: String? = nil
     ) {
         self.items = items
         self.activeIndex = activeIndex
@@ -745,10 +831,12 @@ public struct VisualizeElementOverride: Codable, Equatable, Sendable {
         self.rate = rate
         self.badge = badge
         self.accent = accent
+        self.values = values
+        self.expr = expr
     }
 
     private enum CodingKeys: String, CodingKey {
-        case items, activeIndex, promotedIndex, evictedLabel, from, to, rate, badge, accent
+        case items, activeIndex, promotedIndex, evictedLabel, from, to, rate, badge, accent, values, expr
     }
 
     public init(from decoder: Decoder) throws {
@@ -766,6 +854,8 @@ public struct VisualizeElementOverride: Codable, Equatable, Sendable {
         } else {
             self.accent = nil
         }
+        self.values = try? c.decodeIfPresent([Double].self, forKey: .values)
+        self.expr = try? c.decodeIfPresent(String.self, forKey: .expr)
     }
 }
 
@@ -1069,7 +1159,7 @@ public struct VisualizeStreamParser: Sendable {
     public static let maxTelemetry = 6
     public static let maxLineBytes = 32_768
 
-    private var lineBuffer = ""
+    private var scanBuffer = ""
     private var rawTranscript = ""
     private var header: VisualizeHeader?
     private var parts: [VisualizePartSpec] = []
@@ -1083,45 +1173,29 @@ public struct VisualizeStreamParser: Sendable {
     public init() {}
 
     /// Feeds an incremental text delta from the LLM stream and emits newly parsed scene events.
+    /// Uses a brace-depth JSON object scanner so compact NDJSON, pretty-printed multi-line JSON,
+    /// JSON arrays, and markdown-fenced responses all stream live as soon as each object closes.
     public mutating func feed(_ delta: String) -> [VisualizeStreamEvent] {
         guard !delta.isEmpty else { return [] }
         if rawTranscript.utf8.count < 262_144 {
             rawTranscript.append(delta)
         }
-        lineBuffer.append(delta)
-        var events: [VisualizeStreamEvent] = []
-        while let nl = lineBuffer.firstIndex(of: "\n") {
-            let line = String(lineBuffer[..<nl])
-            lineBuffer.removeSubrange(...nl)
-            if let ev = parseLine(line) {
-                events.append(ev)
-            }
-        }
-        if lineBuffer.utf8.count > Self.maxLineBytes {
-            // Prevent unbounded growth on pathological input without newlines.
-            if let ev = parseLine(lineBuffer) {
-                events.append(ev)
-            }
-            lineBuffer.removeAll(keepingCapacity: true)
+        scanBuffer.append(delta)
+        return extractCompleteObjects()
+    }
+
+    /// Parses and returns any trailing buffered JSON object lacking a trailing newline.
+    public mutating func flushPending() -> [VisualizeStreamEvent] {
+        var events = extractCompleteObjects()
+        let trimmed = scanBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        scanBuffer.removeAll(keepingCapacity: false)
+        if !trimmed.isEmpty, let ev = parseObject(trimmed) {
+            events.append(ev)
         }
         return events
     }
 
-    /// Parses and returns any trailing buffered NDJSON line lacking a trailing newline.
-    public mutating func flushPending() -> [VisualizeStreamEvent] {
-        guard !lineBuffer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            lineBuffer.removeAll(keepingCapacity: false)
-            return []
-        }
-        let pending = lineBuffer
-        lineBuffer.removeAll(keepingCapacity: false)
-        if let ev = parseLine(pending) {
-            return [ev]
-        }
-        return []
-    }
-
-    /// Flushes any trailing buffered line and returns the assembled renderable scene (falling back to monolithic JSON if needed).
+    /// Flushes any trailing buffered object and returns the assembled renderable scene (falling back to monolithic JSON if needed).
     public mutating func finish() -> VisualizeScene? {
         _ = flushPending()
         if let header {
@@ -1139,13 +1213,74 @@ public struct VisualizeStreamParser: Sendable {
         return parseMonolithicFallback(rawTranscript)
     }
 
+    private mutating func extractCompleteObjects() -> [VisualizeStreamEvent] {
+        var events: [VisualizeStreamEvent] = []
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var objectStart: String.Index?
+        var consumedEnd = scanBuffer.startIndex
+
+        var idx = scanBuffer.startIndex
+        while idx < scanBuffer.endIndex {
+            let ch = scanBuffer[idx]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inString = false
+                }
+            } else {
+                if ch == "\"" {
+                    if depth > 0 { inString = true }
+                } else if ch == "{" {
+                    if depth == 0 {
+                        objectStart = idx
+                    }
+                    depth += 1
+                } else if ch == "}" {
+                    if depth > 0 {
+                        depth -= 1
+                        if depth == 0, let start = objectStart {
+                            let slice = String(scanBuffer[start...idx])
+                            if let ev = parseObject(slice) {
+                                events.append(ev)
+                            }
+                            objectStart = nil
+                            consumedEnd = scanBuffer.index(after: idx)
+                        }
+                    }
+                }
+            }
+            idx = scanBuffer.index(after: idx)
+        }
+
+        if consumedEnd > scanBuffer.startIndex {
+            scanBuffer.removeSubrange(..<consumedEnd)
+        } else if objectStart == nil {
+            // No open JSON object in buffer: discard leading prose/markdown fences cleanly.
+            scanBuffer.removeAll(keepingCapacity: true)
+        } else if let start = objectStart, start > scanBuffer.startIndex {
+            // Trim prose/fence prefix before the active opening brace.
+            scanBuffer.removeSubrange(..<start)
+        }
+
+        if scanBuffer.utf8.count > Self.maxLineBytes {
+            // Prevent unbounded growth on pathological input (monolithic fallback still reads rawTranscript).
+            scanBuffer.removeAll(keepingCapacity: true)
+        }
+        return events
+    }
+
     private struct OpEnvelope: Decodable {
         let op: String?
         let type: String?
     }
 
-    private mutating func parseLine(_ rawLine: String) -> VisualizeStreamEvent? {
-        var trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+    private mutating func parseObject(_ rawObject: String) -> VisualizeStreamEvent? {
+        var trimmed = rawObject.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("```") else { return nil }
         if let brace = trimmed.firstIndex(of: "{") {
             trimmed = String(trimmed[brace...])
@@ -1291,6 +1426,18 @@ public struct VisualizeElementState: Equatable, Sendable, Identifiable {
     public let focusWeight: Double
     public let accentWeight: Double
     public let intensity: Double
+    public let headLabel: String?
+    public let tailLabel: String?
+    public let plotPoints: [VisualizePoint2D]
+    public let xMin: Double
+    public let xMax: Double
+    public let yMin: Double
+    public let yMax: Double
+    public let xLabel: String?
+    public let yLabel: String?
+    public let rows: Int
+    public let cols: Int
+    public let values: [Double]
 }
 
 public struct VisualizeEvaluatedFrame: Equatable, Sendable {
@@ -1333,6 +1480,7 @@ public struct VisualizeDirectorState: Sendable {
     private var compiledSim: [(name: String, expr: VisualizeExpr)] = []
     private var compiledBindings: [(target: String, property: VisualizeBindingProperty, expr: VisualizeExpr)] = []
     private var compiledTelemetry: [(spec: VisualizeTelemetrySpec, expr: VisualizeExpr)] = []
+    private var compiledPlotExprs: [String: VisualizeExpr] = [:]
 
     public init(scene: VisualizeScene, reducedMotion: Bool = false) {
         self.scene = scene
@@ -1375,6 +1523,9 @@ public struct VisualizeDirectorState: Sendable {
             if scene.elements.count < VisualizeStreamParser.maxElements,
                !scene.elements.contains(where: { $0.id == element.id }) {
                 scene.elements.append(element)
+                if element.kind == .plot, let expr = element.expr, !expr.isEmpty {
+                    compiledPlotExprs[element.id] = VisualizeExpr(expr)
+                }
             }
         case .rig(let rig):
             scene.rig = rig
@@ -1383,6 +1534,13 @@ public struct VisualizeDirectorState: Sendable {
             let wasEmpty = scene.steps.isEmpty
             if scene.steps.count < VisualizeStreamParser.maxSteps {
                 scene.steps.append(step)
+            }
+            if let overrides = step.elementOverrides {
+                for (id, ov) in overrides {
+                    if let expr = ov.expr, !expr.isEmpty {
+                        compiledPlotExprs["\(step.id):\(id)"] = VisualizeExpr(expr)
+                    }
+                }
             }
             if wasEmpty {
                 stepIndex = 0
@@ -1597,6 +1755,7 @@ public struct VisualizeDirectorState: Sendable {
             var intensity = 1.0
             let badge = ov?.badge ?? elem.badge
             let accent = ov?.accent ?? elem.accent
+            let values = ov?.values ?? elem.values ?? []
 
             for b in compiledBindings where b.target == elem.id {
                 let v = b.expr.evaluate(in: ctx)
@@ -1608,6 +1767,45 @@ public struct VisualizeDirectorState: Sendable {
                 }
             }
             if items.isEmpty { items = elem.items }
+
+            let xMin = elem.xMin ?? 0.0
+            let xMax = (elem.xMax ?? 6.2831853) > xMin ? (elem.xMax ?? 6.2831853) : (xMin + 1.0)
+            let yMin = elem.yMin ?? -1.5
+            let yMax = (elem.yMax ?? 1.5) > yMin ? (elem.yMax ?? 1.5) : (yMin + 1.0)
+            var plotPoints: [VisualizePoint2D] = []
+            if elem.kind == .plot {
+                let plotExpr: VisualizeExpr? = {
+                    if let stepID = step?.id, let overrideCompiled = compiledPlotExprs["\(stepID):\(elem.id)"] {
+                        return overrideCompiled
+                    }
+                    if let baseCompiled = compiledPlotExprs[elem.id] {
+                        return baseCompiled
+                    }
+                    if let raw = ov?.expr ?? elem.expr, !raw.isEmpty {
+                        return VisualizeExpr(raw)
+                    }
+                    return nil
+                }()
+                let samples = 48
+                plotPoints.reserveCapacity(samples)
+                var plotCtx = ctx
+                for i in 0..<samples {
+                    let frac = Double(i) / Double(samples - 1)
+                    let xVal = xMin + (xMax - xMin) * frac
+                    plotCtx.numbers["x"] = xVal
+                    let yVal: Double
+                    if let plotExpr {
+                        yVal = plotExpr.evaluate(in: plotCtx)
+                    } else {
+                        yVal = sin(xVal + evalTime * 1.5)
+                    }
+                    plotPoints.append(VisualizePoint2D(x: xVal, y: yVal.isFinite ? yVal : 0))
+                }
+            }
+
+            let rows = elem.rows ?? max(1, Int(sqrt(Double(max(1, values.count))).rounded(.down)))
+            let cols = elem.cols ?? max(1, (max(1, values.count) + rows - 1) / rows)
+
             let isFocused = !hasFocus || focusSet.contains(elem.id) || accentSet.contains(elem.id)
             let isAccented = accentSet.contains(elem.id)
             return VisualizeElementState(
@@ -1632,7 +1830,19 @@ public struct VisualizeDirectorState: Sendable {
                 badge: badge,
                 focusWeight: isFocused ? 1.0 : 0.28,
                 accentWeight: isAccented ? 1.0 : 0.0,
-                intensity: intensity
+                intensity: intensity,
+                headLabel: elem.headLabel,
+                tailLabel: elem.tailLabel,
+                plotPoints: plotPoints,
+                xMin: xMin,
+                xMax: xMax,
+                yMin: yMin,
+                yMax: yMax,
+                xLabel: elem.xLabel,
+                yLabel: elem.yLabel,
+                rows: rows,
+                cols: cols,
+                values: values
             )
         }
 
@@ -1672,6 +1882,7 @@ public struct VisualizeDirectorState: Sendable {
     private mutating func rebuildExpressionCaches() {
         rebuildRigCache()
         rebuildTelemetryCache()
+        rebuildPlotCache()
     }
 
     private mutating func rebuildRigCache() {
@@ -1681,5 +1892,23 @@ public struct VisualizeDirectorState: Sendable {
 
     private mutating func rebuildTelemetryCache() {
         compiledTelemetry = scene.header.telemetry.map { ($0, VisualizeExpr($0.expr)) }
+    }
+
+    private mutating func rebuildPlotCache() {
+        compiledPlotExprs.removeAll()
+        for elem in scene.elements where elem.kind == .plot {
+            if let expr = elem.expr, !expr.isEmpty {
+                compiledPlotExprs[elem.id] = VisualizeExpr(expr)
+            }
+        }
+        for step in scene.steps {
+            if let overrides = step.elementOverrides {
+                for (id, ov) in overrides {
+                    if let expr = ov.expr, !expr.isEmpty {
+                        compiledPlotExprs["\(step.id):\(id)"] = VisualizeExpr(expr)
+                    }
+                }
+            }
+        }
     }
 }

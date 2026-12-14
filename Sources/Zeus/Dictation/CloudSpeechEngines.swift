@@ -38,6 +38,10 @@ enum CloudKeys {
         case .gemini:
             VoiceSettings.shared.geminiKeyDraft = trimmed
             VoiceSettings.shared.saveGeminiKey()
+        case .cohereCloud:
+            if let account = kind.keyAccount {
+                Keychain.set(trimmed, for: account)
+            }
         default: break
         }
     }
@@ -174,8 +178,17 @@ final class ElevenLabsScribeEngine: StreamingTranscriptionEngine, @unchecked Sen
 }
 
 final class ElevenLabsStream: TranscriptionStream, @unchecked Sendable {
+    /// Single long-lived session so WebSocket TLS connections pool cleanly across turns without socket corruption.
+    private static let sharedSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 15
+        return URLSession(configuration: config)
+    }()
+
     private let lock = NSLock()
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession
     private var task: URLSessionWebSocketTask?
     private var pending = Data()
     private var transcript = RealtimeTranscript()
@@ -185,13 +198,14 @@ final class ElevenLabsStream: TranscriptionStream, @unchecked Sendable {
     private var waiter: CheckedContinuation<Void, Never>?
     private var closed = false
 
-    init(apiKey: String?, language: String?, keyterms: [String]) {
+    init(apiKey: String?, language: String?, keyterms: [String], session: URLSession? = nil) {
+        self.session = session ?? Self.sharedSession
         guard let apiKey else {
             failure = .missingKey(ElevenLabsRealtime.provider)
             return
         }
         let url = ElevenLabsRealtime.url(language: language, keyterms: keyterms)
-        let task = session.webSocketTask(with: ElevenLabsRealtime.request(url: url, apiKey: apiKey))
+        let task = self.session.webSocketTask(with: ElevenLabsRealtime.request(url: url, apiKey: apiKey))
         self.task = task
         task.resume()
         receive()
@@ -246,7 +260,6 @@ final class ElevenLabsStream: TranscriptionStream, @unchecked Sendable {
             return self.task
         }
         task?.cancel(with: .normalClosure, reason: nil)
-        session.invalidateAndCancel()
         wake()
     }
 

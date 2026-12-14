@@ -84,12 +84,12 @@ public struct WalkthroughPath: Equatable, Sendable {
     }
 }
 
-/// Home stays first. The ids and help strings match `TopBarTab`. The frames use `GlanceTopBar`.
-/// Music is a daily page, so the default row leaves it out. The More circle is always last.
+/// Home stays first and Music sits second. The ids and help strings match `TopBarTab`. The frames use `GlanceTopBar`.
+/// The More circle is always last.
 public enum WalkthroughTopBarPath {
     /// Same order as `TopBarLayout.defaultRow`.
     public static let defaultRow = [
-        "home", "tiling", "agents", "chat", "notifications", "clipboard", "shelf", "dictation",
+        "home", "music", "tiling", "agents", "chat", "notifications", "clipboard", "shelf", "dictation",
         "teleprompter", "insomnia", "polyglot", "recordly", "scribe",
     ]
 

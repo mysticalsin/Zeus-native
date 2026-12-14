@@ -455,7 +455,7 @@ public struct ZeusControlMCPServer {
             "Capture speech from the Mac microphone via Zeus and return only the transcribed text (pure voice-to-text, no brain turn or paste).",
             properties: [
                 "seconds": numProp("Duration in seconds to listen (default 6, max 120)."),
-                "engine": strProp("Optional STT engine override (parakeet, parakeet-ultra, whisperkit, apple, apple-analyzer, gemini, openai, elevenlabs)."),
+                "engine": strProp("Optional STT engine override (parakeet, parakeet-ultra, cohere-transcribe-2-nano, cohere-transcribe-2, cohere-cloud, whisperkit, apple, apple-analyzer, gemini, openai, elevenlabs)."),
                 "language": strProp("Optional BCP-47 language code (e.g. en, fr, es) or auto."),
                 "smart": boolProp("For Gemini 3.5 Transcribe: true for smart cleanup, false for verbatim."),
             ],
@@ -463,10 +463,10 @@ public struct ZeusControlMCPServer {
         ),
         tool(
             "zeus_transcribe_file",
-            "Transcribe a local audio file (WAV/M4A/MP3) using Zeus's STT engine (Parakeet, WhisperKit, Apple, or Gemini 3.5 Transcribe) and return the transcript.",
+            "Transcribe a local audio file (WAV/M4A/MP3) using Zeus's STT engine (Cohere Transcribe 2, Parakeet, WhisperKit, Apple, or Gemini 3.5 Transcribe) and return the transcript.",
             properties: [
                 "path": strProp("Absolute path to the audio file."),
-                "engine": strProp("Optional STT engine override (gemini, parakeet, whisperkit, apple, openai, elevenlabs)."),
+                "engine": strProp("Optional STT engine override (cohere-transcribe-2-nano, cohere-transcribe-2, cohere-cloud, gemini, parakeet, whisperkit, apple, openai, elevenlabs)."),
                 "language": strProp("Optional language code or auto."),
                 "smart": boolProp("For Gemini 3.5 Transcribe: true for smart cleanup, false for verbatim."),
                 "diarize": boolProp("For Gemini 3.5 Transcribe: include speaker labels when available."),
@@ -478,7 +478,7 @@ public struct ZeusControlMCPServer {
             "Read, configure, or download local models for Zeus's Speech-to-Text (dictation & voice input) engine, language, voice-turn routing, and Gemini 3.5 Transcribe smart cleanup.",
             properties: [
                 "action": strProp("One of: status, set, download."),
-                "engine": strProp("STT engine: parakeet, parakeet-ultra, whisperkit, whisper, apple-analyzer, apple, faster-whisper, gemini, openai, elevenlabs."),
+                "engine": strProp("STT engine: parakeet, parakeet-ultra, cohere-transcribe-2-nano, cohere-transcribe-2, cohere-cloud, whisperkit, whisper, apple-analyzer, apple, faster-whisper, gemini, openai, elevenlabs."),
                 "language": strProp("Language code (auto, en, fr, de, es, ...)."),
                 "for_voice": boolProp("Use the selected dictation engine for voice turns as well."),
                 "smart": boolProp("Enable Gemini 3.5 Transcribe smart cleanup."),

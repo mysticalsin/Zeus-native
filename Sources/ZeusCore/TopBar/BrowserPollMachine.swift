@@ -124,7 +124,8 @@ public enum BrowserPollMachine {
 
         case .screensWoke:
             state.screensAwake = true
-            return (state, state.canPoll ? [.schedule(resumeDelay)] : [])
+            let canProbe = state.settingOn && state.chromeRunning && state.screensAwake && state.followsAny && state.versionOK != false
+            return (state, canProbe ? [.schedule(resumeDelay)] : [])
 
         case .followChanged(let followsAny):
             state.followsAny = followsAny
@@ -133,7 +134,8 @@ public enum BrowserPollMachine {
                 state.inFlight = false
                 return (state, [.cancelTimer, .dropEntries])
             }
-            return (state, state.canPoll ? [.schedule(resumeDelay)] : [])
+            let canProbe = state.settingOn && state.chromeRunning && state.screensAwake && state.followsAny && state.versionOK != false
+            return (state, canProbe ? [.schedule(resumeDelay)] : [])
 
         case .outputActivity(let running):
             state.outputRunning = running

@@ -1905,67 +1905,74 @@ struct WeatherPage: View {
     let topBar: TopBarModel
 
     var body: some View {
-        if let weather = topBar.weather {
-            VStack(alignment: .leading, spacing: 8) {
-                let band = WeatherAgendaBarLayout.facts(
-                    place: topBar.weatherPlace,
-                    feels: topBar.temperature(weather.apparent),
-                    humidity: weather.humidity,
-                    windKilometersPerHour: weather.wind)
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 40))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(topBar.temperature(weather.temperature))  \(weather.phrase)")
-                            .font(TopBarStyle.label(18, .bold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
-                            .accessibilityLabel(forecastSpoken(weather))
-                        if let range = WeatherAgendaBarLayout.rangeLine(
-                            high: topBar.temperature(weather.high), low: topBar.temperature(weather.low)) {
-                            Text(range)
-                                .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+        Group {
+            if let weather = topBar.weather {
+                VStack(alignment: .leading, spacing: 8) {
+                    let band = WeatherAgendaBarLayout.facts(
+                        place: topBar.weatherPlace,
+                        feels: topBar.temperature(weather.apparent),
+                        humidity: weather.humidity,
+                        windKilometersPerHour: weather.wind)
+                    HStack(alignment: .center, spacing: 14) {
+                        Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 40))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(topBar.temperature(weather.temperature))  \(weather.phrase)")
+                                .font(TopBarStyle.label(18, .bold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
+                                .accessibilityLabel(forecastSpoken(weather))
+                            if let range = WeatherAgendaBarLayout.rangeLine(
+                                high: topBar.temperature(weather.high), low: topBar.temperature(weather.low)) {
+                                Text(range)
+                                    .font(TopBarStyle.label(11).monospacedDigit()).foregroundStyle(Theme.cloudSecondary)
+                            }
+                        }
+                        Spacer()
+                        hearForecast
+                        GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
+                    }
+                    if !band.isEmpty {
+                        WeatherFactBand(facts: band)
+                    }
+                    if let rain = weather.rainSoon() {
+                        Label("Rain likely around \(rain.time.formatted(ZeusDates.style.hour()))", systemImage: "umbrella.fill")
+                            .font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.sky)
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
+                            let hourOfDay = ZeusDates.calendar().component(.hour, from: hour.time)
+                            VStack(spacing: 4) {
+                                Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
+                                Image(systemName: WeatherAgendaBarLayout.hourSymbol(sky: hour.sky, hour: hourOfDay))
+                                    .symbolRenderingMode(.multicolor).font(.system(size: 15))
+                                    .accessibilityHidden(true)
+                                Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
                     }
-                    Spacer()
+                }
+            } else {
+                ZStack(alignment: .topTrailing) {
+                    VStack(spacing: 8) {
+                        if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
+                            AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
+                                         button: "Open Settings") { topBar.openSettings() }
+                        } else {
+                            AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
+                                         button: "Try again") { topBar.refreshWeather() }
+                        }
+                    }
                     hearForecast
-                    GlyphButton(symbol: "arrow.clockwise", size: 11, tint: Theme.cloudSecondary, label: "Refresh weather") { topBar.refreshWeather() }
-                }
-                if !band.isEmpty {
-                    WeatherFactBand(facts: band)
-                }
-                if let rain = weather.rainSoon() {
-                    Label("Rain likely around \(rain.time.formatted(ZeusDates.style.hour()))", systemImage: "umbrella.fill")
-                        .font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.sky)
-                }
-                HStack(spacing: 6) {
-                    ForEach(Array(weather.hours.prefix(HourStripAsk.shown).enumerated()), id: \.offset) { _, hour in
-                        let hourOfDay = ZeusDates.calendar().component(.hour, from: hour.time)
-                        VStack(spacing: 4) {
-                            Text(hour.time.formatted(ZeusDates.style.hour())).font(TopBarStyle.label(9.5).monospacedDigit()).foregroundStyle(Theme.cloudQuiet)
-                            Image(systemName: WeatherAgendaBarLayout.hourSymbol(sky: hour.sky, hour: hourOfDay))
-                                .symbolRenderingMode(.multicolor).font(.system(size: 15))
-                                .accessibilityHidden(true)
-                            Text(topBar.temperature(hour.temperature)).font(TopBarStyle.label(11, .semibold).monospacedDigit()).foregroundStyle(Theme.cloudPrimary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(TopBarStyle.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    }
+                        .padding(.top, 6)
+                        .padding(.trailing, 6)
                 }
             }
-        } else {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 8) {
-                    if topBar.weatherCity.trimmingCharacters(in: .whitespaces).isEmpty, !TimeZone.current.identifier.contains("/") {
-                        AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: "Type your city in Settings to see the weather.",
-                                     button: "Open Settings") { topBar.openSettings() }
-                    } else {
-                        AccessPrompt(symbol: "cloud.sun.fill", title: "Weather", detail: topBar.weatherError ?? "Loading the forecast for your city…",
-                                     button: "Try again") { topBar.refreshWeather() }
-                    }
-                }
-                hearForecast
-                    .padding(.top, 6)
-                    .padding(.trailing, 6)
+        }
+        .onAppear {
+            if topBar.weather == nil && !TopBarStyle.isSnapshot {
+                topBar.refreshWeather()
             }
         }
     }

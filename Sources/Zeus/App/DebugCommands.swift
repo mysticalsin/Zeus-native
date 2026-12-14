@@ -77,8 +77,9 @@ enum DebugCommands {
             Task {
                 do {
                     let samples = try AudioSamples.load(url)
-                    let router = TranscriptionRouter(engines: [ParakeetEngine(), ParakeetEngine(.parakeetUltra), WhisperKitEngine(),
-                                                               WhisperCppEngine(), AppleAnalyzerEngine(), AppleSpeechEngine(), FasterWhisperEngine()])
+                    let router = TranscriptionRouter(engines: [ParakeetEngine(), ParakeetEngine(.parakeetUltra),
+                                                               CohereLocalEngine(.cohereTranscribe2Nano), CohereLocalEngine(.cohereTranscribe2),
+                                                               WhisperKitEngine(), WhisperCppEngine(), AppleAnalyzerEngine(), AppleSpeechEngine(), FasterWhisperEngine()])
                     for (kind, state) in await router.availability().sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                         print("\(kind.rawValue): \(state)")
                     }

@@ -86,10 +86,10 @@ struct ElevenLabsVoice: Sendable {
         raw.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 
-    /// The voice picked or designed in Settings, read on each request so a new choice applies to the
-    /// next sentence without restarting. Nil when none was saved.
+    /// The voice picked or designed in Settings, read from the in-memory Keychain cache so a new choice
+    /// applies to the next sentence immediately without blocking the main actor on Keychain I/O.
     static func savedVoiceID() -> String? {
-        guard let raw = Keychain.fresh("elevenlabs.voice-id") else { return nil }
+        guard let raw = Keychain.get("elevenlabs.voice-id") else { return nil }
         let saved = sanitizedVoiceID(raw)
         return saved.isEmpty ? nil : saved
     }
@@ -142,7 +142,7 @@ struct ElevenLabsVoice: Sendable {
             var components = URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)/stream")
                 ?? URLComponents(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Self.defaultVoiceID)/stream")!
             components.queryItems = [URLQueryItem(name: "output_format", value: Self.pcmOutputFormat),
-                                     URLQueryItem(name: "optimize_streaming_latency", value: "3")]
+                                     URLQueryItem(name: "optimize_streaming_latency", value: "4")]
             let url = components.url ?? URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(Self.defaultVoiceID)/stream")!
             var request = URLRequest(url: url)
             request.httpMethod = "POST"

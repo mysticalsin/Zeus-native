@@ -70,6 +70,12 @@ final class LyricsStore {
         send(.load(enabled: isEnabled(), track: track, now: Date()))
     }
 
+    /// Retries unavailable lyrics immediately after wake or network recovery.
+    func retryIfUnavailable() {
+        guard isEnabled(), state == .unavailable, !TopBarStyle.isSnapshot else { return }
+        send(.connectivityRecovered(now: Date()))
+    }
+
     /// Runs the flow's decision for one event, shows its phase, then runs its effects.
     private func send(_ event: LyricsFlow.Event) {
         let effects = flow.reduce(event)

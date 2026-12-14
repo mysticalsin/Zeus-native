@@ -340,14 +340,25 @@ struct VisualizeStageView: View {
                 .overlay(color(theme.contourEdge, alpha: 0.2))
 
             if !scene.header.controls.isEmpty {
-                dockIconButton(
-                    symbol: "slider.horizontal.3",
-                    label: "Tune parameters",
-                    active: presenter.showTuneDrawer,
-                    theme: theme
-                ) {
+                Button {
                     presenter.showTuneDrawer.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Tune")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(presenter.showTuneDrawer ? Color.white : color(theme.inkPrimary))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(presenter.showTuneDrawer ? color(VisualizeTone.orange.rgb) : color(theme.contourEdge, alpha: 0.10))
+                    )
                 }
+                .buttonStyle(.plain)
+                .help("Tune live simulation parameters")
+                .accessibilityLabel("Tune parameters")
             }
 
             dockIconButton(

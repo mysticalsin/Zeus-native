@@ -133,6 +133,7 @@ import Testing
     @Test func silenceWindowIsNinetySeconds() {
         #expect(WakeConversationTiming.silenceAfterSpeech == 90)
         #expect(WakeConversationTiming.silenceWhenEmpty == 90)
+        #expect(WakeConversationTiming.endOfUtteranceSilenceMs == 650)
     }
 
     @Test func podcastFixturesNeverTriggerWake() {

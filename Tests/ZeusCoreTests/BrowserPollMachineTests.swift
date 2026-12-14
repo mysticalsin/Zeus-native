@@ -205,6 +205,13 @@ import Testing
         #expect(step(BrowserPollState(), .screensWoke).1.isEmpty)
     }
 
+    @Test func wakingAfterPriorDisconnectStillResumesReconnectionProbe() {
+        let disconnected = run([.settingOn, .chromeLaunched, .notConnected, .screensSlept]).state
+        let woke = step(disconnected, .screensWoke)
+        #expect(woke.1 == [.schedule(1)])
+        #expect(step(woke.0, .tick(playing)).1 == [.pingNow])
+    }
+
     // MARK: Command results
 
     @Test func aStaleTargetDropsTheItemWithNoRetry() {
