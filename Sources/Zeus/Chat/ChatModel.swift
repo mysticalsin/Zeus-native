@@ -169,7 +169,7 @@ final class ChatModel {
         if let id = sendingID {
             mutate(id) { conversation in
                 if let last = conversation.messages.last, last.role == .assistant,
-                   last.text.isEmpty || (last.engine == "visualize" && last.text.hasPrefix("Opening ")) {
+                   last.text.isEmpty || (last.engine == "visualize" && (last.text.hasPrefix("Opening ") || last.text.hasPrefix("Refining "))) {
                     conversation.update(last.id, text: "Stopped.")
                 }
             }
@@ -187,21 +187,39 @@ final class ChatModel {
     func visualizeDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
-        visualize(topic: text)
+        let refining = VisualizeRouter.shouldRefineActiveScene(
+            text, hasActiveScene: VisualizePresenter.shared.isVisible
+        )
+        visualize(topic: text, refining: refining)
     }
 
-    func visualize(topic: String) {
+    func visualize(topic: String, refining: Bool = false) {
         let text = topic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         var conversation = current
+        let priorHistory = Array(conversation.exchanges().suffix(4))
+        let activeSceneSummary: String? = (refining && VisualizePresenter.shared.isVisible)
+            ? VisualizePresenter.shared.director.scene.contextSummary(stepIndex: VisualizePresenter.shared.director.stepIndex)
+            : nil
+        let engineOverride: String? = (refining && VisualizePresenter.shared.isVisible)
+            ? VisualizeRouter.refinementEngineOverride(for: text, activeEngine: VisualizePresenter.shared.director.scene.header.engine)
+            : nil
+
         let userMessage = ChatMessage(role: .user, text: text)
-        let route = VisualizeRouter.route(text)
+        let route = VisualizeRouter.route(text, override: engineOverride)
         let reply = ChatMessage(
             role: .assistant,
-            text: "Opening \(route.engine.displayName)...",
+            text: refining ? "Refining \(route.engine.displayName)..." : "Opening \(route.engine.displayName)...",
             engine: "visualize",
             engineReason: route.engine.displayName
         )
+        let wantsScreen = attachScreen
+            || (FeatureSettings.talkSeeScreen() && (
+                VisualizeRouter.isScreenConceptExplainAsk(text)
+                || ScreenAwareness.isScreenQuestion(text)
+            ))
+        let screenPermitted = CGPreflightScreenCaptureAccess()
+
         conversation.append(userMessage)
         conversation.append(reply)
         upsert(conversation)
@@ -213,18 +231,79 @@ final class ChatModel {
         sendingID = conversation.id
         let id = conversation.id
         let taskKind = RouterTask.classify(text)
-        let candidates = RouterSettings.shared.brainEngineCandidates(
+        var candidates = RouterSettings.shared.brainEngineCandidates(
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
             claude: brain,
             preferAppClaude: true
         )
+        let keepsLocal = taskKind == .privateLocal
+            || RouterSettings.shared.choices[taskKind] == .engine(.ollama)
+            || (!candidates.isEmpty && candidates.allSatisfy { RouterSettings.isLocalEngine($0.engine) })
+        if wantsScreen, screenPermitted, !keepsLocal, !candidates.contains(where: { $0.provider.capabilities.contains(.images) }) {
+            if let fallback = candidates.first?.provider ?? brain {
+                let upgraded = Self.preferredSightedChatProvider(fallback: fallback, appClaude: brain)
+                if upgraded.provider.capabilities.contains(.images) {
+                    let engineID: BrainEngineID = switch upgraded.engine {
+                    case "anthropic-api": .anthropicAPI
+                    case "openai": .openAIAPI
+                    default: .claude
+                    }
+                    candidates.insert((engine: engineID, id: upgraded.engine ?? "sighted", provider: upgraded.provider), at: 0)
+                }
+            }
+        }
+        let allowScreenCapture = wantsScreen
+            && screenPermitted
+            && (!keepsLocal || candidates.contains(where: { $0.provider.capabilities.contains(.images) }))
+
+        let frontName = NSWorkspace.shared.frontmostApplication?.localizedName
+        let externalApp: String?
+        if let frontName, !frontName.isEmpty, !frontName.localizedCaseInsensitiveContains("Zeus") {
+            externalApp = frontName
+        } else {
+            externalApp = lastExternalAppName
+        }
+        let windowContext = Self.chatContext(externalApp: externalApp)
+        let appCandidates = candidates
+
         sendTask = Task { [weak self] in
+            var shots: [ScreenShot] = []
+            if allowScreenCapture {
+                let outcome = await ScreenCapture.captureAllDetailed()
+                guard !Task.isCancelled, self?.turn == turnID else { return }
+                shots = Array(outcome.shots.prefix(1))
+            }
+            let activeTab: TabContext?
+            if wantsScreen, externalApp?.localizedCaseInsensitiveContains("Chrome") == true {
+                activeTab = await ChromeBridge.activeTab(elements: false)
+                guard !Task.isCancelled, self?.turn == turnID else { return }
+            } else {
+                activeTab = nil
+            }
+            let context = VisualizeContext(
+                appName: externalApp,
+                windowContext: windowContext,
+                activeTabTitle: activeTab?.title,
+                activeTabURL: activeTab?.url,
+                activeTabSelection: activeTab?.selection,
+                activeTabExcerpt: activeTab?.extract ?? activeTab?.text,
+                recentExchanges: priorHistory.suffix(3).map {
+                    VisualizeContext.ExchangeSnippet(user: $0.user, assistant: $0.assistant)
+                },
+                activeSceneSummary: activeSceneSummary,
+                hasScreenshot: !shots.isEmpty,
+                screenReferenced: wantsScreen
+            )
             let result = await VisualizePresenter.shared.presentLive(
                 topic: text,
-                candidates: candidates,
+                overrideEngine: engineOverride,
+                candidates: appCandidates,
                 speaker: nil,
-                speak: false
+                speak: false,
+                context: context,
+                screenshots: shots,
+                history: priorHistory
             )
             guard let self, self.turn == turnID else { return }
             let summary: String
@@ -283,6 +362,14 @@ final class ChatModel {
             case .pass:
                 break
             }
+        }
+        let refiningVisualize = VisualizeRouter.shouldRefineActiveScene(
+            text, hasActiveScene: VisualizePresenter.shared.isVisible
+        )
+        let canSeeScreenForExplain = (attachScreen || FeatureSettings.talkSeeScreen()) && CGPreflightScreenCaptureAccess()
+        if refiningVisualize || VisualizeRouter.shouldTriggerVisualize(text, allowScreenConceptExplain: canSeeScreenForExplain) {
+            visualize(topic: text, refining: refiningVisualize)
+            return
         }
         let taskKind = RouterTask.classify(text)
         let wantsScreen = attachScreen

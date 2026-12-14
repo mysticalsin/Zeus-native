@@ -15,6 +15,7 @@ final class VisualizeSCNHostView: SCNView {
         let focus: Double
         let accent: Double
         let theme: VisualizeTheme
+        let selected: Bool
     }
 
     private let sceneRoot = SCNScene()
@@ -40,9 +41,12 @@ final class VisualizeSCNHostView: SCNView {
     private var targetPitch: Double = 0.34
     private var targetDistance: Double = 9.5
     private var userOrbitOverride = false
+    private var mouseDownPoint: NSPoint?
     private var lastDragPoint: NSPoint?
+    private var didDragSinceMouseDown = false
 
     var onUserInteract: (() -> Void)?
+    var onSelectPart: ((String?) -> Void)?
     var onProjectedAnchors: (([String: VisualizePoint2D]) -> Void)?
 
     /// Prevent AppKit's `isMovableByWindowBackground` from hijacking 3D orbit drags.
@@ -142,7 +146,8 @@ final class VisualizeSCNHostView: SCNView {
         sceneEpoch: Int,
         cameraRevision: Int,
         isPlaying playing: Bool,
-        dt: Double
+        dt: Double,
+        selectedPartID: String? = nil
     ) {
         guard !isDisposed else { return }
         let clampedDT = min(0.1, max(0.0, dt.isFinite ? dt : 0))
@@ -241,15 +246,18 @@ final class VisualizeSCNHostView: SCNView {
                     reducedMotion: frame.reducedMotion
                 )
             } else {
-                let focusKey = FocusKey(focus: state.focusWeight, accent: state.accentWeight, theme: theme)
+                let isSelected = (selectedPartID == spec.id)
+                let effFocus = isSelected ? 1.0 : state.focusWeight
+                let effAccent = isSelected ? 1.0 : state.accentWeight
+                let focusKey = FocusKey(focus: effFocus, accent: effAccent, theme: theme, selected: isSelected)
                 if lastFocusApplied[spec.id] != focusKey {
                     lastFocusApplied[spec.id] = focusKey
                     VisualizeCADGeometry.applyFocusStyling(
                         to: node,
                         spec: spec,
                         theme: theme,
-                        focusWeight: state.focusWeight,
-                        accentWeight: state.accentWeight
+                        focusWeight: effFocus,
+                        accentWeight: effAccent
                     )
                 }
             }
@@ -261,12 +269,40 @@ final class VisualizeSCNHostView: SCNView {
 
     var mountedPartCount: Int { mountedNodes.count }
 
+    /// Resolves any SceneKit child node from a 3D hitTest back up to its owning mounted `VisualizePartSpec.id`.
+    func partID(forHitNode node: SCNNode?) -> String? {
+        var cursor = node
+        while let current = cursor {
+            if let name = current.name, mountedNodes[name] === current {
+                return name
+            }
+            cursor = current.parent
+        }
+        return nil
+    }
+
+    /// Selects the closest solid CAD part from an ordered list of hit nodes, falling back to a volumetric
+    /// envelope (such as `airVolume` or `jetPlume`) only when no solid structural part lies beneath the click.
+    func preferredPartID(forHitNodes nodes: [SCNNode]) -> String? {
+        var firstVolumetric: String?
+        for hitNode in nodes {
+            guard let id = partID(forHitNode: hitNode) else { continue }
+            if mountedSpecs[id]?.kind.isVolumetric == true {
+                if firstVolumetric == nil { firstVolumetric = id }
+            } else {
+                return id
+            }
+        }
+        return firstVolumetric
+    }
+
     func dispose() {
         guard !isDisposed else { return }
         isDisposed = true
         isPlaying = false
         rendersContinuously = false
         onUserInteract = nil
+        onSelectPart = nil
         onProjectedAnchors = nil
         for node in mountedNodes.values {
             node.enumerateHierarchy { child, _ in
@@ -398,15 +434,23 @@ final class VisualizeSCNHostView: SCNView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        lastDragPoint = convert(event.locationInWindow, from: nil)
-        userOrbitOverride = true
-        onUserInteract?()
+        let pt = convert(event.locationInWindow, from: nil)
+        mouseDownPoint = pt
+        lastDragPoint = pt
+        didDragSinceMouseDown = false
     }
 
     override func mouseDragged(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
         defer { lastDragPoint = pt }
         guard let prev = lastDragPoint else { return }
+        if !didDragSinceMouseDown, let down = mouseDownPoint {
+            let dist = hypot(Double(pt.x - down.x), Double(pt.y - down.y))
+            if dist < 3.5 { return }
+            didDragSinceMouseDown = true
+            userOrbitOverride = true
+            onUserInteract?()
+        }
         let dx = Double(pt.x - prev.x)
         let dy = Double(pt.y - prev.y)
         camYaw -= dx * 0.009
@@ -417,7 +461,19 @@ final class VisualizeSCNHostView: SCNView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        let hadDown = (mouseDownPoint != nil)
+        let wasDrag = didDragSinceMouseDown
+        mouseDownPoint = nil
         lastDragPoint = nil
+        didDragSinceMouseDown = false
+        guard hadDown, !wasDrag, !isDisposed else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        let hits = hitTest(pt, options: [
+            .searchMode: SCNHitTestSearchMode.all.rawValue,
+            .ignoreHiddenNodes: true,
+        ])
+        let matchedID = preferredPartID(forHitNodes: hits.map(\.node))
+        onSelectPart?(matchedID)
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -441,21 +497,43 @@ struct VisualizeEngineAView: NSViewRepresentable {
     let cameraRevision: Int
     let isPlaying: Bool
     let dt: Double
+    let selectedPartID: String?
     let onUserInteract: () -> Void
+    let onSelectPart: (String?) -> Void
     let onProjectedAnchors: ([String: VisualizePoint2D]) -> Void
 
     func makeNSView(context: Context) -> VisualizeSCNHostView {
         let view = VisualizeSCNHostView(frame: .zero)
         view.onUserInteract = onUserInteract
+        view.onSelectPart = onSelectPart
         view.onProjectedAnchors = onProjectedAnchors
-        view.sync(scene: scene, frame: frame, theme: theme, sceneEpoch: sceneEpoch, cameraRevision: cameraRevision, isPlaying: isPlaying, dt: dt)
+        view.sync(
+            scene: scene,
+            frame: frame,
+            theme: theme,
+            sceneEpoch: sceneEpoch,
+            cameraRevision: cameraRevision,
+            isPlaying: isPlaying,
+            dt: dt,
+            selectedPartID: selectedPartID
+        )
         return view
     }
 
     func updateNSView(_ nsView: VisualizeSCNHostView, context: Context) {
         nsView.onUserInteract = onUserInteract
+        nsView.onSelectPart = onSelectPart
         nsView.onProjectedAnchors = onProjectedAnchors
-        nsView.sync(scene: scene, frame: frame, theme: theme, sceneEpoch: sceneEpoch, cameraRevision: cameraRevision, isPlaying: isPlaying, dt: dt)
+        nsView.sync(
+            scene: scene,
+            frame: frame,
+            theme: theme,
+            sceneEpoch: sceneEpoch,
+            cameraRevision: cameraRevision,
+            isPlaying: isPlaying,
+            dt: dt,
+            selectedPartID: selectedPartID
+        )
     }
 
     static func dismantleNSView(_ nsView: VisualizeSCNHostView, coordinator: ()) {

@@ -1076,6 +1076,10 @@ final class VoiceTurnController {
             || VoiceVisualExplainRouter.handles(transcript)
             || VisualizeRouter.isExplicitVisualizeAsk(transcript)
             || VisualizeRouter.isMechanismHowIsAsk(transcript)
+            || VisualizeRouter.shouldTriggerVisualize(transcript, allowScreenConceptExplain: true)
+            || VisualizeRouter.shouldRefineActiveScene(
+                transcript, hasActiveScene: VisualizePresenter.shared.isVisible
+            )
             || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript)
             || WhiteboardExplainProtocol.shouldContinueVisualExplain(
                 transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
@@ -1090,7 +1094,13 @@ final class VoiceTurnController {
                                  deep: deep, speak: speak, awaitActions: awaitActions, replay: replay,
                                  pageText: !InstantTable.allowsScreenshots(route))
         }
-        if let handled = await understand(transcript, finalAt: finalAt, speak: speak) { return handled }
+        if let handled = await understand(
+            transcript,
+            finalAt: finalAt,
+            speak: speak,
+            preloadedScreenshots: loadCaptures ? [] : screenshots,
+            preloadedTab: loadCaptures ? nil : activeTab
+        ) { return handled }
         let wantsScreenContext = seeScreenConsent()
             || drawConsent()
             || ScreenAwareness.isScreenQuestion(transcript)
@@ -1269,7 +1279,13 @@ final class VoiceTurnController {
 
     /// Everything answered without the LLM, in order: local rules (`FastIntent`), the to-do and
     /// brief phrases (`LocalTurns`), then the decision engine (Jev). nil means "LLM".
-    private func understand(_ transcript: String, finalAt: ContinuousClock.Instant, speak: Bool) async -> TurnResult? {
+    private func understand(
+        _ transcript: String,
+        finalAt: ContinuousClock.Instant,
+        speak: Bool,
+        preloadedScreenshots: [ScreenShot] = [],
+        preloadedTab: TabContext? = nil
+    ) async -> TurnResult? {
         if let command = FocusSessionAsk.command(in: transcript) {
             if CLIAccess.turnRestricted { return refuseRestricted(speak: speak) }
             let result = performFocus(command, speak: speak)
@@ -1376,15 +1392,28 @@ final class VoiceTurnController {
         let continuingWhiteboard = WhiteboardExplainProtocol.shouldContinueVisualExplain(
             transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
         )
+        let refiningVisualize = !continuingWhiteboard
+            && VisualizeRouter.shouldRefineActiveScene(
+                transcript, hasActiveScene: VisualizePresenter.shared.isVisible
+            )
+        let screenConceptVisualize = VisualizeRouter.isScreenConceptExplainAsk(transcript)
         let wantsVisualizeStudio = !continuingWhiteboard
             && !VisualizeRouter.prefersDesktopWhiteboard(transcript)
-            && !ScreenAwareness.isScreenQuestion(transcript)
-            && !WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk(transcript)
-            && (VisualizeRouter.isExplicitVisualizeAsk(transcript)
-                || VisualizeRouter.isMechanismHowIsAsk(transcript)
-                || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript))
+            && (refiningVisualize
+                || screenConceptVisualize
+                || (!ScreenAwareness.isScreenQuestion(transcript)
+                    && !WhiteboardExplainProtocol.isLiveScreenOrWalkthroughAsk(transcript)
+                    && (VisualizeRouter.shouldTriggerVisualize(transcript, allowScreenConceptExplain: false)
+                        || WhiteboardExplainProtocol.shouldUseVisualExplain(transcript))))
         if wantsVisualizeStudio {
-            if let studio = await runVisualizeStudioTurn(transcript: transcript, speak: speak) {
+            if let studio = await runVisualizeStudioTurn(
+                transcript: transcript,
+                speak: speak,
+                refining: refiningVisualize,
+                wantsScreenCapture: screenConceptVisualize,
+                preloadedScreenshots: preloadedScreenshots,
+                preloadedTab: preloadedTab
+            ) {
                 return studio
             }
         }
@@ -2008,9 +2037,73 @@ final class VoiceTurnController {
     /// Launches Zeus's native Visualize Studio (Metal 3D CAD Engine A or 120Hz 2D Tactile Engine C)
     /// for conceptual, physical, or algorithmic explanations, streaming NDJSON live in under one second
     /// (or opening instant flagship parametric models in < 15 ms) while synchronizing speech with `Speaker`.
-    private func runVisualizeStudioTurn(transcript: String, speak: Bool) async -> TurnResult? {
+    private func runVisualizeStudioTurn(
+        transcript: String,
+        speak: Bool,
+        refining: Bool = false,
+        wantsScreenCapture: Bool = false,
+        preloadedScreenshots: [ScreenShot] = [],
+        preloadedTab: TabContext? = nil
+    ) async -> TurnResult? {
         guard !TopBarStyle.isSnapshot else { return nil }
+        let activeSceneSummary: String? = (refining && VisualizePresenter.shared.isVisible)
+            ? VisualizePresenter.shared.director.scene.contextSummary(stepIndex: VisualizePresenter.shared.director.stepIndex)
+            : nil
+        let engineOverride: String? = (refining && VisualizePresenter.shared.isVisible)
+            ? VisualizeRouter.refinementEngineOverride(
+                for: transcript,
+                activeEngine: VisualizePresenter.shared.director.scene.header.engine
+            )
+            : nil
+
         let taskKind = RouterTask.classify(transcript)
+        let restricted = CLIAccess.turnRestricted
+        let referencesScreen = wantsScreenCapture || ScreenAwareness.isScreenQuestion(transcript)
+
+        var visualShots: [ScreenShot] = []
+        if !restricted, referencesScreen, seeScreenConsent(), screenPermission() {
+            if let captured = await screenshotsTask?.value, !captured.isEmpty {
+                visualShots = Array(captured.prefix(1))
+            } else if !preloadedScreenshots.isEmpty {
+                visualShots = Array(preloadedScreenshots.prefix(1))
+            }
+        }
+        var activeTab: TabContext?
+        if !restricted, referencesScreen {
+            if let tab = await tabTask?.value {
+                activeTab = chrome.prepare(tab)
+            } else if let preloadedTab {
+                activeTab = chrome.prepare(preloadedTab)
+            }
+        }
+
+        // If the user explicitly asked to explain something on their screen, never hallucinate a diagram
+        // when screen access/consent is off or no screen/tab data arrived: fall through to ScreenSightNotice.
+        if wantsScreenCapture && visualShots.isEmpty && activeTab == nil {
+            return nil
+        }
+
+        let frontApp = NSWorkspace.shared.frontmostApplication?.localizedName
+        let externalApp: String? = (!restricted && frontApp?.isEmpty == false && frontApp?.localizedCaseInsensitiveContains("Zeus") == false)
+            ? frontApp
+            : nil
+        let windowContext = restricted ? nil : Self.context(controls: false)
+        let recentHistory = Array(history.suffix(3))
+        let context = VisualizeContext(
+            appName: externalApp,
+            windowContext: windowContext,
+            activeTabTitle: activeTab?.title,
+            activeTabURL: activeTab?.url,
+            activeTabSelection: activeTab?.selection,
+            activeTabExcerpt: activeTab?.extract ?? activeTab?.text,
+            recentExchanges: recentHistory.map {
+                VisualizeContext.ExchangeSnippet(user: $0.user, assistant: $0.assistant)
+            },
+            activeSceneSummary: activeSceneSummary,
+            hasScreenshot: !visualShots.isEmpty,
+            screenReferenced: referencesScreen
+        )
+
         let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
             task: taskKind,
             hasAnthropicKey: AnthropicAPIProvider.hasKey,
@@ -2023,10 +2116,17 @@ final class VoiceTurnController {
 
         let result = await VisualizePresenter.shared.presentLive(
             topic: transcript,
+            overrideEngine: engineOverride,
             candidates: candidates,
             speaker: speaker,
-            speak: speaksNow
+            speak: speaksNow,
+            context: context,
+            screenshots: visualShots,
+            history: recentHistory
         )
+        if result.superseded {
+            return TurnResult(cancelled: true)
+        }
         guard !Task.isCancelled else {
             VisualizePresenter.shared.stop(hide: false)
             buddy.idle()
@@ -2034,7 +2134,7 @@ final class VoiceTurnController {
         }
         let spoken = result.spoken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !spoken.isEmpty else { return nil }
-        VoiceLog.log("route", "visualize engine=\(result.engine.rawValue) steps=\(result.stepCount) builtin=\(result.usedBuiltin)")
+        VoiceLog.log("route", "visualize engine=\(result.engine.rawValue) steps=\(result.stepCount) builtin=\(result.usedBuiltin) refined=\(refining) shots=\(visualShots.count)")
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
         remember(transcript, spoken)

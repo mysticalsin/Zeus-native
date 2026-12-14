@@ -78,25 +78,37 @@ struct VisualizeEngineCView: View {
                    let elem = frame.elementStates.first(where: { $0.id == id }) {
                     let layout = StageLayout(viewport: viewport)
                     let rect = layout.rect(x: elem.x, y: elem.y, width: elem.width, height: elem.height)
-                    let pillX = min(max(120, rect.midX), max(120, viewport.width - 120))
-                    let pillY = max(72, rect.minY - 18)
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(color((elem.accent ?? .orange).rgb))
-                            .frame(width: 6, height: 6)
-                        Text(detail)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(color(theme.inkPrimary))
-                            .lineLimit(1)
+                    let hasNotes = (elem.detail?.isEmpty == false)
+                    let halfW: CGFloat = hasNotes ? 168 : 120
+                    let pillX = min(max(halfW + 12, rect.midX), max(halfW + 12, viewport.width - halfW - 12))
+                    let pillY = max(hasNotes ? 96 : 72, rect.minY - (hasNotes ? 34 : 18))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(color((elem.accent ?? .orange).rgb))
+                                .frame(width: 6, height: 6)
+                            Text(detail)
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(color(theme.inkPrimary))
+                                .lineLimit(1)
+                        }
+                        if let note = elem.detail, !note.isEmpty {
+                            Text(note)
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(color(theme.inkSecondary))
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .frame(maxWidth: hasNotes ? 320 : 240, alignment: .leading)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, hasNotes ? 8 : 5)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(theme == .light ? Color(.sRGB, red: 0.99, green: 0.99, blue: 0.97, opacity: 0.95) : Color(.sRGB, red: 0.12, green: 0.14, blue: 0.19, opacity: 0.95))
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(theme == .light ? Color(.sRGB, red: 0.99, green: 0.99, blue: 0.97, opacity: 0.96) : Color(.sRGB, red: 0.12, green: 0.14, blue: 0.19, opacity: 0.96))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(color((elem.accent ?? .orange).rgb, alpha: 0.55), lineWidth: 1)
                     )
                     .position(x: pillX, y: pillY)

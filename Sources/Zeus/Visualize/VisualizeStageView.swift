@@ -10,6 +10,8 @@ struct VisualizeStageView: View {
     let presenter: VisualizePresenter
 
     @State private var projected3DAnchors: [String: VisualizePoint2D] = [:]
+    @State private var refineDraft: String = ""
+    @FocusState private var refineFocused: Bool
 
     var body: some View {
         DisplaySynchronizedView(paused: !presenter.shouldTick, preferredFramesPerSecond: 120) { tick in
@@ -43,7 +45,9 @@ struct VisualizeStageView: View {
                                 cameraRevision: presenter.director.cameraRevision,
                                 isPlaying: presenter.director.isPlaying,
                                 dt: dt,
+                                selectedPartID: presenter.selectedPartID,
                                 onUserInteract: { presenter.handleUserStageInteraction() },
+                                onSelectPart: { presenter.selectPart($0) },
                                 onProjectedAnchors: { next in
                                     updateAnchorsIfNeeded(next)
                                 }
@@ -84,7 +88,27 @@ struct VisualizeStageView: View {
                         .padding(.horizontal, 18)
                         .padding(.top, 16)
 
+                        if scene.header.engine == .engineA,
+                           let selectedID = presenter.selectedPartID,
+                           frame.partStates[selectedID]?.visible != false,
+                           let part = scene.parts.first(where: { $0.id == selectedID }) {
+                            HStack {
+                                partInspectorCard(part: part, theme: theme)
+                                Spacer(minLength: 16)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 10)
+                            .transition(Motion.reduced ? .opacity : .opacity.combined(with: .offset(y: -6)))
+                        }
+
                         Spacer(minLength: 12)
+
+                        if presenter.showRefineBar {
+                            refineBar(theme: theme)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 10)
+                                .transition(Motion.reduced ? .opacity : .opacity.combined(with: .offset(y: 8)))
+                        }
 
                         if presenter.showTuneDrawer && !scene.header.controls.isEmpty {
                             tuneDrawer(controls: scene.header.controls, theme: theme)
@@ -107,6 +131,14 @@ struct VisualizeStageView: View {
                 .onChange(of: tick.date) { _, newDate in
                     presenter.commitTick(at: newDate)
                 }
+                .onChange(of: presenter.showRefineBar) { _, isOpen in
+                    if isOpen {
+                        presenter.focusStageForInput()
+                        refineFocused = true
+                    } else {
+                        refineFocused = false
+                    }
+                }
             }
             .background(color(theme.backdrop))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -115,6 +147,8 @@ struct VisualizeStageView: View {
                     .strokeBorder(color(theme.contourEdge, alpha: 0.16), lineWidth: 1)
             )
             .animation(Motion.reducible(.easeOut(duration: Motion.feedbackDuration)), value: presenter.showTuneDrawer)
+            .animation(Motion.reducible(.easeOut(duration: Motion.feedbackDuration)), value: presenter.showRefineBar)
+            .animation(Motion.reducible(.easeOut(duration: Motion.feedbackDuration)), value: presenter.selectedPartID)
             .animation(Motion.reducible(.easeOut(duration: Motion.feedbackDuration)), value: presenter.director.stepIndex)
             .animation(Motion.reducible(.easeOut(duration: Motion.feedbackDuration)), value: presenter.director.theme)
         }
@@ -137,6 +171,20 @@ struct VisualizeStageView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(color(VisualizeTone.orange.rgb, alpha: 0.14), in: Capsule())
+
+                    if let badge = presenter.contextBadge, !badge.isEmpty {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(badge)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(color(VisualizeTone.cobalt.rgb))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(color(VisualizeTone.cobalt.rgb, alpha: 0.14), in: Capsule())
+                    }
 
                     if presenter.isStreaming {
                         HStack(spacing: 4) {
@@ -167,6 +215,130 @@ struct VisualizeStageView: View {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(color(theme.contourEdge, alpha: 0.14), lineWidth: 1)
         )
+    }
+
+    // MARK: - 3D Part Inspector Card (Click any 3D Part)
+
+    private func partInspectorCard(part: VisualizePartSpec, theme: VisualizeTheme) -> some View {
+        let accent = part.accent ?? .orange
+        let title = (part.label?.isEmpty == false) ? part.label! : part.id
+        let fallbackNote = "Component (\(part.kind.rawValue), \(part.finish.rawValue) finish)"
+            + (part.parent.map { " mounted to \($0)." } ?? ".")
+        let bodyText = (part.detail?.isEmpty == false) ? part.detail! : fallbackNote
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(color(accent.rgb))
+                    .frame(width: 7, height: 7)
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(color(theme.inkPrimary))
+                    .lineLimit(1)
+                Text(part.kind.rawValue)
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(color(theme.inkSecondary))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(color(theme.contourEdge, alpha: 0.08), in: Capsule())
+                Spacer(minLength: 6)
+                Button {
+                    presenter.selectPart(nil)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(color(theme.inkSecondary))
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss part inspector")
+            }
+
+            Text(bodyText)
+                .font(.system(size: 11.5, weight: .regular))
+                .foregroundStyle(color(theme.inkSecondary))
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: 340, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(hudSurface(theme: theme), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(color(accent.rgb, alpha: 0.45), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(title) part details")
+    }
+
+    // MARK: - Inline Context-Aware Refinement Bar
+
+    private func refineBar(theme: VisualizeTheme) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(color(VisualizeTone.cobalt.rgb))
+
+            TextField("Refine render (e.g. show stall mode, add pressure slider, adapt to Swift)...", text: $refineDraft)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(color(theme.inkPrimary))
+                .focused($refineFocused)
+                .onSubmit {
+                    submitRefine()
+                }
+                .accessibilityLabel("Refine visualization prompt")
+
+            Button {
+                submitRefine()
+            } label: {
+                Text("Update")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(
+                            refineDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? color(theme.contourEdge, alpha: 0.25)
+                                : color(VisualizeTone.cobalt.rgb)
+                        )
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(refineDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || presenter.isStreaming)
+            .accessibilityLabel("Apply refinement")
+
+            Button {
+                presenter.showRefineBar = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(color(theme.inkSecondary))
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.escape, modifiers: [])
+            .accessibilityLabel("Dismiss refine bar")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 580)
+        .background(hudSurface(theme: theme), in: Capsule())
+        .overlay(
+            Capsule().strokeBorder(color(VisualizeTone.cobalt.rgb, alpha: 0.4), lineWidth: 1)
+        )
+    }
+
+    private func submitRefine() {
+        let query = refineDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, !presenter.isStreaming else { return }
+        refineDraft = ""
+        presenter.showRefineBar = false
+        Task { @MainActor in
+            _ = await presenter.refine(prompt: query)
+        }
     }
 
     // MARK: - Top-Right Monospace Telemetry HUD
@@ -263,11 +435,12 @@ struct VisualizeStageView: View {
     // MARK: - Compact Bottom Pill Dock
 
     private func bottomPillDock(scene: VisualizeScene, frame: VisualizeEvaluatedFrame, theme: VisualizeTheme) -> some View {
-        HStack(spacing: 8) {
+        let shortcutsActive = !presenter.showRefineBar
+        return HStack(spacing: 8) {
             dockIconButton(symbol: "chevron.left", label: "Previous step", theme: theme) {
                 presenter.previousStep()
             }
-            .keyboardShortcut(.leftArrow, modifiers: [])
+            .stageShortcut(.leftArrow, active: shortcutsActive)
 
             dockIconButton(
                 symbol: presenter.director.isPlaying ? "pause.fill" : "play.fill",
@@ -277,7 +450,7 @@ struct VisualizeStageView: View {
             ) {
                 presenter.togglePlay()
             }
-            .keyboardShortcut(.space, modifiers: [])
+            .stageShortcut(.space, active: shortcutsActive)
 
             if !scene.steps.isEmpty {
                 HStack(spacing: 5) {
@@ -305,7 +478,7 @@ struct VisualizeStageView: View {
             dockIconButton(symbol: "chevron.right", label: "Next step", theme: theme) {
                 presenter.nextStep()
             }
-            .keyboardShortcut(.rightArrow, modifiers: [])
+            .stageShortcut(.rightArrow, active: shortcutsActive)
 
             if scene.header.variants.count > 1 {
                 Divider()
@@ -361,6 +534,26 @@ struct VisualizeStageView: View {
                 .accessibilityLabel("Tune parameters")
             }
 
+            Button {
+                presenter.showRefineBar.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Refine")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(presenter.showRefineBar ? Color.white : color(theme.inkPrimary))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule().fill(presenter.showRefineBar ? color(VisualizeTone.cobalt.rgb) : color(theme.contourEdge, alpha: 0.10))
+                )
+            }
+            .buttonStyle(.plain)
+            .help("Refine or adapt this visualization live")
+            .accessibilityLabel("Refine visualization")
+
             dockIconButton(
                 symbol: presenter.director.showLabels ? "tag.fill" : "tag",
                 label: presenter.director.showLabels ? "Hide labels" : "Show labels",
@@ -369,7 +562,7 @@ struct VisualizeStageView: View {
             ) {
                 presenter.toggleLabels()
             }
-            .keyboardShortcut("l", modifiers: [])
+            .stageShortcut("l", active: shortcutsActive)
 
             dockIconButton(
                 symbol: theme == .light ? "moon.fill" : "sun.max.fill",
@@ -383,13 +576,13 @@ struct VisualizeStageView: View {
                 dockIconButton(symbol: "arrow.counterclockwise", label: "Reset 3D camera", theme: theme) {
                     presenter.resetView()
                 }
-                .keyboardShortcut("r", modifiers: [])
+                .stageShortcut("r", active: shortcutsActive)
             }
 
             dockIconButton(symbol: "xmark", label: "Close Visualize studio", theme: theme) {
                 presenter.close()
             }
-            .keyboardShortcut(.escape, modifiers: [])
+            .stageShortcut(.escape, active: shortcutsActive)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -440,6 +633,12 @@ struct VisualizeStageView: View {
         Task { @MainActor in
             projected3DAnchors = next
         }
+    }
+}
+
+private extension View {
+    func stageShortcut(_ key: KeyEquivalent, active: Bool) -> some View {
+        self.keyboardShortcut(active ? KeyboardShortcut(key, modifiers: []) : nil)
     }
 }
 

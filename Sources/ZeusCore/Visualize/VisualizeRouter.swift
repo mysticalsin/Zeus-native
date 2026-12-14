@@ -20,8 +20,8 @@ public enum VisualizeEngineKind: String, Codable, Equatable, Sendable {
 
     public var interactionHint: String {
         switch self {
-        case .engineA: "Drag to orbit, scroll to zoom"
-        case .engineC: "Step through or tune controls"
+        case .engineA: "Drag to orbit, click parts to inspect, scroll to zoom"
+        case .engineC: "Click elements to inspect, step through or tune controls"
         }
     }
 }
@@ -180,7 +180,7 @@ public enum VisualizeRouter {
     /// Returns true when the user explicitly asked for the hand-drawn desktop whiteboard overlay
     /// rather than the interactive Visualize Studio stage.
     public static func prefersDesktopWhiteboard(_ transcript: String) -> Bool {
-        let lower = transcript.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = stripPoliteLead(transcript)
         let whiteboardPrefixes = [
             "whiteboard ", "sketch ", "hand draw ", "doodle ",
         ]
@@ -195,11 +195,12 @@ public enum VisualizeRouter {
 
     /// Returns true when a prompt explicitly asks to visualize something (works in Chat, Voice, and CLI).
     public static func isExplicitVisualizeAsk(_ transcript: String) -> Bool {
-        let lower = transcript.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = stripPoliteLead(transcript)
         let leads = [
             "visualize ", "visualise ", "animate ", "show an animation of ",
             "show me an animation of ", "3d explain ", "3d cutaway ",
             "interactive diagram of ", "interactive model of ",
+            "build an interactive ", "make an interactive ",
         ]
         return leads.contains { lower.hasPrefix($0) }
     }
@@ -207,7 +208,7 @@ public enum VisualizeRouter {
     /// Catches natural mechanism questions starting with "how is ..." or "how are ..." (for example,
     /// "how is a Tesla car able to fly" or "how are microchips made") while excluding status/stock/weather/personal asks.
     public static func isMechanismHowIsAsk(_ transcript: String) -> Bool {
-        let lower = transcript.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = stripPoliteLead(transcript)
         guard lower.hasPrefix("how is ") || lower.hasPrefix("how are ") else { return false }
         let excludedPrefixes = [
             "how is the weather", "how is weather", "how is my ", "how is your ", "how is our ",
@@ -216,7 +217,7 @@ public enum VisualizeRouter {
             "how is the time", "how is the price", "how is the stock", "how is the status",
         ]
         if excludedPrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
-        let statusTerms = [" doing", " looking", " stock", " price", " tonight", " feeling", " status"]
+        let statusTerms = [" doing", " looking", " stock", " price", " tonight", " feeling", " status", " set"]
         if statusTerms.contains(where: { lower.contains($0) }) { return false }
 
         let mechanismCues = [
@@ -226,6 +227,201 @@ public enum VisualizeRouter {
             " fly", " hover", " operate", " function",
         ]
         return mechanismCues.contains(where: { lower.contains($0) })
+    }
+
+    /// Returns true when the user asks for an interactive conceptual explanation of a diagram, chart,
+    /// code, formula, or architecture currently visible on their screen (excluding error debugging & UI walkthroughs).
+    public static func isScreenConceptExplainAsk(_ transcript: String) -> Bool {
+        let lower = stripPoliteLead(transcript)
+        guard !lower.isEmpty, !prefersDesktopWhiteboard(transcript) else { return false }
+        let excludedPrefixes = [
+            "how do i ", "how can i ", "how could i ", "how to ",
+            "where do i ", "where is ", "walk me through ", "show me how to ",
+            "guide me through ", "step by step how to ",
+        ]
+        if excludedPrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
+        let excluded = [
+            "this error", "this bug", "this warning", "this crash", "this exception",
+            "stack trace", "fix this", "debug this", "why is this failing",
+            "this button", "this menu", "walk me through ", "show me how to ",
+            "guide me through ", "step by step how to ", "exporting ",
+        ]
+        if excluded.contains(where: { lower.contains($0) }) { return false }
+        let screenConceptCues = [
+            "this diagram", "this chart", "this graph", "this architecture",
+            "this code", "this algorithm", "this formula", "this equation",
+            "this paper", "this concept", "this mechanism", "this circuit",
+            "this model", "this system", "on my screen", "on the screen",
+            "what i'm looking at", "what i am looking at",
+            "what's on my screen", "what is on my screen",
+        ]
+        guard screenConceptCues.contains(where: { lower.contains($0) }) else { return false }
+        let explainCues = [
+            "explain ", "explain to me ", "visualize ", "visualise ", "animate ",
+            "break down ", "teach me ", "diagram ", "illustrate ",
+            "how does ", "how do ", "how is ", "how are ", "how can ", "how would ",
+            "show me how ", "understand ",
+        ]
+        return explainCues.contains(where: { lower.hasPrefix($0) || lower.contains(" " + $0) })
+    }
+
+    /// Unified natural-language trigger for Visualize Studio across Voice and Chat.
+    /// Matches conceptual explanations ("explain how ...", "can you explain ...", "teach me ...",
+    /// "break down ...", "how does ...", "show me how ...", "visualize ...") while strictly excluding
+    /// status/time/weather/personal/UI-action/error-debug prompts.
+    public static func shouldTriggerVisualize(_ transcript: String, allowScreenConceptExplain: Bool = true) -> Bool {
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !prefersDesktopWhiteboard(trimmed) else { return false }
+        if isExplicitVisualizeAsk(trimmed) || isMechanismHowIsAsk(trimmed) { return true }
+
+        let rawLower = trimmed.lowercased()
+        let lower = stripPoliteLead(trimmed)
+        let nonVisualPrefixes = [
+            "what is the time", "what's the time", "what time",
+            "what is the weather", "what's the weather",
+            "what is the date", "what's the date",
+            "what is my ", "what's my ", "what are my ", "what are your ",
+            "what are you", "what are we ", "what are good ", "what are some ",
+            "what is a good ", "what is a synonym", "what is the meaning of ",
+            "how much is ", "how many ", "how old is ",
+            "how do i ", "how can i ", "how could i ", "how to ",
+            "how do you say ", "how do you spell ", "how do you pronounce ",
+            "how do we ", "how would i ", "how would you ",
+            "point at ", "click ", "scroll ", "open ", "close ", "quit ",
+            "draw on screen", "add a reminder", "add a todo", "add to my ", "add event",
+            "set a timer", "play ", "pause ", "send ", "email ", "message ", "remind me",
+            "walk me through ", "show me how to ", "guide me through ", "step by step how to ",
+            "translate ", "summarize my ", "check my ", "read my ",
+        ]
+        if nonVisualPrefixes.contains(where: { rawLower.hasPrefix($0) || lower.hasPrefix($0) }) {
+            return false
+        }
+
+        let liveActionOrDebugCues = [
+            "this error", "this bug", "this warning", "this crash", "this exception",
+            "stack trace", "this button", "right here", "in this app",
+        ]
+        if liveActionOrDebugCues.contains(where: { lower.contains($0) }) {
+            return false
+        }
+
+        let screenRefs = [
+            "on my screen", "on the screen", "this screen", "this window",
+            "this page", "this tab", "this file", "this code",
+            "this chart", "this diagram", "this architecture",
+            "what i'm looking at", "what i am looking at",
+        ]
+        if screenRefs.contains(where: { lower.contains($0) }) {
+            return allowScreenConceptExplain && isScreenConceptExplainAsk(trimmed)
+        }
+
+        let explainLeads = [
+            "explain to me ", "explain ", "teach me ", "break down ",
+            "understand ", "show me how ", "how does ", "how do ",
+            "how can ", "how would ", "what is a ", "what is an ",
+            "what is the difference between ", "what are ",
+            "compare ", "diagram ", "illustrate ",
+        ]
+        for lead in explainLeads where lower.hasPrefix(lead) {
+            let rest = lower.dropFirst(lead.count)
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+            let words = rest.split(separator: " ")
+            guard !words.isEmpty else { return false }
+            // Bare "explain how" / "explain why" without a subject is not a renderable topic.
+            if words.count == 1 && ["how", "why", "what", "this", "that", "it"].contains(String(words[0])) {
+                return false
+            }
+            if lead == "compare " && words.count < 2 {
+                return false
+            }
+            if lead == "how can " && (rest.hasPrefix("you ") || rest.hasPrefix("we ")) {
+                return false
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Returns true when the Visualize stage is currently visible and the user asks a natural
+    /// follow-up refinement ("now show what happens when it stalls", "zoom into the turbine",
+    /// "add a slider for pressure", "adapt this to Python", "explain step 3 deeper").
+    public static func shouldRefineActiveScene(_ transcript: String, hasActiveScene: Bool) -> Bool {
+        guard hasActiveScene else { return false }
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !prefersDesktopWhiteboard(trimmed) else { return false }
+        let lower = stripPoliteLead(trimmed)
+
+        let stopOrControlWords: Set<String> = [
+            "stop", "close", "dismiss", "hide", "cancel", "pause", "play", "resume",
+            "next", "previous", "back", "thanks", "thank you", "never mind", "nevermind",
+        ]
+        let bare = lower.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+        if stopOrControlWords.contains(bare) { return false }
+
+        let commandPrefixes = [
+            "open ", "close ", "quit ", "play ", "set a timer", "remind me",
+            "add a reminder", "add a todo", "add a note", "send ", "email ",
+            "what time", "what is the time", "what's the time",
+            "what is the weather", "what's the weather",
+            "what is the date", "what's the date",
+        ]
+        if commandPrefixes.contains(where: { lower.hasPrefix($0) }) { return false }
+
+        // Word-boundary unrelated domain check so engineering terms like "candidate", "over time",
+        // "battery pack", "cylinder volume", or "open differential" remain eligible refinements.
+        let unrelatedDomainPattern = #"\b(weather|calendar|reminders?|todos?|to-dos?|emails?|spotify|music|songs?|alarms?|meetings?|brightness|safari|chrome)\b"#
+        if matches(unrelatedDomainPattern, in: lower) {
+            return false
+        }
+
+        let refineLeads = [
+            "now show ", "now add ", "now compare ", "now switch ", "now zoom ",
+            "zoom in", "zoom into ", "focus on ", "inspect ",
+            "show what happens ", "what happens when ", "what happens if ", "what if ",
+            "add a slider", "add a control", "add telemetry", "add a cutaway",
+            "add a label", "add a variant", "add a mode", "add a force",
+            "change the camera", "change the angle", "change the view", "switch to ",
+            "compare this ", "compare with ", "compare it ",
+            "adapt this ", "adapt it ", "apply this ",
+            "make this 3d", "make this 2d", "make it 3d", "make it 2d",
+            "show the failure", "show the stall", "show the cutaway", "show the cross",
+            "also show ", "explain step ", "break down step ",
+            "go deeper", "dive deeper", "more detail", "more details",
+            "why does that ", "why does it ", "how does that ", "how does it ",
+            "turn it into ", "do that in ", "show that in ",
+        ]
+        return refineLeads.contains(where: { lower.hasPrefix($0) })
+    }
+
+    /// Keeps follow-up refinements on the currently open engine unless the user explicitly asks to switch to 3D or 2D.
+    public static func refinementEngineOverride(for prompt: String, activeEngine: VisualizeEngineKind) -> String {
+        let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("3d") || lower.contains("cutaway") {
+            return VisualizeEngineKind.engineA.rawValue
+        }
+        if lower.contains("2d") || lower.contains("2-d") {
+            return VisualizeEngineKind.engineC.rawValue
+        }
+        return activeEngine.rawValue
+    }
+
+    private static func stripPoliteLead(_ transcript: String) -> String {
+        var text = transcript.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let politePrefixes = [
+            "hey zeus, ", "hey zeus ", "zeus, ", "zeus ",
+            "can you ", "could you ", "would you ", "please ",
+            "help me ", "i want you to ", "i'd like you to ",
+        ]
+        var changed = true
+        while changed {
+            changed = false
+            for prefix in politePrefixes where text.hasPrefix(prefix) {
+                text = String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                changed = true
+                break
+            }
+        }
+        return text
     }
 
     private static func matches(_ pattern: String, in text: String) -> Bool {

@@ -407,6 +407,7 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let kind: VisualizePartKind
     public let label: String?
+    public let detail: String?
     public let parent: String?
     public let position: VisualizeVec3
     public let rotation: VisualizeVec3
@@ -431,6 +432,7 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
         id: String,
         kind: VisualizePartKind,
         label: String? = nil,
+        detail: String? = nil,
         parent: String? = nil,
         position: VisualizeVec3 = .zero,
         rotation: VisualizeVec3 = .zero,
@@ -454,6 +456,8 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
         self.id = id.trimmingCharacters(in: .whitespacesAndNewlines)
         self.kind = kind
         self.label = label
+        let cleanDetail = detail?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.detail = (cleanDetail?.isEmpty == false) ? String(cleanDetail!.prefix(260)) : nil
         self.parent = parent
         self.position = position
         self.rotation = rotation
@@ -476,7 +480,7 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, label, parent, position, pos, rotation, rot, scale, size
+        case id, kind, label, detail, description, role, parent, position, pos, rotation, rot, scale, size
         case radius, r, innerRadius, length, len, thickness, count, pitch
         case cutAngleDeg, cutDeg, profile, points, tone, color, finish, opacity
         case edgeThresholdDeg, accent, visibleInVariants, variants
@@ -488,6 +492,9 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
         let kindRaw = try? c.decodeIfPresent(String.self, forKey: .kind)
         let kind = VisualizePartKind.parse(kindRaw)
         let label = try? c.decodeIfPresent(String.self, forKey: .label)
+        let detail = (try? c.decodeIfPresent(String.self, forKey: .detail))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .description))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .role))
         let parent = try? c.decodeIfPresent(String.self, forKey: .parent)
         let position = (try? c.decodeIfPresent(VisualizeVec3.self, forKey: .position))
             ?? (try? c.decodeIfPresent(VisualizeVec3.self, forKey: .pos))
@@ -524,6 +531,7 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
             id: id,
             kind: kind,
             label: label,
+            detail: detail,
             parent: parent,
             position: position,
             rotation: rotation,
@@ -551,6 +559,7 @@ public struct VisualizePartSpec: Codable, Equatable, Sendable, Identifiable {
         try c.encode(id, forKey: .id)
         try c.encode(kind, forKey: .kind)
         try c.encodeIfPresent(label, forKey: .label)
+        try c.encodeIfPresent(detail, forKey: .detail)
         try c.encodeIfPresent(parent, forKey: .parent)
         try c.encode(position, forKey: .position)
         try c.encode(rotation, forKey: .rotation)
@@ -604,6 +613,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
     public let kind: VisualizeElementKind
     public let label: String
     public let subtitle: String?
+    public let detail: String?
     public let x: Double
     public let y: Double
     public let width: Double
@@ -637,6 +647,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         kind: VisualizeElementKind,
         label: String,
         subtitle: String? = nil,
+        detail: String? = nil,
         x: Double = 100,
         y: Double = 140,
         width: Double = 240,
@@ -669,6 +680,8 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         self.kind = kind
         self.label = label
         self.subtitle = subtitle
+        let cleanDetail = detail?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.detail = (cleanDetail?.isEmpty == false) ? String(cleanDetail!.prefix(260)) : nil
         self.x = min(980, max(20, x.isFinite ? x : 100))
         self.y = min(600, max(40, y.isFinite ? y : 140))
         self.width = min(920, max(40, width.isFinite ? width : 220))
@@ -699,7 +712,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, label, subtitle, x, y, width, w, height, h
+        case id, kind, label, subtitle, detail, description, role, x, y, width, w, height, h
         case items, tiles, activeIndex, promotedIndex, evictedLabel
         case from, to, laneOffset, rate, tone, accent, badge
         case headLabel, tailLabel, expr, xMin, xMax, yMin, yMax, xLabel, yLabel
@@ -713,6 +726,9 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         let kind = VisualizeElementKind.parse(kindRaw)
         let label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? id
         let subtitle = try? c.decodeIfPresent(String.self, forKey: .subtitle)
+        let detail = (try? c.decodeIfPresent(String.self, forKey: .detail))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .description))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .role))
         let x = (try? c.decodeIfPresent(Double.self, forKey: .x)) ?? 100
         let y = (try? c.decodeIfPresent(Double.self, forKey: .y)) ?? 140
         let width = (try? c.decodeIfPresent(Double.self, forKey: .width))
@@ -749,7 +765,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         let cols = try? c.decodeIfPresent(Int.self, forKey: .cols)
         let values = try? c.decodeIfPresent([Double].self, forKey: .values)
         self.init(
-            id: id, kind: kind, label: label, subtitle: subtitle,
+            id: id, kind: kind, label: label, subtitle: subtitle, detail: detail,
             x: x, y: y, width: width, height: height, items: items,
             activeIndex: activeIndex, promotedIndex: promotedIndex,
             evictedLabel: evictedLabel, from: from, to: to,
@@ -766,6 +782,7 @@ public struct VisualizeElementSpec: Codable, Equatable, Sendable, Identifiable {
         try c.encode(kind, forKey: .kind)
         try c.encode(label, forKey: .label)
         try c.encodeIfPresent(subtitle, forKey: .subtitle)
+        try c.encodeIfPresent(detail, forKey: .detail)
         try c.encode(x, forKey: .x)
         try c.encode(y, forKey: .y)
         try c.encode(width, forKey: .width)
@@ -1139,6 +1156,47 @@ public struct VisualizeScene: Codable, Equatable, Sendable {
     public var combinedNarration: String {
         steps.map(\.narration).filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    /// Produces a compact structural summary of the active scene for context-aware follow-up refinements.
+    public func contextSummary(stepIndex: Int = 0) -> String {
+        var lines: [String] = []
+        lines.append("Title: \(header.title) (Engine \(header.engine.rawValue), \(header.engine.displayName))")
+        if !header.subtitle.isEmpty {
+            lines.append("Subtitle: \(header.subtitle)")
+        }
+        switch header.engine {
+        case .engineA:
+            if !parts.isEmpty {
+                let listed = parts.prefix(16).map { part in
+                    if let lbl = part.label, !lbl.isEmpty {
+                        return "\(part.id) (\(lbl))"
+                    }
+                    return "\(part.id) (\(part.kind.rawValue))"
+                }.joined(separator: ", ")
+                lines.append("Parts: \(listed)")
+            }
+        case .engineC:
+            if !elements.isEmpty {
+                let listed = elements.prefix(12).map { elem in
+                    "\(elem.id) (\(elem.label), \(elem.kind.rawValue))"
+                }.joined(separator: ", ")
+                lines.append("Elements: \(listed)")
+            }
+        }
+        if !header.controls.isEmpty {
+            let controls = header.controls.map { "\($0.id) (\($0.label))" }.joined(separator: ", ")
+            lines.append("Controls: \(controls)")
+        }
+        if !header.variants.isEmpty {
+            let variants = header.variants.map { "\($0.id) (\($0.label))" }.joined(separator: ", ")
+            lines.append("Variants: \(variants)")
+        }
+        if steps.indices.contains(stepIndex) {
+            let step = steps[stepIndex]
+            lines.append("Current step: \(step.label): \(step.narration)")
+        }
+        return String(lines.joined(separator: "\n").prefix(1200))
+    }
 }
 
 // MARK: - Incremental Streaming NDJSON Parser
@@ -1408,6 +1466,7 @@ public struct VisualizeElementState: Equatable, Sendable, Identifiable {
     public let kind: VisualizeElementKind
     public let label: String
     public let subtitle: String?
+    public let detail: String?
     public let x: Double
     public let y: Double
     public let width: Double
@@ -1813,6 +1872,7 @@ public struct VisualizeDirectorState: Sendable {
                 kind: elem.kind,
                 label: elem.label,
                 subtitle: elem.subtitle,
+                detail: elem.detail,
                 x: elem.x,
                 y: elem.y,
                 width: elem.width,
