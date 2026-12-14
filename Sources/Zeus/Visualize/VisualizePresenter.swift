@@ -19,6 +19,23 @@ final class VisualizePresenter {
         let spoken: String
         let stepCount: Int
         let usedBuiltin: Bool
+        let superseded: Bool
+
+        init(
+            title: String,
+            engine: VisualizeEngineKind,
+            spoken: String,
+            stepCount: Int,
+            usedBuiltin: Bool,
+            superseded: Bool = false
+        ) {
+            self.title = title
+            self.engine = engine
+            self.spoken = spoken
+            self.stepCount = stepCount
+            self.usedBuiltin = usedBuiltin
+            self.superseded = superseded
+        }
     }
 
     struct FrameSample {
@@ -30,7 +47,10 @@ final class VisualizePresenter {
     private(set) var isVisible: Bool = false
     private(set) var isStreaming: Bool = false
     private(set) var statusText: String?
+    private(set) var contextBadge: String?
+    var selectedPartID: String?
     var showTuneDrawer: Bool = false
+    var showRefineBar: Bool = false
     /// Brief settle counter (> 0 while a paused 3D camera tween / streaming pop-in settles), then 0% idle CPU.
     private(set) var isSettling: Bool = false
     /// Monotonically increases each time a fresh scene mounts so reused views snap camera & reset state.
@@ -44,6 +64,8 @@ final class VisualizePresenter {
     @ObservationIgnored private var speaksSteps: Bool = false
     @ObservationIgnored private var manualTakeover: Bool = false
     @ObservationIgnored private var spokenStepIndices: Set<Int> = []
+    @ObservationIgnored private var lastCandidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)] = []
+    @ObservationIgnored private var lastContext: VisualizeContext?
 
     // Continuous 120Hz playback clock kept outside @Observable so display ticks do NOT trigger double SwiftUI passes.
     @ObservationIgnored private var lastTickDate: Date?
@@ -73,7 +95,10 @@ final class VisualizePresenter {
         overrideEngine: String? = nil,
         candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)],
         speaker: (any LineSpeaking)? = nil,
-        speak: Bool = false
+        speak: Bool = false,
+        context: VisualizeContext? = nil,
+        screenshots: [ScreenShot] = [],
+        history: [Exchange] = []
     ) async -> PresentationResult {
         generation &+= 1
         let gen = generation
@@ -85,15 +110,47 @@ final class VisualizePresenter {
         speaksSteps = speak
         manualTakeover = false
         spokenStepIndices.removeAll()
+        selectedPartID = nil
         resetLiveClock(settleSeconds: 0.9)
         showTuneDrawer = false
+        showRefineBar = false
+        lastCandidates = candidates
+
+        var effectiveScreenshots = screenshots
+        var effectiveContext: VisualizeContext? = {
+            if var provided = context {
+                if !effectiveScreenshots.isEmpty {
+                    provided.hasScreenshot = true
+                    provided.screenReferenced = true
+                }
+                if provided.recentExchanges.isEmpty && !history.isEmpty {
+                    provided.recentExchanges = history.suffix(3).map {
+                        VisualizeContext.ExchangeSnippet(user: $0.user, assistant: $0.assistant)
+                    }
+                }
+                return provided.isEmpty ? nil : provided
+            }
+            guard !effectiveScreenshots.isEmpty || !history.isEmpty else { return nil }
+            return VisualizeContext(
+                recentExchanges: history.suffix(3).map {
+                    VisualizeContext.ExchangeSnippet(user: $0.user, assistant: $0.assistant)
+                },
+                hasScreenshot: !effectiveScreenshots.isEmpty,
+                screenReferenced: !effectiveScreenshots.isEmpty
+            )
+        }()
+        lastContext = effectiveContext
 
         let route = VisualizeRouter.route(topic, override: overrideEngine)
+        let bypassBuiltin = (effectiveContext?.requiresLiveContextGeneration == true)
+            || !effectiveScreenshots.isEmpty
+            || !history.isEmpty
 
-        // 1. Instant flagship match (zero latency: Tesla Roadster Flight, Turbofan, LRU Cache)
-        if overrideEngine == nil, let builtin = VisualizeBuiltinScenes.matchBuiltin(for: topic) {
+        // 1. Instant flagship match (zero latency when prompt is a clean signature topic without custom context)
+        if overrideEngine == nil, let builtin = VisualizeBuiltinScenes.matchBuiltin(for: topic, hasContext: bypassBuiltin) {
             isStreaming = false
             statusText = nil
+            contextBadge = nil
             mountScene(builtin, resetState: true)
             speakStepIfAllowed(index: 0, generation: gen)
             startReducedMotionStepLoopIfNeeded(generation: gen)
@@ -107,21 +164,26 @@ final class VisualizePresenter {
         }
 
         // 2. Open the stage IMMEDIATELY with a themed live-streaming shell (< 20 ms)
+        let placeholderSubtitle = (effectiveContext?.requiresLiveContextGeneration == true)
+            ? "Adapting \(route.engine.displayName.lowercased()) to your context..."
+            : "Generating \(route.engine.displayName.lowercased())..."
         let placeholderHeader = VisualizeHeader(
             engine: route.engine,
             title: cleanTitle(topic),
-            subtitle: "Generating \(route.engine.displayName.lowercased())...",
+            subtitle: placeholderSubtitle,
             theme: .light
         )
         let placeholder = VisualizeScene(header: placeholderHeader)
         isStreaming = true
-        statusText = "Streaming live geometry..."
+        statusText = (effectiveContext?.hasScreenshot == true) ? "Reading screen & building model..." : "Streaming live geometry..."
+        contextBadge = effectiveContext?.badgeLabel
         mountScene(placeholder, resetState: true)
 
         guard !candidates.isEmpty else {
             let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
             isStreaming = false
             statusText = nil
+            contextBadge = nil
             mountScene(fallback, resetState: true)
             speakStepIfAllowed(index: 0, generation: gen)
             startReducedMotionStepLoopIfNeeded(generation: gen)
@@ -138,21 +200,38 @@ final class VisualizePresenter {
         let fastSet = Set(FastTier.fastRace(order: ordered.map(\.engine), ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
         var raced = ordered.filter { fastSet.contains($0.engine) }
         if raced.isEmpty { raced = Array(ordered.prefix(2)) }
+        if !effectiveScreenshots.isEmpty {
+            let sightedInRaced = raced.filter { $0.provider.capabilities.contains(.images) }
+            if !sightedInRaced.isEmpty {
+                raced = sightedInRaced
+            } else {
+                let sightedInOrdered = ordered.filter { $0.provider.capabilities.contains(.images) }
+                if !sightedInOrdered.isEmpty {
+                    raced = Array(sightedInOrdered.prefix(2))
+                } else {
+                    effectiveScreenshots = []
+                    effectiveContext?.hasScreenshot = false
+                    if effectiveContext?.isEmpty == true { effectiveContext = nil }
+                    lastContext = effectiveContext
+                    contextBadge = effectiveContext?.badgeLabel
+                }
+            }
+        }
 
         let turnID = UUID()
         let request = BrainRequest(
             turn: turnID,
-            transcript: VisualizePrompt.userPrompt(topic: topic, route: route),
-            screenshots: [],
+            transcript: VisualizePrompt.userPrompt(topic: topic, route: route, context: effectiveContext),
+            screenshots: effectiveScreenshots,
             axSummary: nil,
             activeTab: nil,
-            history: [],
+            history: Array(history.suffix(4)),
             systemPrompt: VisualizePrompt.systemPrompt(for: route),
             deep: false,
-            firstTextBudget: 8,
-            carriesDrawImage: false,
+            firstTextBudget: effectiveScreenshots.isEmpty ? nil : 25,
+            carriesDrawImage: !effectiveScreenshots.isEmpty,
             screenReason: nil,
-            maxTokens: 3072
+            maxTokens: 4096
         )
 
         var parser = VisualizeStreamParser()
@@ -198,7 +277,8 @@ final class VisualizePresenter {
                     engine: director.scene.header.engine,
                     spoken: "",
                     stepCount: director.scene.steps.count,
-                    usedBuiltin: false
+                    usedBuiltin: false,
+                    superseded: true
                 )
             }
             if Task.isCancelled {
@@ -209,7 +289,8 @@ final class VisualizePresenter {
                     engine: director.scene.header.engine,
                     spoken: "",
                     stepCount: director.scene.steps.count,
-                    usedBuiltin: false
+                    usedBuiltin: false,
+                    superseded: true
                 )
             }
             VoiceLog.logContent("route", error.localizedDescription, prefix: "visualize stream error: ")
@@ -222,7 +303,8 @@ final class VisualizePresenter {
                 engine: director.scene.header.engine,
                 spoken: "",
                 stepCount: director.scene.steps.count,
-                usedBuiltin: false
+                usedBuiltin: false,
+                superseded: true
             )
         }
 
@@ -242,7 +324,10 @@ final class VisualizePresenter {
                 speakStepIfAllowed(index: 0, generation: gen)
             }
             startReducedMotionStepLoopIfNeeded(generation: gen)
-            let spoken = director.scene.combinedNarration.isEmpty ? director.scene.header.subtitle : director.scene.combinedNarration
+            let combined = director.scene.combinedNarration.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sub = director.scene.header.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let titleFallback = director.scene.header.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let spoken = !combined.isEmpty ? combined : (!sub.isEmpty ? sub : titleFallback)
             return PresentationResult(
                 title: director.scene.header.title,
                 engine: director.scene.header.engine,
@@ -254,6 +339,7 @@ final class VisualizePresenter {
 
         // Graceful deterministic fallback if model emitted invalid JSON or timed out before any part arrived.
         let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
+        contextBadge = nil
         mountScene(fallback, resetState: true)
         speakStepIfAllowed(index: 0, generation: gen)
         startReducedMotionStepLoopIfNeeded(generation: gen)
@@ -266,6 +352,49 @@ final class VisualizePresenter {
         )
     }
 
+    /// Refines the currently displayed visualization in-place using its live scene summary and preserved context.
+    @discardableResult
+    func refine(prompt: String) async -> PresentationResult? {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let summary = director.scene.contextSummary(stepIndex: director.stepIndex)
+        let engineOverride = VisualizeRouter.refinementEngineOverride(
+            for: trimmed,
+            activeEngine: director.scene.header.engine
+        )
+        let refinedContext = VisualizeContext(
+            appName: lastContext?.appName,
+            windowContext: lastContext?.windowContext,
+            activeTabTitle: lastContext?.activeTabTitle,
+            activeTabURL: lastContext?.activeTabURL,
+            activeTabSelection: lastContext?.activeTabSelection,
+            activeTabExcerpt: lastContext?.activeTabExcerpt,
+            recentExchanges: lastContext?.recentExchanges ?? [],
+            activeSceneSummary: summary,
+            hasScreenshot: false,
+            screenReferenced: false
+        )
+        let candidatesToUse: [(engine: BrainEngineID, id: String, provider: BrainProvider)]
+        if !lastCandidates.isEmpty {
+            candidatesToUse = lastCandidates
+        } else {
+            candidatesToUse = RouterSettings.shared.brainEngineCandidates(
+                task: RouterTask.classify(trimmed),
+                hasAnthropicKey: AnthropicAPIProvider.hasKey,
+                claude: nil,
+                preferAppClaude: true
+            )
+        }
+        return await presentLive(
+            topic: trimmed,
+            overrideEngine: engineOverride,
+            candidates: candidatesToUse,
+            speaker: activeSpeaker,
+            speak: speaksSteps,
+            context: refinedContext
+        )
+    }
+
     /// Presents a prebuilt `VisualizeScene` immediately (used by tests, quick launches, and showcase controls).
     func presentScene(_ scene: VisualizeScene, speaker: (any LineSpeaking)? = nil, speak: Bool = false) {
         generation &+= 1
@@ -275,6 +404,11 @@ final class VisualizePresenter {
         stopActiveNarrationIfNeeded()
         isStreaming = false
         statusText = nil
+        contextBadge = nil
+        selectedPartID = nil
+        showTuneDrawer = false
+        showRefineBar = false
+        lastContext = nil
         activeSpeaker = speaker
         speaksSteps = speak
         manualTakeover = false
@@ -282,6 +416,21 @@ final class VisualizePresenter {
         mountScene(scene, resetState: true)
         speakStepIfAllowed(index: 0, generation: gen)
         startReducedMotionStepLoopIfNeeded(generation: gen)
+    }
+
+    func focusStageForInput() {
+        panel.focusForInput()
+    }
+
+    func selectPart(_ id: String?) {
+        guard let id, !id.isEmpty else {
+            selectedPartID = nil
+            return
+        }
+        selectedPartID = (selectedPartID == id) ? nil : id
+        if selectedPartID != nil {
+            markManualTakeover()
+        }
     }
 
     // MARK: - Single-Pass Display Sampling & Post-Render Tick Commit
@@ -456,6 +605,11 @@ final class VisualizePresenter {
     func close() {
         stop(hide: false)
         activeSpeaker = nil
+        selectedPartID = nil
+        showTuneDrawer = false
+        showRefineBar = false
+        contextBadge = nil
+        lastContext = nil
         isVisible = false
         panel.close()
     }
@@ -465,6 +619,11 @@ final class VisualizePresenter {
     private func handlePanelClosedBySystem() {
         stop(hide: false)
         activeSpeaker = nil
+        selectedPartID = nil
+        showTuneDrawer = false
+        showRefineBar = false
+        contextBadge = nil
+        lastContext = nil
         isVisible = false
     }
 
@@ -484,6 +643,7 @@ final class VisualizePresenter {
         WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
         if resetState {
             director = VisualizeDirectorState(scene: scene, reducedMotion: Motion.reduced)
+            selectedPartID = nil
             sceneEpoch &+= 1
             resetLiveClock(settleSeconds: 0.9)
         }

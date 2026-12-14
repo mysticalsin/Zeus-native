@@ -397,4 +397,179 @@ struct VisualizeStudioTests {
         let placedC = VisualizeCalloutSolver.resolve(inputs, viewportWidth: 960, viewportHeight: 640, engine: .engineC)
         #expect(placedC.count == 1)
     }
+
+    // MARK: - Context-Adaptive Routing, Engineering Details & Follow-Up Refinement
+
+    @Test func naturalExplainScreenConceptAndFollowUpRoutingContracts() {
+        let shouldTrigger = [
+            "explain how a Tesla car can fly",
+            "can you explain how transformers work",
+            "Could you please explain how a turbofan jet engine works?",
+            "please teach me how a lithium-ion battery works",
+            "break down Raft consensus",
+            "help me understand how an LRU cache works",
+            "show me how a pin-tumbler lock works",
+            "compare TCP and UDP",
+            "visualize how CRISPR edits DNA",
+            "build an interactive model of gravitational lensing",
+            "how does a nuclear fusion reactor work",
+            "what is a Bloom filter",
+        ]
+        for ask in shouldTrigger {
+            #expect(VisualizeRouter.shouldTriggerVisualize(ask), "Expected Visualize trigger for '\(ask)'")
+        }
+
+        let shouldNotTrigger = [
+            "what is the time",
+            "what is the weather in Paris",
+            "how can I open Safari",
+            "open Safari",
+            "point at the password",
+            "explain this error",
+            "can you explain this bug",
+            "walk me through exporting a PDF",
+            "show me how to change the wifi",
+            "sketch how wings fly",
+            "whiteboard TCP handshake",
+            "draw on my screen how lift works",
+            "explain",
+            "explain how",
+            "how can you help me",
+            "what is on my screen",
+            "how is proactive set",
+            "how is any llm set",
+            "how do I compile this code",
+            "how can I run this code",
+            "how do I share what's on my screen",
+            "how do you say hello in Japanese",
+            "how do you spell bureaucracy",
+            "how would you reply to this email",
+            "what are good dinner ideas",
+            "what is a synonym for concise",
+        ]
+        for ask in shouldNotTrigger {
+            #expect(!VisualizeRouter.shouldTriggerVisualize(ask), "Expected NO Visualize trigger for '\(ask)'")
+        }
+
+        // Screen-grounded conceptual explanations route to Visualize Studio when allowed
+        #expect(VisualizeRouter.isScreenConceptExplainAsk("explain this architecture on my screen"))
+        #expect(VisualizeRouter.isScreenConceptExplainAsk("can you explain this code"))
+        #expect(VisualizeRouter.isScreenConceptExplainAsk("visualize what's on my screen"))
+        #expect(VisualizeRouter.isScreenConceptExplainAsk("how does this algorithm work"))
+        #expect(VisualizeRouter.shouldTriggerVisualize("explain this diagram on my screen", allowScreenConceptExplain: true))
+        #expect(!VisualizeRouter.shouldTriggerVisualize("explain this diagram on my screen", allowScreenConceptExplain: false))
+        #expect(!VisualizeRouter.isScreenConceptExplainAsk("explain this error"))
+        #expect(!VisualizeRouter.isScreenConceptExplainAsk("what is on my screen"))
+        #expect(!VisualizeRouter.isScreenConceptExplainAsk("walk me through exporting a PDF"))
+        #expect(!VisualizeRouter.isScreenConceptExplainAsk("how do I compile this code"))
+        #expect(!VisualizeRouter.isScreenConceptExplainAsk("how can I run this code"))
+
+        // Active scene follow-up refinements (including engineering words with former substring hazards)
+        #expect(VisualizeRouter.shouldRefineActiveScene("now show what happens when it stalls", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("zoom into the turbine", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("add a slider for cabin pressure", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("adapt this to Python", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("explain step 3 deeper", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("focus on the candidate state", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("show what happens over time", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("zoom into the battery pack", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("add a slider for cylinder volume", hasActiveScene: true))
+        #expect(VisualizeRouter.shouldRefineActiveScene("focus on the open differential", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("now show what happens when it stalls", hasActiveScene: false))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("stop", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("close", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("what about tomorrow's weather", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("add a reminder to call Alex", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("add error handling to my Swift code", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("change my nginx config", hasActiveScene: true))
+        #expect(!VisualizeRouter.shouldRefineActiveScene("make it more polite", hasActiveScene: true))
+
+        // Refinement keeps the active engine unless switched explicitly
+        #expect(VisualizeRouter.refinementEngineOverride(for: "add a slider for pressure", activeEngine: .engineA) == "A")
+        #expect(VisualizeRouter.refinementEngineOverride(for: "show failure mode", activeEngine: .engineC) == "C")
+        #expect(VisualizeRouter.refinementEngineOverride(for: "switch this to 2D", activeEngine: .engineA) == "C")
+        #expect(VisualizeRouter.refinementEngineOverride(for: "show a 3D cutaway", activeEngine: .engineC) == "A")
+    }
+
+    @Test func contextAwarePromptDetailDecodingAndBuiltinBypassContracts() throws {
+        // 1. Part & element engineering detail decoding via detail / description / role aliases
+        let ndjson = """
+        {"op":"header","engine":"A","title":"Optics Bench","subtitle":"Laser cavity"}
+        {"op":"part","id":"mirror","kind":"boxPlate","label":"Output Coupler","detail":"Partially silvered mirror transmitting 2% coherent beam.","pos":[1,0,0]}
+        {"op":"part","id":"gain","kind":"cutawayCylinder","label":"Gain Medium","description":"Excited crystal amplifying stimulated photons.","pos":[0,0,0]}
+        {"op":"part","id":"beam","kind":"rayBeam","label":"Laser Beam","role":"Coherent monochromatic optical output.","pos":[0,0,0]}
+        {"op":"step","id":"s1","label":"01 Lasing","narration":"Photons bounce between mirrors inside the gain cavity."}
+        """
+        var parser = VisualizeStreamParser()
+        _ = parser.feed(ndjson)
+        let parsedScene = parser.finish()
+        let scene = try #require(parsedScene)
+        #expect(scene.parts.first(where: { $0.id == "mirror" })?.detail?.contains("Partially silvered") == true)
+        #expect(scene.parts.first(where: { $0.id == "gain" })?.detail?.contains("Excited crystal") == true)
+        #expect(scene.parts.first(where: { $0.id == "beam" })?.detail?.contains("Coherent") == true)
+
+        let summary = scene.contextSummary(stepIndex: 0)
+        #expect(summary.contains("Optics Bench"))
+        #expect(summary.contains("mirror (Output Coupler)"))
+        #expect(summary.contains("01 Lasing"))
+
+        // 2. Flagship builtins expose rich detail notes for 3D & 2D inspection
+        let tesla = VisualizeBuiltinScenes.teslaRoadsterFlight()
+        #expect(tesla.parts.first(where: { $0.id == "copvLeft" })?.detail?.isEmpty == false)
+        let lru = VisualizeBuiltinScenes.lruCache()
+        let lruDirector = VisualizeDirectorState(scene: lru)
+        let lruFrame = lruDirector.evaluate(at: 0)
+        #expect(lruFrame.elementStates.first(where: { $0.id == "hashmap" })?.detail?.isEmpty == false)
+
+        // 3. VisualizeContext filters Zeus itself, ignores unreferenced ambient Finder, builds badge labels, and injects [LIVE CONTEXT]
+        let zeusOnly = VisualizeContext(appName: "Zeus")
+        #expect(zeusOnly.cleanExternalAppName == nil)
+        #expect(zeusOnly.isEmpty)
+
+        let ambientFinder = VisualizeContext(appName: "Finder", windowContext: "Finder. Local time: Mon", screenReferenced: false)
+        #expect(ambientFinder.isEmpty)
+        #expect(ambientFinder.badgeLabel == nil)
+
+        let richCtx = VisualizeContext(
+            appName: "Xcode",
+            windowContext: "Xcode. Local time: Monday",
+            activeTabTitle: "Swift Concurrency Proposal",
+            activeTabURL: "https://swift.org/evolution",
+            activeTabSelection: "actor ArtworkStore",
+            recentExchanges: [
+                VisualizeContext.ExchangeSnippet(user: "We are optimizing ArtworkStore", assistant: "It caches decoded images in memory.")
+            ],
+            activeSceneSummary: summary,
+            hasScreenshot: true,
+            screenReferenced: true
+        )
+        #expect(richCtx.requiresLiveContextGeneration)
+        #expect(richCtx.badgeLabel == "Refined live")
+
+        let screenCtx = VisualizeContext(appName: "Google Chrome", hasScreenshot: true, screenReferenced: true)
+        #expect(screenCtx.badgeLabel == "Adapted to Google Chrome screen")
+
+        let route = VisualizeRouter.route("explain how an LRU cache works in Swift")
+        let prompt = VisualizePrompt.userPrompt(topic: "explain how an LRU cache works in Swift", route: route, context: richCtx)
+        #expect(prompt.contains("[LIVE CONTEXT]"))
+        #expect(prompt.contains("Active workspace app: Xcode"))
+        #expect(prompt.contains("Swift Concurrency Proposal"))
+        #expect(prompt.contains("actor ArtworkStore"))
+        #expect(prompt.contains("Live screenshot attached"))
+        #expect(prompt.contains("FOLLOW-UP REFINEMENT OF ACTIVE VISUALIZATION:"))
+        #expect(prompt.contains("Optics Bench"))
+
+        // 4. Contextualized or customized signature topics bypass static builtins for live LLM generation
+        #expect(VisualizeBuiltinScenes.matchBuiltin(for: "explain how an LRU cache works", hasContext: false) != nil)
+        #expect(VisualizeBuiltinScenes.matchBuiltin(for: "explain how an LRU cache works", hasContext: true) == nil)
+        #expect(VisualizeBuiltinScenes.matchBuiltin(for: "explain how an LRU cache works in Swift") == nil)
+        #expect(VisualizeBuiltinScenes.matchBuiltin(for: "explain how a Tesla car flies on Mars") == nil)
+        #expect(VisualizeBuiltinScenes.matchBuiltin(for: "compare high-bypass turbofan vs fighter jet engine") == nil)
+        // Offline fallback still provides the flagship model when no provider is configured
+        let offline = VisualizeBuiltinScenes.fallbackScene(
+            for: "explain how an LRU cache works in Swift",
+            route: VisualizeRouter.route("explain how an LRU cache works in Swift")
+        )
+        #expect(offline.header.title == "LRU Cache in O(1)")
+    }
 }

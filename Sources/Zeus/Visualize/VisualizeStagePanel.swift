@@ -61,6 +61,10 @@ final class VisualizeStagePanel: NSObject, NSWindowDelegate {
         panel = created
     }
 
+    func focusForInput() {
+        panel?.makeKey()
+    }
+
     func applyScreenSharePolicy(visibleInShare: Bool) {
         lastVisibleInShare = visibleInShare
         guard let panel else { return }

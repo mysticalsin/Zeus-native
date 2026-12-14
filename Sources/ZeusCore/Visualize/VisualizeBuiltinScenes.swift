@@ -4,9 +4,44 @@ import Foundation
 /// offline fallback scenes so Zeus renders interactive 3D CAD and 2D Tactile animations immediately
 /// even before or without a cloud LLM response.
 public enum VisualizeBuiltinScenes {
-    /// Matches a prompt to an instant flagship scene when the user asks about one of the signature topics.
-    public static func matchBuiltin(for prompt: String) -> VisualizeScene? {
+    /// Matches a prompt to an instant flagship scene when the user asks cleanly about one of the
+    /// signature topics without custom context, comparisons, or language/environment adaptations.
+    public static func matchBuiltin(for prompt: String, hasContext: Bool = false) -> VisualizeScene? {
+        guard !hasContext else { return nil }
         let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return nil }
+        if hasCustomVariationQualifier(lower) { return nil }
+        return matchSignatureTopic(lower)
+    }
+
+    /// Returns a clean, interactive fallback scene when streaming fails or no brain provider is configured.
+    public static func fallbackScene(for prompt: String, route: VisualizeRouteDecision) -> VisualizeScene {
+        let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let builtin = matchSignatureTopic(lower) {
+            return builtin
+        }
+        switch route.engine {
+        case .engineA:
+            return genericMechanicalFallback(topic: prompt)
+        case .engineC:
+            return genericConceptualFallback(topic: prompt)
+        }
+    }
+
+    private static func hasCustomVariationQualifier(_ lower: String) -> Bool {
+        let qualifiers = [
+            " in swift", " in python", " in rust", " in react", " in go", " in java",
+            " in c++", " in typescript", " in javascript", " in redis", " in sql",
+            " in my ", " for my ", " with my ", " on my screen", " on the screen",
+            " this code", " this app", " on mars", " on the moon", " underwater",
+            " compare ", " versus ", " vs ", " adapted to ", " at mach ",
+            " failure mode", " compressor stall", " distributed ", " thread-safe",
+            " concurrent ", " lock-free", " lfu", " sharded ", " multi-level",
+        ]
+        return qualifiers.contains(where: { lower.contains($0) })
+    }
+
+    private static func matchSignatureTopic(_ lower: String) -> VisualizeScene? {
         guard !lower.isEmpty else { return nil }
 
         if (lower.contains("tesla") && (lower.contains("fly") || lower.contains("hover") || lower.contains("thruster") || lower.contains("rocket") || lower.contains("ceiling") || lower.contains("suction")))
@@ -31,19 +66,6 @@ public enum VisualizeBuiltinScenes {
         }
 
         return nil
-    }
-
-    /// Returns a clean, interactive fallback scene when streaming fails or no brain provider is configured.
-    public static func fallbackScene(for prompt: String, route: VisualizeRouteDecision) -> VisualizeScene {
-        if let builtin = matchBuiltin(for: prompt) {
-            return builtin
-        }
-        switch route.engine {
-        case .engineA:
-            return genericMechanicalFallback(topic: prompt)
-        case .engineC:
-            return genericConceptualFallback(topic: prompt)
-        }
     }
 
     // MARK: - Flagship 1: Tesla Roadster Cold-Gas Thrusters & Inverted Suction (Engine A)
@@ -82,6 +104,7 @@ public enum VisualizeBuiltinScenes {
                 id: "track",
                 kind: .baseMount,
                 label: "Test Track Deck",
+                detail: "Rigid reference datum showing ground clearance as downward thrust overcomes the car's 17.65 kN weight.",
                 position: VisualizeVec3(x: 0, y: -0.06, z: 0),
                 size: VisualizeVec3(x: 9.0, y: 0.12, z: 5.2),
                 tone: .clayMid,
@@ -91,6 +114,7 @@ public enum VisualizeBuiltinScenes {
                 id: "chassis",
                 kind: .boxPlate,
                 label: "Carbon Tub Chassis",
+                detail: "Monocoque structural floor tying the 1,800 kg battery mass, COPV mounts, suction fan duct, and four corner thruster hardpoints together.",
                 position: VisualizeVec3(x: 0, y: 0.44, z: 0),
                 size: VisualizeVec3(x: 3.9, y: 0.22, z: 1.72),
                 tone: .graphite,
@@ -100,6 +124,7 @@ public enum VisualizeBuiltinScenes {
                 id: "body",
                 kind: .carBody,
                 label: "Roadster Aero Body",
+                detail: "Low-drag composite shell rendered semi-translucent so you can inspect the internal COPV tanks, manifold, and underbody fan.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 0, y: 0.46, z: 0),
                 size: VisualizeVec3(x: 4.35, y: 0.96, z: 1.92),
@@ -111,6 +136,7 @@ public enum VisualizeBuiltinScenes {
                 id: "wing",
                 kind: .airfoilWing,
                 label: "Active Rear Wing",
+                detail: "Trimmed rear airfoil that stabilizes pitch during high-speed runs and transitions during hover.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -1.92, y: 0.78, z: 0),
                 size: VisualizeVec3(x: 0.44, y: 0.12, z: 1.76),
@@ -122,6 +148,7 @@ public enum VisualizeBuiltinScenes {
                 id: "wheelFL",
                 kind: .forgedWheel,
                 label: "Front Left Wheel",
+                detail: "Lightweight forged wheel assembly; wheel spin slows once corner thrusters lift the tires off the deck.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 1.32, y: -0.08, z: 0.92),
                 radius: 0.36,
@@ -135,6 +162,7 @@ public enum VisualizeBuiltinScenes {
                 id: "wheelFR",
                 kind: .forgedWheel,
                 label: "Front Right Wheel",
+                detail: "Lightweight forged wheel assembly matched to the front suspension load path.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 1.32, y: -0.08, z: -0.92),
                 rotation: VisualizeVec3(x: 0, y: .pi, z: 0),
@@ -149,6 +177,7 @@ public enum VisualizeBuiltinScenes {
                 id: "wheelRL",
                 kind: .forgedWheel,
                 label: "Rear Left Wheel",
+                detail: "Wide rear traction wheel situated adjacent to the high-thrust rear De Laval nozzles.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -1.32, y: -0.08, z: 0.92),
                 radius: 0.38,
@@ -162,6 +191,7 @@ public enum VisualizeBuiltinScenes {
                 id: "wheelRR",
                 kind: .forgedWheel,
                 label: "Rear Right Wheel",
+                detail: "Wide rear traction wheel supporting rear corner load before liftoff.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -1.32, y: -0.08, z: -0.92),
                 rotation: VisualizeVec3(x: 0, y: .pi, z: 0),
@@ -176,6 +206,7 @@ public enum VisualizeBuiltinScenes {
                 id: "copvLeft",
                 kind: .cutawayCylinder,
                 label: "10,000 psi N2 COPV Tank",
+                detail: "Carbon-overwrapped pressure vessel storing compressed nitrogen at 690 bar (~10,000 psi) for instant cold-gas mass flow without combustion.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -0.45, y: 0.36, z: 0.36),
                 rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5),
@@ -191,6 +222,7 @@ public enum VisualizeBuiltinScenes {
                 id: "copvRight",
                 kind: .cutawayCylinder,
                 label: "Secondary COPV Tank",
+                detail: "Balanced twin nitrogen reservoir keeping the center of gravity symmetric across both sides of the chassis.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -0.45, y: 0.36, z: -0.36),
                 rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5),
@@ -206,6 +238,7 @@ public enum VisualizeBuiltinScenes {
                 id: "manifold",
                 kind: .pipe,
                 label: "High-Pressure Feed Manifold",
+                detail: "Titanium distribution manifold metering pressurized nitrogen through fast-acting solenoid valves to all four corner thrusters.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 0, y: 0.20, z: 0),
                 radius: 0.045,
@@ -222,6 +255,7 @@ public enum VisualizeBuiltinScenes {
                 id: "suctionFan",
                 kind: .bladeRing,
                 label: "Counter-Rotating Suction Fan",
+                detail: "High-static-pressure electric ducted fan evacuating air from beneath the underbody floor to create strong suction clamping.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 0.1, y: 0.05, z: 0),
                 rotation: .zero,
@@ -238,6 +272,7 @@ public enum VisualizeBuiltinScenes {
                 id: "suctionPlenum",
                 kind: .airVolume,
                 label: "Low-Pressure Suction Plenum",
+                detail: "Sealed underbody vacuum chamber; atmospheric pressure acting over the car's footprint generates up to 23.5 kN when skirt gap stays tight.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 0, y: -0.22, z: 0),
                 size: VisualizeVec3(x: 3.1, y: 0.34, z: 1.48),
@@ -251,6 +286,7 @@ public enum VisualizeBuiltinScenes {
                 id: "thrusterFL",
                 kind: .mistCone,
                 label: "Front-Left Cold-Gas Thruster",
+                detail: "Forward supersonic nitrogen jet balancing pitch moment so the Roadster hovers level instead of pitching nose-down.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 1.15, y: -0.14, z: 0.58),
                 radius: 0.18,
@@ -263,6 +299,7 @@ public enum VisualizeBuiltinScenes {
                 id: "thrusterFR",
                 kind: .mistCone,
                 label: "Front-Right Cold-Gas Thruster",
+                detail: "Forward-right corner thruster providing roll stabilization and symmetric vertical lift.",
                 parent: "chassis",
                 position: VisualizeVec3(x: 1.15, y: -0.14, z: -0.58),
                 radius: 0.18,
@@ -275,6 +312,7 @@ public enum VisualizeBuiltinScenes {
                 id: "thrusterRL",
                 kind: .jetPlume,
                 label: "Rear-Left De Laval Nozzle",
+                detail: "Converging-diverging nozzle accelerating cold nitrogen past Mach 1 so mass flow times exit velocity produces high reaction thrust.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -1.15, y: -0.14, z: 0.58),
                 radius: 0.21,
@@ -287,6 +325,7 @@ public enum VisualizeBuiltinScenes {
                 id: "thrusterRR",
                 kind: .jetPlume,
                 label: "Rear-Right De Laval Nozzle",
+                detail: "Rear-right supersonic exhaust plume combining with the other three nozzles for up to 26 kN peak lift.",
                 parent: "chassis",
                 position: VisualizeVec3(x: -1.15, y: -0.14, z: -0.58),
                 radius: 0.21,
@@ -434,16 +473,16 @@ public enum VisualizeBuiltinScenes {
         )
 
         let parts: [VisualizePartSpec] = [
-            VisualizePartSpec(id: "stand", kind: .baseMount, label: "Test Cell Mount", position: VisualizeVec3(x: 0, y: -1.15, z: 0), size: VisualizeVec3(x: 6.4, y: 0.14, z: 3.4), tone: .clayMid, finish: .panelSeams),
-            VisualizePartSpec(id: "nacelle", kind: .cutawayCylinder, label: "Cutaway Nacelle", position: VisualizeVec3(x: 0, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 1.32, innerRadius: 1.22, length: 4.2, cutAngleDeg: 118, tone: .clayLight, finish: .panelSeams),
-            VisualizePartSpec(id: "coreCasing", kind: .cutawayCylinder, label: "High-Pressure Core Casing", position: VisualizeVec3(x: 0.15, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.64, innerRadius: 0.58, length: 3.2, cutAngleDeg: 115, tone: .clayDark, finish: .brushed),
-            VisualizePartSpec(id: "shaft", kind: .shaft, label: "Coaxial Drive Shaft", position: VisualizeVec3(x: 0, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.11, length: 4.1, tone: .graphite, finish: .brushed),
-            VisualizePartSpec(id: "fan", kind: .bladeRing, label: "Titanium Front Fan", position: VisualizeVec3(x: -1.65, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 1.18, innerRadius: 0.28, length: 0.26, count: 18, pitch: 0.45, tone: .clayMid, finish: .brushed, accent: .cobalt),
-            VisualizePartSpec(id: "compressor", kind: .bladeRing, label: "Axial Compressor", position: VisualizeVec3(x: -0.55, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.55, innerRadius: 0.18, length: 0.22, count: 16, pitch: 0.35, tone: .clayDark, finish: .brushed),
-            VisualizePartSpec(id: "combustor", kind: .combustorRing, label: "Annular Combustor", position: VisualizeVec3(x: 0.35, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.48, innerRadius: 0.22, length: 0.55, count: 12, tone: .ember, finish: .emissive),
-            VisualizePartSpec(id: "turbine", kind: .bladeRing, label: "High-Pressure Turbine", position: VisualizeVec3(x: 1.15, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.56, innerRadius: 0.18, length: 0.22, count: 14, pitch: -0.4, tone: .gold, finish: .castBronze),
-            VisualizePartSpec(id: "bypassAir", kind: .airVolume, label: "Cold Bypass Duct Flow", position: VisualizeVec3(x: -0.1, y: 0.5, z: 0), size: VisualizeVec3(x: 3.8, y: 2.1, z: 2.1), count: 8, tone: .cobalt, finish: .emissive, opacity: 0.44),
-            VisualizePartSpec(id: "exhaust", kind: .jetPlume, label: "Core Exhaust Plume", position: VisualizeVec3(x: 2.25, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.48, length: 2.2, tone: .ember, finish: .emissive),
+            VisualizePartSpec(id: "stand", kind: .baseMount, label: "Test Cell Mount", detail: "Thrust-measuring dyno cradle reacting the full axial force from the nacelle pylon.", position: VisualizeVec3(x: 0, y: -1.15, z: 0), size: VisualizeVec3(x: 6.4, y: 0.14, z: 3.4), tone: .clayMid, finish: .panelSeams),
+            VisualizePartSpec(id: "nacelle", kind: .cutawayCylinder, label: "Cutaway Nacelle", detail: "Acoustic-lined composite bypass duct shaping intake flow and directing cold fan air rearward.", position: VisualizeVec3(x: 0, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 1.32, innerRadius: 1.22, length: 4.2, cutAngleDeg: 118, tone: .clayLight, finish: .panelSeams),
+            VisualizePartSpec(id: "coreCasing", kind: .cutawayCylinder, label: "High-Pressure Core Casing", detail: "Nickel-alloy containment case holding 30+ bar compressed air and 1,300+ C combustion gases.", position: VisualizeVec3(x: 0.15, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.64, innerRadius: 0.58, length: 3.2, cutAngleDeg: 115, tone: .clayDark, finish: .brushed),
+            VisualizePartSpec(id: "shaft", kind: .shaft, label: "Coaxial Drive Shaft", detail: "Concentric steel torque shaft transmitting power forward from the hot rear turbine to the compressor and front fan.", position: VisualizeVec3(x: 0, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.11, length: 4.1, tone: .graphite, finish: .brushed),
+            VisualizePartSpec(id: "fan", kind: .bladeRing, label: "Titanium Front Fan", detail: "Wide-chord swept titanium fan accelerating a massive column of cold bypass air for ~80% of total airliner thrust.", position: VisualizeVec3(x: -1.65, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 1.18, innerRadius: 0.28, length: 0.26, count: 18, pitch: 0.45, tone: .clayMid, finish: .brushed, accent: .cobalt),
+            VisualizePartSpec(id: "compressor", kind: .bladeRing, label: "Axial Compressor", detail: "Multi-stage high-speed rotor squeezing core air past 30:1 pressure ratio to maximize Brayton cycle efficiency.", position: VisualizeVec3(x: -0.55, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.55, innerRadius: 0.18, length: 0.22, count: 16, pitch: 0.35, tone: .clayDark, finish: .brushed),
+            VisualizePartSpec(id: "combustor", kind: .combustorRing, label: "Annular Combustor", detail: "Continuous-burn flame ring mixing atomized Jet-A fuel with high-pressure air at constant pressure.", position: VisualizeVec3(x: 0.35, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.48, innerRadius: 0.22, length: 0.55, count: 12, tone: .ember, finish: .emissive),
+            VisualizePartSpec(id: "turbine", kind: .bladeRing, label: "High-Pressure Turbine", detail: "Single-crystal air-cooled blades extracting work from expanding exhaust gas to spin the compressor and fan.", position: VisualizeVec3(x: 1.15, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.56, innerRadius: 0.18, length: 0.22, count: 14, pitch: -0.4, tone: .gold, finish: .castBronze),
+            VisualizePartSpec(id: "bypassAir", kind: .airVolume, label: "Cold Bypass Duct Flow", detail: "High-mass, moderate-velocity cold air stream giving high propulsive efficiency and quiet jet operation.", position: VisualizeVec3(x: -0.1, y: 0.5, z: 0), size: VisualizeVec3(x: 3.8, y: 2.1, z: 2.1), count: 8, tone: .cobalt, finish: .emissive, opacity: 0.44),
+            VisualizePartSpec(id: "exhaust", kind: .jetPlume, label: "Core Exhaust Plume", detail: "Remaining hot core jet accelerated through the convergent nozzle for the remaining ~20% thrust.", position: VisualizeVec3(x: 2.25, y: 0.5, z: 0), rotation: VisualizeVec3(x: 0, y: 0, z: .pi * 0.5), radius: 0.48, length: 2.2, tone: .ember, finish: .emissive),
         ]
 
         let rig = VisualizeRigSpec(
@@ -542,6 +581,7 @@ public enum VisualizeBuiltinScenes {
                 kind: .stageNode,
                 label: "Incoming Lookup",
                 subtitle: "get('C')",
+                detail: "Client cache operation; every get or put hashes the key once to find or insert its linked-list node in O(1).",
                 x: 68, y: 120, width: 190, height: 108,
                 tone: .clayLight, accent: .cobalt, badge: "READ"
             ),
@@ -550,6 +590,7 @@ public enum VisualizeBuiltinScenes {
                 kind: .strip,
                 label: "Hash Map Switchboard",
                 subtitle: "Key -> Node Pointer",
+                detail: "Open-addressed or bucketed dictionary storing raw pointers to recency nodes so lookups skip scanning the list.",
                 x: 330, y: 120, width: 590, height: 108,
                 items: ["A -> #0", "B -> #1", "C -> #2", "D -> #3"],
                 activeIndex: 2,
@@ -577,6 +618,7 @@ public enum VisualizeBuiltinScenes {
                 kind: .track,
                 label: "Doubly Linked Recency Track (MRU -> LRU)",
                 subtitle: "Head = Most Recent  |  Tail = Evict Next",
+                detail: "Each node holds prev and next pointers, allowing instant O(1) unlink from any middle position and O(1) eviction at the tail.",
                 x: 110, y: 330, width: 780, height: 124,
                 items: ["A", "B", "C", "D"],
                 activeIndex: 2,
