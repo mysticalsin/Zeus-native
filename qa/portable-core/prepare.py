@@ -285,6 +285,12 @@ GROUPS = {
              "Companion/PostTaskStatusClear.swift", "Companion/MicIndicator.swift"),
         tests("CompanionPointingTests", "CompanionMotionTests", "PostTaskStatusClearTests", "MicIndicatorTests"),
     ),
+    "zeus-live": (
+        core("Shortcut.swift", "Live/LiveSessionState.swift", "Live/LiveSessionSupport.swift", "Live/LiveCursorMotion.swift",
+             "Live/LivePrivacyBadge.swift", "Live/AnswerCardStyle.swift", "Live/LiveEarcons.swift", "Live/LiveSettings.swift"),
+        tests("LiveSessionStateTests", "LiveSupportTests", "LiveCursorMotionTests", "LivePrivacyBadgeTests",
+              "AnswerCardStyleTests"),
+    ),
     "agent-choice-dismiss": (
         core("AgentChoiceDismiss.swift", "PeerQuestionAnswerBox.swift", "JSONValue.swift", "FacePresence/FaceTemplateProof.swift",
              "Earbuds/EarbudsCuePolicy.swift", "Earbuds/EarbudsCuePolicyBox.swift",

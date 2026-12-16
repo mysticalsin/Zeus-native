@@ -418,6 +418,13 @@
       "scope": "Actual companion pointing, flight and coordinate math, the gold mic-bar gate, and the three-second post-task clear. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
+      "id": "portable-zeus-live",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "zeus-live",
+      "scope": "Zeus Live session reducer, cursor motion and speeds, privacy badge byte counters, answer card style, earcon and settings defaults, spoken commands and shortcut choice. Synthetic values only; no microphone, screen, display or notch window."
+    },
+    {
       "id": "portable-right-option-hold",
       "kind": "portable",
       "tier": "contract",
@@ -3989,6 +3996,81 @@
             {
               "file": "Tests/ZeusCoreTests/PostTaskStatusClearTests.swift",
               "function": "stuckChromeWaitsOutAFlightThenClearsPlaying"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-shell",
+          "check": "portable-zeus-live",
+          "acceptance": "One continuous Live session starts from the shortcut, wake phrase, menu bar or notch with a local acknowledgement first. A timeout never approves, takeover pauses and nothing resumes by itself. The cursor glides in Watch, Default and Fastest speeds with Watch waiting for the glide plus a dwell, the privacy badge shows Live only while bytes flow, and the answer card keeps contrast and its dragged position.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "startFromEveryEntryPointListensAndAcknowledgesLocallyFirst"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "noTimeoutEverApprovesAcrossTheWholeTable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "approvalTimeoutCancelsAndPausesAndNeverProceeds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "takeoverFromEveryLiveStateReachesPaused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "thereIsNoAutoResume"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "noSequenceOfNonUserEventsLeavesPausedOrReachesActing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "theKillFlagComesBeforeAnythingElseOnStop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "watchWaitsForTheGlideAndAHundredFiftyMillisecondDwell"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "defaultAndFastestNeverDelayAnAction"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "fastestTeleportsInZeroToEightyWithAHundredMillisecondStreak"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "reduceMotionDrawsNoRippleNoPulseAndAStaticRing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LivePrivacyBadgeTests.swift",
+              "function": "liveOnlyWhileBytesAreFlowing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LivePrivacyBadgeTests.swift",
+              "function": "localOnlyIfTheCountersAreZeroForTheWholeTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "everyPresetPassesFourPointFiveToOneAndHighContrastPassesSeven"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "thePositionIsRememberedPerDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "sixMomentsMapToTheSoundCatalog"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theDefaultIsControlOptionSpaceWhenFree"
             }
           ]
         },
