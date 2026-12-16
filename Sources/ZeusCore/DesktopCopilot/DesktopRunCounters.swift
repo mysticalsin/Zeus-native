@@ -17,6 +17,9 @@ public struct DesktopRunCounters: Equatable, Sendable {
     public var focusChanges = 0
     /// Every input event posted to the system: moves, clicks, scrolls, chords, text chunks.
     public var hidPosts = 0
+    /// Events delivered to one process with `postToPid` (background keys, text and clicks). Not HID posts and
+    /// never a pointer move.
+    public var pidPosts = 0
     /// Action steps the executor ran, and how many of them took no screenshot.
     public var steps = 0
     public var screenlessSteps = 0

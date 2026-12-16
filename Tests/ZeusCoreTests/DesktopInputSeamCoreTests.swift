@@ -164,44 +164,60 @@ struct DesktopInputSeamCoreTests {
 
     @Test func aRealMoveOverSixPointsReportsTakeoverAndAShorterOneDoesNot() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
-        #expect(classifier.observe(.mouseMoved(to: point(103), userData: nil)) == nil)
-        #expect(classifier.observe(.mouseMoved(to: point(106), userData: nil)) == nil, "exactly 6 pt is still inside")
-        #expect(classifier.observe(.mouseMoved(to: point(106.5), userData: nil)) == .pointerMoved)
+        let outcome1 = classifier.observe(.mouseMoved(to: point(103), userData: nil))
+        #expect(outcome1 == nil)
+        let outcome2 = classifier.observe(.mouseMoved(to: point(106), userData: nil))
+        #expect(outcome2 == nil, "exactly 6 pt is still inside")
+        let outcome3 = classifier.observe(.mouseMoved(to: point(106.5), userData: nil))
+        #expect(outcome3 == .pointerMoved)
     }
 
     @Test func moveDistanceIsMeasuredFromTheAnchorNotFromTheLastEvent() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
         for x in stride(from: 102.0, through: 106.0, by: 2.0) {
-            #expect(classifier.observe(.mouseMoved(to: point(x), userData: nil)) == nil)
+            let outcome4 = classifier.observe(.mouseMoved(to: point(x), userData: nil))
+            #expect(outcome4 == nil)
         }
-        #expect(classifier.observe(.mouseMoved(to: point(108), userData: nil)) == .pointerMoved, "creeping 2 pt at a time adds up")
+        let outcome5 = classifier.observe(.mouseMoved(to: point(108), userData: nil))
+        #expect(outcome5 == .pointerMoved, "creeping 2 pt at a time adds up")
     }
 
     @Test func ownTaggedEventsAreIgnoredAndRelocateTheAnchor() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
-        #expect(classifier.observe(.mouseMoved(to: point(900, 500), userData: own)) == nil, "Zeus moved the pointer itself")
-        #expect(classifier.observe(.mouseMoved(to: point(903, 500), userData: nil)) == nil, "3 pt from where Zeus left it")
-        #expect(classifier.observe(.mouseMoved(to: point(920, 500), userData: nil)) == .pointerMoved)
-        #expect(classifier.observe(.mouseButton(at: point(900, 500), userData: own)) == nil)
-        #expect(classifier.observe(.key(code: 0, aimedAtZeusPanel: false, userData: own)) == nil)
+        let outcome6 = classifier.observe(.mouseMoved(to: point(900, 500), userData: own))
+        #expect(outcome6 == nil, "Zeus moved the pointer itself")
+        let outcome7 = classifier.observe(.mouseMoved(to: point(903, 500), userData: nil))
+        #expect(outcome7 == nil, "3 pt from where Zeus left it")
+        let outcome8 = classifier.observe(.mouseMoved(to: point(920, 500), userData: nil))
+        #expect(outcome8 == .pointerMoved)
+        let outcome9 = classifier.observe(.mouseButton(at: point(900, 500), userData: own))
+        #expect(outcome9 == nil)
+        let outcome10 = classifier.observe(.key(code: 0, aimedAtZeusPanel: false, userData: own))
+        #expect(outcome10 == nil)
     }
 
     @Test func anyUntaggedClickIsATakeover() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
-        #expect(classifier.observe(.mouseButton(at: point(100), userData: nil)) == .click)
+        let outcome11 = classifier.observe(.mouseButton(at: point(100), userData: nil))
+        #expect(outcome11 == .click)
     }
 
     @Test func aKeyIsATakeoverUnlessItIsAimedAtAZeusPanelOrIsEscape() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
-        #expect(classifier.observe(.key(code: 0, aimedAtZeusPanel: true, userData: nil)) == nil)
-        #expect(classifier.observe(.key(code: DesktopTakeoverClassifier.escapeKeyCode, aimedAtZeusPanel: false, userData: nil)) == nil, "Escape is the stop gesture, not a takeover")
-        #expect(classifier.observe(.key(code: 0, aimedAtZeusPanel: false, userData: nil)) == .key)
+        let outcome12 = classifier.observe(.key(code: 0, aimedAtZeusPanel: true, userData: nil))
+        #expect(outcome12 == nil)
+        let outcome13 = classifier.observe(.key(code: DesktopTakeoverClassifier.escapeKeyCode, aimedAtZeusPanel: false, userData: nil))
+        #expect(outcome13 == nil, "Escape is the stop gesture, not a takeover")
+        let outcome14 = classifier.observe(.key(code: 0, aimedAtZeusPanel: false, userData: nil))
+        #expect(outcome14 == .key)
     }
 
     @Test func theFirstMoveAnchorsWhenNoPointerIsKnown() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: nil)
-        #expect(classifier.observe(.mouseMoved(to: point(500), userData: nil)) == nil)
-        #expect(classifier.observe(.mouseMoved(to: point(520), userData: nil)) == .pointerMoved)
+        let outcome15 = classifier.observe(.mouseMoved(to: point(500), userData: nil))
+        #expect(outcome15 == nil)
+        let outcome16 = classifier.observe(.mouseMoved(to: point(520), userData: nil))
+        #expect(outcome16 == .pointerMoved)
     }
 
     @Test func theToleranceSettingWidensTheMoveLimit() {
@@ -217,31 +233,40 @@ struct DesktopInputSeamCoreTests {
 
     @Test func escapePassesThroughWhenIdleAndUnfocused() {
         var tracker = DesktopEscapeTracker()
-        #expect(tracker.press(atMs: 0, runActive: false, reviewOpen: false, barIsKey: false) == .passThrough)
+        let outcome17 = tracker.press(atMs: 0, runActive: false, reviewOpen: false, barIsKey: false)
+        #expect(outcome17 == .passThrough)
     }
 
     @Test func escapeIsConsumedWhileARunIsActiveAndTwiceWithinASecondStops() {
         var tracker = DesktopEscapeTracker()
-        #expect(tracker.press(atMs: 0, runActive: true, reviewOpen: false, barIsKey: false) == .armStop)
-        #expect(tracker.press(atMs: 600, runActive: true, reviewOpen: false, barIsKey: false) == .stop)
+        let outcome18 = tracker.press(atMs: 0, runActive: true, reviewOpen: false, barIsKey: false)
+        #expect(outcome18 == .armStop)
+        let outcome19 = tracker.press(atMs: 600, runActive: true, reviewOpen: false, barIsKey: false)
+        #expect(outcome19 == .stop)
         // The pair is spent: the next press starts over.
-        #expect(tracker.press(atMs: 700, runActive: true, reviewOpen: false, barIsKey: false) == .armStop)
+        let outcome20 = tracker.press(atMs: 700, runActive: true, reviewOpen: false, barIsKey: false)
+        #expect(outcome20 == .armStop)
         // A second press after the window is a new first press.
-        #expect(tracker.press(atMs: 1_800, runActive: true, reviewOpen: false, barIsKey: false) == .armStop)
+        let outcome21 = tracker.press(atMs: 1_800, runActive: true, reviewOpen: false, barIsKey: false)
+        #expect(outcome21 == .armStop)
         #expect(DesktopEscapeTracker.Outcome.armStop.consumed)
         #expect(!DesktopEscapeTracker.Outcome.passThrough.consumed)
     }
 
     @Test func aSingleEscapeCancelsAnOpenReviewCardAndDoesNotCountTowardsStop() {
         var tracker = DesktopEscapeTracker()
-        #expect(tracker.press(atMs: 0, runActive: true, reviewOpen: true, barIsKey: false) == .cancelReview)
-        #expect(tracker.press(atMs: 300, runActive: true, reviewOpen: false, barIsKey: false) == .armStop, "the review Escape was not half a stop")
+        let outcome22 = tracker.press(atMs: 0, runActive: true, reviewOpen: true, barIsKey: false)
+        #expect(outcome22 == .cancelReview)
+        let outcome23 = tracker.press(atMs: 300, runActive: true, reviewOpen: false, barIsKey: false)
+        #expect(outcome23 == .armStop, "the review Escape was not half a stop")
     }
 
     @Test func theBarKeepsItsDoubleEscapeToHideWhenNothingRuns() {
         var tracker = DesktopEscapeTracker()
-        #expect(tracker.press(atMs: 0, runActive: false, reviewOpen: false, barIsKey: true) == .showHideHint)
-        #expect(tracker.press(atMs: 400, runActive: false, reviewOpen: false, barIsKey: true) == .hideBar)
+        let outcome24 = tracker.press(atMs: 0, runActive: false, reviewOpen: false, barIsKey: true)
+        #expect(outcome24 == .showHideHint)
+        let outcome25 = tracker.press(atMs: 400, runActive: false, reviewOpen: false, barIsKey: true)
+        #expect(outcome25 == .hideBar)
     }
 
     // MARK: Control-guard cases (clean-room: pointer tolerance and repeat blocking)
@@ -275,12 +300,14 @@ struct DesktopInputSeamCoreTests {
 
     @Test func guard06_theWatcherNeverReportsOnItsFirstSample() {
         var watcher = DesktopMovementWatcher(mode: .sensitive)
-        #expect(!watcher.observe(point: point(5_000, 5_000), nowMs: 0))
+        let outcome26 = watcher.observe(point: point(5_000, 5_000), nowMs: 0)
+        #expect(!outcome26)
     }
 
     @Test func guard07_aSensitiveWatcherDoesNotFollowCreep() {
         var watcher = DesktopMovementWatcher(mode: .sensitive)
-        #expect(!watcher.observe(point: point(100), nowMs: 0))
+        let outcome27 = watcher.observe(point: point(100), nowMs: 0)
+        #expect(!outcome27)
         var reported = false
         for step in 1...6 where watcher.observe(point: point(100 + Double(step) * 2), nowMs: Double(step) * 100) { reported = true }
         #expect(reported, "2 px a sample adds up past the 6 px wait limit")
@@ -288,15 +315,18 @@ struct DesktopInputSeamCoreTests {
 
     @Test func guard08_aControllerWatcherFollowsSlowStickDriftWithinTheHardCap() {
         var watcher = DesktopMovementWatcher(mode: .controller)
-        #expect(!watcher.observe(point: point(100), nowMs: 0))
+        let outcome28 = watcher.observe(point: point(100), nowMs: 0)
+        #expect(!outcome28)
         for step in 1...20 {
-            #expect(!watcher.observe(point: point(100 + Double(step) * 3), nowMs: Double(step) * 150), "step \(step)")
+            let outcome29 = watcher.observe(point: point(100 + Double(step) * 3), nowMs: Double(step) * 150)
+            #expect(!outcome29, "step \(step)")
         }
     }
 
     @Test func guard09_aControllerWatcherStopsAtSixtyFourFromTheOrigin() {
         var watcher = DesktopMovementWatcher(mode: .controller)
-        #expect(!watcher.observe(point: point(100), nowMs: 0))
+        let outcome30 = watcher.observe(point: point(100), nowMs: 0)
+        #expect(!outcome30)
         var firstReport: Double?
         for step in 1...60 where firstReport == nil {
             let x = 100 + Double(step) * 3.5
@@ -307,8 +337,10 @@ struct DesktopInputSeamCoreTests {
 
     @Test func guard10_aControllerWatcherStillReportsAFastJump() {
         var watcher = DesktopMovementWatcher(mode: .controller)
-        #expect(!watcher.observe(point: point(100), nowMs: 0))
-        #expect(watcher.observe(point: point(140), nowMs: 40))
+        let outcome31 = watcher.observe(point: point(100), nowMs: 0)
+        #expect(!outcome31)
+        let outcome32 = watcher.observe(point: point(140), nowMs: 40)
+        #expect(outcome32)
     }
 
     @Test func guard11_anIdenticalIneffectiveClickIsBlockedAfterAFreshObservation() {

@@ -17,6 +17,7 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
     case noEffectRepeat
     case waitingForNewScreen
     case unconfirmedNativeButton
+    case unconfirmedBackgroundInput
     case pointerOutsideDisplay
     case accessibilityMissing
     case physicalPointerDisabled
@@ -33,6 +34,7 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
         case .noEffectRepeat: "Paused · That action had no visible effect."
         case .waitingForNewScreen: "Paused · Waiting for a new screen."
         case .unconfirmedNativeButton: "Paused · Could not confirm this button. No second click was sent."
+        case .unconfirmedBackgroundInput: "Paused · Could not confirm the background click. No second click was sent."
         case .pointerOutsideDisplay: "Pointer outside the primary display."
         case .accessibilityMissing: "Allow Accessibility in Settings to control apps."
         case .physicalPointerDisabled: "Move the system pointer is off in Settings > Privacy, so Zeus cannot warp or click with CGEvent."
@@ -45,7 +47,7 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
 
 /// Safe native macOS desktop execution engine implementing OpenSky's safety invariants:
 /// - Monotonic epoch cancellation across all async awaits.
-/// - 45 ms user takeover monitoring (pointer tolerance + gamepad drift + keyboard + bar focus).
+/// - Event-based user takeover monitoring (a listen-only tap: pointer move over the limit, click, or a key outside Zeus).
 /// - Visual patch verification (240x108 crop for clicks, full frame for non-clicks) before and after review.
 /// - Headless native `AXPress` first for center-button clicks; `PhysicalPointerSettings` gated for raw pointer clicks.
 /// - Post-action visual change verification (single 120 ms resample, skips remaining steps if unchanged).
@@ -95,8 +97,13 @@ final class DesktopCopilotExecutor {
 
     var cachedObservation: (frame: FrameSnapshot, mappedControls: [DesktopMappedControl]?)?
     var freshFrameCache: FrameSnapshot?
-    private var takeoverTask: Task<Void, Never>?
-    private var lastSyntheticKeyUptime: TimeInterval = 0
+    /// The listen-only takeover monitor while it is armed (waiting for a model, between steps).
+    var takeoverMonitor: DesktopTakeoverMonitor?
+    var lastSyntheticKeyUptime: TimeInterval = 0
+    /// Whether the person took control, or stopped the run. A takeover latches until `resumeAfterTakeover()` or a
+    /// new request, so a live tool call right after it cannot quietly carry on.
+    var takeoverState: DesktopTakeoverState = .none
+    var onTakeoverStateChange: ((DesktopTakeoverState) -> Void)?
 
 
     var isAccessibilityTrusted: Bool {
@@ -160,6 +167,8 @@ final class DesktopCopilotExecutor {
 
     func cancel() {
         epoch &+= 1
+        // A held mouse button never outlives a cancel, a stop or a takeover.
+        releaseHeldButtons()
         disarmTakeoverMonitor()
         DesktopActionReviewController.shared.cancelActive()
         DesktopAXScanner.shared.clear()
@@ -190,35 +199,8 @@ final class DesktopCopilotExecutor {
     func resetSession() {
         localSession.reset()
         cancel()
+        beginUserRun()
     }
-
-    func armTakeoverMonitor() {
-        disarmTakeoverMonitor()
-        let mode = DesktopCopilotSettings.shared.pointerTolerance
-        let token = epoch
-        takeoverTask = Task { @MainActor [weak self] in
-            var watcher = DesktopMovementWatcher(mode: mode)
-            while !Task.isCancelled {
-                guard let self, self.epoch == token else { return }
-                let point = self.host.pointerLocation()
-                let tookOver = watcher.observe(point: point, nowMs: Self.nowMs())
-                    || self.userRecentlyTyped()
-                    || (self.isBarFocused?() ?? false)
-                if tookOver {
-                    self.disarmTakeoverMonitor()
-                    self.onTakeover?()
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(45))
-            }
-        }
-    }
-
-    func disarmTakeoverMonitor() {
-        takeoverTask?.cancel()
-        takeoverTask = nil
-    }
-
 
     // MARK: - Batch Execution
 
@@ -229,9 +211,15 @@ final class DesktopCopilotExecutor {
     ) async throws -> ExecutionOutput {
         let steps = try DesktopActionValidator.validate(rawSteps)
         // The review floor lives here too, so no caller can skip review for a step that needs it.
-        let localOnly = localOnly && DesktopActionGuardPolicy.runsWithoutReview(steps: steps)
+        let localOnly = localOnly && DesktopReviewFloor.runsWithoutReview(steps: steps)
         guard !isExecuting, !DesktopActionReviewController.shared.isReviewing else {
             throw DesktopExecutorError.busy
+        }
+        // A takeover stays until the person resumes or asks again. A cancelled task never clears a stop.
+        if case .tookControl = takeoverState { throw DesktopExecutorError.tookControl }
+        if !Task.isCancelled {
+            host.inputPoster.gate.killFlag.reset()
+            if takeoverState == .stopped { setTakeoverState(.none) }
         }
         isExecuting = true
         disarmTakeoverMonitor()
@@ -312,7 +300,7 @@ final class DesktopCopilotExecutor {
                     throw DesktopExecutorError.noEffectRepeat
                 }
 
-                let needsReview = DesktopActionGuardPolicy.needsReview(step)
+                let needsReview = DesktopReviewFloor.needsReview(step)
                 if step.action.isClick || needsReview {
                     try checkTakeover()
                     let baseline: FrameSnapshot?
@@ -438,6 +426,15 @@ final class DesktopCopilotExecutor {
                 throw DesktopExecutorError.accessibilityMissing
             }
 
+            // Drag: press at the start, move to the end, release. The button is let go on every way out.
+            if step.action == .drag {
+                guard isPhysicalPointerEnabled else { throw DesktopExecutorError.physicalPointerDisabled }
+                lastPointer = try await performDrag(step: step, bounds: bounds, slow: slow) { expected in
+                    lastPointer = expected
+                    try checkTakeover()
+                }
+            }
+
             // Pointer movement (move / click / scroll with coordinates).
             // Never warp the cursor when PhysicalPointerSettings.enabled is off: move/click fail closed,
             // while scroll falls back to scrolling at the current cursor position.
@@ -515,19 +512,7 @@ final class DesktopCopilotExecutor {
                 if host.focusedElementIsSecure() {
                     throw DesktopExecutorError.secureFieldBlocked
                 }
-                let text = step.text ?? ""
-                var idx = text.startIndex
-                while idx < text.endIndex {
-                    try checkTakeover()
-                    if host.focusedElementIsSecure() {
-                        throw DesktopExecutorError.secureFieldBlocked
-                    }
-                    let end = text.index(idx, offsetBy: 60, limitedBy: text.endIndex) ?? text.endIndex
-                    try postInput(.unicodeText(String(text[idx..<end])))
-                    lastSyntheticKeyUptime = host.nowMs() / 1000.0
-                    await host.sleep(milliseconds: 12)
-                    idx = end
-                }
+                try await typeText(step.text ?? "") { try checkTakeover() }
             }
 
             VoiceLatency.shared.mark(.inputPosted)
