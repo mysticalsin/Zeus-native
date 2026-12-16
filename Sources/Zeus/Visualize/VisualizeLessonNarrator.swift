@@ -130,11 +130,19 @@ final class VisualizeLessonNarrator {
     @MainActor
     private final class SpeechProbe {
         var hasStarted = false
+        private var labelsBegun = false
         var beginLabels: (@MainActor () -> Void)?
 
         func markStarted() {
             guard !hasStarted else { return }
             hasStarted = true
+            beginLabelsOnce()
+        }
+
+        /// Labels start when audio starts, or when the wait for audio gives up (muted output).
+        func beginLabelsOnce() {
+            guard !labelsBegun else { return }
+            labelsBegun = true
             beginLabels?()
         }
     }
@@ -164,7 +172,16 @@ final class VisualizeLessonNarrator {
                 await self.clock.sleep(for: Self.finishPollSeconds)
                 guard !Task.isCancelled else { return }
                 if !probe.hasStarted, self.clock.now - issuedAt >= Self.audioStartTimeoutSeconds {
-                    probe.markStarted()
+                    // No audio ever started (muted): do not mark the line started. Labels fall back to
+                    // timers, any label waiting on a speech cue that will never come shows now, and the
+                    // muted wait below keeps the line up for the time it would take to say it.
+                    probe.beginLabelsOnce()
+                    if let beat {
+                        for (cueID, label) in cueRevealsByID where revealedCueIDs.insert(cueID).inserted {
+                            self.hooks.revealLabel(beat, label)
+                        }
+                    }
+                    break
                 }
                 if let beat, !cueRevealsByID.isEmpty {
                     for onset in self.speaker.sampleSpeechCues().onsets {

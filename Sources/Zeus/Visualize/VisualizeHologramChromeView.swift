@@ -54,6 +54,15 @@ struct VisualizeHologramChromeView: View {
 
     private static let barSize = CGSize(width: 72, height: 14)
 
+    /// The play/pause control for a lesson phase; nil when there is nothing to pause or resume.
+    static func playPauseControl(for phase: VisualizePresenter.LessonPhase) -> (symbol: String, label: String)? {
+        switch phase {
+        case .running: ("pause.fill", "Pause lesson")
+        case .paused: ("play.fill", "Resume lesson")
+        case .idle, .finished: nil
+        }
+    }
+
     var body: some View {
         let isHovered = hologramPanel.pointerHover.isPointerOverPanel
         ZStack {
@@ -63,6 +72,11 @@ struct VisualizeHologramChromeView: View {
                     HStack {
                         Spacer()
                         HStack(spacing: 6) {
+                            if let control = Self.playPauseControl(for: presenter.lessonPhase) {
+                                chromeButton(symbol: control.symbol, label: control.label, isVisible: isHovered || presenter.lessonPhase == .paused) {
+                                    presenter.toggleLessonPause()
+                                }
+                            }
                             chromeButton(symbol: "rectangle.on.rectangle", label: "Open in Studio", isVisible: isHovered) {
                                 presenter.switchPresentation(to: .studio)
                             }
@@ -112,15 +126,29 @@ struct VisualizeHologramChromeView: View {
     }
 
     private func chromeButton(symbol: String, label: String, isVisible: Bool, action: @escaping () -> Void) -> some View {
+        HologramChromeButton(symbol: symbol, label: label, isVisible: isVisible, action: action)
+    }
+}
+
+/// A round chrome button: pointer cursor on hover, and a brighter disc so it reads as clickable.
+private struct HologramChromeButton: View {
+    let symbol: String
+    let label: String
+    let isVisible: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 24, height: 24)
-                .background(Color.black.opacity(0.55), in: Circle())
+                .background(Color.black.opacity(isHovering ? 0.78 : 0.55), in: Circle())
         }
         .buttonStyle(.plain)
         .onHover { inside in
+            isHovering = inside
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
         .opacity(isVisible ? 1 : 0)

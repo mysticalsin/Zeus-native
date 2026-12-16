@@ -188,18 +188,12 @@ final class VisualizeSCNHostView: SCNView {
         return (color.usingColorSpace(.sRGB) ?? color).alphaComponent
     }
 
-    /// Any mounted floor plate, contact blob or ring. Hologram mode builds none.
+    /// Any mounted floor plate, contact blob or ring. In hologram mode a base mount is only an invisible
+    /// transform node, so this is true only when a base mount node actually carries geometry.
     var hasFloorOrShadowGeometry: Bool {
-        if mountedSpecs.values.contains(where: { $0.kind == .baseMount }) { return true }
-        var found = false
-        sceneRoot.rootNode.enumerateHierarchy { node, stop in
-            let name = (node.name ?? "").lowercased()
-            if name.contains("floor") || name.contains("contactshadow") || name.contains("contactring") {
-                found = true
-                stop.pointee = true
-            }
+        mountedSpecs.contains { id, spec in
+            spec.kind == .baseMount && mountedNodes[id]?.geometry != nil
         }
-        return found
     }
 
     var sceneCastsShadows: Bool {
@@ -218,9 +212,9 @@ final class VisualizeSCNHostView: SCNView {
     var orbitYaw: Double { camYaw }
     var cameraTargetPosition: SCNVector3 { camTarget }
 
-    /// Whether part `spec` has a node right now: the lesson reveal gate, and no floor in hologram mode.
+    /// Whether part `spec` has a node right now: the lesson reveal gate. (A base mount is still mounted in
+    /// hologram mode, as an invisible transform node, so its children keep its offset.)
     private func isPartRevealed(_ spec: VisualizePartSpec) -> Bool {
-        if presentation == .hologram, spec.kind == .baseMount { return false }
         guard let limit = revealedThroughStep else { return true }
         return (revealStepByPart[spec.id] ?? 0) <= limit
     }
@@ -447,7 +441,17 @@ final class VisualizeSCNHostView: SCNView {
         for spec in visibleParts {
             if let existing = mountedSpecs[spec.id], existing == spec { continue }
             mountedNodes[spec.id]?.removeFromParentNode()
-            let node = VisualizeCADGeometry.buildNode(for: spec, theme: theme, materialProvider: materialProvider)
+            let node: SCNNode
+            if presentation == .hologram, spec.kind == .baseMount {
+                // No floor in the hologram: keep only the transform, so parts parented to the mount still sit right.
+                node = SCNNode()
+                node.name = spec.id
+                node.position = VisualizeCADGeometry.scnVec(spec.position)
+                node.eulerAngles = VisualizeCADGeometry.scnVec(spec.rotation)
+                node.scale = VisualizeCADGeometry.scnVec(spec.scale)
+            } else {
+                node = VisualizeCADGeometry.buildNode(for: spec, theme: theme, materialProvider: materialProvider)
+            }
             mountedNodes[spec.id] = node
             mountedSpecs[spec.id] = spec
             popInProgress[spec.id] = 0.0
@@ -550,7 +554,7 @@ final class VisualizeSCNHostView: SCNView {
     /// camera; the target and distance follow the revealed parts, so the view starts close and pulls
     /// back as the mechanism builds. Suspended while the user has taken the camera (`userOrbitOverride`).
     private func applyProgressiveFraming(for specScene: VisualizeScene, fieldOfView: Double, forced: Bool, snap: Bool) {
-        let revealedParts = specScene.parts.filter(isPartRevealed)
+        let revealedParts = specScene.parts.filter { isPartRevealed($0) && !($0.kind == .baseMount && presentation == .hologram) }
         guard forced || revealedParts.count != lastFramingPartCount else { return }
         lastFramingPartCount = revealedParts.count
         guard let sphere = VisualizeProgressiveFraming.boundingSphere(of: revealedParts) else { return }
@@ -611,6 +615,9 @@ final class VisualizeSCNHostView: SCNView {
             window?.performDrag(with: event)
         }
     }
+
+    /// Clicking the object or empty space must not make the (non-activating) hologram panel key.
+    override var needsPanelToBecomeKey: Bool { false }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

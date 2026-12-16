@@ -244,7 +244,7 @@ struct VisualizeHologramAppTests {
         defer { hologramHost.dispose() }
         hologramHost.presentation = .hologram
         synced(hologramHost, scene: scene)
-        #expect(!hologramHost.hasNode(forPartID: "deck"))
+        #expect(hologramHost.node(forPartID: "deck")?.geometry == nil, "the mount is an invisible transform node")
         #expect(!hologramHost.hasFloorOrShadowGeometry)
         #expect(!hologramHost.sceneCastsShadows)
 
@@ -973,7 +973,7 @@ struct VisualizeHologramReviewTests {
         let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         defer { host.dispose() }
         host.presentation = .hologram
-        synced(host, scene: scene)
+        for _ in 0..<12 { synced(host, scene: scene, dt: 0.05) }
         let deck = try #require(host.node(forPartID: "deck"))
         #expect(deck.geometry == nil)
         #expect(!host.hasFloorOrShadowGeometry)

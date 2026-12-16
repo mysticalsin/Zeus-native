@@ -49,8 +49,8 @@ final class VisualizeHologramPanel: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window?.isVisible ?? false }
 
-    /// Esc closes the lesson only when the panel is key or the pointer is over it. Otherwise the press
-    /// belongs to something else and only the voice is paused.
+    /// Esc closes the lesson only when the panel is key or the pointer is over it. Otherwise a different
+    /// Zeus window has focus: the press goes to that window and only the lesson voice is paused.
     static func escapeOutcome(panelIsKey: Bool, pointerIsOverPanel: Bool) -> EscapeOutcome {
         (panelIsKey || pointerIsOverPanel) ? .close : .pauseVoice
     }
@@ -75,7 +75,9 @@ final class VisualizeHologramPanel: NSObject, NSWindowDelegate {
         created.animationBehavior = .none
         created.isFloatingPanel = true
         created.hidesOnDeactivate = false
-        created.becomesKeyOnlyIfNeeded = false
+        // A click on the object or the grab bar must not steal key from the app being used; only a view that
+        // needs key (a text field) takes it.
+        created.becomesKeyOnlyIfNeeded = true
         // One above `.floating`, below the notch layer.
         created.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         created.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
@@ -104,10 +106,18 @@ final class VisualizeHologramPanel: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        hide(releasingContent: false)
+    }
+
+    /// Hides the panel; `releasingContent` also drops the hosted SceneKit view (`show` rebuilds it).
+    func hide(releasingContent: Bool) {
         stopHoverPolling()
         removeEscapeMonitor()
         window?.orderOut(nil)
+        if releasingContent { window?.contentView = nil }
     }
+
+    var hasContent: Bool { window?.contentView != nil }
 
     func close() {
         stopHoverPolling()
@@ -182,12 +192,17 @@ final class VisualizeHologramPanel: NSObject, NSWindowDelegate {
         guard escapeMonitor == nil else { return }
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == Self.escapeKeyCode, let self, let window = self.window, window.isVisible else { return event }
-            let outcome = Self.escapeOutcome(panelIsKey: window.isKeyWindow, pointerIsOverPanel: self.pointerHover.isPointerOverPanel)
-            // Another Zeus window has focus and the pointer is elsewhere: leave Esc to that window.
-            guard outcome == .close else { return event }
-            self.onEscape?(outcome)
-            return nil
+            return self.handleEscape(panelIsKey: window.isKeyWindow) ? nil : event
         }
+    }
+
+    /// Delivers one Esc press and says whether it was consumed. Close when the panel is key or hovered.
+    /// Otherwise a Zeus window has focus (a local monitor sees nothing else): the voice is paused and the
+    /// press still goes on to that window.
+    func handleEscape(panelIsKey: Bool) -> Bool {
+        let outcome = Self.escapeOutcome(panelIsKey: panelIsKey, pointerIsOverPanel: pointerHover.isPointerOverPanel)
+        onEscape?(outcome)
+        return outcome == .close
     }
 
     private func removeEscapeMonitor() {

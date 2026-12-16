@@ -75,6 +75,14 @@ final class VisualizeStagePanel: NSObject, NSWindowDelegate {
         panel?.orderOut(nil)
     }
 
+    /// Hides the panel and drops its hosted SceneKit view, so only one stage host is mounted at a time.
+    func hide(releasingContent: Bool) {
+        panel?.orderOut(nil)
+        if releasingContent { panel?.contentView = nil }
+    }
+
+    var hasContent: Bool { panel?.contentView != nil }
+
     func close() {
         guard let existing = panel else { return }
         suppressCloseCallback = true

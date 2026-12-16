@@ -78,6 +78,13 @@ final class VisualizePresenter {
     /// The line being spoken, so a muted Mac still reads the lesson.
     private(set) var lessonCaption: String = ""
 
+    /// Tests inject Reduce Motion here instead of flipping the process-wide flag across awaits.
+    @ObservationIgnored var reducedMotionOverride: Bool?
+    private var reducedMotion: Bool { reducedMotionOverride ?? Motion.reduced }
+
+    /// True when the voice paused the running lesson (talk key), so the end of that voice turn resumes it.
+    @ObservationIgnored private var lessonResumesAfterVoice = false
+
     @ObservationIgnored private let panel = VisualizeStagePanel()
     @ObservationIgnored private let hologramPanel = VisualizeHologramPanel()
     @ObservationIgnored private var narrator: VisualizeLessonNarrator?
@@ -122,6 +129,13 @@ final class VisualizePresenter {
     var isHologramPanelVisible: Bool { hologramPanel.isVisible }
     var isStagePanelVisible: Bool { panel.isVisible }
     var isLessonActive: Bool { lessonPhase != .idle }
+    /// True while a lesson is being narrated (running, not paused or finished). The wake-word hands-free
+    /// rearm checks this so the microphone never opens mid-narration.
+    var isLessonNarrating: Bool { lessonPhase == .running }
+    var isHologramContentMounted: Bool { hologramPanel.hasContent }
+    var isStageContentMounted: Bool { panel.hasContent }
+    /// A lesson started from a link or the chat speaks nothing: it has no speaker.
+    var activeSpeakerIsSilent: Bool { activeSpeaker == nil }
 
     /// The Settings toggle `visualize.lessonLabels` (default on); unset counts as on.
     var lessonLabelsEnabled: Bool {
@@ -137,7 +151,7 @@ final class VisualizePresenter {
     }
 
     var shouldTick: Bool {
-        isVisible && !Motion.reduced && (director.isPlaying || isStreaming || isSettling)
+        isVisible && !reducedMotion && (director.isPlaying || isStreaming || isSettling)
     }
 
     // MARK: - Live On-The-Spot Streaming Presentation
@@ -158,7 +172,7 @@ final class VisualizePresenter {
         cancelActiveStream()
         cancelReducedMotionStepLoop()
         stopActiveNarrationIfNeeded()
-        director.reducedMotion = Motion.reduced
+        director.reducedMotion = reducedMotion
         activeSpeaker = speaker
         speaksSteps = speak
         manualTakeover = false
@@ -491,7 +505,7 @@ final class VisualizePresenter {
 
     /// Pure read used inside `VisualizeStageView.body` (zero @Observable mutation!).
     func sampleFrame(at now: Date) -> FrameSample {
-        let reduced = Motion.reduced
+        let reduced = reducedMotion
         let rawDT: Double = {
             guard !reduced, let prev = lastTickDate else { return 0 }
             return min(0.1, max(0, now.timeIntervalSince(prev)))
@@ -508,7 +522,7 @@ final class VisualizePresenter {
     /// Advances continuous timers in `@ObservationIgnored` storage and mutates `@Observable` `director`
     /// ONLY when a discrete step transition or settle completion occurs (eliminating double renders).
     func commitTick(at now: Date) {
-        let reduced = Motion.reduced
+        let reduced = reducedMotion
         if director.reducedMotion != reduced {
             director.reducedMotion = reduced
         }
@@ -709,7 +723,7 @@ final class VisualizePresenter {
     private func mountScene(_ scene: VisualizeScene, resetState: Bool) {
         WhiteboardExplainPresenter.shared.stop(hideIfEmpty: true)
         if resetState {
-            director = VisualizeDirectorState(scene: scene, reducedMotion: Motion.reduced)
+            director = VisualizeDirectorState(scene: scene, reducedMotion: reducedMotion)
             selectedPartID = nil
             sceneEpoch &+= 1
             resetLiveClock(settleSeconds: 0.9)
@@ -721,12 +735,12 @@ final class VisualizePresenter {
     /// The hologram panel for a lesson presented as a hologram, the regular stage otherwise.
     private func showCurrentPanel() {
         if presentation == .hologram {
-            panel.hide()
+            panel.hide(releasingContent: true)
             hologramPanel.show {
                 VisualizeHologramStageView(presenter: self, hologramPanel: hologramPanel)
             }
         } else {
-            hologramPanel.hide()
+            hologramPanel.hide(releasingContent: true)
             panel.show {
                 VisualizeStageView(presenter: self)
             }
@@ -737,10 +751,10 @@ final class VisualizePresenter {
     /// still advance cleanly on a calm discrete timer synchronized with spoken narration.
     private func startReducedMotionStepLoopIfNeeded(generation gen: UInt64) {
         cancelReducedMotionStepLoop()
-        guard Motion.reduced, isVisible, director.isPlaying, director.scene.steps.count > 1 else { return }
+        guard reducedMotion, isVisible, director.isPlaying, director.scene.steps.count > 1 else { return }
         reducedMotionStepTask = Task { @MainActor [weak self] in
             while let self, !Task.isCancelled, self.generation == gen,
-                  Motion.reduced, self.isVisible, self.director.isPlaying {
+                  reducedMotion, self.isVisible, self.director.isPlaying {
                 guard let step = self.director.currentStep else { break }
                 let waitSeconds = max(2.5, step.duration)
                 try? await Task.sleep(for: .seconds(waitSeconds))
@@ -779,7 +793,7 @@ final class VisualizePresenter {
     }
 
     private func triggerSettle(seconds: Double) {
-        guard !Motion.reduced else {
+        guard !reducedMotion else {
             settleRemaining = 0
             isSettling = false
             return
@@ -892,6 +906,14 @@ extension VisualizePresenter {
         context: VisualizeContext? = nil,
         history: [Exchange] = []
     ) async -> PresentationResult {
+        // A flagship topic with an instant built-in scene stays instant, exactly as in the Studio flow.
+        let bypassesBuiltin = (context?.requiresLiveContextGeneration == true) || !history.isEmpty
+        if VisualizeBuiltinScenes.matchBuiltin(for: topic, hasContext: bypassesBuiltin) != nil {
+            return await presentLive(
+                topic: topic, candidates: candidates, speaker: speaker, speak: speaker != nil,
+                context: context, history: history
+            )
+        }
         let preferredSetting = VisualizePresentation.parse(SettingsStore.shared.string("visualize.presentation"))
         let chosenPresentation = VisualizeRouter.lessonPresentation(for: topic, preferred: preferredSetting)
         let route = VisualizeRouter.route(topic)
@@ -923,7 +945,6 @@ extension VisualizePresenter {
             screenReason: nil,
             maxTokens: 6000
         )
-        var parser = VisualizeStreamParser()
         let race = FastRaceRun(
             tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
             request: request,
@@ -947,15 +968,25 @@ extension VisualizePresenter {
         )
         activeRace = race
         isStreaming = true
-        do {
-            try await race.run { [weak self] delta in
-                guard let self, self.generation == gen else { return }
-                let events = parser.feed(delta)
-                self.applyLessonEvents(events, revealStepByPart: parser.revealStepByPart)
+        // The stream runs in a presenter-owned task, so cancelling the voice turn that started the lesson
+        // (the talk key) does not cancel it. Only ending the lesson does (`endLessonIfActive`).
+        let streamTask = Task { @MainActor [weak self] in
+            var parser = VisualizeStreamParser()
+            do {
+                try await race.run { delta in
+                    guard let self, self.generation == gen else { return }
+                    let events = parser.feed(delta)
+                    self.applyLessonEvents(events, revealStepByPart: parser.revealStepByPart)
+                }
+            } catch {
+                VoiceLog.logContent("route", error.localizedDescription, prefix: "visualize lesson stream error: ")
             }
-        } catch {
-            VoiceLog.logContent("route", error.localizedDescription, prefix: "visualize lesson stream error: ")
+            guard let self, self.generation == gen else { return }
+            let trailing = parser.flushPending()
+            self.applyLessonEvents(trailing, revealStepByPart: parser.revealStepByPart)
         }
+        lessonStreamTask = streamTask
+        await streamTask.value
         if activeRace === race { activeRace = nil }
         guard generation == gen else {
             return PresentationResult(
@@ -963,8 +994,6 @@ extension VisualizePresenter {
                 stepCount: director.scene.steps.count, usedBuiltin: false, superseded: true
             )
         }
-        let trailing = parser.flushPending()
-        applyLessonEvents(trailing, revealStepByPart: parser.revealStepByPart)
         isStreaming = false
         statusText = nil
         narrator?.endBeatStream()
@@ -984,6 +1013,16 @@ extension VisualizePresenter {
         )
     }
 
+    /// `zeus://lesson?topic=`: a lesson with its own path. No screenshot, no tab, no context, no history,
+    /// no speaker, no microphone. It never goes through chat, which can capture the screen for a topic
+    /// that sounds like a screen question.
+    func presentLessonFromLink(
+        topic: String,
+        candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)]
+    ) async -> PresentationResult {
+        await presentLesson(topic: topic, candidates: candidates, speaker: nil, context: nil, history: [])
+    }
+
     /// Hands the running lesson between the hologram panel and the Studio stage. The lesson keeps
     /// playing; the other surface starts from the same scene, reveal state and voice.
     func switchPresentation(to newPresentation: VisualizePresentation) {
@@ -993,6 +1032,7 @@ extension VisualizePresenter {
     }
 
     func pauseLesson() {
+        lessonResumesAfterVoice = false
         guard lessonPhase == .running || lessonPhase == .finished else { return }
         narrator?.pause()
         if lessonPhase == .running { lessonPhase = .paused }
@@ -1000,9 +1040,38 @@ extension VisualizePresenter {
 
     func resumeLesson() {
         guard isLessonActive else { return }
+        lessonResumesAfterVoice = false
         narrator?.resume()
         director.isPlaying = true
         if lessonPhase == .paused { lessonPhase = .running }
+    }
+
+    /// The talk key (or a wake phrase) pauses a running lesson so the person can ask a question. The end of
+    /// that voice turn resumes it; a pause the person chose themselves stays paused.
+    func pauseLessonForVoice() {
+        guard lessonPhase == .running else { return }
+        pauseLesson()
+        lessonResumesAfterVoice = true
+    }
+
+    /// Called when a voice turn ends (answered, nothing heard, or cancelled).
+    func voiceTurnEnded() {
+        guard lessonResumesAfterVoice else { return }
+        lessonResumesAfterVoice = false
+        if lessonPhase == .paused { resumeLesson() }
+    }
+
+    /// The chrome's play/pause control.
+    func toggleLessonPause() {
+        switch lessonPhase {
+        case .running:
+            lessonResumesAfterVoice = false
+            pauseLesson()
+        case .paused:
+            resumeLesson()
+        case .idle, .finished:
+            break
+        }
     }
 
     func selectLessonBeat(_ beat: Int) {
@@ -1120,6 +1189,12 @@ extension VisualizePresenter {
         narrator = nil
         lessonClock = nil
         guard lessonPhase != .idle || presentation != .studio else { return }
+        // A lesson that ends without closing leaves nothing half-built on the desktop: hide the hologram.
+        if presentation == .hologram {
+            hologramPanel.hide(releasingContent: true)
+            isVisible = false
+        }
+        lessonResumesAfterVoice = false
         lessonPhase = .idle
         lessonRevealedThroughStep = nil
         lessonRevealStepByPart = [:]
