@@ -6379,13 +6379,17 @@
             {
               "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
               "function": "gestureMappingMatchesTheHologramControls"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
+              "function": "leftDragOnEmptySpaceMovesTheWindowAndOnTheObjectOrbits"
             }
           ]
         },
         {
           "id": "F09.visualize-stage-native",
           "check": "native-VisualizeStageAppTests",
-          "acceptance": "All 32 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
+          "acceptance": "All 32 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly; a left drag on empty stage space (volumetric air included) moves the window while a drag on a solid part orbits. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
@@ -6398,6 +6402,10 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "presenterStreamsNDJSONFromFakeProviderAndHandlesInstantBuiltins"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "emptySpaceAroundTheModelIsDraggableAndTheModelIsNot"
             }
           ]
         },
