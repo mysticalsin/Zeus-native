@@ -38,6 +38,13 @@ enum DeepLinks {
             openSettings?(section)
         case .stickyNew(let text):
             StickiesController.shared.new(text: text ?? "")
+        case .lesson(let topic, let sample):
+            // Silent on purpose: an external link never makes Zeus speak or listen.
+            if let sample {
+                _ = VisualizePresenter.shared.presentSample(slug: sample, speaker: nil)
+            } else if let topic {
+                ChatModel.shared.visualize(topic: topic)
+            }
         case .chatOpen(let prefill):
             if let prefill { ChatModel.shared.draft = prefill }
             ChatModel.shared.openWindow()

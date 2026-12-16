@@ -453,7 +453,12 @@ final class VoiceTurnController {
         // A new press always interrupts whatever ZEUS was doing.
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
         fastRace?.cancel()
-        VisualizePresenter.shared.stop(hide: false)
+        // The talk key pauses a running lesson so the owner can ask a question; anything else just stops.
+        if VisualizePresenter.shared.isLessonActive {
+            VisualizePresenter.shared.pauseLesson()
+        } else {
+            VisualizePresenter.shared.stop(hide: false)
+        }
         // A hands-free silence timer or wake rearm from an earlier turn must not release the key the owner is holding now.
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -2120,16 +2125,30 @@ final class VoiceTurnController {
         clearDrawingForNewTurn(preserveWhiteboard: false)
         buddy.idle()
 
-        let result = await VisualizePresenter.shared.presentLive(
-            topic: transcript,
-            overrideEngine: engineOverride,
-            candidates: candidates,
-            speaker: speaker,
-            speak: speaksNow,
-            context: context,
-            screenshots: visualShots,
-            history: recentHistory
-        )
+        // A plain "explain how X works" ask with no override, refinement or screenshots becomes a narrated lesson.
+        let startsLesson = !refining && engineOverride == nil && visualShots.isEmpty
+            && VisualizeRouter.isLessonAsk(transcript)
+        let result: VisualizePresenter.PresentationResult
+        if startsLesson {
+            result = await VisualizePresenter.shared.presentLesson(
+                topic: transcript,
+                candidates: candidates,
+                speaker: speaksNow ? speaker : nil,
+                context: context,
+                history: recentHistory
+            )
+        } else {
+            result = await VisualizePresenter.shared.presentLive(
+                topic: transcript,
+                overrideEngine: engineOverride,
+                candidates: candidates,
+                speaker: speaker,
+                speak: speaksNow,
+                context: context,
+                screenshots: visualShots,
+                history: recentHistory
+            )
+        }
         if result.superseded {
             return TurnResult(cancelled: true)
         }
@@ -2145,7 +2164,7 @@ final class VoiceTurnController {
         buddy.hideCaption()
         remember(transcript, spoken)
         scheduleFinishChime(for: currentTurn, speak: speaksNow)
-        return TurnResult(spoken: spoken, actions: ["visualize.explain"])
+        return TurnResult(spoken: spoken, actions: [startsLesson ? "visualize.lesson" : "visualize.explain"])
     }
 
     /// Live HeyClicky-style visual explanation: streams structured NDJSON beats from Zeus's active
@@ -3783,7 +3802,7 @@ final class VoiceTurnController {
         case .browserScroll, .browserBack, .browserForward, .browserSwitchTab, .browserCloseTab, .browserExtract: .browsing
         case .delegateChrome, .delegateDust: .agent
         case .macDrive: .clicking
-        case .macWalkthrough, .presentCard: .browsing
+        case .macWalkthrough, .presentCard, .visualizeLesson: .browsing
         case .browserAgent: .agent
         case .terminalAgent, .terminalOpen, .terminalRun: .typing
         case .research: .browsing

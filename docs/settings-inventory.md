@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 393 of 393 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 393 in scope). 382 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 395 of 395 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 395 in scope). 384 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 342.
+**Before this round:** has 19, partial 27, missing 344.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -148,6 +148,8 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 |---|---|---|---|---|---|---|---|---|
 | Voice answer | Listen for approval keywords | toggle | off | Say a keyword to answer a permission card. The microphone opens only while a card is waiting. Off until you turn it on. | partial | live | `voice.answers` | Opt-in: it opens the microphone. ZEUS also answers out loud (Answers card). |
 | Voice answer | Speak replies | toggle | - | Zeus reads answers aloud with the Ultron voice. | missing | live | `voice.speakReplies` |  |
+| Visualize lessons | Lesson presentation (Hologram, Studio) | segmented | - | Where a narrated lesson plays: floating on the desktop with no frame, or in the framed Studio window. | missing | live | `visualize.presentation` | Read when a lesson starts; the Studio button on the hologram switches mid-lesson. |
+| Visualize lessons | Lesson labels | toggle | - | Show short labels on the parts while a lesson explains them. | missing | live | `visualize.lessonLabels` | Read when a part is revealed. |
 | Your keywords | Approve keywords | text | ok, yes | Comma separated; the last word counts. | missing | live | `voice.approveWords` |  |
 | Your keywords | Deny keywords | text | no | Comma separated. | missing | live | `voice.denyWords` |  |
 | Your keywords | Open the app keywords | text | open | Comma separated. | missing | live | `voice.openWords` |  |

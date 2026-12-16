@@ -133,6 +133,8 @@ o(S,'Per-app sound','Shape sound per app','toggle','off','Taps only the apps you
 S='voice'
 o(S,'Voice answer','Listen for approval keywords','toggle','off','Say a keyword to answer a permission card. The microphone opens only while a card is waiting. Off until you turn it on.','partial','voice.answers','toggle',[],'false','live','Opt-in: it opens the microphone. ZEUS also answers out loud (Answers card).')
 o(S,'Voice answer','Speak replies','toggle','-','Zeus reads answers aloud with the Ultron voice.','missing','voice.speakReplies','toggle',[],'true','live','')
+o(S,'Visualize lessons','Lesson presentation (Hologram, Studio)','segmented','-','Where a narrated lesson plays: floating on the desktop with no frame, or in the framed Studio window.','missing','visualize.presentation','choice',['Hologram','Studio'],'Hologram','live','Read when a lesson starts; the Studio button on the hologram switches mid-lesson.')
+o(S,'Visualize lessons','Lesson labels','toggle','-','Show short labels on the parts while a lesson explains them.','missing','visualize.lessonLabels','toggle',[],'true','live','Read when a part is revealed.')
 o(S,'Your keywords','Approve keywords','text','ok, yes','Comma separated; the last word counts.','missing','voice.approveWords','text',[],'ok, yes, approve, allow','live','')
 o(S,'Your keywords','Deny keywords','text','no','Comma separated.','missing','voice.denyWords','text',[],'no, deny, stop','live','')
 o(S,'Your keywords','Open the app keywords','text','open','Comma separated.','missing','voice.openWords','text',[],'open, show me','live','')
