@@ -3827,7 +3827,7 @@
       "check": "native-ExplanationScreenContextTests",
       "guard": {
         "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
-        "function": "desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCloseControlTakesMouse"
+        "function": "desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCardAndItsCloseControlTakeMouse"
       }
     },
     {
