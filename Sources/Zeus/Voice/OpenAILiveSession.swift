@@ -389,29 +389,25 @@ final class OpenAILiveController {
         // Never transmit the Assistant OpenAI key to a custom third-party TTS baseURL.
         let customBase = resolvedKey.fromVoiceSlot ? settings.openAIBaseURL : nil
         let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
-        let copilotSettings = DesktopCopilotSettings.shared
-        let attachDesktopTools = copilotSettings.enableLiveDesktopTools && canSeeScreen
+        let desktopProfile = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: canSeeScreen)
         let effectiveInstructions: String
         if let systemInstruction {
             effectiveInstructions = systemInstruction
-        } else if attachDesktopTools {
-            effectiveInstructions = ZeusPrompt.system + "\n\n" + DesktopCopilotPrompt.liveStreamInstructions(
-                languageRule: copilotSettings.languageRule,
-                customPreferences: copilotSettings.customInstructions
-            )
+        } else if let desktopSuffix = desktopProfile.desktopInstructionSuffix {
+            effectiveInstructions = ZeusPrompt.system + "\n\n" + desktopSuffix
         } else {
             effectiveInstructions = canSeeScreen
                 ? ZeusPrompt.system
                 : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
         }
-        let effort: String? = (attachDesktopTools && (chosenModel == .realtime21 || chosenModel == .realtime21Mini)) ? "low" : nil
+        let effort: String? = (desktopProfile.attachesDesktopTool && (chosenModel == .realtime21 || chosenModel == .realtime21Mini)) ? "low" : nil
         let started = liveSession.connect(
             apiKey: resolvedKey.key,
             model: chosenModel,
             voice: chosenVoice,
             outputMode: chosenMode,
             instructions: effectiveInstructions,
-            tools: attachDesktopTools ? [DesktopCopilotToolSchema.openAIRealtimeTool()] : nil,
+            tools: desktopProfile.attachesDesktopTool ? [DesktopCopilotToolSchema.openAIRealtimeTool()] : nil,
             reasoningEffort: effort,
             baseURL: customBase,
             callbacks: callbacks
@@ -487,6 +483,7 @@ final class OpenAILiveController {
         screenShareTask = nil
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
+        let frameInterval = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: true).openAIFrameInterval
         screenShareTask = Task { @MainActor [weak self] in
             var lastHash: Int?
             while !Task.isCancelled {
@@ -502,7 +499,7 @@ final class OpenAILiveController {
                         self.replaceScreenFrame(jpeg: shot.jpegData, label: shot.label, generation: gen)
                     }
                 }
-                try? await Task.sleep(for: .milliseconds(1500))
+                try? await Task.sleep(for: frameInterval)
             }
         }
     }

@@ -112,7 +112,7 @@ final class DesktopCopilotSettings {
     }
 
     /// Live voice sessions get the `desktop` tool only when both switches are on.
-    var liveToolsActive: Bool { enableLiveDesktopTools }
+    var liveToolsActive: Bool { enabled && enableLiveDesktopTools }
 
     /// Drafts for Keychain fields in Settings (never persisted in UserDefaults).
     var openRouterKeyDraft = ""
@@ -142,7 +142,7 @@ final class DesktopCopilotSettings {
         self.ollamaVisionModel = defaults.string(forKey: "desktopCopilot.ollamaModel") ?? "qwen3-vl:2b-instruct"
         self.lmStudioBaseURL = defaults.string(forKey: "desktopCopilot.lmStudioBaseURL") ?? "http://127.0.0.1:1234/v1"
         self.lmStudioModel = defaults.string(forKey: "desktopCopilot.lmStudioModel") ?? ""
-        self.enableLiveDesktopTools = defaults.object(forKey: "desktopCopilot.liveDesktopTools") as? Bool ?? true
+        self.enableLiveDesktopTools = defaults.object(forKey: "desktopCopilot.liveDesktopTools") as? Bool ?? false
         if allowKeychain {
             refreshKeychainFlags()
         }

@@ -48,7 +48,8 @@ struct DesktopCopilotAppTests {
         #expect(settings.shareControlNames == false)
         #expect(settings.pointerTolerance == .sensitive)
         #expect(settings.connection == .zeusBrain)
-        #expect(settings.enableLiveDesktopTools == true)
+        #expect(settings.enabled == false)
+        #expect(settings.enableLiveDesktopTools == false)
         #expect(!PhysicalPointerSettings.enabled(storedValue: nil))
 
         settings.shareControlNames = true
@@ -135,6 +136,7 @@ struct DesktopCopilotAppTests {
         let suiteName = NSTemporaryDirectory() + "zeus.desktop-copilot.agent.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let testSettings = DesktopCopilotSettings(defaults: defaults)
+        testSettings.enabled = true
         let agent = DesktopCopilotAgent.shared
         let executor = DesktopCopilotExecutor.shared
         let overlay = DesktopOverlayMarksController.shared
@@ -148,6 +150,8 @@ struct DesktopCopilotAppTests {
             overlay.clear()
             defaults.removePersistentDomain(forName: suiteName)
         }
+
+        testSettings.enableLiveDesktopTools = true
 
         // Instant local label command executes with zero network calls and updates overlay marks
         let localReply = await agent.tryLocalOrPoint("label Test Marker", fromVoice: false)
@@ -187,6 +191,7 @@ struct DesktopCopilotAppTests {
         let suiteName = NSTemporaryDirectory() + "zeus.desktop-copilot.gateway.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let testSettings = DesktopCopilotSettings(defaults: defaults)
+        testSettings.enabled = true
         let agent = DesktopCopilotAgent.shared
         let executor = DesktopCopilotExecutor.shared
         let overlay = DesktopOverlayMarksController.shared
@@ -282,6 +287,7 @@ struct DesktopCopilotAppTests {
         let suiteName = NSTemporaryDirectory() + "zeus.desktop-copilot.ollama.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let testSettings = DesktopCopilotSettings(defaults: defaults)
+        testSettings.enabled = true
         let agent = DesktopCopilotAgent.shared
         let priorSettings = agent.settings
         agent.settings = testSettings

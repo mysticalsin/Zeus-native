@@ -1087,8 +1087,9 @@ final class VoiceTurnController {
             || ScreenAwareness.isScreenQuestion(transcript)
             || BrainTurnPrep.usesFrontContext(transcript: transcript)
             || SpokenPointingAsk.blocksModel(transcript)
-            || DesktopLocalCommandParser.parse(transcript, language: DesktopCopilotSettings.shared.language) != nil
-            || DesktopControlMap.pointTarget(transcript, language: DesktopCopilotSettings.shared.language) != nil {
+            || (DesktopCopilotAgent.shared.settings.enabled
+                && (DesktopLocalCommandParser.parse(transcript, language: DesktopCopilotSettings.shared.language) != nil
+                    || DesktopControlMap.pointTarget(transcript, language: DesktopCopilotSettings.shared.language) != nil)) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -1448,6 +1449,7 @@ final class VoiceTurnController {
             return pointed
         }
         if !CLIAccess.turnRestricted,
+           DesktopCopilotAgent.shared.settings.enabled,
            let desktopReply = await DesktopCopilotAgent.shared.tryLocalOrPoint(transcript, fromVoice: true) {
             return speakInstant(desktopReply, transcript: transcript, speak: speak)
         }

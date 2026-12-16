@@ -90,13 +90,14 @@ final class DesktopCopilotAgent {
     func statusDictionary() -> [String: String] {
         let settings = self.settings
         return [
+            "enabled": settings.enabled ? "on" : "off",
             "state": isRunning ? "running" : "idle",
             "status": statusText,
             "connection": settings.connection.rawValue,
             "pointer_tolerance": settings.pointerTolerance.rawValue,
             "slower_mouse": settings.slowerMouseMovement ? "on" : "off",
             "share_controls": settings.shareControlNames ? "on" : "off",
-            "live_desktop_tools": settings.enableLiveDesktopTools ? "on" : "off",
+            "live_desktop_tools": settings.liveToolsActive ? "on" : "off",
             "language": settings.language,
             "physical_pointer": PhysicalPointerSettings.enabled ? "on" : "off",
             "accessibility": AXIsProcessTrusted() ? "granted" : "missing",
@@ -110,6 +111,7 @@ final class DesktopCopilotAgent {
     /// Attempts deterministic offline command execution or local foreground AX pointing
     /// with zero screenshots and zero LLM calls. Returns `nil` when the request needs a model.
     func tryLocalOrPoint(_ input: String, fromVoice: Bool) async -> String? {
+        guard settings.enabled else { return nil }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let language = self.settings.language
@@ -150,6 +152,7 @@ final class DesktopCopilotAgent {
     // MARK: - Multi-Turn Desktop Copilot Run
 
     func run(_ input: String, fromVoice: Bool = false) async -> String {
+        guard settings.enabled else { return Self.offMessage }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Ask Zeus what to do on your desktop." }
 
@@ -235,6 +238,9 @@ final class DesktopCopilotAgent {
         argsJSON: String,
         activeTranscript: String
     ) async -> LiveToolResult {
+        guard settings.enabled else {
+            return LiveToolResult(output: Self.offMessage, freshJPEG: nil, silent: false)
+        }
         guard settings.enableLiveDesktopTools else {
             return LiveToolResult(output: "Desktop tools are disabled in Settings > Features > Desktop Copilot.", freshJPEG: nil, silent: false)
         }
