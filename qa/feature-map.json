@@ -1436,7 +1436,7 @@
       "tier": "native-integration",
       "suite": "VisualizeStageAppTests",
       "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
-      "scope": "Own-process native SceneKit CAD primitive builder (all 26 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
+      "scope": "Own-process native SceneKit CAD primitive builder (all 32 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
       "id": "native-DesktopCopilotAppTests",
@@ -6302,7 +6302,7 @@
         {
           "id": "F09.visualize-stage-native",
           "check": "native-VisualizeStageAppTests",
-          "acceptance": "All 26 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
+          "acceptance": "All 32 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
