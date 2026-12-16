@@ -67,10 +67,11 @@ struct ExplanationCardDragTests {
         #expect(Drag.clamp(frame, screens: [main]) == frame)
     }
 
-    @Test func draggingFarRightLeavesAtLeastEightyPointsVisible() {
+    @Test func draggingFarRightKeepsTheRightEdgeAndSoTheCloseControlOnTheDisplay() {
         let result = Drag.clamp(rect(5000, 300, 460, 300), screens: [main])
         #expect(overlap(result, main).width >= Drag.minimumVisible)
-        #expect(result.x == main.width - Drag.minimumVisible)
+        // The right edge stays on the display so the close control (top-right) does too.
+        #expect(result.x == main.width - 460)
         #expect(result.y == 300)
     }
 
@@ -124,6 +125,33 @@ struct ExplanationCardDragTests {
         #expect(Drag.clamp(frame, screens: []) == frame)
         let broken = rect(.nan, 10, 460, 300)
         #expect(Drag.clamp(broken, screens: [main]).x.isNaN)
+    }
+
+    // MARK: the close control stays reachable
+
+    /// True when the close control lies wholly inside one display.
+    private func closeControlIsOnADisplay(_ frame: ExplanationRect, _ screens: [ExplanationRect]) -> Bool {
+        let close = Drag.closeControlRect(card: frame)
+        return screens.contains { screen in
+            close.x >= screen.x && close.x + close.width <= screen.x + screen.width
+                && close.y >= screen.y && close.y + close.height <= screen.y + screen.height
+        }
+    }
+
+    @Test func theCloseControlIsOnADisplayWhereverTheCardIsDropped() {
+        let screens = [main, left]
+        for (x, y) in [(5000.0, 300.0), (-5000.0, 300.0), (500.0, -5000.0), (500.0, 5000.0), (5000.0, 5000.0),
+                       (-300.0, 650.0), (1300.0, 700.0), (-3000.0, 900.0)] {
+            let result = Drag.clamp(rect(x, y, 460, 300), screens: screens)
+            #expect(closeControlIsOnADisplay(result, screens), "dropped at \(x), \(y) -> \(result)")
+        }
+    }
+
+    @Test func aCardOverhangingAShorterDisplayBesideATallerOneKeepsItsCloseControlOnADisplay() {
+        // The left display is taller: a top edge of 950 is on it, but the close control sits at x 126...154,
+        // which lies over the shorter main display, above its top (875), where no display is.
+        let result = Drag.clamp(rect(-300, 650, 460, 300), screens: [main, left])
+        #expect(closeControlIsOnADisplay(result, [main, left]))
     }
 
     // MARK: new beat after a move

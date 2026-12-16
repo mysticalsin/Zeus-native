@@ -565,6 +565,90 @@ struct ExplanationScreenContextTests {
         #expect(try cardWindow(card).frame == placed)
     }
 
+    private let longCaption = "Now this is a different beat with a longer caption that wraps onto many more lines of text than the first one did, so the card grows."
+
+    @Test func aBeatLandingBetweenThePressAndTheFirstMoveDoesNotJumpTheCardBack() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let before = window.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        pointer.location = start
+        view.mouseDown(with: try mouseEvent(.leftMouseDown, in: window))
+        card.update(cardInput(token, caption: longCaption)) // the beat lands after the press
+        let resized = try cardWindow(card).frame
+        pointer.location = CGPoint(x: start.x + 60, y: start.y - 30)
+        view.mouseDragged(with: try mouseEvent(.leftMouseDragged, in: window))
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        let after = try cardWindow(card).frame
+        #expect(after.size == resized.size)
+        #expect(after.minX == resized.minX + 60 && after.maxY == resized.maxY - 30)
+    }
+
+    @Test func aBeatLandingMidDragKeepsTheNewSizeAndFollowsThePointerFromThere() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let before = window.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        try drag(view, in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x + 40, y: start.y - 20)], release: false)
+        card.update(cardInput(token, caption: longCaption))
+        let resized = try cardWindow(card).frame
+        #expect(resized.height != before.height)
+        pointer.location = CGPoint(x: start.x + 100, y: start.y - 50)
+        view.mouseDragged(with: try mouseEvent(.leftMouseDragged, in: window))
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        let after = try cardWindow(card).frame
+        #expect(after.size == resized.size)
+        #expect(after.minX == resized.minX + 60 && after.maxY == resized.maxY - 30)
+        let close = try closeWindow(card).frame
+        #expect(close.maxX == after.maxX - 6 && close.maxY == after.maxY - 6)
+    }
+
+    @Test func theCloseControlStaysAboveTheCardAfterThePressOrdersTheCardFront() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card), close = try closeWindow(card)
+        #expect(close.parent === window && window.childWindows?.contains(close) == true)
+        window.orderFrontRegardless() // what a click on the card does to its own window
+        try drag(try dragView(window), in: window, pointer: pointer, from: CGPoint(x: window.frame.midX, y: window.frame.midY), through: [])
+        #expect(close.parent === window && window.childWindows?.contains(close) == true)
+        #expect(close.isVisible)
+    }
+
+    @Test func theLingerTimerDoesNotEndTheCardWhileItIsBeingDragged() async throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(view, in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x + 5, y: start.y)], release: false)
+        card.beginLinger(seconds: 0.05)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(card.isVisible)
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(!card.isVisible)
+    }
+
     @Test func desktopCardGoesSpeechOnlyWhenNothingReadableFits() {
         let card = makeDesktopCard()
         let token = UUID()
