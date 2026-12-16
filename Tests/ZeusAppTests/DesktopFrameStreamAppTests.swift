@@ -1,0 +1,379 @@
+import CoreGraphics
+import Foundation
+import Testing
+import ZeusCore
+@testable import Zeus
+
+/// The frame stream, settle and click-time recheck, driven through the real executor against `SyntheticDesktop`
+/// (scripted frames on a fake clock, a recording input poster). No display, capture, Accessibility or event is
+/// real, and nothing here asks for a permission.
+///
+/// Nested in the Desktop Copilot suite on purpose: these drive the shared executor singleton, and a serialized
+/// parent keeps its children from running beside each other.
+extension DesktopCopilotAppTests {
+@MainActor
+@Suite("Desktop frame stream and click-time recheck", .serialized)
+struct DesktopFrameStreamAppTests {
+    // MARK: Rig
+
+    /// Runs `body` with the executor pointed at a fresh synthetic desktop and everything restored afterwards.
+    private func withDesk(
+        configure: (SyntheticDesktop) -> Void = { _ in },
+        body: (SyntheticDesktop, DesktopCopilotExecutor) async throws -> Void
+    ) async throws {
+        let desk = SyntheticDesktop()
+        configure(desk)
+        let executor = DesktopCopilotExecutor.shared
+        let review = DesktopActionReviewController.shared
+        let priorHost = executor.host
+        executor.resetSession()
+        executor.host = desk
+        executor.accessibilityTrustedOverride = { true }
+        executor.screenPermissionOverride = { true }
+        executor.physicalPointerEnabledOverride = { true }
+        executor.counters = DesktopRunCounters()
+        review.approvalOverride = { _ in true }
+        defer {
+            executor.cancel()
+            executor.host = priorHost
+            executor.accessibilityTrustedOverride = nil
+            executor.screenPermissionOverride = nil
+            executor.physicalPointerEnabledOverride = nil
+            executor.onParkWindowIfCovering = nil
+            review.approvalOverride = nil
+            DesktopOverlayMarksController.shared.clear()
+        }
+        try await body(desk, executor)
+    }
+
+    private func observe(_ executor: DesktopCopilotExecutor) async {
+        let frame = await executor.capturePrimaryFrame()
+        _ = await executor.observe(frame: frame, shareHints: false)
+    }
+
+    /// A click on the synthetic Save button's centre: pressed through Accessibility, never the raw pointer.
+    private func saveButtonClick(_ desk: SyntheticDesktop) throws -> DesktopActionStep {
+        let mapped = DesktopControlMap.build(
+            snapshot: DesktopControlSnapshot(windowID: desk.windowID, controls: desk.controls), bounds: desk.displayBounds
+        )
+        let save = try #require(mapped.first { $0.name == "Save" })
+        return DesktopActionStep(action: .click, x: Double(save.x), y: Double(save.y))
+    }
+
+    /// A click on empty note area: no control is hit, so it takes the raw pointer path.
+    private let emptyAreaClick = DesktopActionStep(action: .click, x: 100, y: 100)
+    private let scroll = DesktopActionStep(action: .scroll, dy: 300)
+
+    private func elapsedMs(_ desk: SyntheticDesktop, _ body: () async throws -> Void) async rethrows -> Double {
+        let start = desk.nowMs()
+        try await body()
+        return desk.nowMs() - start
+    }
+
+    // MARK: Stream lifecycle
+
+    @Test func aRunStartsTheStreamAndItsEndStartsTheTenSecondStopClock() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            #expect(desk.streamRunning, "an observation brings the stream up")
+            _ = try await executor.execute(steps: [scroll])
+            #expect(desk.lifecycleNotes.first == .sessionStart)
+            let runNotes = desk.lifecycleNotes.filter { $0 == .runStarted || $0 == .runEnded }
+            #expect(runNotes == [.runStarted, .runEnded])
+            #expect(desk.streamRunning, "still up for the next round of the run")
+            desk.advanceClock(byMs: 9_999)
+            desk.tickStream()
+            #expect(desk.streamRunning)
+            desk.advanceClock(byMs: 1)
+            desk.tickStream()
+            #expect(!desk.streamRunning, "stopped 10 s after the run ended")
+        }
+    }
+
+    @Test func aLocalOnlyStepNeverTouchesTheStream() async throws {
+        try await withDesk { desk, executor in
+            _ = try await executor.execute(steps: [scroll], localOnly: true)
+            #expect(desk.lifecycleNotes.isEmpty)
+            #expect(!desk.streamRunning)
+            #expect(executor.counters.screenshots == 0)
+        }
+    }
+
+    @Test func aReviewCardStopsTheStreamAtOnceAndNothingIsReadWhileItIsOpen() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            var runningWhileOpen: [Bool] = []
+            var readsWhileOpen: [Int] = []
+            var frameWhileOpen: [Bool] = []
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                runningWhileOpen.append(desk.streamRunning)
+                readsWhileOpen.append(desk.latestFrameReads)
+                frameWhileOpen.append(desk.latestFrame(maxAgeMs: 250) != nil)
+                return true
+            }
+            let readsBefore = desk.latestFrameReads
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(runningWhileOpen == [false])
+            #expect(frameWhileOpen == [false], "a frame from before the card is not served while it is open")
+            #expect(readsWhileOpen == [readsBefore])
+            let notes = desk.lifecycleNotes
+            let opened = try #require(notes.firstIndex(of: .reviewOpened))
+            let closed = try #require(notes.firstIndex(of: .reviewClosed))
+            #expect(opened < closed)
+            #expect(desk.streamRunning, "back after the card closed, for the recheck")
+        }
+    }
+
+    // MARK: Stale frames
+
+    @Test func aStaleFrameIsRefusedAndNeverActedOn() async throws {
+        try await withDesk { desk, executor in
+            desk.streamStalled = true
+            let frame = await executor.capturePrimaryFrame()
+            #expect(frame == nil)
+            #expect(desk.captureCount == 0, "a stale stream is not papered over with a one-shot capture")
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            }
+            #expect(desk.postedEvents.isEmpty)
+            #expect(desk.pressedControlIDs.isEmpty)
+            desk.streamStalled = false
+            #expect(await executor.capturePrimaryFrame() != nil)
+        }
+    }
+
+    @Test func whenNoStreamCanBeStartedTheOneShotCaptureIsTheFallback() async throws {
+        try await withDesk(configure: { $0.streamUnavailable = true }) { desk, executor in
+            let frame = try #require(await executor.capturePrimaryFrame())
+            #expect(frame.mark == .none)
+            #expect(desk.captureCount == 1)
+            #expect(executor.counters.jpegDecodes == 1)
+        }
+    }
+
+    // MARK: Click-time recheck (G5)
+
+    @Test func aPatchThatChangedDuringReviewRefusesTheStepAndForgetsTheObservation() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.injectRepaint()
+                return true
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            }
+            #expect(desk.pressedControlIDs.isEmpty, "nothing was pressed")
+            #expect(executor.cachedObservation == nil, "the agent must look again")
+        }
+    }
+
+    @Test func aDifferentFrontmostAppAtApprovalTimeRefusesEvenWithMatchingPixels() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.frontmostPID = 812
+                return true
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            }
+            #expect(desk.pressedControlIDs.isEmpty)
+        }
+    }
+
+    @Test func aDifferentFocusedElementRefusesTheStep() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.focusedIdentity = 78
+                return true
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            }
+            #expect(desk.pressedControlIDs.isEmpty)
+        }
+    }
+
+    @Test func aTargetThatStillMatchesIsPressed() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(desk.pressedControlIDs == ["save"])
+        }
+    }
+
+    @Test func theRawClickRechecksJustBeforeItPostsAndRefusesAChangedPatch() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            // The pointer has moved and the bar parks: a repaint lands in the patch right before the click.
+            executor.onParkWindowIfCovering = { _ in
+                desk.injectRepaint()
+                return false
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [emptyAreaClick])
+            }
+            #expect(!desk.postedEvents.contains { if case .click = $0 { true } else { false } }, "no click went out")
+        }
+    }
+
+    @Test func theRawClickRefusesWhenTheFrontmostAppChangedAfterTheApprovalCheck() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            executor.onParkWindowIfCovering = { _ in
+                desk.frontmostPID = 812
+                return false
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [emptyAreaClick])
+            }
+            #expect(!desk.postedEvents.contains { if case .click = $0 { true } else { false } })
+        }
+    }
+
+    @Test func aChangeOutsideThePatchIsProvenIrrelevantWithoutReadingAnotherFrame() async throws {
+        try await withDesk(configure: { $0.frameWidth = 1280; $0.frameHeight = 720 }) { desk, executor in
+            await observe(executor)
+            executor.onParkWindowIfCovering = { _ in
+                // Bottom-right corner: far from a click near the top-left.
+                desk.injectRepaint(dirtyRect: DesktopRect(x: 1_000, y: 600, width: 50, height: 50))
+                return false
+            }
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
+            #expect(executor.counters.actionPathFrameReads == 1, "only the post-review read; the click-time recheck read nothing")
+        }
+    }
+
+    @Test func aRawClickWithNothingChangingReadsOneFrameInTheStep() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
+            #expect(executor.counters.actionPathFrameReads == 1)
+        }
+    }
+
+    // MARK: Full-resolution compare (S8)
+
+    private static func snapshot(width: Int, height: Int, block: (x: Int, y: Int, size: Int)? = nil) -> DesktopCopilotExecutor.FrameSnapshot {
+        var pixels = [UInt8](repeating: 40, count: width * height * 4)
+        for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
+        if let block {
+            for row in block.y..<(block.y + block.size) {
+                for column in block.x..<(block.x + block.size) {
+                    let index = (row * width + column) * 4
+                    pixels[index] = 250; pixels[index + 1] = 250; pixels[index + 2] = 250
+                }
+            }
+        }
+        let image: CGImage = pixels.withUnsafeMutableBytes { raw in
+            CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!.makeImage()!
+        }
+        return DesktopCopilotExecutor.FrameSnapshot(
+            jpegData: Data([1]), cgImage: image, width: width, height: height,
+            capturedAtMs: 0, displayBounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)
+        )
+    }
+
+    @Test func aSmallBlockOnAWideFrameIsSeenByTheKeyboardStepCompare() {
+        // The old compare shrank the frame to 480 px wide: this 30 x 30 block became about 56 changed pixels, under
+        // the 320 pixel allowance, and was waved through.
+        let old = Self.snapshot(width: 1920, height: 1080)
+        let changed = Self.snapshot(width: 1920, height: 1080, block: (x: 800, y: 400, size: 30))
+        let keyboardStep = DesktopActionStep(action: .press, text: "tab")
+        #expect(DesktopCopilotExecutor.patchCompare(old: old, current: changed, step: keyboardStep) == .different)
+        #expect(!DesktopCopilotExecutor.patchMatches(old: old, current: changed, step: keyboardStep))
+        #expect(DesktopCopilotExecutor.patchCompare(old: old, current: Self.snapshot(width: 1920, height: 1080), step: keyboardStep) == .identical)
+    }
+
+    @Test func theClickPatchIsComparedAtFullResolutionToo() {
+        let old = Self.snapshot(width: 1920, height: 1080)
+        let swapped = Self.snapshot(width: 1920, height: 1080, block: (x: 940, y: 520, size: 40))
+        let click = DesktopActionStep(action: .click, x: 500, y: 500)
+        #expect(DesktopCopilotExecutor.patchCompare(old: old, current: swapped, step: click) == .different)
+        let farAway = Self.snapshot(width: 1920, height: 1080, block: (x: 100, y: 100, size: 40))
+        #expect(DesktopCopilotExecutor.patchCompare(old: old, current: farAway, step: click) == .identical, "outside the patch")
+    }
+
+    // MARK: Settle
+
+    @Test func aStepThatChangesNothingIsCalledAtTheMinimumWithNoSleepAndNoFrameRead() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [] }) { desk, executor in
+            await observe(executor)
+            let readsBefore = executor.counters.screenshots
+            var output: DesktopCopilotExecutor.ExecutionOutput?
+            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
+            #expect(output?.unverified == true, "no visible change is reported")
+            #expect(waited >= 150 && waited < 200, "pointer minimum, then done: \(waited) ms")
+            #expect(desk.fixedSleepMs == 0)
+            #expect(executor.counters.screenshots == readsBefore, "settle and verify read no frame")
+        }
+    }
+
+    @Test func aLateChangeRestartsTheQuietWindowBeforeTheStepIsVerified() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
+            await observe(executor)
+            var output: DesktopCopilotExecutor.ExecutionOutput?
+            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
+            #expect(output?.unverified == false)
+            #expect(waited >= 570 && waited < 640, "second change at 250 ms, then 320 ms quiet: \(waited) ms")
+            #expect(desk.fixedSleepMs == 0)
+        }
+    }
+
+    @Test func aScreenThatNeverStopsChangingTimesOutAtThePointerLimit() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = Array(stride(from: 10, through: 3_500, by: 100)) }) { desk, executor in
+            await observe(executor)
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
+            #expect(waited >= 2_800 && waited < 2_900, "hard timeout: \(waited) ms")
+            #expect(desk.fixedSleepMs == 0)
+        }
+    }
+
+    @Test func aKeyboardStepSettlesOnTheShorterKeyboardWindow() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            let waited = try await elapsedMs(desk) {
+                _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
+            }
+            #expect(waited >= 160 && waited < 200, "change at 10 ms, then 160 ms quiet: \(waited) ms")
+        }
+    }
+
+    // MARK: Frame reads and JPEGs
+
+    @Test func aReviewedClickReadsOneFrameInsideTheStepAndANormalStepReadsNone() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            _ = try await executor.execute(steps: [scroll])
+            #expect(executor.counters.actionPathFrameReads == 0)
+            await observe(executor)
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(executor.counters.actionPathFrameReads == 1, "the recheck after review")
+            #expect(executor.counters.jpegDecodes == 0)
+        }
+    }
+
+    @Test func aJPEGIsEncodedOnlyWhenAModelUploadAsksForOne() async throws {
+        try await withDesk { desk, executor in
+            let frame = try #require(await executor.capturePrimaryFrame())
+            _ = await executor.observe(frame: frame, shareHints: false)
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(executor.counters.jpegEncodes == 0, "no JPEG round trip on the action path")
+            let upload = try #require(await executor.capturePrimaryFrame())
+            _ = await executor.observe(frame: upload, shareHints: false, prepareJPEG: true)
+            #expect(executor.counters.jpegEncodes == 1, "encoded during the Accessibility walk")
+            let jpeg = upload.jpegData
+            #expect(jpeg.starts(with: [0xFF, 0xD8]))
+            #expect(upload.jpegData == jpeg)
+            #expect(executor.counters.jpegEncodes == 1, "asked twice, encoded once")
+        }
+    }
+}
+}

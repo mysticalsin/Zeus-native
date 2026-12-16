@@ -9,13 +9,19 @@ import ZeusCore
 struct DesktopBenchCaseResult: Codable, Equatable {
     var name: String
     var steps: Int
+    /// Frame reads from the host, observation included.
     var screenshots: Int
     var capturesPerStep: Double
+    /// The reads made inside a step (the post-review recheck, verification, a screenshot copy), and per step.
+    var actionPathFrameReads: Int
+    var actionPathFramesPerStep: Double
     var jpegEncodes: Int
     var jpegDecodes: Int
     var jpegDecodesPerStep: Double
     var fixedSleepMs: Int
     var fixedSleepMsPerStep: Double
+    /// Input posted to verification done, from the trace: settle plus verify, in simulated milliseconds.
+    var verifyMs: Int?
     var reviews: Int
     var modelCalls: Int
     var bytesUploaded: Int
@@ -160,11 +166,14 @@ enum DesktopBench {
             steps: counters.steps,
             screenshots: counters.screenshots,
             capturesPerStep: Double(counters.screenshots) / Double(stepCount),
+            actionPathFrameReads: counters.actionPathFrameReads,
+            actionPathFramesPerStep: Double(counters.actionPathFrameReads) / Double(stepCount),
             jpegEncodes: counters.jpegEncodes,
             jpegDecodes: counters.jpegDecodes,
             jpegDecodesPerStep: Double(counters.jpegDecodes) / Double(stepCount),
             fixedSleepMs: desk.fixedSleepMs,
             fixedSleepMsPerStep: Double(desk.fixedSleepMs) / Double(stepCount),
+            verifyMs: stageMs["verify_done"].flatMap { done in stageMs["input_posted"].map { done - $0 } },
             reviews: reviews,
             modelCalls: counters.modelCalls,
             bytesUploaded: counters.bytesUploaded,
@@ -203,12 +212,13 @@ enum DesktopBench {
         var lines = [
             "# Desktop bench (synthetic)", "",
             report.label, "",
-            "| case | steps | captures/step | decodes/step | fixed sleep ms | reviews | model calls | bytes up | pointer moves | HID posts | first action ms (simulated clock) | steps free of screenshot and model |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|",
+            "| case | steps | frame reads/step | in-step reads/step | decodes/step | fixed sleep ms | verify ms (simulated) | reviews | model calls | bytes up | pointer moves | HID posts | first action ms (simulated clock) | steps free of screenshot and model |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for result in report.cases {
             let first = result.m1KeyUpToFirstActionMs.map(String.init) ?? "-"
-            lines.append("| \(result.name) | \(result.steps) | \(fixed(result.capturesPerStep)) | \(fixed(result.jpegDecodesPerStep)) | \(result.fixedSleepMs) | \(result.reviews) | \(result.modelCalls) | \(result.bytesUploaded) | \(result.pointerMoves) | \(result.hidPosts) | \(first) | \(fixed(result.m2StepsWithoutScreenshotOrModelShare)) |")
+            let verify = result.verifyMs.map(String.init) ?? "-"
+            lines.append("| \(result.name) | \(result.steps) | \(fixed(result.capturesPerStep)) | \(fixed(result.actionPathFramesPerStep)) | \(fixed(result.jpegDecodesPerStep)) | \(result.fixedSleepMs) | \(verify) | \(result.reviews) | \(result.modelCalls) | \(result.bytesUploaded) | \(result.pointerMoves) | \(result.hidPosts) | \(first) | \(fixed(result.m2StepsWithoutScreenshotOrModelShare)) |")
         }
         lines += ["", "Simulated delays (ms): transcript \(report.simulated.transcriptMs), capture \(report.simulated.captureMs), AX snapshot \(report.simulated.accessibilitySnapshotMs), model first line \(report.simulated.modelFirstLineMs), model rest of reply \(report.simulated.modelRestOfReplyMs).",
                   "M4 (done backed by a predicate): 0 steps in every case. Nothing checks a predicate today."]
@@ -260,14 +270,15 @@ struct DesktopBenchAppTests {
         #expect(result.stageMs["route_decided"] != nil)
     }
 
-    @Test func baseline_reviewedClick_takesThreeCapturesDecodesThemAndSleeps140ms() async throws {
+    @Test func baseline_reviewedClick_readsTwoFramesDecodesNoneAndNeverSleeps() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         #expect(result.steps == 1)
-        #expect(result.screenshots == 3, "observe, patch recheck after review, verify")
-        #expect(result.capturesPerStep == 3)
-        #expect(result.jpegDecodes == 3)
-        #expect(result.jpegEncodes == 3)
-        #expect(result.fixedSleepMs == 140, "85 ms after review plus 55 ms AXPress settle")
+        #expect(result.screenshots == 2, "observe, then the patch recheck after review; verification reads no frame")
+        #expect(result.capturesPerStep == 2)
+        #expect(result.actionPathFrameReads == 1, "only the recheck is inside the step")
+        #expect(result.jpegDecodes == 0, "stream frames stay images")
+        #expect(result.jpegEncodes == 0, "no model upload, no JPEG")
+        #expect(result.fixedSleepMs == 0, "settle waits on frame events, not a timer")
         #expect(result.reviews == 1)
         #expect(result.pointerMoves == 0, "a button at its centre is pressed through Accessibility")
         #expect(result.m4PredicateBackedSteps == 0)
@@ -276,10 +287,11 @@ struct DesktopBenchAppTests {
         }
     }
 
-    @Test func baseline_typedText_isReviewedAndTakesThreeCaptures() async throws {
+    @Test func baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks() async throws {
         let result = try await DesktopBench.run(.typedText)
-        #expect(result.screenshots == 3)
-        #expect(result.fixedSleepMs == 152, "85 review, 12 between text chunks, 55 settle")
+        #expect(result.screenshots == 2)
+        #expect(result.actionPathFrameReads == 1)
+        #expect(result.fixedSleepMs == 12, "the 12 ms between text chunks stays until L3; review and settle no longer sleep")
         #expect(result.reviews == 1)
         #expect(result.hidPosts == 1)
     }
@@ -289,8 +301,9 @@ struct DesktopBenchAppTests {
         #expect(result.steps == 3)
         #expect(result.modelCalls == 4, "three actions and one closing reply")
         #expect(result.m5ModelRoundTrips == 4)
-        #expect(result.screenshots == 4, "round 0 capture, then one verify capture per step; later rounds reuse it")
-        #expect(result.fixedSleepMs == 165)
+        #expect(result.screenshots == 4, "one observation per round; verification reads none")
+        #expect(result.actionPathFrameReads == 0)
+        #expect(result.fixedSleepMs == 0, "was 165 ms: three 55 ms settles")
         #expect(result.rounds == 4)
         #expect(result.m2StepsWithoutScreenshotOrModelShare == 0)
         #expect(!result.m2ZeroNetworkBytes)
@@ -318,25 +331,20 @@ struct DesktopBenchAppTests {
 
     // MARK: Targets. Expected to fail today. A lane that meets one removes its known-issue wrapper.
 
+    /// Met by L1. The frame reads inside a step are the recheck after review; observation is the round's own read.
     @Test func target_reviewedClick_oneCapturePerStep() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
-        withKnownIssue("Observe, patch recheck and verify each capture: three per step until L1 (frame stream)") {
-            #expect(result.capturesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
-        }
+        #expect(result.actionPathFramesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
-        withKnownIssue("Every capture decodes its JPEG back to a CGImage until L1") {
-            #expect(result.jpegDecodesPerStep <= Double(DesktopLatencyBudget.jpegDecodesPerStep))
-        }
+        #expect(result.jpegDecodesPerStep <= Double(DesktopLatencyBudget.jpegDecodesPerStep))
     }
 
     @Test func target_reviewedClick_noFixedSleeps() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
-        withKnownIssue("85 ms and 55 ms fixed sleeps until L1 (settle by quiet) and L3 (event input)") {
-            #expect(result.fixedSleepMsPerStep <= Double(DesktopLatencyBudget.fixedSleepMsPerStep))
-        }
+        #expect(result.fixedSleepMsPerStep <= Double(DesktopLatencyBudget.fixedSleepMsPerStep))
     }
 
     @Test func target_reviewedClick_doneIsBackedByAPredicate() async throws {

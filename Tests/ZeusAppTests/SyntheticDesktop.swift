@@ -61,6 +61,35 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var jpegEncodeCount = 0
     let displayBounds = DesktopRect(x: 0, y: 0, width: 1440, height: 900)
 
+    // MARK: Frame stream (L1)
+    /// How long after an input the note app repaints, one entry per repaint. Empty: the input changes nothing.
+    var reactionDelaysMs: [Int] = [10]
+    /// Where a repaint dirties the frame, in frame pixels. `nil`: the whole frame.
+    var reactionDirtyRect: DesktopRect?
+    /// Frame size in pixels. Set before the first read.
+    var frameWidth = 160
+    var frameHeight = 90
+    /// Frames older than the limit are refused when set: the stream stopped confirming them.
+    var streamStalled = false
+    /// No stream can be started (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
+    var streamUnavailable = false
+    /// Simulated cost of starting the stream, charged to the fake clock.
+    var streamStartMs = 25
+    /// Who is frontmost and which element has focus, for the click-time recheck. Scripts change them mid-step.
+    var frontmostPID: Int32? = 501
+    var focusedIdentity: Int? = 77
+    private(set) var lifecycleNotes: [DesktopFrameStreamLifecycle.Event] = []
+    private(set) var latestFrameReads = 0
+    private(set) var streamRunning = false
+    private var streamSession = 0
+    private var frameSequence: UInt64 = 0
+    private var lastChangeMs: Double = 0
+    private var eventLog: [DesktopFrameEvent] = []
+    private var pendingRepaints: [(atMs: Double, rect: DesktopRect?)] = []
+    private var lifecycle = DesktopFrameStreamLifecycle()
+    private var imageCache: [Int: CGImage] = [:]
+    private var pointer = DesktopPoint(x: 700, y: 450)
+
     // MARK: AX
     var controls: [DesktopRawControl] = [
         DesktopRawControl(id: "save", role: .button, name: "Save", x: 120, y: 120, width: 80, height: 30),
@@ -99,6 +128,13 @@ final class SyntheticDesktop: DesktopHost {
         clockMs = 1_000_000
         sleepRequestsMs = []
         frameIndex = 0
+        pendingRepaints = []
+        eventLog = []
+        lifecycleNotes = []
+        latestFrameReads = 0
+        streamRunning = false
+        frameSequence = 0
+        lifecycle = DesktopFrameStreamLifecycle()
         captureCount = 0
         jpegEncodeCount = 0
         accessibilitySnapshotCount = 0
@@ -130,14 +166,39 @@ final class SyntheticDesktop: DesktopHost {
 
     // MARK: DesktopHost
 
+    /// The note app repaints after each configured delay. Frames are delivered when the fake clock gets there.
     private func appReacts() {
-        if frameIndex < frameFillSequence.count - 1 { frameIndex += 1 }
+        for delay in reactionDelaysMs { pendingRepaints.append((clockMs + Double(delay), reactionDirtyRect)) }
         emit(.valueChanged("note-body"))
+    }
+
+    /// A repaint that lands now (the clock does not move). Test scripts call it from a hook mid-step.
+    func injectRepaint(dirtyRect: DesktopRect? = nil) {
+        pendingRepaints.append((clockMs, dirtyRect))
+        applyDueRepaints()
+    }
+
+    private func applyDueRepaints() {
+        pendingRepaints.sort { $0.atMs < $1.atMs }
+        while let next = pendingRepaints.first, next.atMs <= clockMs {
+            pendingRepaints.removeFirst()
+            frameIndex += 1
+            lastChangeMs = next.atMs
+            guard streamRunning else { continue }
+            frameSequence += 1
+            eventLog.append(DesktopFrameEvent(
+                mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
+                atMs: next.atMs,
+                dirtyRects: [next.rect ?? DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))],
+                pixelWidth: frameWidth, pixelHeight: frameHeight
+            ))
+        }
     }
 
     func captureDisplayFrame() async -> DesktopRawCapture? {
         captureCount += 1
         advanceClock(byMs: delays.captureMs)
+        applyDueRepaints()
         let fill = frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]
         guard let jpeg = Self.encodeJPEG(fill: fill) else { return nil }
         jpegEncodeCount += 1
@@ -162,11 +223,16 @@ final class SyntheticDesktop: DesktopHost {
 
     func post(_ event: DesktopInputEvent) throws {
         postedEvents.append(event)
-        appReacts()
+        if case .mouseMove(let point) = event {
+            // A move shows nothing new in a note app, and the pointer really is where it was sent.
+            pointer = point
+        } else {
+            appReacts()
+        }
         onPost?(event)
     }
 
-    func pointerLocation() -> DesktopPoint { DesktopPoint(x: 700, y: 450) }
+    func pointerLocation() -> DesktopPoint { pointer }
     func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
     func nowMs() -> Double { clockMs }
 
@@ -186,18 +252,118 @@ final class SyntheticDesktop: DesktopHost {
         return modelRequestCount < modelReplies.count ? modelReplies[modelRequestCount] : nil
     }
 
+    // MARK: Frame stream
+
+    var frameStreamDeliversEvents: Bool { streamRunning && !streamUnavailable && frameSequence > 0 }
+    var frameStreamIsUnavailable: Bool { streamUnavailable }
+
+    func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event) {
+        lifecycleNotes.append(event)
+        switch lifecycle.handle(event, nowMs: clockMs) {
+        case .start where !streamUnavailable: beginStream()
+        case .stop: streamRunning = false
+        default: break
+        }
+    }
+
+    /// Lets the idle-stop clock run: stops the stream when its 10 s are up.
+    func tickStream() {
+        if lifecycle.tick(nowMs: clockMs) == .stop { streamRunning = false }
+    }
+
+    private func beginStream() {
+        advanceClock(byMs: streamStartMs)
+        streamSession += 1
+        frameSequence = 1
+        eventLog = [DesktopFrameEvent(
+            mark: DesktopFrameMark(session: streamSession, sequence: 1), atMs: clockMs,
+            dirtyRects: [DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))],
+            pixelWidth: frameWidth, pixelHeight: frameHeight
+        )]
+        lastChangeMs = clockMs
+        streamRunning = true
+    }
+
+    func ensureFrameStream() async -> Bool {
+        frameStreamNote(.sessionStart)
+        return streamRunning && !streamUnavailable && !lifecycle.isReviewOpen
+    }
+
+    func frameStreamMark() -> DesktopFrameMark {
+        applyDueRepaints()
+        return DesktopFrameMark(session: streamSession, sequence: frameSequence)
+    }
+
+    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame? {
+        applyDueRepaints()
+        guard streamRunning, !streamUnavailable, !streamStalled, frameSequence > 0 else { return nil }
+        latestFrameReads += 1
+        let image: CGImage
+        if let cached = imageCache[frameIndex] {
+            image = cached
+        } else {
+            let fill = frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]
+            guard let made = Self.makeImage(fill: fill, width: frameWidth, height: frameHeight) else { return nil }
+            imageCache[frameIndex] = made
+            image = made
+        }
+        return DesktopStreamFrame(
+            image: image, mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
+            capturedAtMs: lastChangeMs, confirmedAtMs: clockMs,
+            dirtyRects: eventLog.last?.dirtyRects ?? [], displayBounds: displayBounds
+        )
+    }
+
+    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges? {
+        applyDueRepaints()
+        guard streamRunning, frameSequence > 0 else { return nil }
+        let latest = DesktopFrameMark(session: streamSession, sequence: frameSequence)
+        guard mark.session == streamSession else {
+            return DesktopFrameChanges(latest: latest, dirtyRects: [], continuous: false, pixelWidth: frameWidth, pixelHeight: frameHeight)
+        }
+        let newer = eventLog.filter { $0.mark.sequence > mark.sequence }
+        return DesktopFrameChanges(
+            latest: latest, dirtyRects: newer.flatMap(\.dirtyRects), continuous: true,
+            pixelWidth: frameWidth, pixelHeight: frameHeight
+        )
+    }
+
+    /// Delivers the next scripted change before the deadline, moving the fake clock to it; otherwise moves the
+    /// clock to the deadline and returns `nil`. No real waiting.
+    func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent? {
+        while true {
+            applyDueRepaints()
+            if let event = eventLog.first(where: { $0.mark.session != mark.session || $0.mark.sequence > mark.sequence }) {
+                return event
+            }
+            let nextDue = pendingRepaints.map(\.atMs).min()
+            if let nextDue, nextDue <= deadlineMs {
+                if nextDue > clockMs { clockMs = nextDue }
+                continue
+            }
+            if deadlineMs > clockMs { clockMs = deadlineMs }
+            return nil
+        }
+    }
+
+    func frontmostProcessID() -> Int32? { frontmostPID }
+    func focusedElementIdentity() -> Int? { focusedIdentity }
+
     // MARK: JPEG
 
-    static func encodeJPEG(fill: UInt8, width: Int = 160, height: Int = 90) -> Data? {
+    static func makeImage(fill: UInt8, width: Int = 160, height: Int = 90) -> CGImage? {
         var pixels = [UInt8](repeating: fill, count: width * height * 4)
         for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
-        let image: CGImage? = pixels.withUnsafeMutableBytes { raw in
+        return pixels.withUnsafeMutableBytes { raw in
             CGContext(
                 data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )?.makeImage()
         }
-        guard let image else { return nil }
+    }
+
+    static func encodeJPEG(fill: UInt8, width: Int = 160, height: Int = 90) -> Data? {
+        guard let image = makeImage(fill: fill, width: width, height: height) else { return nil }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
