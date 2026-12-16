@@ -100,6 +100,13 @@ final class DesktopCopilotAgent {
         isRunning = false
     }
 
+    /// Called when a live voice session tears down: its tool calls leave guard state and a baseline frame
+    /// that no run owns. Skipped only while a run of a different kind is still in flight.
+    func resetStateAfterLiveSession() {
+        if isRunning, !ownsGeminiLiveSession, !ownsOpenAILiveSession { return }
+        executor.finishRun()
+    }
+
     func resetConversation() {
         history.removeAll()
         seenLiveCallIDs.removeAll()
@@ -132,6 +139,7 @@ final class DesktopCopilotAgent {
 
     /// Attempts deterministic offline command execution or local foreground AX pointing
     /// with zero screenshots and zero LLM calls. Returns `nil` when the request needs a model.
+    /// `fromVoice` is kept for callers and logs only: the review floor is identical for every source.
     func tryLocalOrPoint(_ input: String, fromVoice: Bool) async -> String? {
         guard settings.enabled else { return nil }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -140,19 +148,26 @@ final class DesktopCopilotAgent {
         let nowMs = DesktopCopilotExecutor.nowMs()
 
         if let step = executor.localSession.match(trimmed, language: language, nowMs: nowMs) {
-            // Typed local commands run directly; voice commands only bypass review for safe navigation/open/label.
-            let runLocalOnly = !fromVoice || DesktopLocalCommandParser.isInstantSafeVoiceStep(step)
+            // Every source (typed, bar, /desktop, CLI, voice) gets the same review floor: only safe steps skip it.
+            let runLocalOnly = DesktopActionGuardPolicy.runsWithoutReview(step)
+            // Guard state and baseline belong to a run or to a step in flight. When neither exists they are
+            // leftovers (for example from a live tool call), so clear them before this step can trip over them.
+            let ownsState = isRunning || executor.isExecuting || DesktopActionReviewController.shared.isReviewing
+            if !ownsState { executor.finishRun() }
             updateStatus(step.action.statusVerb)
             do {
                 let output = try await executor.execute(steps: [step], localOnly: runLocalOnly) { [weak self] status in
                     self?.updateStatus(status)
                 }
+                if !ownsState { executor.finishRun() }
                 executor.localSession.recordCompleted(step, atMs: DesktopCopilotExecutor.nowMs())
                 let message = output.feedback.isEmpty ? Self.completionMessage(for: step) : output.feedback
                 lastAnswer = message
                 updateStatus(message)
                 return message
             } catch {
+                // A busy rejection means another step still owns the guard; any other end finishes this step.
+                if !ownsState, (error as? DesktopExecutorError) != .busy { executor.finishRun() }
                 let message = error.localizedDescription
                 lastAnswer = message
                 updateStatus(message)
@@ -206,6 +221,7 @@ final class DesktopCopilotAgent {
             defer {
                 if self.runGeneration == gen {
                     self.executor.disarmTakeoverMonitor()
+                    self.executor.finishRun()
                     self.isRunning = false
                     self.activeTask = nil
                 }

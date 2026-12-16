@@ -402,6 +402,18 @@ public enum DesktopActionGuardPolicy {
         return step.action == .record || step.action == .copyRegion || step.action == .type
     }
 
+    /// The review floor: true only for steps that are safe by OpenSky's rule (scroll, open a listed app, wait,
+    /// pointer move, point and label marks, and navigation chords on the allow-list). Every other step is reviewed
+    /// whatever its source (voice, typed, bar, /desktop, CLI, model or live tool call). No setting changes this,
+    /// and the Drive autonomy level is deliberately not an input.
+    public static func runsWithoutReview(_ step: DesktopActionStep) -> Bool {
+        !needsReview(step)
+    }
+
+    public static func runsWithoutReview(steps: [DesktopActionStep]) -> Bool {
+        steps.allSatisfy(runsWithoutReview)
+    }
+
     /// True when a single click lands within +/-1 (in 0...1000 units) of a mapped AX button center,
     /// qualifying for headless native `AXPress` without moving the system pointer.
     public static func isCenterButton(step: DesktopActionStep, item: DesktopMappedControl?) -> Bool {

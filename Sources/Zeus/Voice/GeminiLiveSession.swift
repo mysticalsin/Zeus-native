@@ -527,6 +527,7 @@ final class GeminiLiveController {
         if hadLiveTools {
             DesktopCopilotExecutor.shared.cancel()
         }
+        DesktopCopilotAgent.shared.resetStateAfterLiveSession()
         screenShareTask?.cancel()
         screenShareTask = nil
         speechInput?.cancel()
