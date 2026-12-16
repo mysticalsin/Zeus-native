@@ -83,6 +83,27 @@ final class LiveHostTap: DesktopHost {
         return pressed
     }
 
+    // MARK: Pacing seam for HID steps
+
+    /// Registers this tap with `LiveStepPacing` so a HID poster can wait for the glide before it posts.
+    func installPacing() {
+        let pacing = LiveStepPacing.shared
+        pacing.glideAndDelay = { [weak self] point in
+            guard let self else { return 0 }
+            let plan = self.cursor.perform(.glide(to: point), speed: self.speed(), reduceMotion: self.reduceMotion())
+            return self.speed().actionDelayMs(glideMs: plan.glide.durationMs, reduceMotion: self.reduceMotion())
+        }
+        pacing.sleep = { [weak self] milliseconds in await self?.inner.sleep(milliseconds: milliseconds) }
+        pacing.isRunAllowed = { [weak self] in !(self?.isKilled ?? true) }
+    }
+
+    func removePacing() {
+        let pacing = LiveStepPacing.shared
+        pacing.glideAndDelay = nil
+        pacing.sleep = nil
+        pacing.isRunAllowed = nil
+    }
+
     // MARK: Pass-through
 
     func captureDisplayFrame() async -> DesktopRawCapture? { await inner.captureDisplayFrame() }
