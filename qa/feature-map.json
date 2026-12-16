@@ -6404,7 +6404,7 @@
         {
           "id": "F09.desktop-copilot",
           "check": "portable-desktop-copilot",
-          "acceptance": "DesktopActionValidator validates all 14 actions, enforces batch cap 8, allowlisted apps/folders, strict chord grammar, and pointing-only [x,y] marker decoding. DesktopLocalCommandParser and DesktopLocalCommandSession execute offline commands and 15 s scroll repeats across English, Chinese, and the 67-locale phrasebook while keeping click/type/record gated on voice. DesktopControlNameFilter redacts secrets/tokens/emails/digits, DesktopControlMap resolves unambiguous hit/label lookups, DesktopPointingOCRMatcher requires single high-confidence exact lines, DesktopPatchCompare catches changed targets, DesktopActionGuardState blocks unverified repeats, DesktopMovementWatcher enforces sensitive/standard/controller drift limits with 64 px hard cap, DesktopEarlySpeechGate speculates before pause and discards on resumed speech, and DesktopGatewayURL/DesktopCredentialValidator enforce HTTPS/loopback and local-Ollama rules.",
+          "acceptance": "DesktopActionValidator validates all 14 actions, enforces batch cap 8, allowlisted apps/folders, strict chord grammar, and pointing-only [x,y] marker decoding. DesktopLocalCommandParser and DesktopLocalCommandSession execute offline commands and 15 s scroll repeats across English, Chinese, and the 67-locale phrasebook while the review floor (DesktopActionGuardPolicy.runsWithoutReview) reviews every click, type, record, screenshot copy and unsafe chord whatever its source: voice, typed, bar, /desktop, CLI, model or live tool call. DesktopControlNameFilter redacts secrets/tokens/emails/digits, DesktopControlMap resolves unambiguous hit/label lookups, DesktopPointingOCRMatcher requires single high-confidence exact lines, DesktopPatchCompare catches changed targets, DesktopActionGuardState blocks unverified repeats, DesktopMovementWatcher enforces sensitive/standard/controller drift limits with 64 px hard cap, DesktopEarlySpeechGate speculates before pause and discards on resumed speech, and DesktopGatewayURL/DesktopCredentialValidator enforce HTTPS/loopback and local-Ollama rules.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
@@ -6426,16 +6426,16 @@
               "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
               "function": "gatewayURLAndCredentialValidationEnforceSecurityBoundaries"
             },
-              {
-                "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
-                "function": "runsWithoutReviewIsTrueOnlyForSafeSteps"
-              }
+            {
+              "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
+              "function": "runsWithoutReviewIsTrueOnlyForSafeSteps"
+            }
           ]
         },
         {
           "id": "F09.desktop-copilot-native",
           "check": "native-DesktopCopilotAppTests",
-          "acceptance": "DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
+          "acceptance": "Every entry point (typed, bar, /desktop, CLI, voice, model and live tool calls) raises exactly one review for any step that is not safe by the review floor, a decline posts nothing, Trusted autonomy changes nothing, and guard state and the baseline frame never outlive a run, a live session, a cancel or a takeover. DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
@@ -6533,34 +6533,58 @@
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "barShowAndLiveVoiceDoNothingWhileOff"
             },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "everyUnsafeLocalCommandRaisesExactlyOneReviewAndADeclinePostsNothing"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "safeLocalCommandsStillRunWithoutAReview"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "theCLIDesktopCommandRaisesAReviewForType"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "aModelReplyClaimingConfirmationStillRaisesAReview"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "trustedAutonomyChangesNothingAboutReviews"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly"
-              },
-              {
-                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-                "function": "guardStateIsCleanAfterAFinishedRun"
-              }
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "everyUnsafeLocalCommandRaisesExactlyOneReviewAndADeclinePostsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "safeLocalCommandsStillRunWithoutAReview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theCLIDesktopCommandRaisesAReviewForType"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aModelReplyClaimingConfirmationStillRaisesAReview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "trustedAutonomyChangesNothingAboutReviews"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "guardStateIsCleanAfterAFinishedRun"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aLocalStepDuringAModelRunLeavesThatRunsGuardAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aLocalStepRejectedAsBusyLeavesTheOtherStepsGuardAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aStaleGuardNeverBlocksTheNextReviewedStep"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "endingALiveSessionResetsGuardAndBaseline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "cancelAndTakeoverLeaveNoGuardOrBaselineBehind"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theReviewOverrideSeamIsNotCompiledIntoRelease"
+            }
           ]
         },
         {

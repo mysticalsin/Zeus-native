@@ -212,7 +212,9 @@ final class DesktopActionReviewController {
     private(set) var activeRequest: DesktopActionReviewRequest?
 
     /// Test seam: overrides UI approval deterministically without raising a floating window.
+    #if DEBUG
     @ObservationIgnored var approvalOverride: (@MainActor (DesktopActionReviewRequest) async -> Bool)?
+    #endif
 
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var continuation: CheckedContinuation<Bool, Never>?
@@ -263,10 +265,12 @@ final class DesktopActionReviewController {
 
     func requestApproval(_ request: DesktopActionReviewRequest) async -> Bool {
         guard !Task.isCancelled else { return false }
+        #if DEBUG
         if let approvalOverride {
             reviewCount &+= 1
             return await approvalOverride(request)
         }
+        #endif
         guard !isReviewing else { return false }
         isReviewing = true
         reviewCount &+= 1

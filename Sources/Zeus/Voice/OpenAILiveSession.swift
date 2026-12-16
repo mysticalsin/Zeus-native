@@ -751,6 +751,7 @@ final class OpenAILiveController {
         if hadLiveTools {
             DesktopCopilotExecutor.shared.cancel()
         }
+        DesktopCopilotAgent.shared.resetStateAfterLiveSession()
         screenShareTask?.cancel()
         screenShareTask = nil
         lastScreenItemID = nil
