@@ -712,15 +712,20 @@ final class DesktopCopilotExecutor {
 
     private func openAppOrFolder(_ canonical: String) async throws {
         if DesktopAppCatalog.isFolder(canonical) {
-            let dir: FileManager.SearchPathDirectory = switch canonical {
+            let dir: FileManager.SearchPathDirectory? = switch canonical {
             case "desktop": .desktopDirectory
             case "downloads": .downloadsDirectory
             case "documents": .documentDirectory
             case "pictures": .picturesDirectory
             case "videos": .moviesDirectory
-            default: .homeDirectory
+            default: nil
             }
-            guard let url = FileManager.default.urls(for: dir, in: .userDomainMask).first else {
+            let url: URL? = if let dir {
+                FileManager.default.urls(for: dir, in: .userDomainMask).first
+            } else {
+                FileManager.default.homeDirectoryForCurrentUser
+            }
+            guard let url else {
                 throw DesktopExecutorError.unsupported("Could not locate the \(canonical) folder.")
             }
             guard NSWorkspace.shared.open(url) else {

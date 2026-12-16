@@ -276,7 +276,12 @@ final class DesktopCopilotAgent {
             let result = try await executor.execute(steps: steps, localOnly: false) { [weak self] status in
                 self?.updateStatus(status)
             }
-            let fresh = executor.takeFreshFrame() ?? (await executor.capturePrimaryFrame())
+            let fresh: DesktopCopilotExecutor.FrameSnapshot?
+            if let cached = executor.takeFreshFrame() {
+                fresh = cached
+            } else {
+                fresh = await executor.capturePrimaryFrame()
+            }
             let onlyMarks = steps.allSatisfy { $0.action.isOverlayMark }
             let message = result.feedback.isEmpty ? "Done." : result.feedback
             updateStatus(onlyMarks ? "Marked on screen." : message)

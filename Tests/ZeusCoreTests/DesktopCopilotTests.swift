@@ -176,7 +176,8 @@ struct DesktopCopilotTests {
         session.recordCompleted(repeatZH!, atMs: 10_100)
 
         // Expired after 15 seconds
-        #expect(session.match("a little more", language: "auto", nowMs: 30_000) == nil)
+        let expired = session.match("a little more", language: "auto", nowMs: 30_000)
+        #expect(expired == nil)
     }
 
     @Test func multilingualPhrasebookCovers67LocalesAndNormalizesArabicDiacritics() {
@@ -295,27 +296,34 @@ struct DesktopCopilotTests {
         var state = DesktopActionGuardState()
         let click = DesktopActionStep(action: .click, x: 200, y: 300)
         state.beginObservation()
-        #expect(state.checkBefore(step: click, item: nil) == nil)
+        let firstCheck = state.checkBefore(step: click, item: nil)
+        #expect(firstCheck == nil)
         let fb = state.recordAfter(step: click, screenChanged: false, hasMoreSteps: true)
         #expect(fb.contains("No visible change"))
         #expect(fb.contains("Remaining actions were skipped"))
         // Without a fresh observation, blocked
-        #expect(state.checkBefore(step: click, item: nil)?.contains("Waiting for a new screen") == true)
+        let waitingBlock = state.checkBefore(step: click, item: nil)
+        #expect(waitingBlock?.contains("Waiting for a new screen") == true)
         // Even with a fresh observation, exact same signature stays blocked
         state.beginObservation()
-        #expect(state.checkBefore(step: click, item: nil)?.contains("no visible effect") == true)
+        let repeatBlock = state.checkBefore(step: click, item: nil)
+        #expect(repeatBlock?.contains("no visible effect") == true)
     }
 
     // MARK: - Takeover Watcher, Early Speech Gate, Gateway URL & Bar Bounds
 
     @Test func movementWatcherRespectsSensitiveStandardAndControllerDriftWithHardCap() {
         var sensitive = DesktopMovementWatcher(mode: .sensitive)
-        #expect(!sensitive.observe(point: DesktopPoint(x: 100, y: 100), nowMs: 0))
-        #expect(!sensitive.observe(point: DesktopPoint(x: 105, y: 100), nowMs: 50))
-        #expect(sensitive.observe(point: DesktopPoint(x: 107, y: 100), nowMs: 100))
+        let s0 = sensitive.observe(point: DesktopPoint(x: 100, y: 100), nowMs: 0)
+        let s1 = sensitive.observe(point: DesktopPoint(x: 105, y: 100), nowMs: 50)
+        let s2 = sensitive.observe(point: DesktopPoint(x: 107, y: 100), nowMs: 100)
+        #expect(!s0)
+        #expect(!s1)
+        #expect(s2)
 
         var controller = DesktopMovementWatcher(mode: .controller)
-        #expect(!controller.observe(point: DesktopPoint(x: 100, y: 100), nowMs: 0))
+        let c0 = controller.observe(point: DesktopPoint(x: 100, y: 100), nowMs: 0)
+        #expect(!c0)
         // Gradual drift stays tolerated until 64 px hard cap from origin
         var triggered = false
         for step in 1...40 {
