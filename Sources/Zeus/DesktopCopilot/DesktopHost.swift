@@ -31,8 +31,34 @@ enum DesktopInputEvent: Equatable, Sendable {
 /// they are not on the action path, and a fake sleep would turn them into a busy loop on the main actor.
 @MainActor
 protocol DesktopHost: AnyObject {
-    /// One capture of the primary display, encoded as JPEG. `nil` when nothing could be captured.
+    /// One capture of the primary display, encoded as JPEG. `nil` when nothing could be captured. Only the
+    /// fallback when no frame stream can be started; the action path reads the stream below.
     func captureDisplayFrame() async -> DesktopRawCapture?
+
+    // MARK: Frame stream (L1)
+
+    /// True while a stream is running and delivering frames, so a caller can wait on change events.
+    var frameStreamDeliversEvents: Bool { get }
+    /// True when no stream could be started (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
+    var frameStreamIsUnavailable: Bool { get }
+    /// Starts the stream if the lifecycle allows it (never while a review card is open), on the display under
+    /// the pointer, and waits for its first frame. `false` when no frame can be had.
+    func ensureFrameStream() async -> Bool
+    /// Starts, keeps or stops the stream: key-down, wake, session start, a run starting or ending, a review.
+    func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event)
+    /// Where the stream is now. Frame changes after a mark are the ones that happened after it.
+    func frameStreamMark() -> DesktopFrameMark
+    /// The newest frame, or `nil` when there is none or it went unconfirmed longer than `maxAgeMs` (a stale
+    /// frame is refused, never acted on). One read; no pixels are copied until someone asks for the JPEG.
+    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame?
+    /// Dirty rectangles since `mark`, or `nil` when the stream has delivered nothing.
+    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges?
+    /// The next frame change after `mark`, or `nil` at `deadlineMs` on the host clock. Metadata only.
+    func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent?
+    /// The frontmost app's process, or `nil` when it is unknown or is Zeus itself.
+    func frontmostProcessID() -> Int32?
+    /// A stable identity for the focused element, or `nil` when there is none or it belongs to Zeus.
+    func focusedElementIdentity() -> Int?
 
     /// The front window's control map, one Accessibility walk.
     func accessibilitySnapshot() async -> DesktopControlSnapshot?
@@ -77,6 +103,44 @@ final class SystemDesktopHost: DesktopHost {
             ? DesktopCopilotExecutor.quartzBounds(for: shot.displayFrame)
             : DesktopCopilotExecutor.primaryDisplayBounds()
         return DesktopRawCapture(jpegData: shot.jpegData, displayBounds: bounds, jpegEncodes: shots.count)
+    }
+
+    private static var isRunningUnderTests: Bool { DesktopFrameStream.isRunningUnderTests }
+
+    var frameStreamDeliversEvents: Bool { !Self.isRunningUnderTests && DesktopFrameStream.shared.deliversEvents }
+    var frameStreamIsUnavailable: Bool { Self.isRunningUnderTests || DesktopFrameStream.shared.startFailed }
+
+    func ensureFrameStream() async -> Bool {
+        guard !Self.isRunningUnderTests else { return false }
+        return await DesktopFrameStream.shared.ensureRunning()
+    }
+
+    func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event) {
+        guard !Self.isRunningUnderTests else { return }
+        DesktopFrameStream.shared.note(event)
+    }
+
+    func frameStreamMark() -> DesktopFrameMark { DesktopFrameStream.shared.currentMark }
+
+    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame? { DesktopFrameStream.shared.latestFrame(maxAgeMs: maxAgeMs) }
+
+    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges? { DesktopFrameStream.shared.changes(since: mark) }
+
+    func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent? {
+        await DesktopFrameStream.shared.nextEvent(after: mark, deadlineMs: deadlineMs)
+    }
+
+    func frontmostProcessID() -> Int32? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return pid
+    }
+
+    func focusedElementIdentity() -> Int? {
+        guard let focused = AXFinder.focusedElement() else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(focused, &pid) == .success, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        return Int(bitPattern: UInt(CFHash(focused)))
     }
 
     func accessibilitySnapshot() async -> DesktopControlSnapshot? {

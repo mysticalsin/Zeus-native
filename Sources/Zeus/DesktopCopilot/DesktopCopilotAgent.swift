@@ -528,7 +528,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             // Drop screenshots from earlier turns so context stays bounded to the latest desktop frame.
@@ -667,7 +667,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             updateStatus("Thinking...")
@@ -804,7 +804,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             updateStatus("Thinking...")
@@ -935,7 +935,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             let shot = ScreenShot(

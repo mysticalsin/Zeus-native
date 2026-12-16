@@ -11,15 +11,64 @@ import ZeusCore
 
 @MainActor
 extension DesktopCopilotExecutor {
+    /// One observed frame. Stream frames stay `CGImage`s; the JPEG a model upload needs is made on first use.
+    struct FrameSnapshot: @unchecked Sendable {
+        let cgImage: CGImage
+        let width: Int
+        let height: Int
+        let capturedAtMs: Double
+        let displayBounds: DesktopRect
+        /// Where this frame sits in the stream. `.none` for a one-shot capture or a test frame.
+        let mark: DesktopFrameMark
+        /// Who owned the screen when this was observed, for the click-time recheck.
+        let identity: DesktopTargetIdentity
+        let jpeg: DesktopFrameJPEG
+
+        var jpegData: Data { jpeg.data }
+
+        init(
+            jpegData: Data,
+            cgImage: CGImage,
+            width: Int,
+            height: Int,
+            capturedAtMs: Double,
+            displayBounds: DesktopRect,
+            mark: DesktopFrameMark = .none,
+            identity: DesktopTargetIdentity = DesktopTargetIdentity()
+        ) {
+            self.cgImage = cgImage
+            self.width = width
+            self.height = height
+            self.capturedAtMs = capturedAtMs
+            self.displayBounds = displayBounds
+            self.mark = mark
+            self.identity = identity
+            self.jpeg = DesktopFrameJPEG(image: cgImage, encoded: jpegData, tally: nil)
+        }
+
+        init(streamFrame: DesktopStreamFrame, identity: DesktopTargetIdentity, encodeTally: DesktopEncodeTally) {
+            self.cgImage = streamFrame.image
+            self.width = streamFrame.image.width
+            self.height = streamFrame.image.height
+            self.capturedAtMs = streamFrame.capturedAtMs
+            self.displayBounds = streamFrame.displayBounds
+            self.mark = streamFrame.mark
+            self.identity = identity
+            self.jpeg = DesktopFrameJPEG(image: streamFrame.image, encoded: nil, tally: encodeTally)
+        }
+    }
+
     // MARK: - Frame Observation & Local AX Pointing
 
-    func capturePrimaryFrame(allowCached: Bool = false) async -> FrameSnapshot? {
+    /// The newest frame. `actionPath` marks a read made inside a step (the post-review recheck, verification)
+    /// as opposed to the observation a round starts from, so the bench can count the two apart.
+    func capturePrimaryFrame(allowCached: Bool = false, actionPath: Bool = false) async -> FrameSnapshot? {
         if allowCached, let cached = takeFreshFrame() {
             VoiceLatency.shared.mark(.frameReady)
             return cached
         }
         if let frameCaptureOverride {
-            counters.screenshots += 1
+            countFrameRead(actionPath: actionPath)
             let overridden = await frameCaptureOverride()
             if overridden != nil { VoiceLatency.shared.mark(.frameReady) }
             return overridden
@@ -28,28 +77,60 @@ extension DesktopCopilotExecutor {
         let reviewBefore = DesktopActionReviewController.shared.reviewCount
         let token = epoch
         guard !DesktopActionReviewController.shared.isReviewing else { return nil }
+        // An observation makes sure the stream runs on the display under the pointer. A read inside a step
+        // trusts the stream already running, and only starts it again if it is not (after a review).
+        if !actionPath || !host.frameStreamDeliversEvents { _ = await host.ensureFrameStream() }
+        countFrameRead(actionPath: actionPath)
+        let frame: FrameSnapshot?
+        if let streamFrame = host.latestFrame(maxAgeMs: DesktopFrameFreshness.defaultMaxAgeMs) {
+            frame = FrameSnapshot(streamFrame: streamFrame, identity: currentTargetIdentity(), encodeTally: jpegEncodeTally)
+        } else if host.frameStreamIsUnavailable {
+            frame = await captureOneShotFrame()
+        } else {
+            // Stale or not delivered yet: refuse rather than act on a frame that may not match the screen.
+            frame = nil
+        }
+        guard let frame,
+              token == epoch,
+              reviewBefore == DesktopActionReviewController.shared.reviewCount,
+              !DesktopActionReviewController.shared.isReviewing else {
+            return nil
+        }
+        VoiceLatency.shared.mark(.frameReady)
+        return frame
+    }
+
+    private func countFrameRead(actionPath: Bool) {
         counters.screenshots += 1
+        if actionPath { counters.actionPathFrameReads += 1 }
+    }
+
+    func currentTargetIdentity() -> DesktopTargetIdentity {
+        DesktopTargetIdentity(
+            frontmostProcessID: host.frontmostProcessID(),
+            focusedElementIdentity: host.focusedElementIdentity()
+        )
+    }
+
+    /// The fallback when no stream can be started: one display capture as JPEG, decoded back to an image.
+    private func captureOneShotFrame() async -> FrameSnapshot? {
         let capture = await host.captureDisplayFrame()
         counters.jpegEncodes += capture?.jpegEncodes ?? 0
         guard let capture,
-              token == epoch,
-              reviewBefore == DesktopActionReviewController.shared.reviewCount,
-              !DesktopActionReviewController.shared.isReviewing,
               let source = CGImageSourceCreateWithData(capture.jpegData as CFData, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return nil
         }
         counters.jpegDecodes += 1
-        let frame = FrameSnapshot(
+        return FrameSnapshot(
             jpegData: capture.jpegData,
             cgImage: cgImage,
             width: cgImage.width,
             height: cgImage.height,
             capturedAtMs: host.nowMs(),
-            displayBounds: capture.displayBounds
+            displayBounds: capture.displayBounds,
+            identity: currentTargetIdentity()
         )
-        VoiceLatency.shared.mark(.frameReady)
-        return frame
     }
 
     func takeFreshFrame() -> FrameSnapshot? {
@@ -59,21 +140,28 @@ extension DesktopCopilotExecutor {
     }
 
     /// Captures the foreground AX control map and optionally returns sanitized hints for the model.
-    func observe(frame: FrameSnapshot?, shareHints: Bool) async -> String {
+    /// `prepareJPEG` is set when the frame is about to be uploaded: its JPEG is then encoded on another thread
+    /// while the Accessibility walk runs, so the upload does not wait for it.
+    func observe(frame: FrameSnapshot?, shareHints: Bool, prepareJPEG: Bool = false) async -> String {
         guard let frame else {
             cachedObservation = nil
             DesktopAXScanner.shared.clear()
             return ""
         }
         beginGuardObservation()
+        let jpegTask: Task<Void, Never>? = prepareJPEG ? Task { await frame.jpeg.prepare() } : nil
         guard isAccessibilityTrusted else {
             cachedObservation = (frame, nil)
+            observationIsStale = false
+            await jpegTask?.value
             return ""
         }
         let snapshot = await host.accessibilitySnapshot()
         VoiceLatency.shared.mark(.axSnapshot)
         let mapped = DesktopControlMap.build(snapshot: snapshot, bounds: frame.displayBounds)
         cachedObservation = (frame, mapped)
+        observationIsStale = false
+        await jpegTask?.value
         guard shareHints, !mapped.isEmpty else { return "" }
         return DesktopControlMap.hints(mapped)
     }
@@ -185,6 +273,7 @@ extension DesktopCopilotExecutor {
 
         let fps = 10
         let totalFrames = clampedSeconds * fps
+        let recordingStartMs = host.nowMs()
         var lastImage = first.cgImage
         for frameIdx in 0..<totalFrames {
             if token != epoch || Task.isCancelled {
@@ -199,7 +288,12 @@ extension DesktopCopilotExecutor {
                 let pts = CMTime(value: CMTimeValue(frameIdx), timescale: CMTimeScale(fps))
                 adaptor.append(buffer, withPresentationTime: pts)
             }
-            await host.sleep(milliseconds: 100)
+            // Pace on the stream's frame events up to the next frame's due time, not a fixed 100 ms sleep.
+            let nextFrameDueMs = recordingStartMs + Double(frameIdx + 1) * 1_000.0 / Double(fps)
+            while host.nowMs() < nextFrameDueMs {
+                guard token == epoch, !Task.isCancelled else { break }
+                _ = await host.nextFrameEvent(after: host.frameStreamMark(), deadlineMs: nextFrameDueMs)
+            }
         }
         input.markAsFinished()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -304,4 +398,51 @@ extension DesktopCopilotExecutor {
         guard CGImageDestinationFinalize(dest) else { return nil }
         return data as Data
     }
+}
+
+/// A frame's JPEG, made when first asked for. A stream frame has none until a model upload needs it, and
+/// `observe` can ask ahead of time on another thread. Counts each encode it makes in the run counters.
+final class DesktopFrameJPEG: @unchecked Sendable {
+    private let lock = NSLock()
+    private let image: CGImage
+    private let tally: DesktopEncodeTally?
+    private var encoded: Data?
+
+    init(image: CGImage, encoded: Data?, tally: DesktopEncodeTally?) {
+        self.image = image
+        self.encoded = encoded
+        self.tally = tally
+    }
+
+    var data: Data {
+        lock.withLock {
+            if let encoded { return encoded }
+            let made = Self.encode(image) ?? Data()
+            tally?.add()
+            encoded = made
+            return made
+        }
+    }
+
+    /// Encodes off the calling actor. Returns when the JPEG is ready.
+    func prepare() async {
+        await Task.detached(priority: .userInitiated) { [self] in _ = data }.value
+    }
+
+    private static func encode(_ image: CGImage) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
+    }
+}
+
+/// JPEG encodes made by frames, readable from any thread. The executor folds it into `counters.jpegEncodes`.
+final class DesktopEncodeTally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func add() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
 }
