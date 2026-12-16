@@ -6596,7 +6596,7 @@
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
-              "function": "escapeClosesOnlyWhenThePanelIsKeyOrHoveredElseItPausesTheVoice"
+              "function": "escapeOutcomeIsCloseWhenKeyOrHoveredElseVoiceOnly"
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
@@ -6617,6 +6617,38 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "previewHarnessWritesTheFiveArtefactsForOneFixture"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonLinkSendsNoScreenNoTabNoContextAndNoSpeech"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonStreamSurvivesCancellationOfTheCallingTaskAndStaysPaused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aVoiceTurnEndingResumesOnlyALessonTheVoiceInterrupted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aSpeakerThatNeverStartsKeepsTheLineUpForItsMutedDurationThenFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "clickingThePanelDoesNotMakeItKeyUnlessAFieldNeedsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "escapeIsDeliveredAsCloseWhenKeyOrHoveredAndAsPauseVoiceOtherwise"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonThatEndsWithoutClosingHidesTheHologram"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aTopicWithAnInstantBuiltinSceneStaysInstantAndNeverCallsTheModel"
             }
           ]
         },

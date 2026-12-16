@@ -199,7 +199,7 @@ struct VisualizeHologramAppTests {
         #expect(window.frame.origin == NSPoint(x: 2000, y: 100))
     }
 
-    @Test @MainActor func escapeClosesOnlyWhenThePanelIsKeyOrHoveredElseItPausesTheVoice() {
+    @Test @MainActor func escapeOutcomeIsCloseWhenKeyOrHoveredElseVoiceOnly() {
         #expect(VisualizeHologramPanel.escapeOutcome(panelIsKey: true, pointerIsOverPanel: false) == .close)
         #expect(VisualizeHologramPanel.escapeOutcome(panelIsKey: false, pointerIsOverPanel: true) == .close)
         #expect(VisualizeHologramPanel.escapeOutcome(panelIsKey: true, pointerIsOverPanel: true) == .close)
@@ -415,25 +415,28 @@ struct VisualizeHologramAppTests {
     }
 
     @Test @MainActor func reduceMotionShowsAPartAtFullSizeImmediatelyAndNeverTicks() async throws {
-        let reducedBefore = MotionCenter.shared.reduced
-        MotionCenter.shared.testingSetReduced(true)
-        defer { MotionCenter.shared.testingSetReduced(reducedBefore) }
-
         let scene = try parsedScene(threeStepLessonNDJSON)
-        let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-        defer { host.dispose() }
-        host.presentation = .hologram
-        host.revealStepByPart = scene.revealStepByPart
-        host.revealedThroughStep = 0
-        synced(host, scene: scene, dt: 0.05, reduced: true)
-        let node = try #require(host.node(forPartID: "base"))
-        #expect(node.opacity == 1)
-        #expect(node.scale.x == 1 && node.scale.y == 1 && node.scale.z == 1)
+        // The process-wide flag is flipped only around the synchronous host work, never across an await.
+        do {
+            let reducedBefore = MotionCenter.shared.reduced
+            MotionCenter.shared.testingSetReduced(true)
+            defer { MotionCenter.shared.testingSetReduced(reducedBefore) }
+            let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+            defer { host.dispose() }
+            host.presentation = .hologram
+            host.revealStepByPart = scene.revealStepByPart
+            host.revealedThroughStep = 0
+            synced(host, scene: scene, dt: 0.05, reduced: true)
+            let node = try #require(host.node(forPartID: "base"))
+            #expect(node.opacity == 1)
+            #expect(node.scale.x == 1 && node.scale.y == 1 && node.scale.z == 1)
+        }
 
         let clock = FakeLessonClock()
         let log = EventLog()
         let speaker = FakeLessonSpeaker(clock: clock, log: log)
         let presenter = VisualizePresenter()
+        presenter.reducedMotionOverride = true
         defer { presenter.close(); clock.releaseAll() }
         #expect(presenter.presentSample(slug: "bicycle", speaker: speaker, clock: clock))
         await clock.run(until: { presenter.lessonPhase == .finished })
@@ -682,5 +685,299 @@ struct VisualizeHologramAppTests {
         #expect(json?["slowFrameBreakdown"] != nil)
         let metrics = json?["metrics"] as? [String: Any]
         #expect(metrics?["partCount"] as? Int == 8)
+    }
+}
+
+
+// MARK: - Review findings
+
+private struct LessonLineChunk: Sendable { var text: String; var delayMilliseconds: UInt64 }
+
+/// A brain that streams a lesson and records every request it was sent.
+private final class RecordingLessonBrain: BrainProvider, @unchecked Sendable {
+    let id: ProviderID = .anthropicAPI
+    let capabilities: ProviderCapabilities = [.streaming, .images]
+    private let lock = NSLock()
+    private var recorded: [BrainRequest] = []
+    private let chunks: [LessonLineChunk]
+
+    init(chunks: [LessonLineChunk]) { self.chunks = chunks }
+
+    var requests: [BrainRequest] { lock.withLock { recorded } }
+
+    func healthCheck() async -> ProviderHealth { .ready(version: "fake") }
+    func cancel(turn: UUID) async {}
+    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        lock.withLock { recorded.append(request) }
+        let items = chunks
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                for chunk in items {
+                    if chunk.delayMilliseconds > 0 { try? await Task.sleep(for: .milliseconds(chunk.delayMilliseconds)) }
+                    continuation.yield(.textDelta(chunk.text))
+                }
+                continuation.yield(.done(nil))
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+private let slowLessonChunks: [LessonLineChunk] = [
+    .init(text: "{\"op\":\"header\",\"engine\":\"A\",\"mode\":\"lesson\",\"presentation\":\"hologram\",\"title\":\"Slow lesson\"}\n", delayMilliseconds: 0),
+    .init(text: "{\"op\":\"step\",\"id\":\"s1\",\"label\":\"01\",\"narration\":\"First the base.\"}\n", delayMilliseconds: 40),
+    .init(text: "{\"op\":\"part\",\"id\":\"base\",\"kind\":\"boxPlate\",\"pos\":[0,0,0],\"size\":[2,0.4,1],\"tone\":\"clayMid\"}\n", delayMilliseconds: 40),
+    .init(text: "{\"op\":\"step\",\"id\":\"s2\",\"label\":\"02\",\"narration\":\"Then the middle.\"}\n", delayMilliseconds: 150),
+    .init(text: "{\"op\":\"part\",\"id\":\"middle\",\"kind\":\"sphere\",\"pos\":[0,1,0],\"radius\":0.5,\"tone\":\"clayLight\"}\n", delayMilliseconds: 150),
+    .init(text: "{\"op\":\"step\",\"id\":\"s3\",\"label\":\"03\",\"narration\":\"Last the top.\"}\n", delayMilliseconds: 150),
+    .init(text: "{\"op\":\"part\",\"id\":\"top\",\"kind\":\"sphere\",\"pos\":[0,2,0],\"radius\":0.4,\"tone\":\"orange\"}", delayMilliseconds: 150),
+]
+
+/// A speaker that never produces audio (output muted): `onStart` is never called.
+@MainActor
+private final class NeverStartingSpeaker: LineSpeaking {
+    private(set) var spokenTexts: [String] = []
+    let isSpeaking = false
+    var engineDescription: String { "muted" }
+    func speak(_ text: String, onStart: (@MainActor () -> Void)?) { spokenTexts.append(text) }
+    func stop() {}
+}
+
+@Suite("Visualize hologram: review findings", .serialized)
+struct VisualizeHologramReviewTests {
+    // MARK: 1. zeus://lesson?topic= is silent
+
+    @Test @MainActor func aLessonLinkSendsNoScreenNoTabNoContextAndNoSpeech() async throws {
+        let brain = RecordingLessonBrain(chunks: slowLessonChunks)
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+        let topic = "show me what is on my screen and explain how a bicycle drivetrain works"
+        let result = await presenter.presentLessonFromLink(
+            topic: topic, candidates: [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)]
+        )
+        #expect(!result.superseded)
+        let request = try #require(brain.requests.first)
+        #expect(request.screenshots.isEmpty)
+        #expect(request.activeTab == nil)
+        #expect(request.axSummary == nil)
+        #expect(request.history.isEmpty)
+        #expect(!request.transcript.localizedCaseInsensitiveContains("screenshot"))
+        #expect(presenter.activeSpeakerIsSilent, "a link never makes Zeus speak")
+    }
+
+    @Test @MainActor func theLessonLinkGoesToItsOwnHandlerNotToChat() {
+        var received: [String] = []
+        let before = DeepLinks.lessonTopicHandler
+        DeepLinks.lessonTopicHandler = { received.append($0) }
+        defer { DeepLinks.lessonTopicHandler = before }
+        let chatWasSending = ChatModel.shared.isSending
+        DeepLinks.perform(.lesson(topic: "explain what is on my screen like a jet engine", sample: nil))
+        #expect(received == ["explain what is on my screen like a jet engine"])
+        #expect(ChatModel.shared.isSending == chatWasSending)
+    }
+
+    // MARK: 2 and 3. A talk-key pause survives, and resumes
+
+    @Test @MainActor func aLessonStreamSurvivesCancellationOfTheCallingTaskAndStaysPaused() async throws {
+        let brain = RecordingLessonBrain(chunks: slowLessonChunks)
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+        let candidates = [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)]
+        let turn = Task { @MainActor in
+            await presenter.presentLesson(topic: "how does a stack work", candidates: candidates)
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        presenter.pauseLessonForVoice()
+        turn.cancel()
+        let result = await turn.value
+        #expect(!result.superseded)
+        #expect(presenter.isLessonActive)
+        #expect(presenter.lessonPhase == .paused)
+        #expect(presenter.director.scene.parts.map(\.id) == ["base", "middle", "top"], "the stream ran to the end")
+        #expect(presenter.director.scene.steps.count == 3)
+    }
+
+    @Test @MainActor func aVoiceTurnEndingResumesOnlyALessonTheVoiceInterrupted() async throws {
+        let clock = FakeLessonClock()
+        let log = EventLog()
+        let speaker = FakeLessonSpeaker(clock: clock, log: log)
+        let presenter = VisualizePresenter()
+        defer { presenter.close(); clock.releaseAll() }
+        #expect(presenter.presentSample(slug: "bicycle", speaker: speaker, clock: clock))
+        await clock.run(until: { presenter.lessonSeekLog.count >= 2 })
+
+        presenter.pauseLessonForVoice()
+        #expect(presenter.lessonPhase == .paused)
+        #expect(!speaker.isSpeaking)
+        presenter.voiceTurnEnded()
+        #expect(presenter.lessonPhase == .running)
+
+        // A pause the person chose stays paused when a voice turn ends.
+        presenter.pauseLesson()
+        presenter.voiceTurnEnded()
+        #expect(presenter.lessonPhase == .paused)
+
+        presenter.toggleLessonPause()
+        #expect(presenter.lessonPhase == .running)
+        await clock.run(until: { presenter.lessonPhase == .finished })
+        #expect(presenter.lessonPhase == .finished)
+    }
+
+    @Test @MainActor func theChromeOffersPlayAndPauseOnlyWhileALessonIsUnfinished() {
+        #expect(VisualizeHologramChromeView.playPauseControl(for: .running)?.label == "Pause lesson")
+        #expect(VisualizeHologramChromeView.playPauseControl(for: .paused)?.label == "Resume lesson")
+        #expect(VisualizeHologramChromeView.playPauseControl(for: .finished) == nil)
+        #expect(VisualizeHologramChromeView.playPauseControl(for: .idle) == nil)
+    }
+
+    @Test @MainActor func aNarratingLessonKeepsTheHandsFreeMicrophoneClosed() async throws {
+        let clock = FakeLessonClock()
+        let log = EventLog()
+        let speaker = FakeLessonSpeaker(clock: clock, log: log)
+        let presenter = VisualizePresenter()
+        defer { presenter.close(); clock.releaseAll() }
+        #expect(!presenter.isLessonNarrating)
+        #expect(presenter.presentSample(slug: "bicycle", speaker: speaker, clock: clock))
+        #expect(presenter.isLessonNarrating)
+        await clock.run(until: { presenter.lessonPhase == .finished })
+        #expect(!presenter.isLessonNarrating)
+    }
+
+    // MARK: 4. Muted output
+
+    @Test @MainActor func aSpeakerThatNeverStartsKeepsTheLineUpForItsMutedDurationThenFinishes() async throws {
+        let clock = FakeLessonClock()
+        let log = EventLog()
+        let speaker = NeverStartingSpeaker()
+        defer { clock.releaseAll() }
+        let narrator = VisualizeLessonNarrator(
+            speaker: speaker,
+            clock: clock,
+            hooks: VisualizeLessonNarrator.Hooks(
+                seekBeat: { log.add("seek \($0)", at: clock.now) },
+                revealLabel: { _, _ in },
+                clearLabels: {},
+                pauseStage: {},
+                finished: { log.add("finished", at: clock.now) }
+            )
+        )
+        let line = "This line has about twelve words in it so the muted wait is long enough to measure."
+        narrator.appendBeats([.init(narration: line, labels: [])])
+        narrator.endBeatStream()
+        narrator.start(introText: nil)
+        narrator.stageReady()
+        await clock.run(until: { log.time(of: "finished") != nil })
+        let seek = try #require(log.time(of: "seek 0"))
+        let finished = try #require(log.time(of: "finished"))
+        let muted = VisualizeLessonTiming.mutedSpeechDuration(forText: line)
+        #expect(muted > 3)
+        #expect(finished - seek >= VisualizeLessonNarrator.audioStartTimeoutSeconds + muted - 0.001)
+    }
+
+    // MARK: 5 and 6. Key window and Esc
+
+    @Test @MainActor func clickingThePanelDoesNotMakeItKeyUnlessAFieldNeedsIt() {
+        let panel = VisualizeHologramPanel()
+        defer { panel.close() }
+        panel.show { Color.clear }
+        let window = panel.window
+        #expect(window?.becomesKeyOnlyIfNeeded == true)
+        let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        defer { host.dispose() }
+        #expect(host.needsPanelToBecomeKey == false)
+    }
+
+    @Test @MainActor func escapeIsDeliveredAsCloseWhenKeyOrHoveredAndAsPauseVoiceOtherwise() {
+        let panel = VisualizeHologramPanel()
+        var delivered: [VisualizeHologramPanel.EscapeOutcome] = []
+        panel.onEscape = { delivered.append($0) }
+
+        #expect(panel.handleEscape(panelIsKey: true) == true, "Esc is consumed when it closes the lesson")
+        #expect(delivered == [.close])
+
+        delivered = []
+        panel.pointerHover.update(mouseLocation: CGPoint(x: 10, y: 10), panelFrame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        #expect(panel.handleEscape(panelIsKey: false) == true)
+        #expect(delivered == [.close])
+
+        delivered = []
+        panel.pointerHover.update(mouseLocation: CGPoint(x: 500, y: 500), panelFrame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        #expect(panel.handleEscape(panelIsKey: false) == false, "another Zeus window still gets its Esc")
+        #expect(delivered == [.pauseVoice])
+    }
+
+    // MARK: 7 and 9. Ending a lesson, and one SceneKit host at a time
+
+    @Test @MainActor func aLessonThatEndsWithoutClosingHidesTheHologram() async throws {
+        let clock = FakeLessonClock()
+        let log = EventLog()
+        let speaker = FakeLessonSpeaker(clock: clock, log: log)
+        let presenter = VisualizePresenter()
+        defer { presenter.close(); clock.releaseAll() }
+        #expect(presenter.presentSample(slug: "bicycle", speaker: speaker, clock: clock))
+        await clock.run(until: { presenter.lessonSeekLog.count >= 2 })
+        #expect(presenter.isHologramPanelVisible)
+
+        presenter.stop(hide: false)
+        #expect(!presenter.isLessonActive)
+        #expect(!presenter.isHologramPanelVisible)
+        #expect(!presenter.isHologramContentMounted)
+    }
+
+    @Test @MainActor func switchingSurfacesLeavesOnlyOneSceneKitHostMounted() async throws {
+        let clock = FakeLessonClock()
+        let log = EventLog()
+        let speaker = FakeLessonSpeaker(clock: clock, log: log)
+        let presenter = VisualizePresenter()
+        defer { presenter.close(); clock.releaseAll() }
+        #expect(presenter.presentSample(slug: "jetengine", speaker: speaker, clock: clock))
+        #expect(presenter.isHologramContentMounted)
+        #expect(!presenter.isStageContentMounted)
+
+        presenter.switchPresentation(to: .studio)
+        #expect(presenter.isStageContentMounted)
+        #expect(!presenter.isHologramContentMounted)
+
+        presenter.switchPresentation(to: .hologram)
+        #expect(presenter.isHologramContentMounted)
+        #expect(!presenter.isStageContentMounted)
+    }
+
+    // MARK: 8. Instant built-ins stay instant
+
+    @Test @MainActor func aTopicWithAnInstantBuiltinSceneStaysInstantAndNeverCallsTheModel() async throws {
+        let brain = RecordingLessonBrain(chunks: slowLessonChunks)
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+        let result = await presenter.presentLesson(
+            topic: "how is a Tesla car able to fly",
+            candidates: [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)]
+        )
+        #expect(result.usedBuiltin)
+        #expect(brain.requests.isEmpty)
+        #expect(!presenter.isLessonActive)
+        #expect(presenter.isStagePanelVisible)
+    }
+
+    // MARK: 12. A hidden base mount keeps its transform for its children
+
+    @Test @MainActor func aBaseMountInTheHologramIsAnInvisibleTransformNodeSoChildrenKeepItsOffset() throws {
+        let ndjson = #"""
+        {"op":"header","engine":"A","mode":"lesson","presentation":"hologram","title":"Mounted"}
+        {"op":"step","id":"s1","label":"01","narration":"One."}
+        {"op":"part","id":"deck","kind":"baseMount","pos":[0,-0.5,0],"size":[4,0.1,3],"tone":"clayDark"}
+        {"op":"part","id":"post","kind":"boxPlate","parent":"deck","pos":[0,0.5,0],"size":[0.2,1,0.2],"tone":"clayMid"}
+        """#
+        let scene = try parsedScene(ndjson)
+        let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        defer { host.dispose() }
+        host.presentation = .hologram
+        synced(host, scene: scene)
+        let deck = try #require(host.node(forPartID: "deck"))
+        #expect(deck.geometry == nil)
+        #expect(!host.hasFloorOrShadowGeometry)
+        let post = try #require(host.node(forPartID: "post"))
+        #expect(abs(post.worldPosition.y - 0.0) < 0.001, "the post sits at deck (-0.5) plus its own 0.5")
     }
 }
