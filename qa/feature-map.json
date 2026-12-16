@@ -1439,6 +1439,14 @@
       "scope": "Own-process native SceneKit CAD primitive builder (all 32 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
+      "id": "native-VisualizeHologramAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VisualizeHologramAppTests",
+      "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+      "scope": "Own-process native hologram stage: borderless clear shadowless non-activating panel, transparent host view with no floor or shadow, reveal-gated parts, plain-drag move versus orbit routing, 80 pt reachable clamp, narrator scene lead and label timing on a fake clock, sample lesson to finished with no provider, Reduce Motion, and the offscreen preview harness. No real window server, microphone, network or permission prompt."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6542,6 +6550,105 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "emptySpaceAroundTheModelIsDraggableAndTheModelIsNot"
+            }
+          ]
+        },
+        {
+          "id": "F09.visualize-hologram-native",
+          "check": "native-VisualizeHologramAppTests",
+          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "panelIsBorderlessClearShadowlessAndNonActivating"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "hostViewBackgroundIsClearInHologramAndTheThemeColourInStudio"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "hologramHasNoFloorNoContactShadowAndNoShadowCastingLight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aPartRevealedAtStepTwoHasNoNodeUntilTheSceneSeeksThere"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "leftDragOnTheObjectOrbitsAndDoesNotMoveTheWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "leftDragOnEmptySpaceRequestsAWindowMoveAndLeavesTheCameraAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "optionDragMovesTheWindowEvenOverTheObject"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "rightDragPansTheCameraTargetWithoutOrbiting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "keepReachableLeavesAtLeastEightyPointsOnAVisibleScreen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "escapeOutcomeIsCloseWhenKeyOrHoveredElseVoiceOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "narratorSeeksThenSpeaksWithAtLeastAOneHundredTwentyMillisecondLead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "labelsRevealAtTheComputedOffsetsOnTheSpeechClock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "theSampleLessonPlaysToFinishedWithNoProviderAndRevealsPartsBeatByBeat"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "reduceMotionShowsAPartAtFullSizeImmediatelyAndNeverTicks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "previewHarnessWritesTheFiveArtefactsForOneFixture"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonLinkSendsNoScreenNoTabNoContextAndNoSpeech"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonStreamSurvivesCancellationOfTheCallingTaskAndStaysPaused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aVoiceTurnEndingResumesOnlyALessonTheVoiceInterrupted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aSpeakerThatNeverStartsKeepsTheLineUpForItsMutedDurationThenFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "clickingThePanelDoesNotMakeItKeyUnlessAFieldNeedsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "escapeIsDeliveredAsCloseWhenKeyOrHoveredAndAsPauseVoiceOtherwise"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonThatEndsWithoutClosingHidesTheHologram"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aTopicWithAnInstantBuiltinSceneStaysInstantAndNeverCallsTheModel"
             }
           ]
         },

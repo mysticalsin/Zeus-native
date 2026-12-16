@@ -74,6 +74,8 @@ public struct ZeusAction: Equatable, Sendable {
         /// A web research turn: searches and reads pages, speaks a short answer, saves the report.
         /// Payload: `question`, `depth` ("quick" or "deep").
         case research = "research"
+        /// A narrated, step-by-step Visualize lesson on the hologram stage. Payload: `topic`.
+        case visualizeLesson = "visualize.lesson"
     }
 
     public let kind: Kind
