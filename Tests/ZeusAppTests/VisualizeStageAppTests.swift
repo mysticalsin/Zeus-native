@@ -142,6 +142,10 @@ struct VisualizeStageAppTests {
     }
 
     @Test @MainActor func presenterStreamsNDJSONFromFakeProviderAndHandlesInstantBuiltins() async {
+        // commitTick freezes (dt = 0) when Reduce Motion is on, as on some CI runners, so pin it off.
+        let reducedMotionBeforeTest = MotionCenter.shared.reduced
+        MotionCenter.shared.testingSetReduced(false)
+        defer { MotionCenter.shared.testingSetReduced(reducedMotionBeforeTest) }
         let presenter = VisualizePresenter()
         defer { presenter.close() }
 
