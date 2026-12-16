@@ -1447,6 +1447,14 @@
       "scope": "Own-process native Desktop Copilot settings provider-switch redaction reset, visual review approval/decline and target-patch-change abort, PhysicalPointerSettings L5 gating, mocked multi-turn gateway tool loop, meta-conversation screenshot skip, Ollama cloud-model refusal, live tool pointing-click guard and duplicate ID rejection, and zeus desktop CLI parsing. No live LLM network calls, microphone, or OS TCC prompts."
     },
     {
+      "id": "native-DesktopReviewPanelAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopReviewPanelAppTests",
+      "file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift",
+      "scope": "Own-process Desktop Copilot review card: capture-hidden non-activating non-key panel, no approval before first paint, Carbon hot keys registered only while visible and painted (injected registrar, no real registration), fake-clock 24 s timeout decline, single-use resolve, refusal of Zeus-tagged button approvals, and target/pointer/main display placement. No real input posting, microphone, screen capture or OS permission prompt. Carbon hot key events carry no CGEvent, so own-event rejection covers the button path only."
+    },
+    {
       "id": "native-NotchDebugAnimatorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6374,6 +6382,21 @@
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "ollamaVisionBlocksCloudTaggedModelsAndZeusCLIParsesDesktopSubcommands"
             }
+          ]
+        },
+        {
+          "id": "F09.desktop-review-card",
+          "check": "native-DesktopReviewPanelAppTests",
+          "acceptance": "The Desktop Copilot review card is a non-activating, non-key, capture-hidden panel. Nothing is approved before its first paint. Cmd+Shift+Return and Esc are consumed Carbon hot keys registered only while the card is visible and painted and unregistered on resolve. The 24 s timeout declines on an injected clock, a review resolves once, an approval carrying Zeus's own event tag is refused on the button path, and the card opens on the target, pointer or main display.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardPanelIsNonActivatingCannotBecomeKeyAndHiddenFromCapture"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "nothingIsAcceptedBeforeTheFirstPaint"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "hotKeysExistOnlyWhileTheCardIsVisibleAndPainted"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "declineHotKeyDeclinesAndUnregisters"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "timeoutOfTwentyFourSecondsDeclinesWithoutSleeping"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aResolveIsSingleUse"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "approvalCarryingZeusOwnEventTagIsRefused"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardOpensOnTheDisplayHoldingTheTargetThenThePointerThenMain"}
           ]
         },
         {
