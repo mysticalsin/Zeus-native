@@ -38,7 +38,9 @@ struct DesktopNumbersTests {
         let badges = numbers.show(candidates: candidates(icons), windowID: "win-a", nowMs: 0)
         #expect(badges.map(\.number) == [1, 2, 3])
         // topleft, topright, then the lower one.
-        #expect(badges.map(\.x) == [Int(((100 + 40) * 1000.0 / 1000).rounded()), Int(((600 + 40) * 1000.0 / 1000).rounded()), Int(((700 + 40) * 1000.0 / 1000).rounded())])
+        // Box centres: topleft 140, topright 640, the lower one 740.
+        let centres: [Int] = badges.map(\.x)
+        #expect(centres == [140, 640, 740])
     }
 
     @Test func badgesCarryPositionsOnlyAndNeverNames() {

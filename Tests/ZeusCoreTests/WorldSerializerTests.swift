@@ -11,10 +11,13 @@ struct WorldSerializerTests {
     }
 
     private func fortyElementWalk(nameLength: Int = 96) -> WorldWalk {
-        let controls = (0..<40).map { index -> DesktopRawControl in
-            let base = "Element number \(index) "
-            let name = String((base + String(repeating: "label ", count: 20)).prefix(nameLength))
-            return worldControl("id-\(index)-\(UUID().uuidString)", name, x: Double(20 + (index % 8) * 100), y: Double(20 + (index / 8) * 60))
+        var controls: [DesktopRawControl] = []
+        for index in 0..<40 {
+            let filler = String(repeating: "label ", count: 20)
+            let name = String("Element number \(index) \(filler)".prefix(nameLength))
+            let x = Double(20 + (index % 8) * 100)
+            let y = Double(20 + (index / 8) * 60)
+            controls.append(worldControl("id-\(index)", name, x: x, y: y))
         }
         return worldWalk(controls: controls)
     }
@@ -30,7 +33,12 @@ struct WorldSerializerTests {
 
     @Test func fortyTypicalElementsFitComfortablyAndKeepEveryElement() async {
         let world = model()
-        let controls = (0..<40).map { worldControl("id\($0)", "Item \($0)", x: Double(20 + ($0 % 8) * 100), y: Double(20 + ($0 / 8) * 60)) }
+        var controls: [DesktopRawControl] = []
+        for index in 0..<40 {
+            let x = Double(20 + (index % 8) * 100)
+            let y = Double(20 + (index / 8) * 60)
+            controls.append(worldControl("id\(index)", "Item \(index)", x: x, y: y))
+        }
         _ = await world.ingest(walk: worldWalk(controls: controls))
         let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
         #expect(WorldSerializer.estimatedTokens(text) <= 400)
@@ -120,7 +128,7 @@ struct WorldSerializerTests {
         // 80 x 30 control at (100, 100): centre (140, 115) in a 1000 x 800 window -> (140, 144).
         _ = await world.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
         let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
-        #expect(text.contains("140,144"), text)
+        #expect(text.contains("140,144"))
     }
 
     @Test func aDeltaStaysWithinOneHundredFiftyTokensAndListsWhatChanged() async {
@@ -193,7 +201,9 @@ struct WorldPromptTests {
             Issue.record("expected delta, got \(context)")
             return
         }
-        #expect(from == sent && to == (await world.revision))
+        let currentRevision = await world.revision
+        #expect(from == sent)
+        #expect(to == currentRevision)
         #expect(text.contains("Done") && !text.contains("Share"))
         #expect(WorldSerializer.estimatedTokens(text) <= 150)
     }
