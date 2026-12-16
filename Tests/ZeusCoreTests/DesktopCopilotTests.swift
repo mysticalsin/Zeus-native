@@ -151,14 +151,6 @@ struct DesktopCopilotTests {
         #expect(DesktopLocalCommandParser.parse("press primary+.") == DesktopActionStep(action: .press, text: "primary+."))
         #expect(DesktopLocalCommandParser.parse("take a screenshot") == DesktopActionStep(action: .copyRegion, x: 0, y: 0, w: 1000, h: 1000))
         #expect(DesktopLocalCommandParser.parse("record 6 seconds") == DesktopActionStep(action: .record, seconds: 6))
-
-        // Voice safety policy: navigation/open/label are instant-safe; click/type/record require review
-        #expect(DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .scroll, dy: 600)))
-        #expect(DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .open, text: "downloads")))
-        #expect(DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .press, text: "primary+[")))
-        #expect(!DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .click)))
-        #expect(!DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .type, text: "secret")))
-        #expect(!DesktopLocalCommandParser.isInstantSafeVoiceStep(DesktopActionStep(action: .record, seconds: 3)))
     }
 
     @Test func localCommandSessionRepeatsScrollWithin15SecondsInEnglishAndChinese() {
@@ -296,6 +288,10 @@ struct DesktopCopilotTests {
             (DesktopActionStep(action: .press, text: "primary+l"), true),
             (DesktopActionStep(action: .press, text: "ctrl+shift+tab"), true),
             (DesktopActionStep(action: .press, text: "pagedown"), true),
+            // OpenSky reviews go back, go forward and reset zoom too, so they are not on the allow-list.
+            (DesktopActionStep(action: .press, text: "primary+["), false),
+            (DesktopActionStep(action: .press, text: "primary+]"), false),
+            (DesktopActionStep(action: .press, text: "primary+0"), false),
             (DesktopActionStep(action: .press, text: "primary+q"), false),
             (DesktopActionStep(action: .press, text: "primary+c"), false),
             (DesktopActionStep(action: .press, text: "primary+w"), false),

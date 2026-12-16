@@ -816,13 +816,13 @@ extension DesktopCopilotAppTests {
         declineEveryReview(log)
         defer { endReviewRig(); tearDown(rig) }
         rig.settings.enabled = true
-
-        for phrase in ["label Floor Marker", "scroll down"] {
-            let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint(phrase, fromVoice: false)
-            #expect(reply != nil && reply != DesktopExecutorError.cancelled.localizedDescription, "\(phrase)")
-        }
+        // A non-posting safe step: a label only draws an overlay mark, so nothing real is scrolled or opened.
+        DesktopCopilotExecutor.shared.testingSeedGuardState(Self.staleGuard)
+        let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint("label Floor Marker", fromVoice: false)
+        #expect(reply != nil && reply != DesktopExecutorError.cancelled.localizedDescription)
         #expect(log.value.isEmpty)
         #expect(DesktopOverlayMarksController.shared.marks.last?.step.text == "Floor Marker")
+        #expect(DesktopCopilotExecutor.shared.guardState == DesktopActionGuardState(), "a local step leaves no guard state behind")
     }
 
     @Test func theCLIDesktopCommandRaisesAReviewForType() async throws {
@@ -922,12 +922,167 @@ extension DesktopCopilotAppTests {
             return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
         let reply = await DesktopCopilotAgent.shared.run("Write hi into the note", fromVoice: false)
-        #expect(reply != DesktopExecutorError.cancelled.localizedDescription && !reply.isEmpty)
+        #expect(reply == "Pointed it out on screen.")
         #expect(executor.guardState == DesktopActionGuardState(), "guard state survived the end of the run")
         #expect(executor.hasObservationState == false, "the baseline frame survived the end of the run")
+    }
 
-        // The next run's first mutating step must not meet "Waiting for a new screen".
-        var next = executor.guardState
-        #expect(next.checkBefore(step: DesktopActionStep(action: .scroll, dy: 600), item: nil) == nil)
+    // MARK: Review findings (G2)
+
+    static let staleGuard: DesktopActionGuardState = {
+        var state = DesktopActionGuardState()
+        state.unverified = true
+        state.lastAttemptSignature = "scroll|600"
+        return state
+    }()
+
+    /// A one-shot async latch: `wait()` returns once `open()` has been called, in either order.
+    private final class Latch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var isOpen = false
+        private var waiting: CheckedContinuation<Void, Never>?
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                if isOpen { lock.unlock(); continuation.resume() } else { waiting = continuation; lock.unlock() }
+            }
+        }
+        func open() {
+            lock.lock()
+            isOpen = true
+            let continuation = waiting
+            waiting = nil
+            lock.unlock()
+            continuation?.resume()
+        }
+    }
+
+    /// Starts a model run that stays in flight until `release` opens, and returns once it is waiting on the model.
+    private func startRunHeldOnTheModel(_ rig: Rig, release: Latch) async -> Task<String, Never> {
+        rig.settings.enabled = true
+        rig.settings.connection = .customGateway
+        rig.settings.customGatewayBaseURL = "http://127.0.0.1:9999/v1"
+        rig.settings.customGatewayModel = "vision-test"
+        DesktopCopilotExecutor.shared.frameCaptureOverride = { Self.wideFrame() }
+        let entered = Latch()
+        DesktopCopilotAgent.shared.httpTransportOverride = { request in
+            entered.open()
+            await release.wait()
+            let body = #"{"choices":[{"message":{"role":"assistant","content":"Done."}}]}"#
+            return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let task = Task { @MainActor in await DesktopCopilotAgent.shared.run("Write hi into the note", fromVoice: false) }
+        await entered.wait()
+        return task
+    }
+
+    @Test func aLocalStepDuringAModelRunLeavesThatRunsGuardAlone() async throws {
+        let rig = try makeRig()
+        defer { endReviewRig(); tearDown(rig) }
+        let executor = DesktopCopilotExecutor.shared
+        let release = Latch()
+        let run = await startRunHeldOnTheModel(rig, release: release)
+        #expect(DesktopCopilotAgent.shared.isRunning)
+
+        executor.testingSeedGuardState(Self.staleGuard)
+        _ = await DesktopCopilotAgent.shared.tryLocalOrPoint("label Floor Marker", fromVoice: true)
+        #expect(executor.guardState == Self.staleGuard, "a spoken local step wiped the running run's guard")
+
+        release.open()
+        _ = await run.value
+        #expect(executor.guardState == DesktopActionGuardState(), "the run's own end still resets")
+    }
+
+    @Test func aLocalStepRejectedAsBusyLeavesTheOtherStepsGuardAlone() async throws {
+        let rig = try makeRig()
+        defer { endReviewRig(); tearDown(rig) }
+        rig.settings.enabled = true
+        let executor = DesktopCopilotExecutor.shared
+        executor.frameCaptureOverride = { Self.wideFrame() }
+        let entered = Latch()
+        let answer = Latch()
+        DesktopActionReviewController.shared.approvalOverride = { _ in
+            entered.open()
+            await answer.wait()
+            return false
+        }
+        let reviewed = Task { @MainActor in
+            try? await executor.execute(steps: [DesktopActionStep(action: .type, text: "x")], localOnly: false)
+        }
+        await entered.wait()
+        #expect(executor.isExecuting)
+
+        executor.testingSeedGuardState(Self.staleGuard)
+        let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint("label Floor Marker", fromVoice: false)
+        #expect(reply == DesktopExecutorError.busy.localizedDescription)
+        #expect(executor.guardState == Self.staleGuard, "a busy rejection wiped the step that owns the guard")
+
+        answer.open()
+        _ = await reviewed.value
+    }
+
+    @Test func aStaleGuardNeverBlocksTheNextReviewedStep() async throws {
+        let rig = try makeRig()
+        let log = ReviewLog()
+        declineEveryReview(log)
+        defer { endReviewRig(); tearDown(rig) }
+        rig.settings.enabled = true
+        let executor = DesktopCopilotExecutor.shared
+        executor.frameCaptureOverride = { Self.wideFrame() }
+
+        // A live tool call left the guard unverified and nothing owns it.
+        executor.testingSeedGuardState(Self.staleGuard)
+        let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint("type x", fromVoice: false)
+        #expect(log.value == ["Type text"], "the typed step must reach its review, not a stale guard")
+        #expect(reply == DesktopExecutorError.cancelled.localizedDescription)
+        #expect(reply != DesktopExecutorError.waitingForNewScreen.localizedDescription)
+    }
+
+    @Test func endingALiveSessionResetsGuardAndBaseline() async throws {
+        let rig = try makeRig()
+        defer { endReviewRig(); tearDown(rig) }
+        let executor = DesktopCopilotExecutor.shared
+        _ = await executor.observe(frame: Self.wideFrame(), shareHints: false)
+        executor.testingSeedGuardState(Self.staleGuard)
+        DesktopCopilotAgent.shared.resetStateAfterLiveSession()
+        #expect(executor.guardState == DesktopActionGuardState())
+        #expect(executor.hasObservationState == false)
+
+        for path in ["Sources/Zeus/Voice/GeminiLiveSession.swift", "Sources/Zeus/Voice/OpenAILiveSession.swift"] {
+            let text = try sourceText(path)
+            #expect(text.contains("resetStateAfterLiveSession()"), "\(path) leaves guard state behind at teardown")
+        }
+    }
+
+    @Test func cancelAndTakeoverLeaveNoGuardOrBaselineBehind() async throws {
+        let rig = try makeRig()
+        defer { endReviewRig(); tearDown(rig) }
+        let executor = DesktopCopilotExecutor.shared
+
+        _ = await executor.observe(frame: Self.wideFrame(), shareHints: false)
+        executor.testingSeedGuardState(Self.staleGuard)
+        executor.cancel()
+        #expect(executor.guardState == DesktopActionGuardState())
+        #expect(executor.hasObservationState == false)
+
+        let release = Latch()
+        let run = await startRunHeldOnTheModel(rig, release: release)
+        executor.testingSeedGuardState(Self.staleGuard)
+        try #require(executor.onTakeover != nil)
+        executor.onTakeover?()
+        #expect(executor.guardState == DesktopActionGuardState(), "takeover left the guard behind")
+        #expect(executor.hasObservationState == false)
+        #expect(DesktopCopilotAgent.shared.isRunning == false)
+        release.open()
+        _ = await run.value
+    }
+
+    @Test func theReviewOverrideSeamIsNotCompiledIntoRelease() throws {
+        let text = try sourceText("Sources/Zeus/DesktopCopilot/DesktopActionReviewPanel.swift")
+        let lines = text.components(separatedBy: "\n")
+        let declaration = try #require(lines.firstIndex { $0.contains("var approvalOverride") })
+        #expect(lines[declaration - 1].trimmingCharacters(in: .whitespaces) == "#if DEBUG", "the declaration is not DEBUG-only")
+        let use = try #require(lines.firstIndex { $0.contains("if let approvalOverride") })
+        #expect(lines[use - 1].trimmingCharacters(in: .whitespaces) == "#if DEBUG", "the use is not DEBUG-only")
     }
 }
