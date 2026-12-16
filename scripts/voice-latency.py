@@ -12,6 +12,9 @@ import re
 import sys
 
 STAGES = ["transcript", "request", "first_token", "first_sentence", "tts_request", "first_audio", "turn_end"]
+# Desktop Copilot stages, in the order a step reaches them. Milliseconds since key-up, same clock as the voice stages.
+DESKTOP_STAGES = ["route_decided", "ax_snapshot", "frame_ready", "model_first_line", "model_reply", "review_shown",
+                  "review_answered", "input_posted", "settle_done", "verify_done", "stop_ack"]
 PAIR = re.compile(r'(\w+)=("[^"]*"|\S+)')
 LINE = re.compile(r"voice-latency\s+(.*)$")
 STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2}))")
@@ -98,6 +101,28 @@ def summary(rows):
     return "\n".join(out)
 
 
+def desktop_rows(rows):
+    """Rows whose line carries at least one desktop stage value."""
+    return [r for r in rows if any(number(r, stage) is not None for stage in DESKTOP_STAGES)]
+
+
+def desktop_summary(rows):
+    """p50 / p95 per desktop stage over the turns that reached it. Empty string when no turn ran a desktop action."""
+    desk = desktop_rows(rows)
+    if not desk:
+        return ""
+    out = [f"desktop turns: {len(desk)}", "stage              p50 ms   p95 ms   n"]
+    for stage in DESKTOP_STAGES:
+        values = [v for v in (number(r, stage) for r in desk) if v is not None]
+        if not values:
+            continue
+        out.append(f"{stage.ljust(18)} {percentile(values, 0.5):7.0f}  {percentile(values, 0.95):7.0f}  {len(values):3d}")
+    rounds = [v for v in (number(r, "rounds") for r in desk) if v is not None]
+    if rounds:
+        out.append(f"{'rounds'.ljust(18)} {percentile(rounds, 0.5):7.0f}  {percentile(rounds, 0.95):7.0f}  {len(rounds):3d}")
+    return "\n".join(out)
+
+
 def run(stream, live):
     rows = []
     print(header_line())
@@ -112,6 +137,10 @@ def run(stream, live):
         pass
     print()
     print(summary(rows))
+    extra = desktop_summary(rows)
+    if extra:
+        print()
+        print(extra)
     return rows
 
 

@@ -82,6 +82,7 @@ final class DesktopCopilotAgent {
     func stop() {
         cancelActiveRun(stopOwnedGemini: true, stopOwnedOpenAI: true)
         updateStatus("Stopped.")
+        VoiceLatency.shared.mark(.stopAck)
     }
 
     private func cancelActiveRun(stopOwnedGemini: Bool, stopOwnedOpenAI: Bool) {
@@ -148,6 +149,7 @@ final class DesktopCopilotAgent {
         let nowMs = DesktopCopilotExecutor.nowMs()
 
         if let step = executor.localSession.match(trimmed, language: language, nowMs: nowMs) {
+            VoiceLatency.shared.mark(.routeDecided)
             // Every source (typed, bar, /desktop, CLI, voice) gets the same review floor: only safe steps skip it.
             let runLocalOnly = DesktopActionGuardPolicy.runsWithoutReview(step)
             // Guard state and baseline belong to a run or to a step in flight. When neither exists they are
@@ -176,6 +178,7 @@ final class DesktopCopilotAgent {
         }
 
         if await executor.pointLocally(trimmed, language: language) {
+            VoiceLatency.shared.mark(.routeDecided)
             executor.localSession.reset()
             let message = "Pointed it out on screen."
             lastAnswer = message
@@ -192,6 +195,11 @@ final class DesktopCopilotAgent {
         guard settings.enabled else { return Self.offMessage }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Ask Zeus what to do on your desktop." }
+
+        // A typed or bar run has no voice turn behind it, so it times itself. A voice turn keeps its own trace.
+        let ownsLatencyTrace = !VoiceLatency.shared.isActive
+        if ownsLatencyTrace { VoiceLatency.shared.begin() }
+        defer { if ownsLatencyTrace { VoiceLatency.shared.finish() } }
 
         // Local-first path: instant offline commands and local AX pointing never spin up a run loop.
         if !isRunning, let instant = await tryLocalOrPoint(trimmed, fromVoice: fromVoice) {
@@ -212,6 +220,7 @@ final class DesktopCopilotAgent {
             self.activeTask = nil
             self.executor.cancel()
             self.isRunning = false
+            VoiceLatency.shared.mark(.stopAck)
             self.lastAnswer = "Paused · You took control."
             self.updateStatus("Paused · You took control.")
         }
@@ -229,6 +238,7 @@ final class DesktopCopilotAgent {
             if let instant = await self.tryLocalOrPoint(trimmed, fromVoice: fromVoice) {
                 return instant
             }
+            VoiceLatency.shared.mark(.routeDecided)
             let settings = self.settings
             // Meta-conversation follow-ups stay screen-free so prior corrections are never drowned out.
             if DesktopConversationRouter.isConversationOnlyFollowUp(trimmed, hasHistory: !self.history.isEmpty) {
@@ -504,6 +514,7 @@ final class DesktopCopilotAgent {
         var latestFeedback: String?
 
         for round in 0..<Self.maxRounds {
+            VoiceLatency.shared.setRound(round)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
             updateStatus("Looking...")
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
@@ -642,6 +653,7 @@ final class DesktopCopilotAgent {
 
         var latestFeedback: String?
         for round in 0..<Self.maxRounds {
+            VoiceLatency.shared.setRound(round)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
             updateStatus("Looking...")
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
@@ -778,6 +790,7 @@ final class DesktopCopilotAgent {
         var latestFeedback: String?
 
         for round in 0..<Self.maxRounds {
+            VoiceLatency.shared.setRound(round)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
             updateStatus("Looking...")
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
@@ -908,6 +921,7 @@ final class DesktopCopilotAgent {
         var latestFeedback: String?
 
         for round in 0..<Self.maxRounds {
+            VoiceLatency.shared.setRound(round)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
             updateStatus("Looking...")
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
@@ -1277,19 +1291,27 @@ final class DesktopCopilotAgent {
     }
 
     private func performHTTP(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        executor.counters.modelCalls += 1
+        executor.counters.bytesUploaded += request.httpBody?.count ?? 0
         if let override = httpTransportOverride {
-            return try await override(request)
+            let result = try await override(request)
+            VoiceLatency.shared.mark(.modelReply)
+            return result
         }
         let (data, resp) = try await URLSession.shared.data(for: request)
         guard let http = resp as? HTTPURLResponse else {
             throw ZeusMessageError("Invalid network response.")
         }
+        VoiceLatency.shared.mark(.modelReply)
         return (data, http)
     }
 
     private func resolveSightedZeusBrain() -> BrainProvider? {
         if let override = brainProviderOverride {
             return override()
+        }
+        if let scripted = executor.host.modelProviderOverride() {
+            return scripted
         }
         if AnthropicAPIProvider.hasKey {
             return AnthropicAPIProvider()
@@ -1306,14 +1328,23 @@ final class DesktopCopilotAgent {
 
     private func collectBrainReply(provider: BrainProvider, request: BrainRequest) async throws -> String {
         let turnID = request.turn
+        executor.counters.modelCalls += 1
+        executor.counters.bytesUploaded += request.screenshots.reduce(0) { $0 + $1.jpegData.count }
+            + request.transcript.utf8.count + request.systemPrompt.utf8.count
         return try await withTaskCancellationHandler {
             var output = ""
+            var sawFirstLine = false
             for try await event in provider.send(request) {
                 if Task.isCancelled { break }
                 if case .textDelta(let piece) = event {
                     output += piece
+                    if !sawFirstLine, piece.contains("\n") {
+                        sawFirstLine = true
+                        VoiceLatency.shared.mark(.modelFirstLine)
+                    }
                 }
             }
+            VoiceLatency.shared.mark(.modelReply)
             return output.trimmingCharacters(in: .whitespacesAndNewlines)
         } onCancel: {
             Task { await provider.cancel(turn: turnID) }

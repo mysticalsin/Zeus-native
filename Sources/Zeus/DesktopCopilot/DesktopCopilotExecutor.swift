@@ -87,6 +87,12 @@ final class DesktopCopilotExecutor {
     var screenPermissionOverride: (() -> Bool)?
     var physicalPointerEnabledOverride: (() -> Bool)?
 
+    /// Frames, Accessibility, input, time and the model. `SystemDesktopHost` is the real machine, tests and
+    /// the bench swap in `SyntheticDesktop`. The overrides above still win where a test sets them.
+    var host: any DesktopHost = SystemDesktopHost()
+    /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
+    var counters = DesktopRunCounters()
+
     var cachedObservation: (frame: FrameSnapshot, mappedControls: [DesktopMappedControl]?)?
     var freshFrameCache: FrameSnapshot?
     private var takeoverTask: Task<Void, Never>?
@@ -144,9 +150,9 @@ final class DesktopCopilotExecutor {
     }
 
     func userRecentlyTyped() -> Bool {
-        let secs = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        let secs = host.secondsSinceLastKeyDown()
         guard secs.isFinite, secs < 0.032 else { return false }
-        let eventUptime = ProcessInfo.processInfo.systemUptime - secs
+        let eventUptime = host.nowMs() / 1000.0 - secs
         return eventUptime > lastSyntheticKeyUptime + 0.010
     }
 
@@ -194,7 +200,7 @@ final class DesktopCopilotExecutor {
             var watcher = DesktopMovementWatcher(mode: mode)
             while !Task.isCancelled {
                 guard let self, self.epoch == token else { return }
-                let point = Self.currentQuartzPointer()
+                let point = self.host.pointerLocation()
                 let tookOver = watcher.observe(point: point, nowMs: Self.nowMs())
                     || self.userRecentlyTyped()
                     || (self.isBarFocused?() ?? false)
@@ -239,12 +245,12 @@ final class DesktopCopilotExecutor {
         let bounds = cachedObservation?.frame.displayBounds ?? Self.primaryDisplayBounds()
         let mode = DesktopCopilotSettings.shared.pointerTolerance
         let slow = DesktopCopilotSettings.shared.slowerMouseMovement
-        var lastPointer = Self.currentQuartzPointer()
+        var lastPointer = host.pointerLocation()
         var feedbackParts: [String] = []
 
         func checkTakeover(rebaselineAfterReview: Bool = false) throws {
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
-            let current = Self.currentQuartzPointer()
+            let current = host.pointerLocation()
             if rebaselineAfterReview { lastPointer = current }
             if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: lastPointer, current: current)
                 || (isBarFocused?() ?? false)
@@ -256,6 +262,9 @@ final class DesktopCopilotExecutor {
         for (index, rawStep) in steps.enumerated() {
             var step = rawStep
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
+            counters.steps += 1
+            let screenshotsAtStepStart = counters.screenshots
+            defer { if counters.screenshots == screenshotsAtStepStart { counters.screenlessSteps += 1 } }
 
             let isPointerInput = step.action.isClick || step.action == .scroll
             if !step.action.isOverlayMark && step.action != .open && step.action != .record {
@@ -282,7 +291,8 @@ final class DesktopCopilotExecutor {
                     if let existing = obs.mappedControls {
                         mappedControls = existing
                     } else if isAccessibilityTrusted {
-                        let snap = await DesktopAXScanner.shared.snapshot()
+                        let snap = await host.accessibilitySnapshot()
+                        VoiceLatency.shared.mark(.axSnapshot)
                         mappedControls = DesktopControlMap.build(snapshot: snap, bounds: bounds)
                         cachedObservation = (obs.frame, mappedControls)
                     } else {
@@ -318,10 +328,12 @@ final class DesktopCopilotExecutor {
 
                     if needsReview {
                         let reviewReq = Self.makeReviewRequest(step: step, controlName: hitItem?.name, frame: baseline)
+                        VoiceLatency.shared.mark(.reviewShown)
                         let allowed = await DesktopActionReviewController.shared.requestApproval(reviewReq)
+                        VoiceLatency.shared.mark(.reviewAnswered)
                         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
                         guard allowed else { throw DesktopExecutorError.cancelled }
-                        try? await Task.sleep(for: .milliseconds(85))
+                        await host.sleep(milliseconds: 85)
                         try checkTakeover(rebaselineAfterReview: true)
                     }
 
@@ -346,12 +358,14 @@ final class DesktopCopilotExecutor {
                             throw DesktopExecutorError.unconfirmedNativeButton
                         }
                         pressedHeadless = true
+                        VoiceLatency.shared.mark(.inputPosted)
                     }
                 }
             }
 
             if pressedHeadless {
-                try? await Task.sleep(for: .milliseconds(55))
+                await host.sleep(milliseconds: 55)
+                VoiceLatency.shared.mark(.settleDone)
                 if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
@@ -400,7 +414,10 @@ final class DesktopCopilotExecutor {
             // Open allowlisted app or standard folder
             if step.action == .open {
                 try await openAppOrFolder(step.text ?? "")
-                if !localOnly { try? await Task.sleep(for: .milliseconds(220)) }
+                counters.focusChanges += 1
+                VoiceLatency.shared.mark(.inputPosted)
+                if !localOnly { await host.sleep(milliseconds: 220) }
+                VoiceLatency.shared.mark(.settleDone)
                 if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
@@ -411,7 +428,7 @@ final class DesktopCopilotExecutor {
 
             // Wait 400 ms
             if step.action == .wait {
-                try? await Task.sleep(for: .milliseconds(400))
+                await host.sleep(milliseconds: 400)
                 guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
                 continue
             }
@@ -442,11 +459,11 @@ final class DesktopCopilotExecutor {
                             y: (startPt.y + (targetPt.y - startPt.y) * t).rounded()
                         )
                         lastPointer = nextPt
-                        Self.postMouseMove(to: nextPt)
-                        if frames > 1 { try? await Task.sleep(for: .milliseconds(12)) }
+                        try postInput(.mouseMove(to: nextPt))
+                        if frames > 1 { await host.sleep(milliseconds: 12) }
                     }
                     if step.action.isClick {
-                        try? await Task.sleep(for: .milliseconds(15))
+                        await host.sleep(milliseconds: 15)
                         try checkTakeover()
                     }
                 }
@@ -454,7 +471,7 @@ final class DesktopCopilotExecutor {
 
             if isPointerInput {
                 if onParkWindowIfCovering?(lastPointer) == true {
-                    try? await Task.sleep(for: .milliseconds(35))
+                    await host.sleep(milliseconds: 35)
                     try checkTakeover()
                 }
             }
@@ -465,57 +482,59 @@ final class DesktopCopilotExecutor {
                 }
                 if !localOnly {
                     if let matchedTarget {
-                        let stillMatched = await DesktopAXScanner.shared.matches(matchedTarget)
+                        let stillMatched = await host.accessibilityStillMatches(matchedTarget)
                         guard stillMatched else { throw DesktopExecutorError.targetChanged }
                     }
                     try checkTakeover()
                 }
-                Self.postMouseClick(
+                try postInput(.click(
                     at: lastPointer,
                     rightButton: step.action == .rightClick,
                     clickCount: step.action == .doubleClick ? 2 : 1
-                )
+                ))
             } else if step.action == .scroll {
                 try checkTakeover()
                 let dy = step.dy ?? 600
-                Self.postScroll(dy: dy)
+                try postInput(.scroll(dy: dy))
             } else if step.action == .press {
                 let chordText = step.text ?? ""
                 let sendingEscape = chordText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "escape"
                 if sendingEscape { onSuspendEscapeShortcut?(true) }
                 do {
-                    try Self.postChord(chordText)
-                    lastSyntheticKeyUptime = ProcessInfo.processInfo.systemUptime
+                    try postInput(.chord(chordText))
+                    lastSyntheticKeyUptime = host.nowMs() / 1000.0
                 } catch {
                     if sendingEscape { onSuspendEscapeShortcut?(false) }
                     throw error
                 }
                 if sendingEscape {
-                    try? await Task.sleep(for: .milliseconds(40))
+                    await host.sleep(milliseconds: 40)
                     onSuspendEscapeShortcut?(false)
                 }
             } else if step.action == .type {
-                if let focused = AXFinder.focusedElement(), AXFinder.isSecure(focused) {
+                if host.focusedElementIsSecure() {
                     throw DesktopExecutorError.secureFieldBlocked
                 }
                 let text = step.text ?? ""
                 var idx = text.startIndex
                 while idx < text.endIndex {
                     try checkTakeover()
-                    if let focused = AXFinder.focusedElement(), AXFinder.isSecure(focused) {
+                    if host.focusedElementIsSecure() {
                         throw DesktopExecutorError.secureFieldBlocked
                     }
                     let end = text.index(idx, offsetBy: 60, limitedBy: text.endIndex) ?? text.endIndex
-                    Self.postUnicodeText(String(text[idx..<end]))
-                    lastSyntheticKeyUptime = ProcessInfo.processInfo.systemUptime
-                    try? await Task.sleep(for: .milliseconds(12))
+                    try postInput(.unicodeText(String(text[idx..<end])))
+                    lastSyntheticKeyUptime = host.nowMs() / 1000.0
+                    await host.sleep(milliseconds: 12)
                     idx = end
                 }
             }
 
+            VoiceLatency.shared.mark(.inputPosted)
             if !localOnly {
-                try? await Task.sleep(for: .milliseconds(slow ? 250 : 55))
+                await host.sleep(milliseconds: slow ? 250 : 55)
             }
+            VoiceLatency.shared.mark(.settleDone)
             if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
                !fb.isEmpty {
                 feedbackParts.append(fb)

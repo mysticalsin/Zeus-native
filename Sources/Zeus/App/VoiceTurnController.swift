@@ -981,6 +981,7 @@ final class VoiceTurnController {
         // Optional. Off leaves "stop" for the browser agent and a walkthrough.
         if NotchStopAll.matchesVoice(transcript, enabled: AgentSettings.shared.voiceStop) {
             let stopped = notch.stopAllSupervised()
+            VoiceLatency.shared.mark(.stopAck)
             buddy.idle()
             let answer = stopped.isEmpty ? "Nothing is running." : "Stopped."
             let names = stopped.compactMap { id in notch.model.sessions.first { $0.id == id }?.agent }

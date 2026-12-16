@@ -46,13 +46,23 @@ extension DesktopCopilotExecutor {
             }
             return nil
         }
-        let ok = await DesktopAXScanner.shared.press(target)
+        let ok = await host.accessibilityPress(target)
         poll.cancel()
         if let pollError = await poll.value {
             throw pollError
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         return ok
+    }
+
+    /// Posts one input event through the host and counts it. Every synthetic input goes through here.
+    func postInput(_ event: DesktopInputEvent) throws {
+        try host.post(event)
+        counters.hidPosts += 1
+        switch event {
+        case .mouseMove, .click: counters.pointerMoves += 1
+        case .scroll, .chord, .unicodeText: break
+        }
     }
 
     // MARK: - Open App / Folder

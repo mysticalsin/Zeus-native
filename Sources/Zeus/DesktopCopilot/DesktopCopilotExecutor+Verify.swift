@@ -15,6 +15,7 @@ extension DesktopCopilotExecutor {
 
     func verifyAfterStep(step: DesktopActionStep, localOnly: Bool, hasMore: Bool, token: UInt64) async throws -> String? {
         guard !localOnly, step.action.isMutating, let baseline = cachedObservation?.frame else {
+            VoiceLatency.shared.mark(.verifyDone)
             return nil
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
@@ -23,7 +24,7 @@ extension DesktopCopilotExecutor {
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         if nextFrame.jpegData == baseline.jpegData {
-            try? await Task.sleep(for: .milliseconds(120))
+            await host.sleep(milliseconds: 120)
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
             if let second = await capturePrimaryFrame() {
                 nextFrame = second
@@ -33,6 +34,7 @@ extension DesktopCopilotExecutor {
         let feedback = guardState.recordAfter(step: step, screenChanged: changed, hasMoreSteps: hasMore)
         freshFrameCache = nextFrame
         cachedObservation = (nextFrame, nil)
+        VoiceLatency.shared.mark(.verifyDone)
         return feedback
     }
 

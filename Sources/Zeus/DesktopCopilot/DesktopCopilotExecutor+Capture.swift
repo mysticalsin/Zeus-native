@@ -15,50 +15,47 @@ extension DesktopCopilotExecutor {
 
     func capturePrimaryFrame(allowCached: Bool = false) async -> FrameSnapshot? {
         if allowCached, let cached = takeFreshFrame() {
+            VoiceLatency.shared.mark(.frameReady)
             return cached
         }
         if let frameCaptureOverride {
-            return await frameCaptureOverride()
+            counters.screenshots += 1
+            let overridden = await frameCaptureOverride()
+            if overridden != nil { VoiceLatency.shared.mark(.frameReady) }
+            return overridden
         }
         guard hasScreenPermission else { return nil }
         let reviewBefore = DesktopActionReviewController.shared.reviewCount
         let token = epoch
         guard !DesktopActionReviewController.shared.isReviewing else { return nil }
-        let shots = await ScreenCapture.captureAll()
-        let primaryFrame = NSScreen.screens.first?.frame
-        let shot = shots.first(where: { s in
-            guard let primaryFrame else { return true }
-            return abs(s.displayFrame.minX - primaryFrame.minX) < 2
-                && abs(s.displayFrame.minY - primaryFrame.minY) < 2
-                && abs(s.displayFrame.width - primaryFrame.width) < 2
-                && abs(s.displayFrame.height - primaryFrame.height) < 2
-        }) ?? shots.first
-        guard let shot,
-              !shot.jpegData.isEmpty,
+        counters.screenshots += 1
+        let capture = await host.captureDisplayFrame()
+        counters.jpegEncodes += capture?.jpegEncodes ?? 0
+        guard let capture,
               token == epoch,
               reviewBefore == DesktopActionReviewController.shared.reviewCount,
               !DesktopActionReviewController.shared.isReviewing,
-              let source = CGImageSourceCreateWithData(shot.jpegData as CFData, nil),
+              let source = CGImageSourceCreateWithData(capture.jpegData as CFData, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return nil
         }
-        let bounds = shot.displayFrame.width > 0 && shot.displayFrame.height > 0
-            ? Self.quartzBounds(for: shot.displayFrame)
-            : Self.primaryDisplayBounds()
-        return FrameSnapshot(
-            jpegData: shot.jpegData,
+        counters.jpegDecodes += 1
+        let frame = FrameSnapshot(
+            jpegData: capture.jpegData,
             cgImage: cgImage,
             width: cgImage.width,
             height: cgImage.height,
-            capturedAtMs: Self.nowMs(),
-            displayBounds: bounds
+            capturedAtMs: host.nowMs(),
+            displayBounds: capture.displayBounds
         )
+        VoiceLatency.shared.mark(.frameReady)
+        return frame
     }
 
     func takeFreshFrame() -> FrameSnapshot? {
         guard let cached = freshFrameCache else { return nil }
         freshFrameCache = nil
-        return (Self.nowMs() - cached.capturedAtMs) < 180.0 ? cached : nil
+        return (host.nowMs() - cached.capturedAtMs) < 180.0 ? cached : nil
     }
 
     /// Captures the foreground AX control map and optionally returns sanitized hints for the model.
@@ -73,7 +70,8 @@ extension DesktopCopilotExecutor {
             cachedObservation = (frame, nil)
             return ""
         }
-        let snapshot = await DesktopAXScanner.shared.snapshot()
+        let snapshot = await host.accessibilitySnapshot()
+        VoiceLatency.shared.mark(.axSnapshot)
         let mapped = DesktopControlMap.build(snapshot: snapshot, bounds: frame.displayBounds)
         cachedObservation = (frame, mapped)
         guard shareHints, !mapped.isEmpty else { return "" }
@@ -87,11 +85,12 @@ extension DesktopCopilotExecutor {
             return false
         }
         let token = epoch
-        let snapshot = await DesktopAXScanner.shared.snapshot()
+        let snapshot = await host.accessibilitySnapshot()
+        VoiceLatency.shared.mark(.axSnapshot)
         guard token == epoch else { return false }
         let mapped = DesktopControlMap.build(snapshot: snapshot, bounds: Self.primaryDisplayBounds())
         guard let item = DesktopControlMap.findLabel(mapped, query: query) else { return false }
-        let stillValid = await DesktopAXScanner.shared.matches(item.target)
+        let stillValid = await host.accessibilityStillMatches(item.target)
         guard stillValid, token == epoch else { return false }
         DesktopOverlayMarksController.shared.show(
             mark: DesktopActionStep(action: .label, x: Double(item.x), y: Double(item.y), text: query.label)
