@@ -768,7 +768,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "visualize",
-      "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps. No native Metal SceneKit rendering or macOS device acceptance."
+      "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
       "id": "portable-desktop-copilot",
