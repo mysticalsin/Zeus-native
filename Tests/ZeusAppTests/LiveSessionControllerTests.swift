@@ -1,0 +1,431 @@
+import Foundation
+import Testing
+import ZeusCore
+@testable import Zeus
+
+// Doubles for the Zeus Live controller. Nothing here opens a socket, a microphone, a window or a sound:
+// the transport, run control, cursor, earcons and clock are all fakes sharing one ordered log.
+
+@MainActor
+final class LiveTestLog {
+    var lines: [String] = []
+    func add(_ line: String) { lines.append(line) }
+    func index(of line: String) -> Int? { lines.firstIndex(of: line) }
+}
+
+@MainActor
+final class FakeLiveTransport: LiveTransport {
+    let log: LiveTestLog
+    var openCount = 0
+    var closeCount = 0
+    var committedAudio = 0
+    var sentTexts: [String] = []
+    var cumulative = LiveTransportReading.zero
+    var openResult = true
+    var lastOpenStreamsScreen: Bool?
+    var lastOpenWithMicrophone: Bool?
+    var onInputTranscript: (@MainActor (String, Bool) -> Void)?
+    var onTurnComplete: (@MainActor () -> Void)?
+    var onClosed: (@MainActor () -> Void)?
+
+    init(log: LiveTestLog) { self.log = log }
+
+    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: Bool) async -> Bool {
+        log.add("transport.open")
+        openCount += 1
+        lastOpenStreamsScreen = streamsScreen
+        lastOpenWithMicrophone = withMicrophone
+        return openResult
+    }
+    func close() { log.add("transport.close"); closeCount += 1 }
+    func sendText(_ text: String) { sentTexts.append(text) }
+    func commitAudio() { log.add("transport.commitAudio"); committedAudio += 1 }
+    func reading() -> LiveTransportReading { cumulative }
+}
+
+@MainActor
+final class FakeLiveRunControl: LiveRunControl {
+    let log: LiveTestLog
+    var taskRunning = false
+    var approvedSteps = 0
+    var kills = 0
+    var onTakeover: (@MainActor () -> Void)?
+    var onGlobalEscape: (@MainActor () -> Void)?
+
+    init(log: LiveTestLog) { self.log = log }
+
+    var isTaskRunning: Bool { taskRunning }
+    func setKillFlag() { log.add("run.kill"); kills += 1 }
+    func cancelRun() { log.add("run.cancel") }
+    func pauseRun() { log.add("run.pause") }
+    func releaseHeldButtons() { log.add("run.release") }
+    func resumeRun(recheckRevision: Bool) { log.add("run.resume") }
+    func performApprovedStep() { log.add("run.approved"); approvedSteps += 1 }
+    func cancelConfirmation() { log.add("run.cancelConfirmation") }
+    func undoLast() { log.add("run.undo") }
+}
+
+@MainActor
+final class FakeLiveCursor: LiveCursorControl {
+    let log: LiveTestLog
+    init(log: LiveTestLog) { self.log = log }
+    func fadeIn() { log.add("cursor.in") }
+    func fadeOut() { log.add("cursor.out") }
+    func freezeHollow() { log.add("cursor.hollow") }
+}
+
+@MainActor
+final class FakeLiveEarcons: LiveEarconPlaying {
+    var played: [SoundSlot] = []
+    let log: LiveTestLog
+    init(log: LiveTestLog) { self.log = log }
+    func play(_ decision: LiveEarconDecision) { log.add("earcon.\(decision.slot.rawValue)"); played.append(decision.slot) }
+}
+
+/// A clock the test advances by hand. Timers fire in order of their due time.
+@MainActor
+final class FakeLiveClock: LiveClock {
+    private var now = 1_000.0
+    private var timers: [(id: Int, due: Double, work: @MainActor () -> Void)] = []
+    private var nextID = 0
+
+    func nowMs() -> Double { now }
+
+    func schedule(afterMs delay: Double, _ work: @escaping @MainActor () -> Void) -> LiveTimer {
+        nextID += 1
+        let id = nextID
+        timers.append((id, now + delay, work))
+        return LiveTimer { [weak self] in self?.timers.removeAll { $0.id == id } }
+    }
+
+    func advance(byMs milliseconds: Double) {
+        let target = now + milliseconds
+        while let next = timers.filter({ $0.due <= target }).min(by: { $0.due < $1.due }) {
+            now = max(now, next.due)
+            timers.removeAll { $0.id == next.id }
+            next.work()
+        }
+        now = target
+    }
+}
+
+@MainActor
+struct LiveRig {
+    let log = LiveTestLog()
+    let transport: FakeLiveTransport
+    let run: FakeLiveRunControl
+    let cursor: FakeLiveCursor
+    let earcons: FakeLiveEarcons
+    let clock = FakeLiveClock()
+    let controller: LiveSessionController
+
+    init(settings: LiveSettingsValues = LiveSettingsValues(), modelBytes: @escaping @MainActor () -> Int = { 0 }) {
+        let log = log
+        transport = FakeLiveTransport(log: log)
+        run = FakeLiveRunControl(log: log)
+        cursor = FakeLiveCursor(log: log)
+        earcons = FakeLiveEarcons(log: log)
+        controller = LiveSessionController(
+            transport: transport, run: run, cursor: cursor, earcons: earcons, clock: clock,
+            settings: { settings }, modelBytes: modelBytes)
+    }
+
+    /// Lets the controller's start-up task (the transport open) run.
+    func settle() async {
+        for _ in 0..<5 { await Task.yield() }
+    }
+}
+
+@MainActor @Suite("Live session controller")
+struct LiveSessionControllerTests {
+    // MARK: Start
+
+    @Test func startShowsTheStripAndCursorBeforeAnySocketOpens() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        let strip = rig.log.index(of: "cursor.in")
+        #expect(strip != nil)
+        #expect(rig.controller.strip.isVisible)
+        #expect(rig.controller.strip.phase == .listening)
+        #expect(rig.transport.openCount == 0, "the socket opens after the local acknowledgement, never before")
+        await rig.settle()
+        let open = rig.log.index(of: "transport.open")
+        #expect(open != nil)
+        #expect(open! > strip!)
+        #expect(rig.log.index(of: "earcon.listenStart")! < open!)
+    }
+
+    @Test func theAcknowledgementTakesUnderFiftyMillisecondsOnTheRealClock() async {
+        let log = LiveTestLog()
+        let controller = LiveSessionController(
+            transport: FakeLiveTransport(log: log), run: FakeLiveRunControl(log: log), cursor: FakeLiveCursor(log: log),
+            earcons: FakeLiveEarcons(log: log), clock: SystemLiveClock(), settings: { LiveSettingsValues() }, modelBytes: { 0 })
+        controller.start(source: .menuBar)
+        #expect((controller.lastAcknowledgementMs ?? 999) < 50)
+        controller.stop(source: .stopButton)
+    }
+
+    @Test func everyEntryPointStartsTheSameSession() async {
+        for source in LiveEntrySource.allCases {
+            let rig = LiveRig()
+            rig.controller.start(source: source)
+            #expect(rig.controller.strip.phase == .listening, "\(source)")
+            await rig.settle()
+            #expect(rig.transport.openCount == 1)
+        }
+    }
+
+    @Test func theBadgeSaysConnectingUntilABytePlays() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        #expect(rig.controller.strip.privacyLabel == "Connecting")
+        await rig.settle()
+        rig.transport.cumulative = LiveTransportReading(audioBytes: 3_200)
+        rig.clock.advance(byMs: 600)
+        #expect(rig.controller.strip.privacyLabel == "Live")
+        #expect(rig.controller.strip.privacy == .live([.mic]))
+    }
+
+    @Test func aFailedConnectionShowsTheErrorStateAndNeverLive() async {
+        let rig = LiveRig()
+        rig.transport.openResult = false
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        #expect(rig.controller.strip.phase == .error)
+        #expect(rig.controller.strip.privacy == .onThisMac)
+    }
+
+    @Test func textOnlyModeOpensNoMicrophoneOrScreenStream() async {
+        var settings = LiveSettingsValues()
+        settings.liveStream = false
+        let rig = LiveRig(settings: settings)
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        #expect(rig.transport.lastOpenStreamsScreen == false)
+        #expect(rig.transport.lastOpenWithMicrophone == false)
+    }
+
+    // MARK: Stop
+
+    @Test func eachStopPathEndsTheSessionKillFlagFirst() async {
+        let stops: [(String, @MainActor (LiveSessionController) -> Void)] = [
+            ("button", { $0.stop(source: .stopButton) }),
+            ("shortcut", { $0.start(source: .shortcut) }),
+            ("voice", { $0.inputTranscript("Stop listening.", isFinal: true) }),
+            ("escape twice", { $0.escapePressed(); $0.escapePressed() }),
+        ]
+        for (name, stop) in stops {
+            let rig = LiveRig()
+            rig.controller.start(source: .menuBar)
+            await rig.settle()
+            stop(rig.controller)
+            #expect(rig.controller.strip.phase == nil, name)
+            #expect(rig.transport.closeCount == 1, name)
+            let kill = rig.log.index(of: "run.kill")
+            let close = rig.log.index(of: "transport.close")
+            #expect(kill != nil && close != nil && kill! < close!, "\(name): the kill flag precedes the close")
+            #expect(rig.earcons.played.contains(.listenStop), name)
+            #expect(rig.log.index(of: "cursor.out") != nil, name)
+        }
+    }
+
+    @Test func endedShowsForOnePointTwoSecondsThenTheStripLeaves() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.stop(source: .stopButton)
+        #expect(rig.controller.strip.notice == "Session ended")
+        #expect(rig.controller.strip.isVisible)
+        rig.clock.advance(byMs: 1_300)
+        #expect(!rig.controller.strip.isVisible)
+    }
+
+    // MARK: Idle
+
+    @Test func ninetySecondsOfSilenceEndsTheSessionWithATenSecondNotice() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.clock.advance(byMs: 89_000)
+        #expect(rig.controller.strip.phase == .listening)
+        rig.clock.advance(byMs: 1_500)
+        #expect(rig.controller.strip.phase == nil)
+        #expect(rig.controller.strip.notice?.contains("no activity") == true)
+        #expect(rig.controller.strip.isVisible)
+        rig.clock.advance(byMs: 10_100)
+        #expect(!rig.controller.strip.isVisible)
+        #expect(rig.run.approvedSteps == 0, "an idle end never approves anything")
+    }
+
+    @Test func activityRestartsTheIdleClock() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.clock.advance(byMs: 80_000)
+        rig.controller.inputTranscript("hello", isFinal: false)
+        rig.clock.advance(byMs: 80_000)
+        #expect(rig.controller.strip.phase != nil)
+    }
+
+    @Test func aRunningTaskNeverIdlesOut() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Clicking...")
+        rig.run.taskRunning = true
+        rig.clock.advance(byMs: 300_000)
+        #expect(rig.controller.strip.phase == .acting)
+    }
+
+    // MARK: Voice and text in one session
+
+    @Test func voiceAndTextShareOneSessionWithNoReconnect() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.inputTranscript("open the", isFinal: false)
+        rig.controller.submitText("rename the file")
+        rig.controller.inputTranscript("and scroll down", isFinal: true)
+        rig.controller.submitText("then stop")
+        #expect(rig.transport.openCount == 1)
+        #expect(rig.transport.closeCount == 0)
+        #expect(rig.transport.sentTexts == ["rename the file", "then stop"])
+        #expect(rig.controller.strip.phase != nil)
+    }
+
+    @Test func aTypedLineTakesTheSamePathAsAFinalTranscript() async {
+        let typed = LiveRig(), spoken = LiveRig()
+        for rig in [typed, spoken] { rig.controller.start(source: .shortcut) }
+        await typed.settle(); await spoken.settle()
+        typed.controller.submitText("scroll down")
+        spoken.controller.inputTranscript("scroll down", isFinal: true)
+        #expect(typed.controller.strip.phase == spoken.controller.strip.phase)
+        #expect(typed.controller.strip.phase == .preparing)
+    }
+
+    @Test func theStripShowsTheLastEightWordsOfAPartial() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.inputTranscript("one two three four five six seven eight nine ten", isFinal: false)
+        #expect(rig.controller.strip.partialTranscript == "three four five six seven eight nine ten")
+        #expect(LiveStripModel.tail(of: "a b c", words: 8) == "a b c")
+    }
+
+    @Test func aTurnThatEndsWithNoTaskReturnsToListening() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.inputTranscript("what time is it", isFinal: true)
+        #expect(rig.controller.strip.phase == .preparing)
+        rig.controller.turnCompleted()
+        #expect(rig.controller.strip.phase == .listening)
+    }
+
+    // MARK: Push to talk inside Live
+
+    @Test func pushToTalkReleaseInsideASessionCommitsAtKeyUp() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.pushToTalkReleased()
+        #expect(rig.transport.committedAudio == 1)
+        #expect(rig.controller.strip.phase == .preparing)
+    }
+
+    @Test func pushToTalkOutsideASessionOpensNothing() async {
+        let rig = LiveRig()
+        rig.controller.pushToTalkReleased()
+        await rig.settle()
+        #expect(rig.transport.openCount == 0)
+        #expect(rig.transport.committedAudio == 0)
+        #expect(!rig.controller.strip.isVisible)
+    }
+
+    // MARK: Takeover, approval
+
+    @Test func aTakeoverPausesFreezesTheCursorAndNeverAutoResumes() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Clicking...")
+        rig.run.onTakeover?()
+        #expect(rig.controller.strip.phase == .paused)
+        #expect(rig.controller.strip.statusWord == "You have control")
+        #expect(rig.log.index(of: "run.kill") != nil)
+        #expect(rig.log.index(of: "run.release") != nil)
+        #expect(rig.log.index(of: "cursor.hollow") != nil)
+        rig.clock.advance(byMs: 3_600_000)
+        #expect(rig.controller.strip.phase == .paused, "an hour later it is still paused")
+        rig.controller.inputTranscript("something else entirely", isFinal: true)
+        #expect(rig.controller.strip.phase == .paused)
+        rig.controller.inputTranscript("continue", isFinal: true)
+        #expect(rig.controller.strip.phase == .listening)
+    }
+
+    @Test func theTodayStatusStringForATakeoverPauses() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Paused · You took control.")
+        #expect(rig.controller.strip.phase == .paused)
+    }
+
+    @Test func anApprovalNeedsAnExplicitActAndATimeoutNeverApproves() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.reviewRequired(allowsVoice: true)
+        #expect(rig.controller.strip.phase == .asking)
+        #expect(rig.controller.strip.statusWord == "Needs you")
+        rig.clock.advance(byMs: 23_000)
+        #expect(rig.controller.strip.phase == .asking)
+        rig.clock.advance(byMs: 2_000)
+        #expect(rig.controller.strip.phase == .paused)
+        #expect(rig.run.approvedSteps == 0)
+        #expect(rig.log.index(of: "run.cancelConfirmation") != nil)
+    }
+
+    @Test func aClickApprovesOnceAndZeusOwnEventsNeverDo() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.reviewRequired(allowsVoice: false)
+        rig.controller.approve(.click, ownEventTag: true)
+        #expect(rig.run.approvedSteps == 0)
+        rig.controller.approve(.voice, ownEventTag: false)
+        #expect(rig.run.approvedSteps == 0, "this class never accepts voice")
+        rig.controller.approve(.click, ownEventTag: false)
+        #expect(rig.run.approvedSteps == 1)
+    }
+
+    @Test func theApprovalCountdownIsShownOnTheStrip() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.reviewRequired(allowsVoice: true)
+        #expect(rig.controller.strip.approvalSecondsLeft == 24)
+        rig.clock.advance(byMs: 4_100)
+        #expect(rig.controller.strip.approvalSecondsLeft == 20)
+    }
+
+    // MARK: Earcons
+
+    @Test func earconsFollowTheMomentsAndOneSwitchTurnsThemOff() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.reviewRequired(allowsVoice: true)
+        rig.controller.approve(.click, ownEventTag: false)
+        rig.controller.statusChanged("Done")
+        #expect(rig.earcons.played == [.listenStart, .request, .voiceDone])
+
+        var off = LiveSettingsValues()
+        off.earconsOn = false
+        let quiet = LiveRig(settings: off)
+        quiet.controller.start(source: .shortcut)
+        await quiet.settle()
+        quiet.controller.stop(source: .stopButton)
+        #expect(quiet.earcons.played.isEmpty)
+    }
+}
