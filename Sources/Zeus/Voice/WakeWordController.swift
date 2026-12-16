@@ -250,6 +250,9 @@ final class WakeWordController {
         woke(request)
     }
 
+    /// Set by the app: starts a Zeus Live session and returns true, or returns false to keep the one-shot turn.
+    @ObservationIgnored var startLiveSession: (@MainActor () -> Bool)?
+
     private func woke(_ request: String) {
         stopListener()
         cooldownUntil = Date().addingTimeInterval(1.5)
@@ -257,6 +260,11 @@ final class WakeWordController {
             VoiceLog.log("wake", "heard, request (none yet)")
         } else {
             VoiceLog.logContent("wake", request, prefix: "heard, request ")
+        }
+        // With Desktop Copilot on, the wake phrase opens a Zeus Live session instead of a one-shot voice turn.
+        if startLiveSession?() == true {
+            evaluate()
+            return
         }
         voice?.wakeTurn(request: request)
         evaluate()

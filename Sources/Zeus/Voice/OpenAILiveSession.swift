@@ -118,6 +118,7 @@ final class OpenAILiveSession: @unchecked Sendable {
                 return self.resampler.encodePCM16From16k(samples16k)
             }
             guard !pcm24k.isEmpty else { return }
+            LiveTransportMeter.shared.addAudio(pcm24k.count)
             self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), expectedGeneration: gen)
         }
     }
@@ -125,6 +126,7 @@ final class OpenAILiveSession: @unchecked Sendable {
     func sendTextTurn(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        LiveTransportMeter.shared.addText(clean.utf8.count)
         for payload in OpenAILiveProtocol.clientTextTurnEvents(clean) {
             sendText(payload)
         }
@@ -132,6 +134,7 @@ final class OpenAILiveSession: @unchecked Sendable {
 
     func sendImageFrame(jpeg: Data, label: String? = nil, itemID: String? = nil) {
         guard !jpeg.isEmpty else { return }
+        LiveTransportMeter.shared.addFrame(jpeg.count)
         sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID))
     }
 
@@ -245,6 +248,9 @@ final class OpenAILiveController {
     }
 
     private(set) var state: State = .idle
+    /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
+    @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
+    @ObservationIgnored var onLiveTurnComplete: (@MainActor () -> Void)?
     private(set) var lastInputTranscript = ""
     private(set) var lastOutputTranscript = ""
     private(set) var statusMessage = "Idle"
@@ -552,6 +558,7 @@ final class OpenAILiveController {
         case .inputTranscript(let text, let isFinal):
             inputTranscript.applyOpenAI(text: text, isFinal: isFinal)
             lastInputTranscript = inputTranscript.text
+            onLiveInputTranscript?(lastInputTranscript, isFinal)
         case .outputTranscript(let delta):
             guard !suppressOutputUntilNextResponse else { return }
             responseInFlight = true
@@ -581,6 +588,7 @@ final class OpenAILiveController {
                 liveSession.cancelResponse()
             }
         case .turnComplete:
+            onLiveTurnComplete?()
             pendingPCMByte = nil
             responseInFlight = false
             if suppressOutputUntilNextResponse {
