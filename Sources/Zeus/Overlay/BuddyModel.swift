@@ -24,7 +24,7 @@ final class BuddyModel {
     /// Degrees, clockwise from pointing up. -15 at rest.
     var rotation: Double = -15
     var scale: Double = 1
-    /// Shadow radius while a flight pulses. Rest is 8, peak is 14.
+    /// How strongly the flight pulses. Rest is 8, peak is 14. Drawn as a rim weight, never a blur.
     var glow: Double = 8
     /// Element frame in AppKit global points. Nil once the next click or key clears it.
     var ringFrame: CGRect?
@@ -52,7 +52,11 @@ final class BuddyModel {
     /// Live mic level, 0 to 1, while a listen is hearing sound. Nil keeps the gold bars off.
     var audioLevel: Double?
 
+    /// The Zeus Live cursor and its effects. While a Live session shows it, the spark steps aside.
+    let live = LiveCursorVisuals()
+
     var sparkVisible: Bool {
+        if live.isActive { return false }
         // Listening keeps him on screen. Hiding the spark for the whole hold made the bar look late and silent.
         mode != .thinking && !(mode == .following && PointerZone.shared.overNotchPanel)
     }

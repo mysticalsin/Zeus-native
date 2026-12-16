@@ -150,6 +150,11 @@ enum SnapshotRenderer {
             save(view, size: size, to: directory.appendingPathComponent("\(name).png"))
         }
 
+        // Zeus Live: the strip in 7 states, the cursor and its effects, the answer card presets and the HID rim.
+        for surface in LiveSnapshotSurfaces.all() {
+            save(surface.view, size: surface.size, to: directory.appendingPathComponent("\(surface.name).png"))
+        }
+
         let notch = CGSize(width: 185, height: 32)
         TopBarStyle.isSnapshot = true
         for (name, model) in notchStates() {

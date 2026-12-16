@@ -73,6 +73,19 @@ public struct LiveGlide: Equatable, Sendable {
         public var velocity: CGPoint
     }
 
+    public init(from: CGPoint, control: CGPoint, to: CGPoint, durationMs: Int, bulge: Double, streakMs: Int, crossFadeMs: Int,
+                staticRingMs: Int, isReduced: Bool) {
+        self.from = from
+        self.control = control
+        self.to = to
+        self.durationMs = durationMs
+        self.bulge = bulge
+        self.streakMs = streakMs
+        self.crossFadeMs = crossFadeMs
+        self.staticRingMs = staticRingMs
+        self.isReduced = isReduced
+    }
+
     public static let maxBulge = 60.0
     public static let bulgeFraction = 0.08
 

@@ -136,6 +136,9 @@ final class NotchModel {
     var notificationLine: NotificationLine? {
         alerts.visible.first.map { NotificationLine(id: Int64($0.id) ?? 0, app: $0.appID, title: $0.title, detail: $0.body) }
     }
+    /// The Zeus Live strip under the notch. Nil until a Live controller is attached.
+    var live: LiveStripModel? { didSet { onCardChange() } }
+    @ObservationIgnored var liveActions = LiveStripActions()
     /// The session the peek talks about when there is no approval.
     var peekSessionID: String? { didSet { onCardChange() } }
     /// Sessions ZEUS runs itself (the browser agent) get a Stop button on their card.

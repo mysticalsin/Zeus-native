@@ -211,6 +211,12 @@ public struct AnswerCardDeck: Equatable, Sendable {
 
     public mutating func close(_ id: Int) { cards.removeAll { $0.id == id } }
 
+    /// Hovering a card pauses its auto-hide; moving off resumes it.
+    public mutating func hover(_ id: Int, began: Bool, atMs now: Double) {
+        guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+        if began { cards[index].lifecycle.hoverBegan(atMs: now) } else { cards[index].lifecycle.hoverEnded(atMs: now) }
+    }
+
     /// Removes and returns the cards whose time is up.
     public mutating func expire(atMs now: Double) -> [Int] {
         let gone = cards.filter { $0.lifecycle.isExpired(atMs: now) }.map(\.id)

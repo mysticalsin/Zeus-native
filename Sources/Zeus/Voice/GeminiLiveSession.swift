@@ -81,23 +81,28 @@ final class GeminiLiveSession: @unchecked Sendable {
     func sendAudio(samples16k: [Float]) {
         guard !samples16k.isEmpty else { return }
         let pcm = PCM16.encode(samples16k)
+        LiveTransportMeter.shared.addAudio(pcm.count)
         sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm))
     }
 
     func sendImageFrame(jpeg: Data) {
         guard !jpeg.isEmpty else { return }
+        LiveTransportMeter.shared.addFrame(jpeg.count)
         sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg))
     }
 
     func sendTextTurn(_ text: String, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        LiveTransportMeter.shared.addText(clean.utf8.count)
         sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn))
     }
 
     func sendTextWithImage(_ text: String, jpeg: Data, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        LiveTransportMeter.shared.addText(clean.utf8.count)
+        LiveTransportMeter.shared.addFrame(jpeg.count)
         sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn))
     }
 
@@ -232,6 +237,10 @@ final class GeminiLiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
+    @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
+    @ObservationIgnored var onLiveTurnComplete: (@MainActor () -> Void)?
+
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
     @ObservationIgnored private(set) var activeDesktopProfile: DesktopLiveSessionProfile?
@@ -325,6 +334,7 @@ final class GeminiLiveController {
                 Self.hop(self, generation: gen) { controller in
                     controller.inputTranscript.applyGeminiChunk(text, finishes: isFinal)
                     controller.lastInputTranscript = controller.inputTranscript.text
+                    controller.onLiveInputTranscript?(controller.lastInputTranscript, isFinal)
                 }
             },
             onOutputTranscript: { [weak self] text, isFinal in
@@ -346,6 +356,7 @@ final class GeminiLiveController {
                     controller.pendingPCMByte = nil
                     controller.inputTranscript.closeUtterance()
                     controller.outputTranscript.closeUtterance()
+                    controller.onLiveTurnComplete?()
                 }
             },
             onToolCall: { [weak self] id, name, argsJSON in

@@ -27,6 +27,7 @@ final class FakeLiveTransport: LiveTransport {
     var onInputTranscript: (@MainActor (String, Bool) -> Void)?
     var onTurnComplete: (@MainActor () -> Void)?
     var onClosed: (@MainActor () -> Void)?
+    var onReplyText: (@MainActor (String) -> Void)?
 
     init(log: LiveTestLog) { self.log = log }
 

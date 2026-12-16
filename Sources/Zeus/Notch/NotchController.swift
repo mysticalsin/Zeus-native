@@ -73,6 +73,20 @@ final class NotchController {
     private static let maxSettledNotifications = 500
     /// What happens when the notification line is clicked.
     var openNotificationLine: (NotchModel.NotificationLine) -> Void = { _ in }
+    /// The Live strip's text field was clicked: the panel may take the keyboard until the pointer leaves the strip.
+    private var liveFieldWantsKeyboard = false
+
+    func makeKeyForLiveField() {
+        liveFieldWantsKeyboard = true
+        window?.makeKey()
+    }
+
+    func liveStripHoverChanged(_ hovering: Bool) {
+        if !hovering { liveFieldWantsKeyboard = false }
+    }
+
+    /// A click on a wing of the closed notch: starts Zeus Live. Nil leaves the click to the other handlers.
+    var onLiveWingClick: (@MainActor () -> Void)?
 
     private var hoverMonitor: Any?
     private var localHoverMonitor: Any?
@@ -738,6 +752,12 @@ final class NotchController {
                 }
                 if over { return }
             }
+            // On the Live strip the pointer belongs to the strip: no hover dwell opens the panel under it.
+            if model.presentation == .closed, let strip = liveStripRect(screen), strip.contains(NSEvent.mouseLocation) {
+                setIgnoresMouse(false)
+                disarmHover()
+                return
+            }
             // Click mode: hovering never opens it (openOnClick does).
             guard NotchOpenRules.opensOnHover(Self.openTrigger) else { disarmHover(); return }
             // Calibrating the drawn notch: the pointer never opens it, so the shape can be judged in place.
@@ -846,6 +866,7 @@ final class NotchController {
     /// completed hover. The click is only observed; the closed window stays click-through. Returns true when
     /// it opened the panel.
     private func openOnClick() -> Bool {
+        if startLiveFromWingClick() { return true }
         guard let screen, topBar != nil || !model.sessions.isEmpty || model.approval != nil else { return false }
         guard !drawnNotch.isCalibrating else { return false }
         let zone = NotchFootprintRules.clickZone(footprint, screenFrame: anchorFrame(screen), topOffset: topOffset)
@@ -982,7 +1003,9 @@ final class NotchController {
     // MARK: Window
 
     func allowKeyboard(_ check: @escaping @MainActor () -> Bool) {
-        NotchPanel.acceptsKeyboard = { [weak self] in check() || self?.model.picker != nil }
+        NotchPanel.acceptsKeyboard = { [weak self] in
+            check() || self?.model.picker != nil || (self?.liveFieldWantsKeyboard == true && self?.model.live?.isVisible == true)
+        }
         NotchPanel.pickerKey = { [weak self] code in self?.pickerKey(code) ?? false }
         NotchPanel.onScrollWheel = { [weak self] dx, dy, locationY, windowHeight in
             self?.handleNotchScrollGesture(deltaX: dx, deltaY: dy, locationY: locationY, windowHeight: windowHeight) ?? false
@@ -992,6 +1015,8 @@ final class NotchController {
     /// Whether the closed window passes the mouse through right now. It takes it only over a drawn notch's body,
     /// so what the shape hides is not pressed; the hardware notch and the pill stay click-through.
     private func ignoresMouseWhileClosed() -> Bool {
+        // The Live strip takes the mouse while the pointer is on it, so Stop, Resume and its text field work.
+        if let screen, let rect = liveStripRect(screen), rect.contains(NSEvent.mouseLocation) { return false }
         guard let frame = activeFrame else { return true }
         return !NotchFootprintRules.takesMouse(footprint, closed: true, point: pointer(), screenFrame: frame,
                                                topOffset: topOffset, wings: topBar.map(ClosedWingsFacts.init(of:)))
@@ -1281,6 +1306,30 @@ final class NotchController {
 
     /// Where the capsule sits, in screen coordinates. The top matches the view, including an idle pill
     /// whose body is shorter than the 30 pt bar.
+    /// The Live strip's clickable area, while it is showing under the closed notch.
+    private func liveStripRect(_ screen: NSScreen) -> CGRect? {
+        guard model.presentation == .closed, model.live?.isVisible == true else { return nil }
+        let wings = topBar.map(ClosedWingsFacts.init(of:)) ?? .noWings
+        return LiveStripLayout.hitRect(
+            screenMaxY: screen.frame.maxY,
+            anchorMidX: anchorFrame(screen).midX,
+            closedBodyHeight: NotchFootprintRules.closedHeight(footprint, wings: wings),
+            topOffset: topOffset)
+    }
+
+    /// A click on a wing of the closed notch starts Zeus Live (the music wing keeps its own click).
+    private func startLiveFromWingClick() -> Bool {
+        guard let onLiveWingClick, model.presentation == .closed, let screen, let topBar,
+              ClosedWings.kind(of: topBar) != .music, !drawnNotch.isCalibrating else { return false }
+        let wings: ClosedWingsFacts? = ClosedWingsFacts(of: topBar)
+        let anchor = anchorFrame(screen)
+        let body = NotchFootprintRules.bodyRect(footprint, screenFrame: anchor, topOffset: topOffset, wings: wings)
+        let point = NSEvent.mouseLocation
+        guard body.contains(point), abs(point.x - anchor.midX) > footprint.wingBase / 2 else { return false }
+        onLiveWingClick()
+        return true
+    }
+
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {
         let wings = topBar.map(ClosedWingsFacts.init(of:)) ?? .noWings
         let body = NotchFootprintRules.closedHeight(footprint, wings: wings)
