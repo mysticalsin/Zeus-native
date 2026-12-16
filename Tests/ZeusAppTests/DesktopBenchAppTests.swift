@@ -48,6 +48,8 @@ struct DesktopBenchReport: Codable {
 enum DesktopBenchCase: String, CaseIterable {
     case localPhrasebook = "local_phrasebook"
     case axLabel = "ax_label"
+    /// The same pointing turn, after an earlier turn already walked the tree: the snapshot comes from the world model.
+    case axLabelWarm = "ax_label_warm"
     case reviewedClick = "reviewed_click"
     case typedText = "typed_text"
     case modelThreeStep = "model_three_step"
@@ -102,6 +104,11 @@ enum DesktopBench {
             defaults.removePersistentDomain(forName: suiteName)
         }
 
+        if benchCase == .axLabelWarm {
+            // The earlier turn that left the world model warm. It runs before the measured turn starts.
+            _ = await executor.pointLocally("point to the Save button")
+        }
+
         let clockStartMs = desk.clockMs
         latency.elapsedMsOverride = { Int(desk.clockMs - clockStartMs) }
         latency.emitOverride = { finishedLine = $0 }
@@ -119,7 +126,7 @@ enum DesktopBench {
         case .localPhrasebook:
             _ = await agent.tryLocalOrPoint("scroll down", fromVoice: false)
 
-        case .axLabel:
+        case .axLabel, .axLabelWarm:
             // Today there is no local "click <label>" route: every click is reviewed and model-driven.
             // The nearest local AX route is pointing, which is what this case measures.
             _ = await agent.tryLocalOrPoint("point to the Save button", fromVoice: true)
@@ -260,6 +267,14 @@ struct DesktopBenchAppTests {
         #expect(result.stageMs["route_decided"] != nil)
     }
 
+    @Test func baseline_axLabelWarm_pointsWithNoFrameAndNoWalk() async throws {
+        let result = try await DesktopBench.run(.axLabelWarm)
+        #expect(result.screenshots == 0)
+        #expect(result.modelCalls == 0)
+        #expect(result.hidPosts == 0)
+        #expect(result.stageMs["ax_snapshot"] != nil)
+    }
+
     @Test func baseline_reviewedClick_takesThreeCapturesDecodesThemAndSleeps140ms() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         #expect(result.steps == 1)
@@ -317,6 +332,19 @@ struct DesktopBenchAppTests {
     }
 
     // MARK: Targets. Expected to fail today. A lane that meets one removes its known-issue wrapper.
+
+    /// R2: the Accessibility read after the first walk costs the cached level, not another walk.
+    @Test func target_axSnapshot_dropsToCachedLevelOnceTheWorldModelIsWarm() async throws {
+        let cold = try await DesktopBench.run(.axLabel)
+        let warm = try await DesktopBench.run(.axLabelWarm)
+        func axMs(_ result: DesktopBenchCaseResult) throws -> Double {
+            let snapshot = try #require(result.stageMs["ax_snapshot"])
+            let transcript = try #require(result.stageMs[VoiceStage.transcriptFinal.rawValue])
+            return Double(snapshot - transcript)
+        }
+        #expect(try axMs(cold) >= DesktopLatencyBudget.axCold.p50Ms, "a cold walk is the simulated 40 ms")
+        #expect(DesktopLatencyBudget.axCached.isMet(by: try axMs(warm)), "a warm read is within the cached target of \(DesktopLatencyBudget.axCached.p50Ms) ms")
+    }
 
     @Test func target_reviewedClick_oneCapturePerStep() async throws {
         let result = try await DesktopBench.run(.reviewedClick)

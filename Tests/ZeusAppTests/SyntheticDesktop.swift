@@ -24,6 +24,8 @@ final class SyntheticDesktop: DesktopHost {
         var accessibilitySnapshotMs = 40
         var modelFirstLineMs = 300
         var modelRestOfReplyMs = 150
+        /// A snapshot served from the world model: a dictionary read, charged at the plan's cached level.
+        var cachedAccessibilitySnapshotMs = 1
     }
 
     struct MenuItem: Equatable {
@@ -37,7 +39,10 @@ final class SyntheticDesktop: DesktopHost {
         case focusedElementChanged(String)
         case valueChanged(String)
         case windowCreated(String)
+        case windowClosed(String)
+        case titleChanged(String)
         case menuOpened(String)
+        case appActivated(Int32)
     }
 
     struct AppleEvent: Equatable {
@@ -48,7 +53,8 @@ final class SyntheticDesktop: DesktopHost {
     }
 
     // MARK: Clock
-    private(set) var clockMs: Double = 1_000_000
+    private let clockBox = SyntheticClockBox(startMs: 1_000_000)
+    var clockMs: Double { clockBox.ms }
     private(set) var sleepRequestsMs: [Int] = []
     var fixedSleepMs: Int { sleepRequestsMs.reduce(0, +) }
     var delays = SimulatedDelays()
@@ -67,7 +73,10 @@ final class SyntheticDesktop: DesktopHost {
         DesktopRawControl(id: "share", role: .button, name: "Share", x: 220, y: 120, width: 80, height: 30),
     ]
     let windowID = "synthetic-note-window"
+    /// Calls to `accessibilitySnapshot()`, cache hits included.
     private(set) var accessibilitySnapshotCount = 0
+    /// Snapshots that really walked the scripted tree (the 40 ms cost). The rest came from the world model.
+    private(set) var accessibilityWalkCount = 0
     private(set) var pressedControlIDs: [String] = []
     var focusedElementIsSecureValue = false
 
@@ -93,10 +102,32 @@ final class SyntheticDesktop: DesktopHost {
     var modelReplies: [String] = []
     private(set) var modelRequestCount = 0
 
-    init() {}
+    // MARK: World model (the real `WorldModel`, coalescer and feed; only the tree walk is scripted)
+    static let syntheticPID: Int32 = 4242
+    let world: WorldModel
+    private let runLoop = SyntheticRunLoop()
+    private let worldFeed: WorldFeed
+    private var needsWorldReset = false
+
+    init() {
+        let clock = clockBox
+        let model = WorldModel(limits: .init(), nowMs: { clock.ms })
+        world = model
+        let source = SyntheticWorldNotificationSource()
+        worldFeed = WorldFeed(source: source, model: model, schedule: runLoop.schedule)
+        worldFeed.observe(pid: Self.syntheticPID)
+        subscribeToNotifications { source.deliver($0) }
+        worldFeed.setFrontmost(pid: Self.syntheticPID)
+    }
+
+    /// One run-loop turn passes: the coalescer flushes, and the model has applied every batch when this returns.
+    func runLoopTurn() async {
+        runLoop.turn()
+        await worldFeed.drain()
+    }
 
     func reset() {
-        clockMs = 1_000_000
+        clockBox.set(1_000_000)
         sleepRequestsMs = []
         frameIndex = 0
         captureCount = 0
@@ -107,9 +138,11 @@ final class SyntheticDesktop: DesktopHost {
         emittedNotifications = []
         sentAppleEvents = []
         modelRequestCount = 0
+        accessibilityWalkCount = 0
+        needsWorldReset = true
     }
 
-    func advanceClock(byMs milliseconds: Int) { clockMs += Double(milliseconds) }
+    func advanceClock(byMs milliseconds: Int) { clockBox.advance(byMs: Double(milliseconds)) }
 
     // MARK: Menu bar, notifications, Apple Events
 
@@ -146,15 +179,44 @@ final class SyntheticDesktop: DesktopHost {
 
     func accessibilitySnapshot() async -> DesktopControlSnapshot? {
         accessibilitySnapshotCount += 1
-        advanceClock(byMs: delays.accessibilitySnapshotMs)
-        return DesktopControlSnapshot(windowID: windowID, controls: controls)
+        await runLoopTurn()
+        if needsWorldReset {
+            needsWorldReset = false
+            await world.invalidate(pid: nil)
+        }
+        let read = await world.read(frontmostPID: Self.syntheticPID) { [self] in await self.walkScriptedTree() }
+        if read.source == .cache { advanceClock(byMs: delays.cachedAccessibilitySnapshotMs) }
+        return read.snapshot
     }
 
-    func accessibilityStillMatches(_ target: DesktopControlTarget) async -> Bool { true }
+    /// The scripted stand-in for a real Accessibility walk: this is the simulated 40 ms.
+    private func walkScriptedTree() -> WorldWalk {
+        accessibilityWalkCount += 1
+        advanceClock(byMs: delays.accessibilitySnapshotMs)
+        return WorldWalk(
+            pid: Self.syntheticPID,
+            windowID: windowID,
+            windowBounds: displayBounds,
+            snapshot: DesktopControlSnapshot(windowID: windowID, controls: controls),
+            extraElements: [],
+            focus: nil
+        )
+    }
+
+    /// The dispatch gate the real scanner uses: the world must still hold this id, and the identity recheck runs.
+    func accessibilityStillMatches(_ target: DesktopControlTarget) async -> Bool {
+        await runLoopTurn()
+        let decision = await world.resolveForDispatch(
+            elementID: target.control.id, windowID: target.windowID, checker: SyntheticIdentityChecker()
+        )
+        if case .allowed = decision { return true }
+        return false
+    }
 
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
         pressedControlIDs.append(target.control.id)
         appReacts()
+        await world.invalidate(pid: Self.syntheticPID)
         return true
     }
 
@@ -231,4 +293,59 @@ private struct SyntheticModel: BrainProvider, @unchecked Sendable {
             }
         }
     }
+}
+
+/// A clock the world model can read from any thread while the desk advances it on the main actor.
+final class SyntheticClockBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Double
+    init(startMs: Double) { value = startMs }
+    var ms: Double { lock.withLock { value } }
+    func set(_ newValue: Double) { lock.withLock { value = newValue } }
+    func advance(byMs delta: Double) { lock.withLock { value += delta } }
+}
+
+/// "The next run-loop turn" on demand, so notification coalescing is deterministic.
+final class SyntheticRunLoop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var queued: [@Sendable () -> Void] = []
+    func schedule(_ work: @escaping @Sendable () -> Void) { lock.withLock { queued.append(work) } }
+    func turn() {
+        let work = lock.withLock { () -> [@Sendable () -> Void] in
+            let taken = queued
+            queued = []
+            return taken
+        }
+        for item in work { item() }
+    }
+}
+
+/// Adapts the desk's scripted AX notifications to the world model's notification source.
+final class SyntheticWorldNotificationSource: WorldNotificationSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable (WorldNotification) -> Void)?
+    func setHandler(_ handler: (@Sendable (WorldNotification) -> Void)?) { lock.withLock { self.handler = handler } }
+    func startObserving(pid: Int32) -> Bool { true }
+    func stopObserving(pid: Int32) {}
+
+    func deliver(_ notification: SyntheticDesktop.AXNotification) {
+        let pid = SyntheticDesktop.syntheticPID
+        let mapped: WorldNotification
+        switch notification {
+        case .focusedElementChanged: mapped = WorldNotification(kind: .focusedElementChanged, pid: pid)
+        case .valueChanged: mapped = WorldNotification(kind: .valueChanged, pid: pid)
+        case .windowCreated: mapped = WorldNotification(kind: .windowCreated, pid: pid)
+        case .windowClosed: mapped = WorldNotification(kind: .windowDestroyed, pid: pid)
+        case .titleChanged: mapped = WorldNotification(kind: .titleChanged, pid: pid)
+        case .menuOpened: mapped = WorldNotification(kind: .menuOpened, pid: pid)
+        case .appActivated(let activated): mapped = WorldNotification(kind: .appActivated, pid: activated)
+        }
+        let current = lock.withLock { handler }
+        current?(mapped)
+    }
+}
+
+/// The synthetic tree has no live elements to compare, so identity holds as long as the world still lists the id.
+struct SyntheticIdentityChecker: WorldIdentityChecker {
+    func isSameElement(_ element: WorldElement, windowID: String) async -> Bool { true }
 }
