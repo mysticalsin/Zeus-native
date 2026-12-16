@@ -24,7 +24,9 @@ struct DesktopLiveSessionProfile: Equatable {
     /// `agentOwned` is a session Desktop Copilot itself starts for the Gemini Live or OpenAI Live connection.
     @MainActor
     static func resolve(settings: DesktopCopilotSettings, canSeeScreen: Bool, agentOwned: Bool = false) -> DesktopLiveSessionProfile {
-        let toolsOn = settings.liveToolsActive
+        // A session Desktop Copilot starts itself only exists to act, so it needs the tool whenever the master
+        // switch is on. The live-tools switch governs the user's ordinary live voice sessions only.
+        let toolsOn = settings.enabled && (agentOwned || settings.enableLiveDesktopTools)
         let attaches = toolsOn && canSeeScreen
         return DesktopLiveSessionProfile(
             attachesDesktopTool: attaches,

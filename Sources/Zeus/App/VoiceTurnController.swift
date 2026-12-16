@@ -1087,9 +1087,7 @@ final class VoiceTurnController {
             || ScreenAwareness.isScreenQuestion(transcript)
             || BrainTurnPrep.usesFrontContext(transcript: transcript)
             || SpokenPointingAsk.blocksModel(transcript)
-            || (DesktopCopilotAgent.shared.settings.enabled
-                && (DesktopLocalCommandParser.parse(transcript, language: DesktopCopilotSettings.shared.language) != nil
-                    || DesktopControlMap.pointTarget(transcript, language: DesktopCopilotSettings.shared.language) != nil)) {
+            || DesktopCopilotAgent.claimsTranscript(transcript, settings: DesktopCopilotAgent.shared.settings) {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {

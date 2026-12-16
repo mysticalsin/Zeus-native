@@ -232,11 +232,25 @@ final class GeminiLiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
+    /// settings change can never mix two profiles in one session.
+    @ObservationIgnored private(set) var activeDesktopProfile: DesktopLiveSessionProfile?
+
+    /// Ends this session when its connection declared the desktop tool (Desktop Copilot was switched off).
+    @discardableResult
+    func stopIfDesktopToolAttached() -> Bool {
+        guard DesktopLiveSessionProfile.sessionMustStopWhenSwitchedOff(profile: activeDesktopProfile, isRunning: isRunning) else { return false }
+        stop()
+        statusMessage = "Live voice stopped because Desktop Copilot was turned off."
+        return true
+    }
+
     func start(
         model: GeminiLiveProtocol.Model? = nil,
         voice: String? = nil,
         systemInstruction: String? = nil,
-        withMicrophone: Bool = true
+        withMicrophone: Bool = true,
+        agentOwned: Bool = false
     ) -> Result<String, ZeusMessageError> {
         guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
             stop(releaseLease: true)
@@ -395,26 +409,20 @@ final class GeminiLiveController {
         )
 
         let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
-        let desktopProfile = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: canSeeScreen)
-        let effectiveInstruction: String?
-        if let systemInstruction {
-            effectiveInstruction = systemInstruction
-        } else if let desktopSuffix = desktopProfile.desktopInstructionSuffix {
-            effectiveInstruction = ZeusPrompt.system + "\n\n" + desktopSuffix
-        } else {
-            effectiveInstruction = canSeeScreen
-                ? ZeusPrompt.system
-                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
-        }
+        let desktopProfile = DesktopLiveSessionProfile.resolve(
+            settings: DesktopCopilotSettings.shared, canSeeScreen: canSeeScreen, agentOwned: agentOwned
+        )
+        activeDesktopProfile = desktopProfile
+        let connection = desktopProfile.geminiConnection(systemInstruction: systemInstruction, canSeeScreen: canSeeScreen)
 
         let started = liveSession.connect(
             apiKey: apiKey,
             model: chosenModel,
             voiceName: chosenVoice,
-            systemInstruction: effectiveInstruction,
-            tools: desktopProfile.attachesDesktopTool ? [DesktopCopilotToolSchema.geminiLiveTool()] : nil,
-            silenceDurationMs: desktopProfile.geminiSilenceDurationMs,
-            slidingWindowCompression: desktopProfile.geminiSlidingWindowCompression,
+            systemInstruction: connection.instruction,
+            tools: connection.tools,
+            silenceDurationMs: connection.silenceDurationMs,
+            slidingWindowCompression: connection.slidingWindowCompression,
             callbacks: callbacks
         )
         if !started {
@@ -456,6 +464,7 @@ final class GeminiLiveController {
             leaseToken = 0
         }
         controllerGeneration &+= 1
+        activeDesktopProfile = nil
         inputTranscript = LiveTranscriptAssembly()
         outputTranscript = LiveTranscriptAssembly()
         liveSession.disconnect()
@@ -472,7 +481,7 @@ final class GeminiLiveController {
         let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
-        let frameInterval = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: true).geminiFrameInterval
+        let frameInterval = activeDesktopProfile?.geminiFrameInterval ?? DesktopLiveSessionProfile.geminiIdleFrameInterval
         screenShareTask = Task { @MainActor [weak self] in
             var lastHash: Int?
             while !Task.isCancelled {

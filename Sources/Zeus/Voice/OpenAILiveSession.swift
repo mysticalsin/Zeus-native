@@ -287,12 +287,26 @@ final class OpenAILiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
+    /// settings change can never mix two profiles in one session.
+    @ObservationIgnored private(set) var activeDesktopProfile: DesktopLiveSessionProfile?
+
+    /// Ends this session when its connection declared the desktop tool (Desktop Copilot was switched off).
+    @discardableResult
+    func stopIfDesktopToolAttached() -> Bool {
+        guard DesktopLiveSessionProfile.sessionMustStopWhenSwitchedOff(profile: activeDesktopProfile, isRunning: isRunning) else { return false }
+        stop()
+        statusMessage = "Live voice stopped because Desktop Copilot was turned off."
+        return true
+    }
+
     func start(
         model: OpenAILiveProtocol.Model? = nil,
         voice: String? = nil,
         outputMode: OpenAILiveProtocol.OutputMode? = nil,
         systemInstruction: String? = nil,
-        withMicrophone: Bool = true
+        withMicrophone: Bool = true,
+        agentOwned: Bool = false
     ) -> Result<String, ZeusMessageError> {
         guard let resolvedKey = OpenAILiveKey.resolved() else {
             stop(releaseLease: true)
@@ -389,26 +403,23 @@ final class OpenAILiveController {
         // Never transmit the Assistant OpenAI key to a custom third-party TTS baseURL.
         let customBase = resolvedKey.fromVoiceSlot ? settings.openAIBaseURL : nil
         let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
-        let desktopProfile = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: canSeeScreen)
-        let effectiveInstructions: String
-        if let systemInstruction {
-            effectiveInstructions = systemInstruction
-        } else if let desktopSuffix = desktopProfile.desktopInstructionSuffix {
-            effectiveInstructions = ZeusPrompt.system + "\n\n" + desktopSuffix
-        } else {
-            effectiveInstructions = canSeeScreen
-                ? ZeusPrompt.system
-                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
-        }
-        let effort: String? = (desktopProfile.attachesDesktopTool && (chosenModel == .realtime21 || chosenModel == .realtime21Mini)) ? "low" : nil
+        let desktopProfile = DesktopLiveSessionProfile.resolve(
+            settings: DesktopCopilotSettings.shared, canSeeScreen: canSeeScreen, agentOwned: agentOwned
+        )
+        activeDesktopProfile = desktopProfile
+        let connection = desktopProfile.openAIConnection(
+            systemInstruction: systemInstruction,
+            canSeeScreen: canSeeScreen,
+            modelAcceptsLowReasoningEffort: chosenModel == .realtime21 || chosenModel == .realtime21Mini
+        )
         let started = liveSession.connect(
             apiKey: resolvedKey.key,
             model: chosenModel,
             voice: chosenVoice,
             outputMode: chosenMode,
-            instructions: effectiveInstructions,
-            tools: desktopProfile.attachesDesktopTool ? [DesktopCopilotToolSchema.openAIRealtimeTool()] : nil,
-            reasoningEffort: effort,
+            instructions: connection.instructions,
+            tools: connection.tools,
+            reasoningEffort: connection.reasoningEffort,
             baseURL: customBase,
             callbacks: callbacks
         )
@@ -453,6 +464,7 @@ final class OpenAILiveController {
             leaseToken = 0
         }
         controllerGeneration &+= 1
+        activeDesktopProfile = nil
         syntheticSilentSession = false
         responseInFlight = false
         suppressOutputUntilNextResponse = false
@@ -483,7 +495,7 @@ final class OpenAILiveController {
         screenShareTask = nil
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
-        let frameInterval = DesktopLiveSessionProfile.resolve(settings: DesktopCopilotSettings.shared, canSeeScreen: true).openAIFrameInterval
+        let frameInterval = activeDesktopProfile?.openAIFrameInterval ?? DesktopLiveSessionProfile.openAIIdleFrameInterval
         screenShareTask = Task { @MainActor [weak self] in
             var lastHash: Int?
             while !Task.isCancelled {

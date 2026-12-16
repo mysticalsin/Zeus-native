@@ -17,15 +17,22 @@ struct GSDesktopCopilotCard: View {
                 text: "Off by default. While off, Zeus does not route chat, voice, the command line or live voice sessions to the desktop copilot, and the floating bar stays closed.",
                 isOn: Binding(
                     get: { settings.enabled },
-                    set: { turnedOn in
-                        settings.enabled = turnedOn
-                        if !turnedOn {
-                            agent.stop()
-                            bar.close()
-                        }
-                    }
+                    set: { turnedOn in agent.setEnabled(turnedOn) }
                 )
             )
+
+            // Stop sits outside the dimmed block so it stays usable while something is running.
+            if agent.isRunning || bar.isLiveVoiceActive {
+                GSDivider()
+                GSRow(
+                    symbol: "stop.circle",
+                    title: "Stop Desktop Copilot",
+                    text: "Ends the current run and any live voice session it started."
+                ) {
+                    Button("Stop") { bar.stopAll() }
+                        .buttonStyle(GSButtonStyle())
+                }
+            }
 
             GSDivider()
             VStack(alignment: .leading, spacing: 0) {
@@ -39,12 +46,6 @@ struct GSDesktopCopilotCard: View {
                             bar.toggle()
                         }
                         .buttonStyle(GSButtonStyle())
-                        if agent.isRunning || bar.isLiveVoiceActive {
-                            Button("Stop") {
-                                bar.stopAll()
-                            }
-                            .buttonStyle(GSButtonStyle())
-                        }
                     }
                 }
 
