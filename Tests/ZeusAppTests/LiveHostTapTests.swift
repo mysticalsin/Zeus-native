@@ -1,0 +1,226 @@
+import CoreGraphics
+import Foundation
+import Testing
+import ZeusCore
+@testable import Zeus
+
+/// The Zeus cursor follows today's executor through the `DesktopHost` seam: every posted event and every AX press
+/// becomes a cursor cue, and the kill flag stops every event after it. All against `SyntheticDesktop`: no display,
+/// no Accessibility, no events posted.
+@MainActor
+final class RecordingCursorSink: LiveCursorSink {
+    private(set) var cues: [LiveCursorCue] = []
+    private(set) var plans: [LiveCursorPlan] = []
+    private(set) var hidTier = false
+    var position = CGPoint(x: 100, y: 100)
+
+    func perform(_ cue: LiveCursorCue, speed: LiveCursorSpeed, reduceMotion: Bool) -> LiveCursorPlan {
+        cues.append(cue)
+        let plan = LiveCursorPlanner.plan(cue: cue, from: position, speed: speed, reduceMotion: reduceMotion)
+        plans.append(plan)
+        position = plan.glide.to
+        return plan
+    }
+    func setHIDTierActive(_ active: Bool) { hidTier = active }
+}
+
+@MainActor @Suite("Live host tap")
+struct LiveHostTapTests {
+    private func rig(speed: LiveCursorSpeed = .standard, reduce: Bool = false)
+        -> (tap: LiveHostTap, desk: SyntheticDesktop, sink: RecordingCursorSink) {
+        let desk = SyntheticDesktop()
+        let sink = RecordingCursorSink()
+        let tap = LiveHostTap(inner: desk, cursor: sink, speed: { speed }, reduceMotion: { reduce },
+                              screenHeight: { 900 }, caretRect: { CGRect(x: 50, y: 60, width: 2, height: 16) })
+        return (tap, desk, sink)
+    }
+
+    // MARK: Cues from posted input
+
+    @Test func aClickGlidesToThePointAndRipplesInAppKitCoordinates() throws {
+        let (tap, desk, sink) = rig()
+        try tap.post(.click(at: DesktopPoint(x: 200, y: 300), rightButton: false, clickCount: 1))
+        #expect(sink.cues == [.click(at: CGPoint(x: 200, y: 600), kind: .single)], "Quartz y 300 on a 900 high display is AppKit y 600")
+        #expect(desk.postedEvents.count == 1)
+    }
+
+    @Test func doubleAndRightClicksKeepTheirKind() throws {
+        let (tap, _, sink) = rig()
+        try tap.post(.click(at: DesktopPoint(x: 10, y: 10), rightButton: false, clickCount: 2))
+        try tap.post(.click(at: DesktopPoint(x: 10, y: 10), rightButton: true, clickCount: 1))
+        #expect(sink.cues.map { if case .click(_, let kind) = $0 { kind } else { nil } } == [.double, .right])
+    }
+
+    @Test func aMoveGlidesAndAScrollShowsChevronsAndTextShowsACaret() throws {
+        let (tap, _, sink) = rig()
+        try tap.post(.mouseMove(to: DesktopPoint(x: 400, y: 450)))
+        try tap.post(.scroll(dy: 300))
+        try tap.post(.unicodeText("hello"))
+        #expect(sink.cues[0] == .glide(to: CGPoint(x: 400, y: 450)))
+        #expect(sink.cues[1] == .scroll(dy: 300))
+        #expect(sink.cues[2] == .typing(caret: CGRect(x: 50, y: 60, width: 2, height: 16), secure: false))
+    }
+
+    @Test func typingIntoASecureFieldShowsALockAndNoCaret() throws {
+        let (tap, desk, sink) = rig()
+        desk.focusedElementIsSecureValue = true
+        try tap.post(.unicodeText("x"))
+        #expect(sink.cues == [.typing(caret: nil, secure: true)])
+    }
+
+    @Test func aChordIsForwardedWithoutACursorCue() throws {
+        let (tap, desk, sink) = rig()
+        try tap.post(.chord("cmd+s"))
+        #expect(desk.postedEvents == [.chord("cmd+s")])
+        #expect(sink.cues.isEmpty)
+    }
+
+    @Test func realPointerInputRaisesTheHIDTierAndAXPressDoesNot() async throws {
+        let (tap, desk, sink) = rig()
+        let target = DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0])
+        _ = await tap.accessibilityPress(target)
+        #expect(!sink.hidTier, "an AXPress moves nothing")
+        try tap.post(.mouseMove(to: DesktopPoint(x: 5, y: 5)))
+        #expect(sink.hidTier)
+        tap.kill()
+        #expect(!sink.hidTier)
+    }
+
+    // MARK: AX press
+
+    @Test func anAXPressGlidesToTheControlThenRipples() async {
+        let (tap, desk, sink) = rig()
+        let control = desk.controls[0]
+        let target = DesktopControlTarget(windowID: desk.windowID, control: control)
+        let pressed = await tap.accessibilityPress(target)
+        #expect(pressed)
+        let center = CGPoint(x: control.x + control.width / 2, y: 900 - (control.y + control.height / 2))
+        #expect(sink.cues == [.glide(to: center), .click(at: center, kind: .single)])
+        #expect(desk.pressedControlIDs == [control.id])
+    }
+
+    @Test func theCursorReachesTheTargetOfEveryCommittedStepAtWatch() async {
+        let (tap, desk, sink) = rig(speed: .watch)
+        for control in desk.controls {
+            _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: control))
+            let center = CGPoint(x: control.x + control.width / 2, y: 900 - (control.y + control.height / 2))
+            #expect(sink.position == center, "the cursor ended on \(control.id)")
+        }
+        #expect(desk.pressedControlIDs.count == desk.controls.count)
+    }
+
+    // MARK: Does the action wait?
+
+    @Test func watchWaitsForTheGlideAndTheDwellBeforeAnAXPress() async {
+        let (tap, desk, sink) = rig(speed: .watch)
+        _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
+        let glideMs = sink.plans[0].glide.durationMs
+        #expect(desk.sleepRequestsMs == [glideMs + 150])
+        #expect(glideMs >= 450 && glideMs <= 900)
+    }
+
+    @Test func defaultAndFastestNeverSleepBeforeAnAction() async {
+        for speed in [LiveCursorSpeed.standard, .fastest] {
+            let (tap, desk, _) = rig(speed: speed)
+            _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
+            #expect(desk.sleepRequestsMs.isEmpty, "\(speed)")
+        }
+    }
+
+    @Test func reduceMotionAtWatchKeepsOnlyTheDwell() async {
+        let (tap, desk, sink) = rig(speed: .watch, reduce: true)
+        _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
+        #expect(desk.sleepRequestsMs == [150])
+        #expect(sink.plans[0].glide.pathSamples(frameMs: 16).isEmpty)
+        #expect(sink.plans[0].ripples.isEmpty)
+    }
+
+    // MARK: Kill flag
+
+    @Test func nothingIsPostedAfterTheKillFlag() throws {
+        let (tap, desk, sink) = rig()
+        try tap.post(.scroll(dy: 100))
+        tap.kill()
+        for _ in 0..<5 { try tap.post(.scroll(dy: 100)) }
+        try tap.post(.click(at: DesktopPoint(x: 1, y: 1), rightButton: false, clickCount: 1))
+        #expect(desk.postedEvents.count == 1, "zero events after the kill flag")
+        #expect(sink.cues.count == 1)
+    }
+
+    @Test func aKilledTapDoesNotPressControls() async {
+        let (tap, desk, _) = rig()
+        tap.kill()
+        let pressed = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
+        #expect(!pressed)
+        #expect(desk.pressedControlIDs.isEmpty)
+    }
+
+    @Test func reviveLetsEventsThroughAgain() throws {
+        let (tap, desk, _) = rig()
+        tap.kill()
+        tap.revive()
+        try tap.post(.scroll(dy: 1))
+        #expect(desk.postedEvents.count == 1)
+    }
+
+    @Test func theKillFlagStopsARealExecutorRunMidStream() async throws {
+        let desk = SyntheticDesktop()
+        let sink = RecordingCursorSink()
+        let tap = LiveHostTap(inner: desk, cursor: sink, speed: { .standard }, reduceMotion: { false },
+                              screenHeight: { 900 }, caretRect: { nil })
+        let executor = DesktopCopilotExecutor.shared
+        let agent = DesktopCopilotAgent.shared
+        let suite = NSTemporaryDirectory() + "zeus.live.tap.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let settings = DesktopCopilotSettings(defaults: defaults)
+        settings.enabled = true
+        let priorSettings = agent.settings
+        let priorHost = executor.host
+        agent.settings = settings
+        executor.resetSession()
+        agent.resetConversation()
+        executor.host = tap
+        executor.accessibilityTrustedOverride = { true }
+        executor.screenPermissionOverride = { true }
+        executor.physicalPointerEnabledOverride = { true }
+        executor.counters = DesktopRunCounters()
+        defer {
+            agent.stop()
+            agent.resetConversation()
+            agent.settings = priorSettings
+            executor.host = priorHost
+            executor.accessibilityTrustedOverride = nil
+            executor.screenPermissionOverride = nil
+            executor.physicalPointerEnabledOverride = nil
+            DesktopOverlayMarksController.shared.clear()
+            defaults.removePersistentDomain(forName: suite)
+        }
+        desk.modelReplies = [
+            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+            "\"steps\":[]}",
+        ]
+        desk.onPost = { _ in
+            desk.onPost = nil
+            tap.kill()
+            agent.stop()
+        }
+        _ = await agent.run("scroll the synthetic note", fromVoice: false)
+        #expect(desk.postedEvents.count == 1, "only the event that triggered the stop reached the system")
+        #expect(sink.cues.count == 1)
+    }
+
+    // MARK: Pass-through
+
+    @Test func everythingElseDelegatesToTheInnerHost() async {
+        let (tap, desk, _) = rig()
+        #expect(tap.nowMs() == desk.nowMs())
+        #expect(tap.pointerLocation() == desk.pointerLocation())
+        let frame = await tap.captureDisplayFrame()
+        #expect(frame != nil)
+        #expect(desk.captureCount == 1)
+        await tap.sleep(milliseconds: 7)
+        #expect(desk.sleepRequestsMs == [7])
+    }
+}
