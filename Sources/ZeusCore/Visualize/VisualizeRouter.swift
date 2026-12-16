@@ -265,6 +265,10 @@ public enum VisualizeRouter {
         return explainCues.contains(where: { lower.hasPrefix($0) || lower.contains(" " + $0) })
     }
 
+    // STUB (fail-first)
+    public static func isLessonAsk(_ transcript: String) -> Bool { false }
+    public static func lessonPresentation(for transcript: String, preferred: VisualizePresentation? = nil) -> VisualizePresentation { .studio }
+
     /// Unified natural-language trigger for Visualize Studio across Voice and Chat.
     /// Matches conceptual explanations ("explain how ...", "can you explain ...", "teach me ...",
     /// "break down ...", "how does ...", "show me how ...", "visualize ...") while strictly excluding

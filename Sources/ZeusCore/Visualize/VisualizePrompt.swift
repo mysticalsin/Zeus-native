@@ -113,7 +113,9 @@ public struct VisualizeContext: Equatable, Sendable {
 /// Emits pure NDJSON lines (`header`, `part`/`element`, `rig`, `step`) so Zeus opens the native
 /// Metal/SwiftUI stage in under one second without Node, esbuild, HTML, or Chromium overhead.
 public enum VisualizePrompt {
-    public static func systemPrompt(for route: VisualizeRouteDecision) -> String {
+    public static var lessonSystemPrompt: String { "" } // STUB (fail-first)
+
+    public static func systemPrompt(for route: VisualizeRouteDecision, mode: VisualizeMode = .studio) -> String {
         switch route.engine {
         case .engineA:
             return engineASystemPrompt

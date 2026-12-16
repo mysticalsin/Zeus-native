@@ -218,6 +218,16 @@ public struct VisualizeTelemetrySpec: Codable, Equatable, Sendable, Identifiable
     }
 }
 
+public enum VisualizeMode: String, Codable, Equatable, Sendable {
+    case studio
+    case lesson
+}
+
+public enum VisualizePresentation: String, Codable, Equatable, Sendable {
+    case hologram
+    case studio
+}
+
 public struct VisualizeHeader: Codable, Equatable, Sendable {
     public var engine: VisualizeEngineKind
     public var title: String
@@ -228,6 +238,8 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
     public var defaultVariant: String?
     public var controls: [VisualizeControl]
     public var telemetry: [VisualizeTelemetrySpec]
+    public var mode: VisualizeMode = .studio
+    public var presentation: VisualizePresentation = .studio
 
     public init(
         engine: VisualizeEngineKind,
@@ -238,8 +250,12 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
         variants: [VisualizeVariant] = [],
         defaultVariant: String? = nil,
         controls: [VisualizeControl] = [],
-        telemetry: [VisualizeTelemetrySpec] = []
+        telemetry: [VisualizeTelemetrySpec] = [],
+        mode: VisualizeMode = .studio,
+        presentation: VisualizePresentation? = nil
     ) {
+        self.mode = mode
+        self.presentation = presentation ?? .studio
         self.engine = engine
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.subtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -254,6 +270,7 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case engine, title, subtitle, theme, camera, variants, defaultVariant, controls, telemetry
     }
+    // STUB (fail-first): mode and presentation are not decoded yet.
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1131,14 +1148,21 @@ public struct VisualizeScene: Codable, Equatable, Sendable {
     public var elements: [VisualizeElementSpec]
     public var rig: VisualizeRigSpec
     public var steps: [VisualizeStepSpec]
+    public var revealStepByPart: [String: Int] = [:]
+
+    private enum CodingKeys: String, CodingKey {
+        case header, parts, elements, rig, steps
+    }
 
     public init(
         header: VisualizeHeader,
         parts: [VisualizePartSpec] = [],
         elements: [VisualizeElementSpec] = [],
         rig: VisualizeRigSpec = .empty,
-        steps: [VisualizeStepSpec] = []
+        steps: [VisualizeStepSpec] = [],
+        revealStepByPart: [String: Int] = [:]
     ) {
+        self.revealStepByPart = revealStepByPart
         self.header = header
         self.parts = Array(parts.prefix(VisualizeStreamParser.maxParts))
         self.elements = Array(elements.prefix(VisualizeStreamParser.maxElements))
@@ -1211,6 +1235,7 @@ public enum VisualizeStreamEvent: Equatable, Sendable {
 
 public struct VisualizeStreamParser: Sendable {
     public static let maxParts = 64
+    public static let maxLessonParts = 96
     public static let maxElements = 48
     public static let maxSteps = 10
     public static let maxControls = 6
@@ -1229,6 +1254,11 @@ public struct VisualizeStreamParser: Sendable {
     private var stepIDs: Set<String> = []
 
     public init() {}
+
+    // STUB (fail-first): lesson bookkeeping is not implemented yet.
+    public static func maxParts(for mode: VisualizeMode) -> Int { maxParts }
+    public var revealStepByPart: [String: Int] { [:] }
+    public var skippedObjectCount: Int { 0 }
 
     /// Feeds an incremental text delta from the LLM stream and emits newly parsed scene events.
     /// Uses a brace-depth JSON object scanner so compact NDJSON, pretty-printed multi-line JSON,
