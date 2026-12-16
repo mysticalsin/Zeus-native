@@ -1,0 +1,192 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+/// Earcons, settings, the shortcut choice, spoken commands and status reading for Zeus Live.
+@Suite("Live support")
+struct LiveSupportTests {
+    // MARK: Earcons
+
+    @Test func sixMomentsMapToTheSoundCatalog() {
+        #expect(LiveEarcon.allCases.count == 6)
+        #expect(LiveEarconPolicy.slot(for: .start) == .listenStart)
+        #expect(LiveEarconPolicy.slot(for: .resumed) == .todo)
+        #expect(LiveEarconPolicy.slot(for: .needsYou) == .request)
+        #expect(LiveEarconPolicy.slot(for: .done) == .voiceDone)
+        #expect(LiveEarconPolicy.slot(for: .error) == .failure)
+        #expect(LiveEarconPolicy.slot(for: .stop) == .listenStop)
+        for earcon in LiveEarcon.allCases {
+            let slot = LiveEarconPolicy.slot(for: earcon)
+            #expect(!SoundCatalog.styles(for: slot).isEmpty, "\(earcon) has no bundled sound")
+        }
+    }
+
+    @Test func volumeDefaultsToThirtyFivePercentAndOneSwitchTurnsThemAllOff() {
+        #expect(LiveEarconPolicy.defaultVolumePercent == 35)
+        let context = LiveEarconContext()
+        let decision = LiveEarconPolicy.decision(.start, context: context)
+        #expect(decision?.volume == 0.35)
+        #expect(decision?.maxSeconds == 0.25)
+        var off = context
+        off.enabled = false
+        for earcon in LiveEarcon.allCases { #expect(LiveEarconPolicy.decision(earcon, context: off) == nil) }
+    }
+
+    @Test func theSliderRangesFromZeroToOneHundred() {
+        var context = LiveEarconContext()
+        context.volumePercent = 100
+        #expect(LiveEarconPolicy.decision(.done, context: context)?.volume == 1.0)
+        context.volumePercent = 0
+        #expect(LiveEarconPolicy.decision(.done, context: context) == nil, "silent is no sound")
+        context.volumePercent = 400
+        #expect(LiveEarconPolicy.decision(.done, context: context)?.volume == 1.0)
+    }
+
+    @Test func mutedOnBuiltInSpeakersWhileTheMicIsHotUnlessTheEchoGateIsActive() {
+        var context = LiveEarconContext()
+        context.builtInSpeakersWithHotMic = true
+        #expect(LiveEarconPolicy.decision(.start, context: context) == nil)
+        context.echoGateActive = true
+        #expect(LiveEarconPolicy.decision(.start, context: context) != nil)
+    }
+
+    @Test func quietHoursSilenceEveryEarcon() {
+        var context = LiveEarconContext()
+        context.quietHours = true
+        for earcon in LiveEarcon.allCases { #expect(LiveEarconPolicy.decision(earcon, context: context) == nil) }
+    }
+
+    @Test func actingMakesNoSoundExceptAnOptionalTickInWatch() {
+        #expect(LiveEarconPolicy.commitTick(speed: .watch, context: LiveEarconContext()) != nil)
+        #expect(LiveEarconPolicy.commitTick(speed: .standard, context: LiveEarconContext()) == nil)
+        #expect(LiveEarconPolicy.commitTick(speed: .fastest, context: LiveEarconContext()) == nil)
+    }
+
+    // MARK: Settings
+
+    @Test func defaultsMatchTheDesign() {
+        let values = LiveSettingsValues()
+        #expect(values.cursorSpeed == .standard)
+        #expect(values.startIn == .voice)
+        #expect(values.earconsOn)
+        #expect(values.earconVolumePercent == 35)
+        #expect(values.reviewMode == .sensitive)
+        #expect(values.speculation)
+        #expect(values.liveStream)
+        #expect(values.ambientOffers == false)
+        #expect(values.answerCardStyle == AnswerCardStyle.preset(.dark))
+    }
+
+    @Test func thereIsNoNeverReviewMode() {
+        #expect(LiveReviewMode.allCases.map(\.rawValue) == ["sensitive", "everything"])
+    }
+
+    @Test func settingsRoundTripThroughUserDefaults() throws {
+        let suite = "zeus.live.settings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var values = LiveSettingsValues()
+        values.cursorSpeed = .watch
+        values.startIn = .text
+        values.earconsOn = false
+        values.earconVolumePercent = 80
+        values.reviewMode = .everything
+        values.speculation = false
+        values.liveStream = false
+        values.ambientOffers = true
+        values.answerCardStyle = AnswerCardStyle.preset(.highContrast)
+        LiveSettingsStore.save(values, to: defaults)
+        #expect(LiveSettingsStore.load(from: defaults) == values)
+    }
+
+    @Test func garbageStoredValuesFallBackToTheDefaults() throws {
+        let suite = "zeus.live.settings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("warp", forKey: LiveSettingsStore.Key.cursorSpeed)
+        defaults.set("never", forKey: LiveSettingsStore.Key.reviewMode)
+        defaults.set(Data([1, 2, 3]), forKey: LiveSettingsStore.Key.answerCardStyle)
+        defaults.set(900, forKey: LiveSettingsStore.Key.earconVolume)
+        let values = LiveSettingsStore.load(from: defaults)
+        #expect(values.cursorSpeed == .standard)
+        #expect(values.reviewMode == .sensitive)
+        #expect(values.answerCardStyle == AnswerCardStyle.preset(.dark))
+        #expect(values.earconVolumePercent == 100)
+    }
+
+    // MARK: Shortcut
+
+    @Test func theDefaultIsControlOptionSpaceWhenFree() {
+        #expect(LiveShortcut.pick(taken: []) == LiveShortcut.candidates[0])
+        #expect(LiveShortcut.candidates[0].keyCode == 49)
+        #expect(LiveShortcut.candidates[0].title == "Control-Option-Space")
+    }
+
+    @Test func aTakenShortcutMovesTheDefaultToTheNextFreeCandidate() {
+        let space = Shortcut(keyCode: 49, modifiers: [.control, .option])
+        let picked = LiveShortcut.pick(taken: [space])
+        #expect(picked.keyCode != 49)
+        #expect(picked.control && picked.option)
+        let second = Shortcut(keyCode: picked.keyCode, modifiers: [.control, .option])
+        let third = LiveShortcut.pick(taken: [space, second])
+        #expect(third != picked && third.keyCode != 49)
+    }
+
+    @Test func everyCandidateUsesControlAndOptionAndIsDistinct() {
+        #expect(Set(LiveShortcut.candidates.map(\.keyCode)).count == LiveShortcut.candidates.count)
+        #expect(LiveShortcut.candidates.allSatisfy { $0.control && $0.option })
+    }
+
+    // MARK: Spoken commands
+
+    @Test func stopListeningAndStopEndTheSession() {
+        #expect(LiveVoicePhrases.command(for: "Stop listening.") == .stop)
+        #expect(LiveVoicePhrases.command(for: "stop") == .stop)
+        #expect(LiveVoicePhrases.command(for: "  STOP LISTENING!  ") == .stop)
+    }
+
+    @Test func continueAndGoOnResumeAndUndoThatUndoes() {
+        #expect(LiveVoicePhrases.command(for: "continue") == .resume)
+        #expect(LiveVoicePhrases.command(for: "Go on.") == .resume)
+        #expect(LiveVoicePhrases.command(for: "undo that") == .undo)
+    }
+
+    @Test func aPhraseInsideALongerUtteranceIsNotACommand() {
+        #expect(LiveVoicePhrases.command(for: "please stop listening to that podcast and open Notes") == nil)
+        #expect(LiveVoicePhrases.command(for: "continue the list from item four") == nil)
+        #expect(LiveVoicePhrases.command(for: "") == nil)
+    }
+
+    // MARK: Status reading (today's engine reports status text)
+
+    @Test func theTakeoverStatusIsATakeover() {
+        let reading = LiveStatusInterpreter.read("Paused · You took control.")
+        #expect(reading.event == .takeover)
+    }
+
+    @Test func otherPausesAreFailuresAndStopsAreIgnored() {
+        #expect(LiveStatusInterpreter.read("Paused · The target changed. Ask again.").event == .runFailed)
+        #expect(LiveStatusInterpreter.read("Stopped.").event == nil)
+        #expect(LiveStatusInterpreter.read("Cancelled.").event == nil)
+    }
+
+    @Test func lookingAndThinkingPrepareAndDoneFinishes() {
+        #expect(LiveStatusInterpreter.read("Looking...").event == .stablePartial)
+        #expect(LiveStatusInterpreter.read("Thinking...").event == .stablePartial)
+        #expect(LiveStatusInterpreter.read("Done").event == .postconditionsPassed)
+        #expect(LiveStatusInterpreter.read("Marked on screen.").event == .postconditionsPassed)
+    }
+
+    @Test func everyActionVerbBecomesAStepChipAndACommit() {
+        for kind in DesktopActionKind.allCases {
+            let reading = LiveStatusInterpreter.read(kind.statusVerb)
+            #expect(reading.event == .commit, "\(kind)")
+            #expect(reading.chipTitle == kind.statusVerb.replacingOccurrences(of: "...", with: ""))
+        }
+    }
+
+    @Test func aStepChipReadsStepNOfMWhenTheTotalIsKnown() {
+        #expect(LiveStepChip(index: 2, total: 4, title: "Rename file").text == "2 of 4 Rename file")
+        #expect(LiveStepChip(index: 2, total: nil, title: "Clicking").text == "Step 2 Clicking")
+    }
+}
