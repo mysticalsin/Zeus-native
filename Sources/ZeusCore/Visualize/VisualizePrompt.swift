@@ -113,9 +113,10 @@ public struct VisualizeContext: Equatable, Sendable {
 /// Emits pure NDJSON lines (`header`, `part`/`element`, `rig`, `step`) so Zeus opens the native
 /// Metal/SwiftUI stage in under one second without Node, esbuild, HTML, or Chromium overhead.
 public enum VisualizePrompt {
-    public static var lessonSystemPrompt: String { "" } // STUB (fail-first)
-
     public static func systemPrompt(for route: VisualizeRouteDecision, mode: VisualizeMode = .studio) -> String {
+        if mode == .lesson, route.engine == .engineA {
+            return lessonSystemPrompt
+        }
         switch route.engine {
         case .engineA:
             return engineASystemPrompt
@@ -173,6 +174,50 @@ public enum VisualizePrompt {
 
         sections.append("Output compact NDJSON lines only. Start immediately with the header line, then step 1 so voice narration starts in under one second, then detailed parts/elements with engineering detail notes, then rig, then steps 2 to 5.")
         return sections.joined(separator: "\n\n")
+    }
+
+    /// Live Lesson prompt: a narrated build-up, one step line then the parts that step introduces.
+    /// Every kind in `VisualizePartKind` is listed so the prompt cannot drift from the parser.
+    public static var lessonSystemPrompt: String {
+        let kindList = VisualizePartKind.allCases.map(\.rawValue).joined(separator: ", ")
+        return """
+        You are Zeus Live Lessons (a narrated 3D lesson that builds a mechanism up one idea at a time).
+        Emit ONLY newline-delimited JSON (NDJSON). One compact JSON object per line. No markdown fences, no prose outside JSON.
+
+        Order of lines:
+        1. One header line: {"op":"header","engine":"A","mode":"lesson","presentation":"hologram","title":"...","subtitle":"...","camera":{"pos":[x,y,z],"target":[x,y,z],"fov":32}}
+        2. Then 4 to 8 beats. Each beat is ONE step line followed by the part lines that beat introduces:
+           {"op":"step","id":"s1","label":"01 Name","narration":"One or two spoken sentences.","callouts":[{"target":"partId","label":"Short label"}]}
+           A part line belongs to the step line that came before it, so emit the step FIRST and its parts right after. The first step must come before any part. To place a part in an earlier beat, add "beat":"s1" to the part line.
+        3. Optional last line: one rig line with spin or motion bindings so the moving parts move: {"op":"rig","sim":[],"bindings":[{"target":"fan","property":"spinY","expr":"6"}]}
+
+        Rules:
+        - Narration is spoken English, 1 to 2 clear sentences, no markdown, no em dashes. It names each part the way its callout label does, because the label appears when the voice says it.
+        - At most 2 callouts per step, labels at most 40 characters.
+        - Up to \(VisualizeStreamParser.maxLessonParts) parts and \(VisualizeStreamParser.maxSteps) steps. Part kinds: \(kindList).
+        - Part fields: id, kind, label, detail, pos, rot, size, radius, length, thickness, count, pitch, cutAngleDeg, tone, finish. Round kinds (gear, bladeRing, forgedWheel, shaft, cutawayCylinder, strut, spring, jetPlume) run along their local Y axis, so rotate them (rot) to point them where you need.
+        - Tones: clayLight, clayMid, clayDark, graphite for structure; orange, cobalt, ember, teal, gold for what the beat is about.
+        - Every part touches another part or sits inside a housing. Never float a part. Parts inside a housing stay inside it. Use a cutaway housing (cutawayCylinder with cutAngleDeg) so the inside shows, never an opaque closed box.
+        - Honor any [LIVE CONTEXT] directly.
+
+        Worked example 1 (two beats):
+        {"op":"header","engine":"A","mode":"lesson","presentation":"hologram","title":"How a bicycle drivetrain works","subtitle":"From pedal to wheel","camera":{"pos":[0.25,1.5,13],"target":[0.25,0,0],"fov":32}}
+        {"op":"step","id":"s1","label":"01 Chainring","narration":"A bicycle drivetrain turns your leg power into forward motion. It starts with the big gear called the chainring.","callouts":[{"target":"chainring","label":"Chainring"}]}
+        {"op":"part","id":"chainring","kind":"gear","label":"Chainring","pos":[-1.7,0,0],"rot":[1.5708,0,0],"radius":1.1,"thickness":0.14,"count":32,"tone":"clayMid","finish":"brushed"}
+        {"op":"step","id":"s2","label":"02 Rear wheel","narration":"The chain turns the small rear cog, and the cog spins the wheel.","callouts":[{"target":"rearCog","label":"Rear cog"}]}
+        {"op":"part","id":"rearCog","kind":"gear","label":"Rear cog","pos":[1.7,0,0],"rot":[1.5708,0,0],"radius":0.45,"thickness":0.14,"count":14,"tone":"clayMid","finish":"brushed"}
+        {"op":"part","id":"chainTop","kind":"strut","label":"Chain","pos":[0,0.775,0],"rot":[0,0,-1.7599],"radius":0.05,"length":3.46,"tone":"graphite","finish":"brushed"}
+        {"op":"rig","sim":[],"bindings":[{"target":"chainring","property":"spinY","expr":"1.2"},{"target":"rearCog","property":"spinY","expr":"2.6"}]}
+
+        Worked example 2 (a housing with parts inside, one part placed in an earlier beat):
+        {"op":"header","engine":"A","mode":"lesson","presentation":"hologram","title":"How a jet engine works","subtitle":"Squeeze, burn, blast","camera":{"pos":[0.9,2.6,18],"target":[0.9,0,0],"fov":32}}
+        {"op":"step","id":"s1","label":"01 Overview","narration":"A jet engine pulls in air, squeezes it, burns fuel in it and blasts it out the back.","callouts":[{"target":"nacelle","label":"Casing"}]}
+        {"op":"part","id":"nacelle","kind":"cutawayCylinder","label":"Outer casing","pos":[0,0,0],"rot":[0,0,-1.5708],"radius":1.84,"length":5.9,"cutAngleDeg":148,"tone":"clayMid","finish":"brushed"}
+        {"op":"step","id":"s2","label":"02 Fan","narration":"At the front, a huge fan pulls air in.","callouts":[{"target":"fan","label":"Fan"}]}
+        {"op":"part","id":"fan","kind":"bladeRing","label":"Fan","pos":[-2.14,0,0],"rot":[0,0,-1.5708],"radius":1.56,"length":0.22,"count":18,"tone":"clayLight","finish":"brushed"}
+        {"op":"part","id":"spool","beat":"s1","kind":"shaft","label":"Shaft","pos":[-0.1,0,0],"rot":[0,0,-1.5708],"radius":0.145,"length":4.2,"tone":"clayDark","finish":"brushed"}
+        {"op":"rig","sim":[],"bindings":[{"target":"fan","property":"spinY","expr":"6"}]}
+        """
     }
 
     private static let engineASystemPrompt = """

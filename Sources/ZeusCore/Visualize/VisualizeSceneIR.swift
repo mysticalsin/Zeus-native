@@ -218,14 +218,28 @@ public struct VisualizeTelemetrySpec: Codable, Equatable, Sendable, Identifiable
     }
 }
 
+/// What a stream is for: the interactive Studio stage or a narrated Live Lesson.
 public enum VisualizeMode: String, Codable, Equatable, Sendable {
     case studio
     case lesson
+
+    public static func parse(_ raw: String?) -> VisualizeMode {
+        raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "lesson" ? .lesson : .studio
+    }
 }
 
+/// Where the scene is shown: the borderless hologram panel or the regular Studio stage.
 public enum VisualizePresentation: String, Codable, Equatable, Sendable {
     case hologram
     case studio
+
+    public static func parse(_ raw: String?) -> VisualizePresentation? {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "hologram": .hologram
+        case "studio": .studio
+        default: nil
+        }
+    }
 }
 
 public struct VisualizeHeader: Codable, Equatable, Sendable {
@@ -238,8 +252,8 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
     public var defaultVariant: String?
     public var controls: [VisualizeControl]
     public var telemetry: [VisualizeTelemetrySpec]
-    public var mode: VisualizeMode = .studio
-    public var presentation: VisualizePresentation = .studio
+    public var mode: VisualizeMode
+    public var presentation: VisualizePresentation
 
     public init(
         engine: VisualizeEngineKind,
@@ -254,8 +268,6 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
         mode: VisualizeMode = .studio,
         presentation: VisualizePresentation? = nil
     ) {
-        self.mode = mode
-        self.presentation = presentation ?? .studio
         self.engine = engine
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.subtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -265,12 +277,14 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
         self.defaultVariant = defaultVariant ?? variants.first?.id
         self.controls = Array(controls.prefix(VisualizeStreamParser.maxControls))
         self.telemetry = Array(telemetry.prefix(VisualizeStreamParser.maxTelemetry))
+        self.mode = mode
+        // A lesson defaults to the hologram panel (decision U2); Studio streams stay on the stage.
+        self.presentation = presentation ?? (mode == .lesson ? .hologram : .studio)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case engine, title, subtitle, theme, camera, variants, defaultVariant, controls, telemetry
+        case engine, title, subtitle, theme, camera, variants, defaultVariant, controls, telemetry, mode, presentation
     }
-    // STUB (fail-first): mode and presentation are not decoded yet.
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -285,6 +299,8 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
         let defaultVariant = try? c.decodeIfPresent(String.self, forKey: .defaultVariant)
         let controls = (try? c.decodeIfPresent([VisualizeControl].self, forKey: .controls)) ?? []
         let telemetry = (try? c.decodeIfPresent([VisualizeTelemetrySpec].self, forKey: .telemetry)) ?? []
+        let mode = VisualizeMode.parse(try? c.decodeIfPresent(String.self, forKey: .mode))
+        let presentation = VisualizePresentation.parse(try? c.decodeIfPresent(String.self, forKey: .presentation))
         self.init(
             engine: engine,
             title: title,
@@ -294,7 +310,9 @@ public struct VisualizeHeader: Codable, Equatable, Sendable {
             variants: variants,
             defaultVariant: defaultVariant,
             controls: controls,
-            telemetry: telemetry
+            telemetry: telemetry,
+            mode: mode,
+            presentation: presentation
         )
     }
 }
@@ -1148,11 +1166,9 @@ public struct VisualizeScene: Codable, Equatable, Sendable {
     public var elements: [VisualizeElementSpec]
     public var rig: VisualizeRigSpec
     public var steps: [VisualizeStepSpec]
+    /// Lesson streams only: the beat (index into `steps`) at which each part is revealed.
+    /// Empty for Studio streams. A part missing from the map is visible from the start.
     public var revealStepByPart: [String: Int] = [:]
-
-    private enum CodingKeys: String, CodingKey {
-        case header, parts, elements, rig, steps
-    }
 
     public init(
         header: VisualizeHeader,
@@ -1162,12 +1178,16 @@ public struct VisualizeScene: Codable, Equatable, Sendable {
         steps: [VisualizeStepSpec] = [],
         revealStepByPart: [String: Int] = [:]
     ) {
-        self.revealStepByPart = revealStepByPart
         self.header = header
-        self.parts = Array(parts.prefix(VisualizeStreamParser.maxParts))
+        self.parts = Array(parts.prefix(VisualizeStreamParser.maxParts(for: header.mode)))
         self.elements = Array(elements.prefix(VisualizeStreamParser.maxElements))
         self.rig = rig
         self.steps = Array(steps.prefix(VisualizeStreamParser.maxSteps))
+        self.revealStepByPart = revealStepByPart
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case header, parts, elements, rig, steps
     }
 
     public var isRenderable: Bool {
@@ -1235,6 +1255,7 @@ public enum VisualizeStreamEvent: Equatable, Sendable {
 
 public struct VisualizeStreamParser: Sendable {
     public static let maxParts = 64
+    /// Lesson streams build richer assemblies than Studio ones.
     public static let maxLessonParts = 96
     public static let maxElements = 48
     public static let maxSteps = 10
@@ -1252,13 +1273,20 @@ public struct VisualizeStreamParser: Sendable {
     private var rig: VisualizeRigSpec = .empty
     private var steps: [VisualizeStepSpec] = []
     private var stepIDs: Set<String> = []
+    private var revealStepByPartID: [String: Int] = [:]
+    private var skippedObjects = 0
 
     public init() {}
 
-    // STUB (fail-first): lesson bookkeeping is not implemented yet.
-    public static func maxParts(for mode: VisualizeMode) -> Int { maxParts }
-    public var revealStepByPart: [String: Int] { [:] }
-    public var skippedObjectCount: Int { 0 }
+    public static func maxParts(for mode: VisualizeMode) -> Int {
+        mode == .lesson ? maxLessonParts : maxParts
+    }
+
+    /// Lesson streams: the beat at which each part is revealed (see `VisualizeScene.revealStepByPart`).
+    public var revealStepByPart: [String: Int] { revealStepByPartID }
+
+    /// JSON objects that parsed to nothing (malformed, duplicate id, or over a bound).
+    public var skippedObjectCount: Int { skippedObjects }
 
     /// Feeds an incremental text delta from the LLM stream and emits newly parsed scene events.
     /// Uses a brace-depth JSON object scanner so compact NDJSON, pretty-printed multi-line JSON,
@@ -1277,8 +1305,12 @@ public struct VisualizeStreamParser: Sendable {
         var events = extractCompleteObjects()
         let trimmed = scanBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
         scanBuffer.removeAll(keepingCapacity: false)
-        if !trimmed.isEmpty, let ev = parseObject(trimmed) {
-            events.append(ev)
+        if !trimmed.isEmpty {
+            if let ev = parseObject(trimmed) {
+                events.append(ev)
+            } else {
+                skippedObjects += 1
+            }
         }
         return events
     }
@@ -1292,7 +1324,8 @@ public struct VisualizeStreamParser: Sendable {
                 parts: parts,
                 elements: elements,
                 rig: rig,
-                steps: steps
+                steps: steps,
+                revealStepByPart: revealStepByPartID
             )
             if candidate.isRenderable {
                 return candidate
@@ -1335,6 +1368,8 @@ public struct VisualizeStreamParser: Sendable {
                             let slice = String(scanBuffer[start...idx])
                             if let ev = parseObject(slice) {
                                 events.append(ev)
+                            } else {
+                                skippedObjects += 1
                             }
                             objectStart = nil
                             consumedEnd = scanBuffer.index(after: idx)
@@ -1396,11 +1431,14 @@ public struct VisualizeStreamParser: Sendable {
             return .header(parsed)
 
         case "part", "mesh", "cad":
-            guard parts.count < Self.maxParts,
+            guard parts.count < Self.maxParts(for: header?.mode ?? .studio),
                   let parsed = try? decoder.decode(VisualizePartSpec.self, from: data),
                   !parsed.id.isEmpty else { return nil }
             if partIDs.insert(parsed.id).inserted {
                 parts.append(parsed)
+                if header?.mode == .lesson {
+                    revealStepByPartID[parsed.id] = revealStep(forPartLine: data, decoder: decoder)
+                }
                 return .part(parsed)
             }
             return nil
@@ -1450,6 +1488,21 @@ public struct VisualizeStreamParser: Sendable {
         default:
             return nil
         }
+    }
+
+    private struct BeatEnvelope: Decodable {
+        let beat: String?
+    }
+
+    /// Lesson grammar: a part belongs to the step line that came before it (lines before the first
+    /// step belong to step 0). An explicit `"beat": "<stepId>"` overrides, when that step already exists.
+    private func revealStep(forPartLine data: Data, decoder: JSONDecoder) -> Int {
+        if let explicitBeatID = (try? decoder.decode(BeatEnvelope.self, from: data))?.beat?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           let explicitIndex = steps.firstIndex(where: { $0.id == explicitBeatID }) {
+            return explicitIndex
+        }
+        return max(0, steps.count - 1)
     }
 
     private func parseMonolithicFallback(_ text: String) -> VisualizeScene? {

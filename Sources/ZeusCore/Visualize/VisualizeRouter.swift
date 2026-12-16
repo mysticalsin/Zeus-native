@@ -265,9 +265,32 @@ public enum VisualizeRouter {
         return explainCues.contains(where: { lower.hasPrefix($0) || lower.contains(" " + $0) })
     }
 
-    // STUB (fail-first)
-    public static func isLessonAsk(_ transcript: String) -> Bool { false }
-    public static func lessonPresentation(for transcript: String, preferred: VisualizePresentation? = nil) -> VisualizePresentation { .studio }
+    /// True when a request should open a narrated Live Lesson: an explicit lesson lead ("teach me how",
+    /// "give me a lesson on"), or a plain mechanism question the router sends to the 3D engine.
+    /// Explicit "visualize", "3d cutaway" and "interactive model" asks keep the interactive Studio stage.
+    public static func isLessonAsk(_ transcript: String) -> Bool {
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !prefersDesktopWhiteboard(trimmed) else { return false }
+        let lower = stripPoliteLead(trimmed)
+        let lessonLeads = [
+            "teach me ", "give me a lesson", "lesson on ", "lesson about ", "live lesson",
+            "walk me through how ", "walk me through what ",
+        ]
+        if lessonLeads.contains(where: { lower.hasPrefix($0) }) { return true }
+        guard shouldTriggerVisualize(trimmed, allowScreenConceptExplain: false), !isExplicitVisualizeAsk(trimmed) else {
+            return false
+        }
+        return route(trimmed).engine == .engineA
+    }
+
+    /// Where a lesson is shown. Hologram by default (decision U2); "in the studio" or an explicit
+    /// `preferred` setting chooses the Studio stage.
+    public static func lessonPresentation(for transcript: String, preferred: VisualizePresentation? = nil) -> VisualizePresentation {
+        let lower = transcript.lowercased()
+        if lower.contains("in the studio") || lower.contains("on the stage") { return .studio }
+        if lower.contains("hologram") { return .hologram }
+        return preferred ?? .hologram
+    }
 
     /// Unified natural-language trigger for Visualize Studio across Voice and Chat.
     /// Matches conceptual explanations ("explain how ...", "can you explain ...", "teach me ...",
