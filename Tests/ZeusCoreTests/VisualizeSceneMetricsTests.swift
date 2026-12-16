@@ -183,4 +183,13 @@ struct VisualizeHologramLayoutTests {
         #expect(Gesture.isHandledByWindow(.moveWindow))
         #expect(!Gesture.isHandledByWindow(.orbit))
     }
+
+    @Test func leftDragOnEmptySpaceMovesTheWindowAndOnTheObjectOrbits() {
+        typealias Gesture = VisualizePointerGesture
+        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, overObject: false) == .moveWindow)
+        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, overObject: true) == .orbit)
+        #expect(Gesture.action(button: .left, modifiers: [.option], overHandle: false, overObject: true) == .moveWindow)
+        #expect(Gesture.action(button: .right, modifiers: [], overHandle: false, overObject: false) == .pan)
+        #expect(Gesture.action(button: .scroll, modifiers: [], overHandle: false, overObject: false) == .zoom)
+    }
 }
