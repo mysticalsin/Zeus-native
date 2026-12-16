@@ -36,8 +36,9 @@ GROUPS = {
     "desktop-copilot": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
-             "DesktopCopilot/DesktopInputGuard.swift"),
-        tests("DesktopCopilotTests"),
+             "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
+             "DesktopCopilot/DesktopRunCounters.swift"),
+        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
