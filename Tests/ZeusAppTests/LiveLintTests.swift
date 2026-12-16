@@ -46,7 +46,7 @@ struct LiveLintTests {
     @Test func onlyTheLiveButtonBuildsAButton() throws {
         for file in try Self.swiftFiles(in: "Sources/Zeus/Live") where file.lastPathComponent != "LiveButton.swift" {
             let text = try String(contentsOf: file, encoding: .utf8)
-            #expect(!text.contains("Button("), "\(file.lastPathComponent) builds a raw Button")
+            #expect(text.range(of: #"(?<![A-Za-z])Button\("#, options: .regularExpression) == nil, "\(file.lastPathComponent) builds a raw Button")
             #expect(!text.contains("NSButton"), "\(file.lastPathComponent) builds a raw NSButton")
         }
     }

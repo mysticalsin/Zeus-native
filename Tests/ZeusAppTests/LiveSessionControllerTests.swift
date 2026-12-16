@@ -220,13 +220,13 @@ struct LiveSessionControllerTests {
             rig.controller.start(source: .menuBar)
             await rig.settle()
             stop(rig.controller)
-            #expect(rig.controller.strip.phase == nil, name)
-            #expect(rig.transport.closeCount == 1, name)
+            #expect(rig.controller.strip.phase == nil, Comment(rawValue: name))
+            #expect(rig.transport.closeCount == 1, Comment(rawValue: name))
             let kill = rig.log.index(of: "run.kill")
             let close = rig.log.index(of: "transport.close")
             #expect(kill != nil && close != nil && kill! < close!, "\(name): the kill flag precedes the close")
-            #expect(rig.earcons.played.contains(.listenStop), name)
-            #expect(rig.log.index(of: "cursor.out") != nil, name)
+            #expect(rig.earcons.played.contains(.listenStop), Comment(rawValue: name))
+            #expect(rig.log.index(of: "cursor.out") != nil, Comment(rawValue: name))
         }
     }
 

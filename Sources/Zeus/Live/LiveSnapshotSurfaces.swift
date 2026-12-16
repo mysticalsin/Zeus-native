@@ -52,9 +52,9 @@ enum LiveSnapshotSurfaces {
 
     /// A cursor visual `sinceArrivalMs` after it reached `target` (AppKit points on a 240 x 160 display).
     static func cursorVisuals(cue: LiveCursorCue, speed: LiveCursorSpeed = .standard, reduceMotion: Bool = false,
-                              sinceArrivalMs: Double = 60, hollow: Bool = false) -> LiveCursorVisuals {
+                              sinceArrivalMs: Double = 60, hollow: Bool = false,
+                              start: CGPoint = CGPoint(x: 40, y: 40)) -> LiveCursorVisuals {
         let visuals = LiveCursorVisuals()
-        let start = CGPoint(x: 40, y: 40)
         let plan = LiveCursorPlanner.plan(cue: cue, from: start, speed: speed, reduceMotion: reduceMotion)
         visuals.glide = plan.glide
         visuals.plan = plan
@@ -77,8 +77,8 @@ enum LiveSnapshotSurfaces {
             ("click", cursorVisuals(cue: .click(at: target, kind: .single), sinceArrivalMs: 100)),
             ("double-click", cursorVisuals(cue: .click(at: target, kind: .double), sinceArrivalMs: 120)),
             ("typing", cursorVisuals(cue: .typing(caret: caret, secure: false), sinceArrivalMs: 300)),
-            ("secure", cursorVisuals(cue: .typing(caret: nil, secure: true), sinceArrivalMs: 300)),
-            ("scroll", cursorVisuals(cue: .scroll(dy: 300), sinceArrivalMs: 100)),
+            ("secure", cursorVisuals(cue: .typing(caret: nil, secure: true), sinceArrivalMs: 300, start: target)),
+            ("scroll", cursorVisuals(cue: .scroll(dy: 300), sinceArrivalMs: 100, start: target)),
             ("reduce-motion", cursorVisuals(cue: .click(at: target, kind: .single), reduceMotion: true, sinceArrivalMs: 100)),
         ]
         return cases.map { name, visuals in

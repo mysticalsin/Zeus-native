@@ -82,7 +82,7 @@ struct LiveSupportTests {
     }
 
     @Test func settingsRoundTripThroughUserDefaults() throws {
-        let suite = "zeus.live.settings.\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "zeus.live.settings.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var values = LiveSettingsValues()
@@ -100,7 +100,7 @@ struct LiveSupportTests {
     }
 
     @Test func garbageStoredValuesFallBackToTheDefaults() throws {
-        let suite = "zeus.live.settings.\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "zeus.live.settings.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("warp", forKey: LiveSettingsStore.Key.cursorSpeed)

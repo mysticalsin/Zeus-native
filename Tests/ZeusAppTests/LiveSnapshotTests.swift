@@ -33,7 +33,7 @@ struct LiveSnapshotTests {
         #expect(strips.count == 7)
         #expect(Set(strips.map(\.name)).count == 7)
         for strip in strips {
-            let probe = try #require(render(strip), strip.name)
+            let probe = try #require(render(strip), Comment(rawValue: strip.name))
             #expect(probe.brightPixels(rows: 0..<probe.height, inset: 0, minimum: 0.4) > 80, "\(strip.name) draws its text")
         }
     }
@@ -58,7 +58,7 @@ struct LiveSnapshotTests {
     // MARK: Cursor
 
     private func arrowCentreLuminance(_ name: String) throws -> Double {
-        let probe = try #require(render(try surface(name)), name)
+        let probe = try #require(render(try surface(name)), Comment(rawValue: name))
         // Position (40, 40) is where the glide starts; the arrow ends at the target (120, 80) AppKit, which is y 80 from the top.
         return probe.luminance(120 + 3, 80 + 9)
     }

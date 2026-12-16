@@ -206,7 +206,7 @@ struct TilingKeyClashTests {
                 for part in body.components(separatedBy: "kVK_ANSI_").dropFirst() { letters.insert(String(part.prefix(1))) }
             }
         }
-        #expect(providers == ["AppDelegate.swift", "PrompterWindow.swift"], "\(providers.sorted())")
+        #expect(providers == ["AppDelegate.swift", "LiveSessionHub.swift", "PrompterWindow.swift"], "\(providers.sorted())")
         #expect(letters == ["Y", "N", "O", "P"], "a new fixed hot key letter: \(letters.sorted())")
         let live = TilingKeyClash.Keys.live(answerKeysOn: true).others.map(\.shortcut)
         for letter in letters {

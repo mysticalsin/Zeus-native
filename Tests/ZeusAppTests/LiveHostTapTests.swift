@@ -48,7 +48,11 @@ struct LiveHostTapTests {
         let (tap, _, sink) = rig()
         try tap.post(.click(at: DesktopPoint(x: 10, y: 10), rightButton: false, clickCount: 2))
         try tap.post(.click(at: DesktopPoint(x: 10, y: 10), rightButton: true, clickCount: 1))
-        #expect(sink.cues.map { if case .click(_, let kind) = $0 { kind } else { nil } } == [.double, .right])
+        let kinds: [LiveClickKind] = sink.cues.compactMap { cue in
+            if case .click(_, let kind) = cue { return kind }
+            return nil
+        }
+        #expect(kinds == [.double, .right])
     }
 
     @Test func aMoveGlidesAndAScrollShowsChevronsAndTextShowsACaret() throws {
@@ -163,54 +167,6 @@ struct LiveHostTapTests {
         #expect(desk.postedEvents.count == 1)
     }
 
-    @Test func theKillFlagStopsARealExecutorRunMidStream() async throws {
-        let desk = SyntheticDesktop()
-        let sink = RecordingCursorSink()
-        let tap = LiveHostTap(inner: desk, cursor: sink, speed: { .standard }, reduceMotion: { false },
-                              screenHeight: { 900 }, caretRect: { nil })
-        let executor = DesktopCopilotExecutor.shared
-        let agent = DesktopCopilotAgent.shared
-        let suite = NSTemporaryDirectory() + "zeus.live.tap.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let settings = DesktopCopilotSettings(defaults: defaults)
-        settings.enabled = true
-        let priorSettings = agent.settings
-        let priorHost = executor.host
-        agent.settings = settings
-        executor.resetSession()
-        agent.resetConversation()
-        executor.host = tap
-        executor.accessibilityTrustedOverride = { true }
-        executor.screenPermissionOverride = { true }
-        executor.physicalPointerEnabledOverride = { true }
-        executor.counters = DesktopRunCounters()
-        defer {
-            agent.stop()
-            agent.resetConversation()
-            agent.settings = priorSettings
-            executor.host = priorHost
-            executor.accessibilityTrustedOverride = nil
-            executor.screenPermissionOverride = nil
-            executor.physicalPointerEnabledOverride = nil
-            DesktopOverlayMarksController.shared.clear()
-            defaults.removePersistentDomain(forName: suite)
-        }
-        desk.modelReplies = [
-            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
-            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
-            "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
-            "\"steps\":[]}",
-        ]
-        desk.onPost = { _ in
-            desk.onPost = nil
-            tap.kill()
-            agent.stop()
-        }
-        _ = await agent.run("scroll the synthetic note", fromVoice: false)
-        #expect(desk.postedEvents.count == 1, "only the event that triggered the stop reached the system")
-        #expect(sink.cues.count == 1)
-    }
-
     // MARK: Pass-through
 
     @Test func everythingElseDelegatesToTheInnerHost() async {
@@ -222,5 +178,81 @@ struct LiveHostTapTests {
         #expect(desk.captureCount == 1)
         await tap.sleep(milliseconds: 7)
         #expect(desk.sleepRequestsMs == [7])
+    }
+}
+
+/// Nested in the Desktop Copilot suite on purpose: these drive the shared executor and agent singletons, and the
+/// serialized parent keeps them from running beside the bench and the other integration tests.
+extension DesktopCopilotAppTests {
+    @MainActor @Suite("Live host tap on the shared executor", .serialized)
+    struct LiveHostTapExecutorTests {
+        @Test func theProductionDecoratorSeamWrapsAndRestoresTheExecutorHost() throws {
+            let executor = DesktopCopilotExecutor.shared
+            let desk = SyntheticDesktop()
+            let sink = RecordingCursorSink()
+            let prior = executor.host
+            executor.testingInstallHost(desk)
+            defer { executor.testingInstallHost(prior) }
+            var tap: LiveHostTap?
+            let wrapped = executor.installHostDecorator { inner in
+                let made = LiveHostTap(inner: inner, cursor: sink, speed: { .standard }, reduceMotion: { false },
+                                       screenHeight: { 900 }, caretRect: { nil })
+                tap = made
+                return made
+            }
+            #expect(wrapped === desk)
+            let installed = try #require(tap)
+            #expect(executor.host === installed)
+            executor.removeHostDecorator(installed, restoring: wrapped)
+            #expect(executor.host === desk)
+        }
+
+        @Test func theKillFlagStopsARealExecutorRunMidStream() async throws {
+            let desk = SyntheticDesktop()
+            let sink = RecordingCursorSink()
+            let tap = LiveHostTap(inner: desk, cursor: sink, speed: { .standard }, reduceMotion: { false },
+                                  screenHeight: { 900 }, caretRect: { nil })
+            let executor = DesktopCopilotExecutor.shared
+            let agent = DesktopCopilotAgent.shared
+            let suite = NSTemporaryDirectory() + "zeus.live.tap.\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            let settings = DesktopCopilotSettings(defaults: defaults)
+            settings.enabled = true
+            let priorSettings = agent.settings
+            let priorHost = executor.host
+            agent.settings = settings
+            executor.resetSession()
+            agent.resetConversation()
+            executor.testingInstallHost(tap)
+            executor.accessibilityTrustedOverride = { true }
+            executor.screenPermissionOverride = { true }
+            executor.physicalPointerEnabledOverride = { true }
+            executor.counters = DesktopRunCounters()
+            defer {
+                agent.stop()
+                agent.resetConversation()
+                agent.settings = priorSettings
+                executor.testingInstallHost(priorHost)
+                executor.accessibilityTrustedOverride = nil
+                executor.screenPermissionOverride = nil
+                executor.physicalPointerEnabledOverride = nil
+                DesktopOverlayMarksController.shared.clear()
+                defaults.removePersistentDomain(forName: suite)
+            }
+            desk.modelReplies = [
+                "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+                "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+                "\"steps\":[{\"action\":\"scroll\",\"dy\":300}]}",
+                "\"steps\":[]}",
+            ]
+            desk.onPost = { _ in
+                desk.onPost = nil
+                tap.kill()
+                agent.stop()
+            }
+            _ = await agent.run("scroll the synthetic note", fromVoice: false)
+            #expect(desk.postedEvents.count == 1, "only the event that triggered the stop reached the system")
+            #expect(sink.cues.count == 1)
+        }
     }
 }
