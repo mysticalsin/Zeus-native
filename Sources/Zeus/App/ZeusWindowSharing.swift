@@ -2,6 +2,10 @@ import AppKit
 import ObjectiveC
 import ZeusCore
 
+/// Marker protocol for sensitive surfaces (such as the Desktop Copilot approval card, command bar,
+/// and overlay marks) that must stay excluded from screen capture even when "Show Zeus in screen shares" is on.
+protocol CaptureAlwaysExcludedPanel: AnyObject {}
+
 /// N1-N3: one place that maps policy to `NSWindow.sharingType` for every Zeus surface.
 @MainActor
 enum ZeusWindowSharing {
@@ -72,7 +76,7 @@ enum ZeusWindowSharing {
         for window in NSApp.windows + extraWindows {
             if let prompter = window as? PrompterPanel {
                 apply(to: window, visibleInShare: visible, surface: .prompterOwnHide(prompter.hiddenFromCapture), force: force)
-            } else if window is GuidancePanel {
+            } else if window is GuidancePanel || window is any CaptureAlwaysExcludedPanel {
                 apply(to: window, visibleInShare: false, surface: .zeusStandard, force: force)
             } else {
                 apply(to: window, visibleInShare: visible, surface: .zeusStandard, force: force)

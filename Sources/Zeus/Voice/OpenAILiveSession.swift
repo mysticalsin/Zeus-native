@@ -64,6 +64,9 @@ final class OpenAILiveSession: @unchecked Sendable {
         outputMode: OpenAILiveProtocol.OutputMode = .nativeAudio,
         turnDetection: OpenAILiveProtocol.TurnDetection = .semanticVAD,
         instructions: String? = nil,
+        tools: [[String: Any]]? = nil,
+        reasoningEffort: String? = nil,
+        silenceDurationMs: Int? = nil,
         baseURL: String? = nil,
         callbacks: Callbacks
     ) -> Bool {
@@ -93,7 +96,10 @@ final class OpenAILiveSession: @unchecked Sendable {
             voice: voice,
             instructions: instructions,
             outputMode: outputMode,
-            turnDetection: turnDetection
+            turnDetection: turnDetection,
+            tools: tools,
+            reasoningEffort: reasoningEffort,
+            silenceDurationMs: silenceDurationMs
         )
         sendText(update)
         receiveLoop(for: task, generation: gen)
@@ -140,6 +146,12 @@ final class OpenAILiveSession: @unchecked Sendable {
 
     func sendToolOutput(callID: String, output: String) {
         for payload in OpenAILiveProtocol.toolOutputEvents(callID: callID, output: output) {
+            sendText(payload)
+        }
+    }
+
+    func sendToolOutputWithImage(callID: String, output: String, jpeg: Data?, label: String? = nil, itemID: String? = nil) {
+        for payload in OpenAILiveProtocol.toolOutputWithImageEvents(callID: callID, output: output, jpeg: jpeg, label: label, itemID: itemID) {
             sendText(payload)
         }
     }
@@ -265,6 +277,11 @@ final class OpenAILiveController {
     @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var syntheticSilentSession = false
     @ObservationIgnored private var screenShareTask: Task<Void, Never>?
+    @ObservationIgnored private var liveToolTask: Task<Void, Never>?
+    @ObservationIgnored private var liveToolGeneration: UInt64 = 0
+    @ObservationIgnored private var liveToolTasks: [UInt64: Task<Void, Never>] = [:]
+    @ObservationIgnored private var lastScreenItemID: String?
+    @ObservationIgnored private var screenFrameSequence: UInt64 = 0
 
     init() {}
 
@@ -317,6 +334,8 @@ final class OpenAILiveController {
         outputTranscript = LiveTranscriptAssembly()
         syntheticSilentSession = false
         sentenceChunker = SentenceChunker()
+        lastScreenItemID = nil
+        screenFrameSequence = 0
 
         if withMicrophone {
             let input = SpeechInput()
@@ -370,20 +389,30 @@ final class OpenAILiveController {
         // Never transmit the Assistant OpenAI key to a custom third-party TTS baseURL.
         let customBase = resolvedKey.fromVoiceSlot ? settings.openAIBaseURL : nil
         let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
+        let copilotSettings = DesktopCopilotSettings.shared
+        let attachDesktopTools = copilotSettings.enableLiveDesktopTools && canSeeScreen
         let effectiveInstructions: String
         if let systemInstruction {
             effectiveInstructions = systemInstruction
+        } else if attachDesktopTools {
+            effectiveInstructions = ZeusPrompt.system + "\n\n" + DesktopCopilotPrompt.liveStreamInstructions(
+                languageRule: copilotSettings.languageRule,
+                customPreferences: copilotSettings.customInstructions
+            )
         } else {
             effectiveInstructions = canSeeScreen
                 ? ZeusPrompt.system
                 : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
         }
+        let effort: String? = (attachDesktopTools && (chosenModel == .realtime21 || chosenModel == .realtime21Mini)) ? "low" : nil
         let started = liveSession.connect(
             apiKey: resolvedKey.key,
             model: chosenModel,
             voice: chosenVoice,
             outputMode: chosenMode,
             instructions: effectiveInstructions,
+            tools: attachDesktopTools ? [DesktopCopilotToolSchema.openAIRealtimeTool()] : nil,
+            reasoningEffort: effort,
             baseURL: customBase,
             callbacks: callbacks
         )
@@ -405,12 +434,21 @@ final class OpenAILiveController {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
         guard isRunning else { return .failure(ZeusMessageError("OpenAI Live is not running. Start it first.")) }
+        lastInputTranscript = clean
         suppressOutputUntilNextResponse = false
         outputTranscript.beginUtterance()
         lastOutputTranscript = ""
         sentenceChunker = SentenceChunker()
         liveSession.sendTextTurn(clean)
         return .success("Sent to OpenAI Live.")
+    }
+
+    func sendTextWithImage(_ text: String, jpeg: Data) -> Result<String, ZeusMessageError> {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
+        guard isRunning else { return .failure(ZeusMessageError("OpenAI Live is not running. Start it first.")) }
+        replaceScreenFrame(jpeg: jpeg, label: "primary display", generation: controllerGeneration)
+        return sendText(clean)
     }
 
     func stop(releaseLease: Bool = true) {
@@ -422,12 +460,24 @@ final class OpenAILiveController {
         syntheticSilentSession = false
         responseInFlight = false
         suppressOutputUntilNextResponse = false
+        lastScreenItemID = nil
         inputTranscript = LiveTranscriptAssembly()
         outputTranscript = LiveTranscriptAssembly()
         liveSession.disconnect()
         teardownIO()
         state = .idle
         statusMessage = "Idle"
+    }
+
+    private func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
+        guard !jpeg.isEmpty else { return }
+        screenFrameSequence &+= 1
+        let itemID = "zeus_screen_\(gen)_\(screenFrameSequence)"
+        if let priorID = lastScreenItemID {
+            liveSession.deleteItem(itemID: priorID)
+        }
+        liveSession.sendImageFrame(jpeg: jpeg, label: label, itemID: itemID)
+        lastScreenItemID = itemID
     }
 
     /// Streams periodic cursor-display JPEG frames while OpenAI Live is active and screen sight is permitted.
@@ -439,8 +489,6 @@ final class OpenAILiveController {
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
         screenShareTask = Task { @MainActor [weak self] in
             var lastHash: Int?
-            var lastItemID: String?
-            var sequence: UInt64 = 0
             while !Task.isCancelled {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
@@ -451,16 +499,10 @@ final class OpenAILiveController {
                     let hash = shot.jpegData.hashValue
                     if hash != lastHash {
                         lastHash = hash
-                        sequence &+= 1
-                        let itemID = "zeus_screen_\(gen)_\(sequence)"
-                        if let priorID = lastItemID {
-                            self.liveSession.deleteItem(itemID: priorID)
-                        }
-                        self.liveSession.sendImageFrame(jpeg: shot.jpegData, label: shot.label, itemID: itemID)
-                        lastItemID = itemID
+                        self.replaceScreenFrame(jpeg: shot.jpegData, label: shot.label, generation: gen)
                     }
                 }
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .milliseconds(1500))
             }
         }
     }
@@ -541,8 +583,50 @@ final class OpenAILiveController {
             if activeOutputMode == .kokoro, let tail = sentenceChunker.flush() {
                 enqueueKokoroSentence(tail, generation: gen)
             }
-        case .toolCall:
-            break
+        case .toolCall(let callID, let name, let argsJSON):
+            guard !syntheticSilentSession else { return }
+            let transcript = lastInputTranscript
+            let previous = liveToolTask
+            liveToolGeneration &+= 1
+            let toolGen = liveToolGeneration
+            let task = Task { @MainActor [weak self] in
+                defer {
+                    if let self {
+                        self.liveToolTasks.removeValue(forKey: toolGen)
+                        if self.liveToolGeneration == toolGen {
+                            self.liveToolTask = nil
+                        }
+                    }
+                }
+                _ = await previous?.value
+                guard !Task.isCancelled, let self, self.controllerGeneration == gen, self.state == .live else { return }
+                let result = await DesktopCopilotAgent.shared.handleLiveToolCall(
+                    callID: callID,
+                    name: name,
+                    argsJSON: argsJSON,
+                    activeTranscript: transcript
+                )
+                guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live else { return }
+                var nextItemID: String?
+                if let jpeg = result.freshJPEG, !jpeg.isEmpty {
+                    self.screenFrameSequence &+= 1
+                    let itemID = "zeus_screen_\(gen)_\(self.screenFrameSequence)"
+                    if let priorID = self.lastScreenItemID {
+                        self.liveSession.deleteItem(itemID: priorID)
+                    }
+                    self.lastScreenItemID = itemID
+                    nextItemID = itemID
+                }
+                self.liveSession.sendToolOutputWithImage(
+                    callID: callID,
+                    output: result.output,
+                    jpeg: result.freshJPEG,
+                    label: "updated screen",
+                    itemID: nextItemID
+                )
+            }
+            liveToolTask = task
+            liveToolTasks[toolGen] = task
         case .notice(let note):
             statusMessage = note
         case .error(let message):
@@ -649,8 +733,18 @@ final class OpenAILiveController {
     }
 
     private func teardownIO() {
+        let hadLiveTools = !liveToolTasks.isEmpty || liveToolTask != nil
+        liveToolGeneration &+= 1
+        for task in liveToolTasks.values { task.cancel() }
+        liveToolTasks.removeAll()
+        liveToolTask?.cancel()
+        liveToolTask = nil
+        if hadLiveTools {
+            DesktopCopilotExecutor.shared.cancel()
+        }
         screenShareTask?.cancel()
         screenShareTask = nil
+        lastScreenItemID = nil
         speechInput?.cancel()
         speechInput = nil
         flushPlayback(resumePlayer: false)

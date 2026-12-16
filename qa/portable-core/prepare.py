@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "desktop-copilot": (
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
+             "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
+             "DesktopCopilot/DesktopInputGuard.swift"),
+        tests("DesktopCopilotTests"),
+    ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
              "Visualize/VisualizeExpr.swift", "Visualize/VisualizeSceneIR.swift",

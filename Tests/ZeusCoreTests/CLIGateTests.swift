@@ -54,6 +54,12 @@ struct CLIGateTests {
         #expect(CLIGate.startsCapture(op: .debug, debugSubcommand: "record"))
         #expect(!CLIGate.startsCapture(op: .debug, debugSubcommand: "screenshot"))
         #expect(!CLIGate.startsCapture(op: .ask, debugSubcommand: ""))
+        #expect(CLIGate.startsCapture(op: .desktop, debugSubcommand: "click save"))
+        #expect(!CLIGate.startsCapture(op: .desktop, debugSubcommand: "status"))
+        #expect(!CLIGate.startsCapture(op: .desktop, debugSubcommand: "stop"))
+        #expect(!CLIGate.startsCapture(op: .desktop, debugSubcommand: "bar"))
+        #expect(!CLIGate.isSensitive(op: .desktop, debugSubcommand: "status", argument: ""))
+        #expect(CLIGate.isSensitive(op: .desktop, debugSubcommand: "scroll", argument: "down"))
     }
 
     // MARK: Who may use it

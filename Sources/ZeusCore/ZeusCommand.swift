@@ -4,7 +4,7 @@ import Foundation
 /// that `zeus-hook` uses. `kind` tells it apart from agent hook events.
 public struct ZeusCommand: Codable, Equatable, Sendable {
     public enum Op: String, Codable, Sendable, CaseIterable {
-        case ask, listen, say, stop, status, tasks, cancel, todo, browse, code, research, term, voice, stt, utility, settings, debug
+        case ask, listen, say, stop, status, tasks, cancel, todo, browse, desktop, code, research, term, voice, stt, utility, settings, debug
     }
 
     public static let kindValue = "zeus.command"
@@ -127,6 +127,8 @@ public enum ZeusCLI {
       zeus browse "<goal>" [--separate] [--mode ask|act|dev] [--plan] [--continue] [--workflow <name>] [--save-workflow <name>]
                                            work through a website on its own in your Chrome, step by step
                                            (--separate: in the separate browser-use browser instead)
+      zeus desktop "<cmd|goal>|status|stop|bar"
+                                           control your Mac desktop locally or via vision/live model with review guards
       zeus code "<task>" [--in <project>] [--tool gemini]  start a coding agent in a terminal, in that project
       zeus research "<question>" [--deep]  search the web, speak a short answer, save the full report
       zeus term [<project>]                open a terminal (in that project)
@@ -262,6 +264,10 @@ public enum ZeusCLI {
             if text.isEmpty && !browseContinue && browseWorkflow == nil {
                 throw ZeusCLIError.usage("browse needs a goal, --continue, or --workflow <name>, e.g. zeus browse \"find the cheapest USB-C cable on amazon.fr\"")
             }
+        case .desktop:
+            if text.isEmpty {
+                throw ZeusCLIError.usage("desktop needs a command, goal, status, stop, or bar (e.g. zeus desktop \"scroll down\")")
+            }
         case .code:
             if text.isEmpty { throw ZeusCLIError.usage("code needs a task, e.g. zeus code \"fix the failing tests\" --in zeus") }
             if let tool, CodingTool.named(tool) == nil {
@@ -315,6 +321,7 @@ public enum ZeusCLI {
         case .ask: deep ? 300 : 150
         // Up to 25 steps, each a short brain call, plus time for Tony to approve risky steps.
         case .browse: 1_200
+        case .desktop: 600
         case .listen: (seconds ?? 6) + 150
         case .stt: rest.first?.lowercased() == "download" ? 600 : (seconds ?? 6) + 120
         case .voice: 90

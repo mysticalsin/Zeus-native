@@ -860,3 +860,43 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Opensky: native Desktop Copilot (MIT)
+
+Zeus's native Desktop Copilot (`Sources/ZeusCore/DesktopCopilot/` and `Sources/Zeus/DesktopCopilot/`)
+is adapted from Opensky, https://github.com/saadkamal/opensky, commit
+bb309e427fb181ef31642b93a1b696409ea769cf, MIT License.
+
+Adapted into native Swift 6.2 / SwiftUI / AppKit / Accessibility / Vision / AVFoundation: the 14-action
+desktop batch schema and validator, allowlisted app/folder catalog, offline 67-locale phrasebook and
+15-second scroll repeat session, foreground Accessibility control map with secret redaction and one-shot
+direct `AXPress`, visual target-patch comparison and capture-excluded review card, pointer and controller
+drift takeover monitoring, early pause-overlap VAD math, meta-conversation follow-up router, Vision OCR
+exact-line pointing refinement, anchor-preserving floating command bar, and multi-provider vision/live
+tool loop.
+
+Not taken: Electron, Node.js, Windows/Linux helper executables, bundled whisper-cli/ffmpeg binaries,
+renderer HTML/CSS/JS bundles, and custom Electron IPC bridges.
+
+MIT License
+
+Copyright (c) 2026 Saad Kamal and Opensky contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+

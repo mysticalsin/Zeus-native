@@ -242,17 +242,25 @@ public enum OpenAILiveProtocol {
     }
 
     /// GA `session.update` event configuring 24 kHz PCM16 audio, VAD, input transcription,
-    /// and either native OpenAI Realtime audio output or text-only output for local Kokoro synthesis.
+    /// optional function tools, and either native OpenAI Realtime audio output or text-only output.
     public static func sessionUpdateJSON(
         voice: String = defaultVoice,
         instructions: String? = nil,
         outputMode: OutputMode = .nativeAudio,
         turnDetection: TurnDetection = .semanticVAD,
-        transcriptionModel: String? = defaultTranscriptionModel
+        transcriptionModel: String? = defaultTranscriptionModel,
+        tools: [[String: Any]]? = nil,
+        reasoningEffort: String? = nil,
+        silenceDurationMs: Int? = nil
     ) -> String {
+        var vadConfig: [String: Any] = ["type": turnDetection.rawValue]
+        if turnDetection == .serverVAD, let silenceDurationMs, silenceDurationMs > 0 {
+            vadConfig["silence_duration_ms"] = silenceDurationMs
+            vadConfig["prefix_padding_ms"] = 300
+        }
         var inputAudio: [String: Any] = [
             "format": ["type": "audio/pcm", "rate": 24_000],
-            "turn_detection": ["type": turnDetection.rawValue],
+            "turn_detection": vadConfig,
         ]
         if let transcriptionModel = transcriptionModel?.trimmingCharacters(in: .whitespacesAndNewlines),
            !transcriptionModel.isEmpty {
@@ -275,6 +283,12 @@ public enum OpenAILiveProtocol {
         if let instructions = instructions?.trimmingCharacters(in: .whitespacesAndNewlines),
            !instructions.isEmpty {
             session["instructions"] = instructions
+        }
+        if let tools, !tools.isEmpty {
+            session["tools"] = tools
+        }
+        if let reasoningEffort, !reasoningEffort.isEmpty {
+            session["reasoning"] = ["effort": reasoningEffort]
         }
         return encodeJSON([
             "type": "session.update",
@@ -357,6 +371,31 @@ public enum OpenAILiveProtocol {
         ])
         let responseCreate = encodeJSON(["type": "response.create"])
         return [itemCreate, responseCreate]
+    }
+
+    /// Returns a completed tool result followed by a fresh post-action screenshot before requesting the next response.
+    public static func toolOutputWithImageEvents(
+        callID: String,
+        output: String,
+        jpeg: Data?,
+        label: String? = nil,
+        itemID: String? = nil
+    ) -> [String] {
+        var events: [String] = [
+            encodeJSON([
+                "type": "conversation.item.create",
+                "item": [
+                    "type": "function_call_output",
+                    "call_id": callID,
+                    "output": output,
+                ],
+            ]),
+        ]
+        if let jpeg, !jpeg.isEmpty {
+            events.append(imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID))
+        }
+        events.append(encodeJSON(["type": "response.create"]))
+        return events
     }
 
     /// Parses one OpenAI Realtime server JSON message (supports both GA and legacy beta event names).

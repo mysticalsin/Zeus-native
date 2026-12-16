@@ -202,6 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GeminiVoiceStudio.shared.stopAudio()
         OpenAILiveController.shared.stop()
         GeminiLiveController.shared.stop()
+        DesktopCopilotAgent.shared.stop()
+        DesktopCopilotBarController.shared.close()
+        DesktopOverlayMarksController.shared.clear()
+        DesktopActionReviewController.shared.cancelActive()
         KevSidecarController.shared.shutdown()
         MachineGlanceModel.shared.stopAll()
         SystemFocusNotchController.shared.stop()
@@ -444,10 +448,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Push-to-talk → Claude CLI → spoken, captioned answer + spark.
         if on(.voiceTurn) {
-            voice = VoiceTurnController(buddy: buddy, notch: notch, brain: ClaudeCLIProvider())
+            let primaryBrain = ClaudeCLIProvider()
+            voice = VoiceTurnController(buddy: buddy, notch: notch, brain: primaryBrain)
             voice.onTurnFinished = { [weak self] in self?.dismissAfterFinishedTask() }
             voice.onStuckChrome = { [weak self] in self?.dismissAfterFinishedTask() }
             commands = CommandCenter(voice: voice)
+            DesktopCopilotAgent.shared.brain = primaryBrain
+            DesktopCopilotBarController.shared.bindExecutor()
         }
         // The fast path: instant app, media, volume, to-do, timer, link and lock commands.
         if on(.voiceTurn) { FastActions.shared.topBar = topBar }
