@@ -119,9 +119,10 @@ struct TilingKeyClashTests {
             let text = try String(contentsOf: url, encoding: .utf8)
             if text.contains("RegisterEventHotKey(") { registering[url.lastPathComponent] = text }
         }
-        #expect(registering.keys.sorted() == ["ChatHotkeyMonitor.swift", "ExtraPreferences.swift", "TalkChordHotkey.swift"],
+        #expect(registering.keys.sorted() == ["ChatHotkeyMonitor.swift", "DesktopActionReviewPanel.swift", "ExtraPreferences.swift", "TalkChordHotkey.swift"],
                 "a new Carbon hot key needs its own signature: \(registering.keys.sorted())")
-        let own = ["ChatHotkeyMonitor.swift": "chat", "ExtraPreferences.swift": "center", "TalkChordHotkey.swift": "talkChord"]
+        let own = ["ChatHotkeyMonitor.swift": "chat", "ExtraPreferences.swift": "center", "TalkChordHotkey.swift": "talkChord",
+                   "DesktopActionReviewPanel.swift": "desktopReview"]
         for (file, text) in registering {
             let name = own[file] ?? "?"
             #expect(text.contains("CarbonHotkeySignature.\(name).rawValue"), "\(file) registers with the \(name) signature")
