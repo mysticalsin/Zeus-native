@@ -7,7 +7,7 @@ struct DesktopLatencyTraceTests {
     @Test func desktopStagesAreSeparateFromTheVoiceStagesAndInStepOrder() {
         #expect(VoiceStage.desktopStages.map(\.rawValue) == [
             "route_decided", "ax_snapshot", "frame_ready", "model_first_line", "model_reply", "review_shown",
-            "review_answered", "input_posted", "settle_done", "verify_done", "stop_ack",
+            "review_answered", "input_posted", "settle_done", "verify_done", "stop_requested", "stop_ack",
         ])
         #expect(VoiceStage.voiceStages.allSatisfy { !$0.isDesktop })
         #expect(VoiceStage.desktopStages.allSatisfy { $0.isDesktop })
@@ -54,6 +54,17 @@ struct DesktopLatencyTraceTests {
         #expect(!trace.hasDesktopMarks)
     }
 
+    @Test func stopMsIsTheDeltaFromTheRequestToTheAcknowledgement() {
+        var trace = VoiceLatencyTrace(turnID: "s1")
+        trace.mark(.stopRequested, atMs: 1_000, round: 0)
+        trace.mark(.stopAck, atMs: 1_045, round: 0)
+        #expect(trace.stopMs == 45)
+        #expect(trace.logDetail.contains("stop_requested=1000 stop_ack=1045 stop_ms=45"))
+        var unrequested = VoiceLatencyTrace(turnID: "s2")
+        unrequested.mark(.stopAck, atMs: 500)
+        #expect(unrequested.stopMs == nil, "an ack with no request has no delta to report")
+    }
+
     @Test func aDesktopLineCarriesMillisecondsAndCountsOnly() {
         var trace = VoiceLatencyTrace(turnID: "d1")
         trace.mark(.transcriptFinal, atMs: 120)
@@ -64,7 +75,7 @@ struct DesktopLatencyTraceTests {
         trace.mark(.verifyDone, atMs: 950, round: 1)
         trace.reason = "must not leak a control name"
         let line = trace.logDetail
-        #expect(line.contains("route_decided=130 ax_snapshot=- frame_ready=150 model_first_line=- model_reply=- review_shown=- review_answered=- input_posted=200 settle_done=- verify_done=950 stop_ack=-"))
+        #expect(line.contains("route_decided=130 ax_snapshot=- frame_ready=150 model_first_line=- model_reply=- review_shown=- review_answered=- input_posted=200 settle_done=- verify_done=950 stop_requested=- stop_ack=- stop_ms=-"))
         #expect(line.contains("rounds=2"))
         #expect(line.contains("r1_frame_ready=900"))
         #expect(line.contains("r1_verify_done=950"))

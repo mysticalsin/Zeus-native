@@ -54,4 +54,19 @@ struct SyntheticDesktopAppTests {
         #expect(desk.nowMs() - before == Double(desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs))
         #expect(desk.modelRequestCount == 1)
     }
+
+    @Test func theFirstChunkArrivesBeforeTheRestOfTheReplyIsCharged() async throws {
+        let desk = SyntheticDesktop()
+        desk.modelReplies = ["\"steps\":[]}"]
+        let provider = try #require(desk.modelProviderOverride())
+        let before = desk.nowMs()
+        var clockAtEachChunk: [Double] = []
+        for try await event in provider.send(BrainRequest(transcript: "t", systemPrompt: "s")) {
+            if case .textDelta = event { clockAtEachChunk.append(desk.nowMs() - before) }
+        }
+        #expect(clockAtEachChunk == [
+            Double(desk.delays.modelFirstLineMs),
+            Double(desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs),
+        ], "each chunk is delivered at its own simulated time, so a consumer can mark the first line early")
+    }
 }

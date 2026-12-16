@@ -47,7 +47,7 @@ struct DesktopBenchReport: Codable {
 
 enum DesktopBenchCase: String, CaseIterable {
     case localPhrasebook = "local_phrasebook"
-    case axLabel = "ax_label"
+    case axPoint = "ax_point"
     case reviewedClick = "reviewed_click"
     case typedText = "typed_text"
     case modelThreeStep = "model_three_step"
@@ -78,7 +78,7 @@ enum DesktopBench {
         var finishedLine = ""
         executor.resetSession()
         agent.resetConversation()
-        executor.host = desk
+        executor.testingInstallHost(desk)
         executor.accessibilityTrustedOverride = { true }
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
@@ -91,7 +91,7 @@ enum DesktopBench {
             agent.stop()
             agent.resetConversation()
             agent.settings = priorSettings
-            executor.host = priorHost
+            executor.testingInstallHost(priorHost)
             executor.accessibilityTrustedOverride = nil
             executor.screenPermissionOverride = nil
             executor.physicalPointerEnabledOverride = nil
@@ -119,7 +119,7 @@ enum DesktopBench {
         case .localPhrasebook:
             _ = await agent.tryLocalOrPoint("scroll down", fromVoice: false)
 
-        case .axLabel:
+        case .axPoint:
             // Today there is no local "click <label>" route: every click is reviewed and model-driven.
             // The nearest local AX route is pointing, which is what this case measures.
             _ = await agent.tryLocalOrPoint("point to the Save button", fromVoice: true)
@@ -182,6 +182,53 @@ enum DesktopBench {
             m5ModelRoundTrips: counters.modelCalls,
             logLine: finishedLine
         )
+    }
+
+    /// Collects the lines the trace writes, for tests that drive the agent without `run(_:)`.
+    final class LineBox: @unchecked Sendable { var value: [String] = [] }
+
+    /// The setup `run(_:)` does, for a test that drives the real agent itself: a synthetic desk on the executor,
+    /// the fake clock on the trace, and every finished line collected. Everything is restored afterwards.
+    static func withScopedDesk<T>(_ body: (SyntheticDesktop, LineBox) async throws -> T) async throws -> T {
+        let desk = SyntheticDesktop()
+        let executor = DesktopCopilotExecutor.shared
+        let agent = DesktopCopilotAgent.shared
+        let review = DesktopActionReviewController.shared
+        let latency = VoiceLatency.shared
+        let suiteName = NSTemporaryDirectory() + "zeus.desktop-bench.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let settings = DesktopCopilotSettings(defaults: defaults)
+        settings.enabled = true
+        let priorSettings = agent.settings
+        let priorHost = executor.host
+        let lines = LineBox()
+        agent.settings = settings
+        executor.resetSession()
+        agent.resetConversation()
+        executor.testingInstallHost(desk)
+        executor.accessibilityTrustedOverride = { true }
+        executor.screenPermissionOverride = { true }
+        executor.physicalPointerEnabledOverride = { true }
+        executor.counters = DesktopRunCounters()
+        review.approvalOverride = { _ in true }
+        let clockStartMs = desk.clockMs
+        latency.elapsedMsOverride = { Int(desk.clockMs - clockStartMs) }
+        latency.emitOverride = { lines.value.append($0) }
+        defer {
+            agent.stop()
+            agent.resetConversation()
+            agent.settings = priorSettings
+            executor.testingInstallHost(priorHost)
+            executor.accessibilityTrustedOverride = nil
+            executor.screenPermissionOverride = nil
+            executor.physicalPointerEnabledOverride = nil
+            review.approvalOverride = nil
+            latency.elapsedMsOverride = nil
+            latency.emitOverride = nil
+            DesktopOverlayMarksController.shared.clear()
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        return try await body(desk, lines)
     }
 
     /// Three reviewed-free scroll steps, then a final empty-step reply. Each string completes the JSON the
@@ -251,8 +298,8 @@ struct DesktopBenchAppTests {
         #expect(result.stageMs["input_posted"] != nil)
     }
 
-    @Test func baseline_axLabel_pointsFromOneAccessibilityReadWithNoFrame() async throws {
-        let result = try await DesktopBench.run(.axLabel)
+    @Test func baseline_axPoint_pointsFromOneAccessibilityReadWithNoFrame() async throws {
+        let result = try await DesktopBench.run(.axPoint)
         #expect(result.screenshots == 0)
         #expect(result.modelCalls == 0)
         #expect(result.hidPosts == 0)
@@ -294,8 +341,9 @@ struct DesktopBenchAppTests {
         #expect(result.rounds == 4)
         #expect(result.m2StepsWithoutScreenshotOrModelShare == 0)
         #expect(!result.m2ZeroNetworkBytes)
-        #expect(result.stageMs["model_first_line"] != nil)
-        #expect(result.stageMs["model_reply"] != nil)
+        let firstLine = try #require(result.stageMs["model_first_line"])
+        let reply = try #require(result.stageMs["model_reply"])
+        #expect(firstLine < reply, "a streamed reply has its first line before its last chunk")
         #expect(result.logLine.contains("rounds=4"))
         #expect(result.logLine.contains("r1_input_posted="))
     }
@@ -303,8 +351,152 @@ struct DesktopBenchAppTests {
     @Test func baseline_stopMidRun_postsNothingAfterTheStop() async throws {
         let result = try await DesktopBench.run(.stopMidRun)
         #expect(result.hidPosts == 1, "only the event that triggered the stop")
+        #expect(result.stageMs["stop_requested"] != nil, "the stop request has its own origin mark")
         #expect(result.stageMs["stop_ack"] != nil)
+        #expect(result.logLine.contains("stop_ms="), "the line reports the request to ack delta")
+        #expect(!result.logLine.contains("stop_ms=-"))
         #expect(result.modelCalls == 1, "no round starts after the stop")
+    }
+
+    @Test func aVoiceTurnBeganMidTypedRunKeepsItsOwnLine() async throws {
+        let latency = VoiceLatency.shared
+        var clockMs = 0
+        var lines: [String] = []
+        latency.elapsedMsOverride = { clockMs }
+        latency.emitOverride = { lines.append($0) }
+        defer {
+            latency.finish()
+            latency.elapsedMsOverride = nil
+            latency.emitOverride = nil
+        }
+        let typedTurn = latency.begin()
+        var voiceTurn = ""
+        await VoiceLatency.$scopedTurn.withValue(typedTurn) {
+            latency.mark(.routeDecided)
+            clockMs = 50
+            voiceTurn = latency.begin()
+            clockMs = 120
+            latency.mark(.transcriptFinal)
+            // The typed run is still going. Its marks and its finish belong to its own turn.
+            latency.setRound(1)
+            latency.mark(.frameReady)
+            latency.mark(.inputPosted)
+            latency.finish(turn: typedTurn)
+        }
+        #expect(typedTurn != voiceTurn)
+        #expect(lines.count == 1, "only the typed turn ended")
+        #expect(lines.first?.contains("turn=\(typedTurn)") == true)
+        #expect(lines.first?.contains("route_decided=0") == true)
+        #expect(lines.first?.contains("turn_end=50") == true)
+        #expect(lines.first?.contains("frame_ready=-") == true, "a typed mark after the handover must not land anywhere")
+
+        clockMs = 700
+        latency.mark(.firstAudio)
+        latency.finish(turn: voiceTurn)
+        #expect(lines.count == 2)
+        let voiceLine = try #require(lines.last)
+        #expect(voiceLine.contains("turn=\(voiceTurn)"))
+        #expect(voiceLine.contains("first_audio=700"))
+        #expect(voiceLine.contains("ttfa=700"))
+        #expect(!voiceLine.contains("frame_ready"), "the typed run's marks reached the voice line")
+        #expect(!voiceLine.contains("input_posted"), "the typed run's marks reached the voice line")
+    }
+
+    @Test func aTypedRunNeverFinishesAVoiceTurnThatStartedAfterIt() {
+        let latency = VoiceLatency.shared
+        var lines: [String] = []
+        latency.elapsedMsOverride = { 10 }
+        latency.emitOverride = { lines.append($0) }
+        defer {
+            latency.finish()
+            latency.elapsedMsOverride = nil
+            latency.emitOverride = nil
+        }
+        let typedTurn = latency.begin()
+        let voiceTurn = latency.begin()
+        latency.finish(turn: typedTurn)
+        #expect(latency.isActive, "a stale finish closed the newer voice turn")
+        latency.finish(turn: voiceTurn)
+        #expect(!latency.isActive)
+    }
+
+    @Test func stopMarksOnlyCountWhileADesktopRunIsActive() {
+        let latency = VoiceLatency.shared
+        var lines: [String] = []
+        latency.elapsedMsOverride = { 10 }
+        latency.emitOverride = { lines.append($0) }
+        defer {
+            latency.finish()
+            latency.elapsedMsOverride = nil
+            latency.emitOverride = nil
+        }
+        latency.begin()
+        latency.markStopRequested(desktopRunActive: false)
+        latency.markStopAcknowledged(desktopRunActive: false)
+        latency.finish()
+        #expect(lines.isEmpty, "a spoken stop with no desktop run turned a plain voice turn into a desktop line")
+
+        latency.begin()
+        latency.markStopRequested(desktopRunActive: true)
+        latency.markStopAcknowledged(desktopRunActive: true)
+        latency.finish()
+        #expect(lines.count == 1)
+        #expect(lines.first?.contains("stop_requested=10") == true)
+        #expect(lines.first?.contains("stop_ack=10") == true)
+        #expect(lines.first?.contains("stop_ms=0") == true)
+    }
+
+    @Test func theTestSeamsAreNotCompiledIntoRelease() throws {
+        let latency = try sourceLines("Sources/Zeus/Voice/VoiceLatency.swift")
+        for needle in ["var elapsedMsOverride", "var emitOverride", "if let elapsedMsOverride", "if let emitOverride"] {
+            let index = try #require(latency.firstIndex { $0.contains(needle) }, "\(needle) is gone")
+            #expect(Self.isInsideDebugBlock(latency, at: index), "\(needle) is not DEBUG-only")
+        }
+        let executor = try sourceLines("Sources/Zeus/DesktopCopilot/DesktopCopilotExecutor.swift")
+        let hostDeclaration = try #require(executor.first { $0.contains("var host: any DesktopHost") })
+        #expect(hostDeclaration.contains("private(set)"), "release code can swap the host")
+        let installer = try #require(executor.firstIndex { $0.contains("func testingInstallHost") })
+        #expect(Self.isInsideDebugBlock(executor, at: installer), "the host setter is not DEBUG-only")
+        let agent = try sourceLines("Sources/Zeus/DesktopCopilot/DesktopCopilotAgent.swift")
+        let override = try #require(agent.firstIndex { $0.contains("modelProviderOverride()") })
+        #expect(Self.isInsideDebugBlock(agent, at: override), "the scripted model hook is compiled into release")
+    }
+
+    @Test func theGuardStateCanOnlyBeChangedByTheExecutorItself() throws {
+        let executor = try sourceLines("Sources/Zeus/DesktopCopilot/DesktopCopilotExecutor.swift")
+        let declaration = try #require(executor.first { $0.contains("var guardState = DesktopActionGuardState()") })
+        #expect(declaration.contains("private(set)"))
+    }
+
+    @Test func hotPathWaitsGoThroughTheHostSoTheyAreCounted() throws {
+        for path in ["Sources/Zeus/DesktopCopilot/DesktopCopilotAgent.swift", "Sources/Zeus/DesktopCopilot/DesktopCopilotExecutor+Capture.swift"] {
+            let lines = try sourceLines(path)
+            #expect(!lines.contains { $0.contains("Task.sleep") }, "\(path) sleeps on the real clock, invisible to the bench")
+        }
+    }
+
+    private func sourceLines(_ relativePath: String, file: StaticString = #filePath) throws -> [String] {
+        var url = URL(fileURLWithPath: "\(file)")
+        while url.lastPathComponent != "Tests" { url.deleteLastPathComponent() }
+        url.deleteLastPathComponent()
+        return try String(contentsOf: url.appendingPathComponent(relativePath), encoding: .utf8).components(separatedBy: "\n")
+    }
+
+    /// True when `index` sits between a `#if DEBUG` line and its `#endif`.
+    private static func isInsideDebugBlock(_ lines: [String], at index: Int) -> Bool {
+        var depth = 0
+        var debugDepths: [Int] = []
+        for line in lines[...index] {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#if") {
+                depth += 1
+                if trimmed == "#if DEBUG" { debugDepths.append(depth) }
+            } else if trimmed.hasPrefix("#endif") {
+                if debugDepths.last == depth { debugDepths.removeLast() }
+                depth -= 1
+            }
+        }
+        return !debugDepths.isEmpty
     }
 
     @Test func baseline_logLinesCarryCountsAndMillisecondsOnly() async throws {
@@ -314,6 +506,20 @@ struct DesktopBenchAppTests {
             #expect(!result.logLine.contains("Save"), "a control name reached the log")
             #expect(!result.logLine.contains("synthetic"), "transcript or note text reached the log")
         }
+    }
+
+    @Test func agentRunWithNoActiveTraceWritesExactlyOneDesktopLine() async throws {
+        let lines = try await DesktopBench.withScopedDesk { _, lines in
+            #expect(!VoiceLatency.shared.isActive, "the case needs a run with no voice turn behind it")
+            _ = await DesktopCopilotAgent.shared.run("scroll down", fromVoice: false)
+            #expect(!VoiceLatency.shared.isActive, "the run left its own trace open")
+            return lines.value
+        }
+        #expect(lines.count == 1)
+        let line = try #require(lines.first)
+        #expect(line.contains("brain=-"), "a desktop-only turn names no voice brain")
+        #expect(!line.contains("route_decided=-"))
+        #expect(!line.contains("input_posted=-"))
     }
 
     // MARK: Targets. Expected to fail today. A lane that meets one removes its known-issue wrapper.
