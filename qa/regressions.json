@@ -11116,6 +11116,30 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "plainChatHighlightPhrasesNeverReachTheCopilot"
       }
+    },
+    {
+      "id": "REG-1531",
+      "failure": "Typed, bar, /desktop and zeus desktop commands ran with no review card: type, click, unsafe key chords, record and clipboard replace executed unreviewed because only voice turns were reviewed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "everyUnsafeLocalCommandRaisesExactlyOneReviewAndADeclinePostsNothing"
+      }
+    },
+    {
+      "id": "REG-1532",
+      "failure": "Desktop Copilot guard state and the baseline frame survived the end of a run, so a later step could fail with \"Waiting for a new screen\" or show a stale crop.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "guardStateIsCleanAfterAFinishedRun"
+      }
     }
   ]
 }

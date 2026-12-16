@@ -6425,7 +6425,11 @@
             {
               "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
               "function": "gatewayURLAndCredentialValidationEnforceSecurityBoundaries"
-            }
+            },
+              {
+                "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
+                "function": "runsWithoutReviewIsTrueOnlyForSafeSteps"
+              }
           ]
         },
         {
@@ -6528,7 +6532,35 @@
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "barShowAndLiveVoiceDoNothingWhileOff"
-            }
+            },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "everyUnsafeLocalCommandRaisesExactlyOneReviewAndADeclinePostsNothing"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "safeLocalCommandsStillRunWithoutAReview"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "theCLIDesktopCommandRaisesAReviewForType"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "aModelReplyClaimingConfirmationStillRaisesAReview"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "trustedAutonomyChangesNothingAboutReviews"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly"
+              },
+              {
+                "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+                "function": "guardStateIsCleanAfterAFinishedRun"
+              }
           ]
         },
         {
