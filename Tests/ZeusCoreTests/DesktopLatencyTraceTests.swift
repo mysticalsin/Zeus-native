@@ -7,7 +7,7 @@ struct DesktopLatencyTraceTests {
     @Test func desktopStagesAreSeparateFromTheVoiceStagesAndInStepOrder() {
         #expect(VoiceStage.desktopStages.map(\.rawValue) == [
             "route_decided", "ax_snapshot", "frame_ready", "model_first_line", "model_reply", "review_shown",
-            "review_answered", "input_posted", "settle_done", "verify_done", "stop_ack",
+            "review_answered", "input_posted", "settle_done", "verify_done", "stop_requested", "stop_ack",
         ])
         #expect(VoiceStage.voiceStages.allSatisfy { !$0.isDesktop })
         #expect(VoiceStage.desktopStages.allSatisfy { $0.isDesktop })
@@ -64,7 +64,7 @@ struct DesktopLatencyTraceTests {
         trace.mark(.verifyDone, atMs: 950, round: 1)
         trace.reason = "must not leak a control name"
         let line = trace.logDetail
-        #expect(line.contains("route_decided=130 ax_snapshot=- frame_ready=150 model_first_line=- model_reply=- review_shown=- review_answered=- input_posted=200 settle_done=- verify_done=950 stop_ack=-"))
+        #expect(line.contains("route_decided=130 ax_snapshot=- frame_ready=150 model_first_line=- model_reply=- review_shown=- review_answered=- input_posted=200 settle_done=- verify_done=950 stop_requested=- stop_ack=-"))
         #expect(line.contains("rounds=2"))
         #expect(line.contains("r1_frame_ready=900"))
         #expect(line.contains("r1_verify_done=950"))
