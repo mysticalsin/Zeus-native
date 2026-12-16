@@ -298,9 +298,9 @@ struct MenuIndexerAppTests {
     }
 
     @Test func theEnabledStateIsReReadFromTheLiveHandleNotTheCache() async {
-        let outcome = outcome(["Save"])
-        let handle = outcome.handles["menu:Save"] as? FakeMenuSource.FakeHandle
-        let indexer = MenuIndexer(walker: { _ in outcome })
+        let walked = outcome(["Save"])
+        let handle = walked.handles["menu:Save"] as? FakeMenuSource.FakeHandle
+        let indexer = MenuIndexer(walker: { _ in walked })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         #expect(indexer.isEnabled(pid: 10, itemID: "menu:Save") == true)
         handle?.enabled = false

@@ -13,12 +13,14 @@ final class FakeProcessRunner: ProcessRunning, @unchecked Sendable {
 
     var recorded: [Launch] { lock.lock(); defer { lock.unlock() }; return launches }
 
+    private func record(_ launch: Launch) -> ProcessResult {
+        lock.lock(); defer { lock.unlock() }
+        launches.append(launch)
+        return results[launch.arguments] ?? fallback
+    }
+
     func run(executable: String, arguments: [String], timeout: TimeInterval) async -> ProcessResult {
-        lock.lock()
-        launches.append(Launch(executable: executable, arguments: arguments))
-        let result = results[arguments] ?? fallback
-        lock.unlock()
-        return result
+        record(Launch(executable: executable, arguments: arguments))
     }
 }
 

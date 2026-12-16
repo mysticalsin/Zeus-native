@@ -7,6 +7,7 @@ import ZeusCore
 @Suite("Affordance actuator")
 struct AffordanceActuatorAppTests {
     /// Everything the actuator can reach, backed by the synthetic desktop.
+    @MainActor
     struct Rig {
         let desk: SyntheticDesktop
         let menu: SyntheticMenuBackend
@@ -35,7 +36,7 @@ struct AffordanceActuatorAppTests {
 
     static let target = AffordanceTarget(bundleID: "com.example.notes", pid: 4242)
 
-    func plan(_ intent: AffordanceIntent, desk: SyntheticDesktop, target: AffordanceTarget = target, lazy: [[String]] = []) -> AffordancePlan {
+    func plan(_ intent: AffordanceIntent, desk: SyntheticDesktop, target: AffordanceTarget = AffordanceActuatorAppTests.target, lazy: [[String]] = []) -> AffordancePlan {
         AffordanceResolver.resolve(intent: intent, target: target, graph: desk.affordanceGraph(lazy: lazy))
     }
 
