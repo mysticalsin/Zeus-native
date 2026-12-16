@@ -11140,6 +11140,30 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
       }
+    },
+    {
+      "id": "REG-1541",
+      "failure": "Desktop Copilot clicked on the strength of an approval-time patch check alone: after the approval check the pointer moved and the bar parked, and nothing rechecked the pixel patch, the frontmost app or the focused element right before the raw click, so a target that changed or moved to another app in that window was clicked anyway (G5).",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theRawClickRechecksJustBeforeItPostsAndRefusesAChangedPatch"
+      }
+    },
+    {
+      "id": "REG-1542",
+      "failure": "The Desktop Copilot compared non-click steps after shrinking the frame to 480 px wide, about nine times less sensitive than the frame itself, so a 30 x 30 px change on a 1920 px frame passed as unchanged (S8).",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "theCompareRunsAtFullResolutionSoASmallBlockOnAWideFrameIsSeen"
+      }
     }
   ]
 }
