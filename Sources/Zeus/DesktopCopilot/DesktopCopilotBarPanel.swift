@@ -58,6 +58,7 @@ final class DesktopCopilotBarController {
     }
 
     func show() {
+        guard DesktopCopilotAgent.shared.settings.enabled else { return }
         bindExecutor()
         ensurePanel()
         positionPanel(expanded: !answerPreview.isEmpty)
@@ -120,6 +121,10 @@ final class DesktopCopilotBarController {
             OpenAILiveController.shared.stop()
             answerPreview = "Live voice stopped."
             if isVisible { positionPanel(expanded: true) }
+            return
+        }
+        guard DesktopCopilotAgent.shared.settings.enabled else {
+            answerPreview = DesktopCopilotAgent.offMessage
             return
         }
         let pref = DesktopCopilotSettings.shared.connection

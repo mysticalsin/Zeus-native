@@ -188,6 +188,15 @@ final class CommandCenter {
         return try? JSONEncoder().encode(await reply(to: command, peer: peer))
     }
 
+    /// `zeus desktop` while the master switch is off: only `status`, `stop` and closing the bar still answer.
+    private func desktopOffReply(for text: String, id: String) -> ZeusCommandReply? {
+        guard !DesktopCopilotAgent.shared.settings.enabled else { return nil }
+        let lower = text.lowercased()
+        let stillAllowed: Set<String> = ["", "status", "stop", "bar hide", "bar close"]
+        guard !stillAllowed.contains(lower) else { return nil }
+        return ZeusCommandReply(id: id, ok: false, text: DesktopCopilotAgent.offMessage)
+    }
+
     private func reply(to command: ZeusCommand, peer: PeerContext?) async -> ZeusCommandReply {
         let text = command.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let gateParts = text.split(separator: " ", maxSplits: 1).map(String.init)
@@ -201,6 +210,10 @@ final class CommandCenter {
         let admission = CLIAccess.admission(op: command.op, debugSubcommand: gateSub, argument: gateArg, peer: peer, gateEnabled: gateEnabled)
         if let refusal = admission.refusal {
             return ZeusCommandReply(id: command.id, ok: false, text: refusal)
+        }
+        // Desktop Copilot is off until the user turns it on; refuse before any cue is raised.
+        if command.op == .desktop, let offReply = desktopOffReply(for: text, id: command.id) {
+            return offReply
         }
         // Each capture command holds its own token; the cue clears only when the last one ends.
         let captureToken = UUID()

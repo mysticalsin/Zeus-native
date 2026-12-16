@@ -412,39 +412,8 @@ final class ChatModel {
                 break
             }
         }
-        let copilotLang = DesktopCopilotSettings.shared.language
-        let localStep = DesktopLocalCommandParser.parse(text, language: copilotLang)
-        let isSafeLocalStep = localStep.map(DesktopLocalCommandParser.isInstantSafeVoiceStep) ?? false
-        let isPointAsk = DesktopControlMap.pointTarget(text, language: copilotLang) != nil
-        if isSafeLocalStep || isPointAsk {
-            let reply = ChatMessage(role: .assistant, text: "Working...", engine: "desktop-copilot", engineReason: "Desktop Copilot")
-            conversation.append(reply)
-            upsert(conversation)
-            draft = ""
-            attachScreen = false
-            let turnID = UUID()
-            self.turn = turnID
-            self.activeDesktopCopilot = true
-            self.isSending = true
-            self.sendingID = conversation.id
-            let id = conversation.id
-            sendTask = Task { @MainActor [weak self] in
-                let result: String
-                if isSafeLocalStep {
-                    result = await DesktopCopilotAgent.shared.tryLocalOrPoint(text, fromVoice: true) ?? "Done."
-                } else {
-                    result = await DesktopCopilotAgent.shared.run(text, fromVoice: false)
-                }
-                guard let self, self.turn == turnID else { return }
-                self.activeDesktopCopilot = false
-                self.mutate(id) { $0.update(reply.id, text: Task.isCancelled ? "Stopped." : result) }
-                self.turn = nil
-                self.sendingID = nil
-                self.isSending = false
-                self.onExchangeFinished()
-            }
-            return
-        }
+        // Plain chat never goes to Desktop Copilot: pointing and highlight phrases ("Highlight the key
+        // risks in this plan") are ordinary requests. The Copilot is reached only by `/desktop` or the bar.
         let refiningVisualize = VisualizeRouter.shouldRefineActiveScene(
             text, hasActiveScene: VisualizePresenter.shared.isVisible
         )

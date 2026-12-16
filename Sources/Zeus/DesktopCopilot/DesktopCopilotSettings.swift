@@ -17,6 +17,12 @@ final class DesktopCopilotSettings {
     private let defaults: UserDefaults
     private let allowKeychain: Bool
 
+    /// Master switch. Off by default: while it is off nothing desktop-related runs (no chat or voice
+    /// routing, no `zeus desktop`, no bar, no live `desktop` tool).
+    var enabled: Bool {
+        didSet { defaults.set(enabled, forKey: "desktopCopilot.enabled") }
+    }
+
     var connection: DesktopCopilotConnection {
         didSet {
             guard connection != oldValue else { return }
@@ -100,9 +106,13 @@ final class DesktopCopilotSettings {
 
     /// Allows active Gemini Live and OpenAI Live voice sessions to call the `desktop` tool
     /// (every mutating action still passes through visual review and takeover guards).
+    /// Off by default, and only honored while the master switch `enabled` is on.
     var enableLiveDesktopTools: Bool {
         didSet { defaults.set(enableLiveDesktopTools, forKey: "desktopCopilot.liveDesktopTools") }
     }
+
+    /// Live voice sessions get the `desktop` tool only when both switches are on.
+    var liveToolsActive: Bool { enabled && enableLiveDesktopTools }
 
     /// Drafts for Keychain fields in Settings (never persisted in UserDefaults).
     var openRouterKeyDraft = ""
@@ -116,6 +126,7 @@ final class DesktopCopilotSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.allowKeychain = (defaults === UserDefaults.standard)
+        self.enabled = defaults.bool(forKey: "desktopCopilot.enabled")
         let rawConn = defaults.string(forKey: "desktopCopilot.connection") ?? ""
         self.connection = DesktopCopilotConnection(rawValue: rawConn) ?? .zeusBrain
         let rawTol = defaults.string(forKey: "desktopCopilot.pointerTolerance") ?? ""
@@ -131,7 +142,7 @@ final class DesktopCopilotSettings {
         self.ollamaVisionModel = defaults.string(forKey: "desktopCopilot.ollamaModel") ?? "qwen3-vl:2b-instruct"
         self.lmStudioBaseURL = defaults.string(forKey: "desktopCopilot.lmStudioBaseURL") ?? "http://127.0.0.1:1234/v1"
         self.lmStudioModel = defaults.string(forKey: "desktopCopilot.lmStudioModel") ?? ""
-        self.enableLiveDesktopTools = defaults.object(forKey: "desktopCopilot.liveDesktopTools") as? Bool ?? true
+        self.enableLiveDesktopTools = defaults.object(forKey: "desktopCopilot.liveDesktopTools") as? Bool ?? false
         if allowKeychain {
             refreshKeychainFlags()
         }

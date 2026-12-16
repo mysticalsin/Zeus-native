@@ -17,6 +17,12 @@ import ZeusCore
 final class DesktopCopilotAgent {
     static let shared = DesktopCopilotAgent()
 
+    /// Said whenever Desktop Copilot is asked to act while the master switch is off.
+    static let offMessage = "Desktop Copilot is off. Turn it on in Settings."
+
+    /// A live voice session the user started earlier, without desktop tools, cannot carry out a request.
+    static let liveSessionLacksToolMessage = "Live voice is already running without desktop tools. Stop it, or turn on Desktop tools in Live Voice."
+
     static let maxHistoryExchanges = 4
     static let maxRounds = 20
 
@@ -54,6 +60,25 @@ final class DesktopCopilotAgent {
 
     // MARK: - Lifecycle
 
+    /// The one place the master switch changes. Switching off also stops any run, the bar and live voice.
+    func setEnabled(_ on: Bool) {
+        settings.enabled = on
+        if !on {
+            stop()
+            DesktopCopilotBarController.shared.close()
+            // A live session that declared the desktop tool must not keep it, the Copilot prompt or the fast frames.
+            GeminiLiveController.shared.stopIfDesktopToolAttached()
+            OpenAILiveController.shared.stopIfDesktopToolAttached()
+        }
+    }
+
+    /// True when Desktop Copilot would claim this transcript, so a speculative reply for it must not start.
+    static func claimsTranscript(_ transcript: String, settings: DesktopCopilotSettings) -> Bool {
+        guard settings.enabled else { return false }
+        return DesktopLocalCommandParser.parse(transcript, language: settings.language) != nil
+            || DesktopControlMap.pointTarget(transcript, language: settings.language) != nil
+    }
+
     func stop() {
         cancelActiveRun(stopOwnedGemini: true, stopOwnedOpenAI: true)
         updateStatus("Stopped.")
@@ -87,13 +112,14 @@ final class DesktopCopilotAgent {
     func statusDictionary() -> [String: String] {
         let settings = self.settings
         return [
+            "enabled": settings.enabled ? "on" : "off",
             "state": isRunning ? "running" : "idle",
             "status": statusText,
             "connection": settings.connection.rawValue,
             "pointer_tolerance": settings.pointerTolerance.rawValue,
             "slower_mouse": settings.slowerMouseMovement ? "on" : "off",
             "share_controls": settings.shareControlNames ? "on" : "off",
-            "live_desktop_tools": settings.enableLiveDesktopTools ? "on" : "off",
+            "live_desktop_tools": settings.liveToolsActive ? "on" : "off",
             "language": settings.language,
             "physical_pointer": PhysicalPointerSettings.enabled ? "on" : "off",
             "accessibility": AXIsProcessTrusted() ? "granted" : "missing",
@@ -107,6 +133,7 @@ final class DesktopCopilotAgent {
     /// Attempts deterministic offline command execution or local foreground AX pointing
     /// with zero screenshots and zero LLM calls. Returns `nil` when the request needs a model.
     func tryLocalOrPoint(_ input: String, fromVoice: Bool) async -> String? {
+        guard settings.enabled else { return nil }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let language = self.settings.language
@@ -147,6 +174,7 @@ final class DesktopCopilotAgent {
     // MARK: - Multi-Turn Desktop Copilot Run
 
     func run(_ input: String, fromVoice: Bool = false) async -> String {
+        guard settings.enabled else { return Self.offMessage }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Ask Zeus what to do on your desktop." }
 
@@ -232,7 +260,11 @@ final class DesktopCopilotAgent {
         argsJSON: String,
         activeTranscript: String
     ) async -> LiveToolResult {
-        guard settings.enableLiveDesktopTools else {
+        guard settings.enabled else {
+            return LiveToolResult(output: Self.offMessage, freshJPEG: nil, silent: true)
+        }
+        // The agent's own live session exists to act, so the user's live-tools switch does not gate it.
+        guard settings.enableLiveDesktopTools || ownsGeminiLiveSession || ownsOpenAILiveSession else {
             return LiveToolResult(output: "Desktop tools are disabled in Settings > Features > Desktop Copilot.", freshJPEG: nil, silent: false)
         }
         guard name == DesktopCopilotToolSchema.toolName else {
@@ -298,7 +330,7 @@ final class DesktopCopilotAgent {
     private func runViaGeminiLive(_ text: String, generation gen: UInt64) async -> String {
         let controller = GeminiLiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false)
+            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false, agentOwned: true)
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -318,6 +350,9 @@ final class DesktopCopilotAgent {
                 return "Gemini Live did not become ready in time."
             }
         }
+        guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
+            return Self.liveSessionLacksToolMessage
+        }
         let frame = await executor.capturePrimaryFrame(allowCached: true)
         if let frame {
             _ = await executor.observe(frame: frame, shareHints: false)
@@ -334,7 +369,7 @@ final class DesktopCopilotAgent {
     private func runViaOpenAILive(_ text: String, generation gen: UInt64) async -> String {
         let controller = OpenAILiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(withMicrophone: false)
+            let startResult = controller.start(withMicrophone: false, agentOwned: true)
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -353,6 +388,9 @@ final class DesktopCopilotAgent {
                 controller.stop()
                 return "OpenAI Live did not become ready in time."
             }
+        }
+        guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
+            return Self.liveSessionLacksToolMessage
         }
         let frame = await executor.capturePrimaryFrame(allowCached: true)
         if let frame {

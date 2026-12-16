@@ -11,147 +11,169 @@ struct GSDesktopCopilotCard: View {
 
     var body: some View {
         GSCard("Desktop Copilot") {
-            GSRow(
-                symbol: "macwindow.badge.plus",
-                title: "Floating command bar",
-                text: "Compact bar for instant local shortcuts, screen annotations, and multi-step desktop actions. Always excluded from screen capture."
-            ) {
-                HStack(spacing: 8) {
-                    Button(bar.isVisible ? "Hide bar" : "Open bar") {
-                        bar.toggle()
-                    }
-                    .buttonStyle(GSButtonStyle())
-                    if agent.isRunning || bar.isLiveVoiceActive {
-                        Button("Stop") {
-                            bar.stopAll()
-                        }
+            GSToggleRow(
+                symbol: "power",
+                title: "Enable Desktop Copilot",
+                text: "Off by default. While off, Zeus does not route chat, voice, the command line or live voice sessions to the desktop copilot, and the floating bar stays closed.",
+                isOn: Binding(
+                    get: { settings.enabled },
+                    set: { turnedOn in agent.setEnabled(turnedOn) }
+                )
+            )
+
+            // Stop sits outside the dimmed block so it stays usable while something is running.
+            if agent.isRunning || bar.isLiveVoiceActive {
+                GSDivider()
+                GSRow(
+                    symbol: "stop.circle",
+                    title: "Stop Desktop Copilot",
+                    text: "Ends the current run and any live voice session it started."
+                ) {
+                    Button("Stop") { bar.stopAll() }
                         .buttonStyle(GSButtonStyle())
-                    }
                 }
             }
 
             GSDivider()
-            GSRow(
-                symbol: "network",
-                title: "Model connection",
-                text: connectionSummary
-            ) {
-                GSPopup(
-                    selection: Binding(
-                        get: { settings.connection.title },
-                        set: { title in
-                            if let matched = DesktopCopilotConnection.allCases.first(where: { $0.title == title }) {
-                                settings.connection = matched
-                            }
+            VStack(alignment: .leading, spacing: 0) {
+                GSRow(
+                    symbol: "macwindow.badge.plus",
+                    title: "Floating command bar",
+                    text: "Compact bar for instant local shortcuts, screen annotations, and multi-step desktop actions. Always excluded from screen capture."
+                ) {
+                    HStack(spacing: 8) {
+                        Button(bar.isVisible ? "Hide bar" : "Open bar") {
+                            bar.toggle()
                         }
-                    ),
-                    options: DesktopCopilotConnection.allCases.map(\.title),
-                    label: "Desktop Copilot connection"
-                )
-            }
+                        .buttonStyle(GSButtonStyle())
+                    }
+                }
 
-            connectionConfigRows
-
-            if let status = settings.keyStatusMessage, !status.isEmpty {
                 GSDivider()
-                GSInfo(text: status)
-            }
-
-            GSDivider()
-            GSToggleRow(
-                symbol: "waveform.and.magnifyingglass",
-                title: "Desktop tools in Live Voice",
-                text: "Lets active Gemini Live and OpenAI Live voice sessions invoke safe desktop actions. Clicks, typing, screenshots, and recordings still require visual review.",
-                isOn: Binding(
-                    get: { settings.enableLiveDesktopTools },
-                    set: { settings.enableLiveDesktopTools = $0 }
-                )
-            )
-
-            GSDivider()
-            GSRow(
-                symbol: "hand.raised.fingers.spread",
-                title: "Pointer takeover sensitivity",
-                text: settings.pointerTolerance.detail
-            ) {
-                GSPopup(
-                    selection: Binding(
-                        get: { settings.pointerTolerance.title },
-                        set: { title in
-                            if let matched = DesktopPointerTolerance.allCases.first(where: { $0.title == title }) {
-                                settings.pointerTolerance = matched
+                GSRow(
+                    symbol: "network",
+                    title: "Model connection",
+                    text: connectionSummary
+                ) {
+                    GSPopup(
+                        selection: Binding(
+                            get: { settings.connection.title },
+                            set: { title in
+                                if let matched = DesktopCopilotConnection.allCases.first(where: { $0.title == title }) {
+                                    settings.connection = matched
+                                }
                             }
-                        }
-                    ),
-                    options: DesktopPointerTolerance.allCases.map(\.title),
-                    label: "Pointer takeover sensitivity"
-                )
-            }
+                        ),
+                        options: DesktopCopilotConnection.allCases.map(\.title),
+                        label: "Desktop Copilot connection"
+                    )
+                }
 
-            GSDivider()
-            GSToggleRow(
-                symbol: "tortoise",
-                title: "Slower mouse movement",
-                text: "Moves the pointer smoothly across 16 steps when system pointer clicks are enabled, making it easier to see and take over.",
-                isOn: Binding(
-                    get: { settings.slowerMouseMovement },
-                    set: { settings.slowerMouseMovement = $0 }
-                )
-            )
+                connectionConfigRows
 
-            GSDivider()
-            GSToggleRow(
-                symbol: "text.viewfinder",
-                title: "Share active control names",
-                text: "Off by default. Sends up to 48 sanitized foreground button and link labels (never passwords, values, or window titles) to help vision models aim accurately. Resets if you switch providers.",
-                isOn: Binding(
-                    get: { settings.shareControlNames },
-                    set: { settings.shareControlNames = $0 }
-                )
-            )
+                if let status = settings.keyStatusMessage, !status.isEmpty {
+                    GSDivider()
+                    GSInfo(text: status)
+                }
 
-            GSDivider()
-            GSRow(
-                symbol: "globe",
-                title: "Command language",
-                text: "Controls offline multilingual quick commands and reply language."
-            ) {
-                GSPopup(
-                    selection: Binding(
-                        get: { DesktopLanguageCatalog.displayName(for: settings.language) },
-                        set: { label in
-                            if let match = DesktopLanguageCatalog.pickerOptions.first(where: { $0.label == label }) {
-                                settings.language = match.id
-                            } else {
-                                settings.language = "auto"
+                GSDivider()
+                GSToggleRow(
+                    symbol: "waveform.and.magnifyingglass",
+                    title: "Desktop tools in Live Voice",
+                    text: "Lets active Gemini Live and OpenAI Live voice sessions invoke safe desktop actions. Clicks, typing, screenshots, and recordings still require visual review.",
+                    isOn: Binding(
+                        get: { settings.enableLiveDesktopTools },
+                        set: { settings.enableLiveDesktopTools = $0 }
+                    )
+                )
+
+                GSDivider()
+                GSRow(
+                    symbol: "hand.raised.fingers.spread",
+                    title: "Pointer takeover sensitivity",
+                    text: settings.pointerTolerance.detail
+                ) {
+                    GSPopup(
+                        selection: Binding(
+                            get: { settings.pointerTolerance.title },
+                            set: { title in
+                                if let matched = DesktopPointerTolerance.allCases.first(where: { $0.title == title }) {
+                                    settings.pointerTolerance = matched
+                                }
                             }
-                        }
-                    ),
-                    options: DesktopLanguageCatalog.pickerOptions.map(\.label),
-                    label: "Desktop Copilot language"
+                        ),
+                        options: DesktopPointerTolerance.allCases.map(\.title),
+                        label: "Pointer takeover sensitivity"
+                    )
+                }
+
+                GSDivider()
+                GSToggleRow(
+                    symbol: "tortoise",
+                    title: "Slower mouse movement",
+                    text: "Moves the pointer smoothly across 16 steps when system pointer clicks are enabled, making it easier to see and take over.",
+                    isOn: Binding(
+                        get: { settings.slowerMouseMovement },
+                        set: { settings.slowerMouseMovement = $0 }
+                    )
+                )
+
+                GSDivider()
+                GSToggleRow(
+                    symbol: "text.viewfinder",
+                    title: "Share active control names",
+                    text: "Off by default. Sends up to 48 sanitized foreground button and link labels (never passwords, values, or window titles) to help vision models aim accurately. Resets if you switch providers.",
+                    isOn: Binding(
+                        get: { settings.shareControlNames },
+                        set: { settings.shareControlNames = $0 }
+                    )
+                )
+
+                GSDivider()
+                GSRow(
+                    symbol: "globe",
+                    title: "Command language",
+                    text: "Controls offline multilingual quick commands and reply language."
+                ) {
+                    GSPopup(
+                        selection: Binding(
+                            get: { DesktopLanguageCatalog.displayName(for: settings.language) },
+                            set: { label in
+                                if let match = DesktopLanguageCatalog.pickerOptions.first(where: { $0.label == label }) {
+                                    settings.language = match.id
+                                } else {
+                                    settings.language = "auto"
+                                }
+                            }
+                        ),
+                        options: DesktopLanguageCatalog.pickerOptions.map(\.label),
+                        label: "Desktop Copilot language"
+                    )
+                }
+
+                GSDivider()
+                GSRow(
+                    symbol: "text.alignleft",
+                    title: "Custom instructions",
+                    text: "Plain-text preferences sent with desktop requests. Never store passwords or API keys here."
+                ) {
+                    GSTextInput(
+                        text: Binding(
+                            get: { settings.customInstructions },
+                            set: { settings.customInstructions = $0 }
+                        ),
+                        placeholder: "e.g. Confirm before closing tabs",
+                        label: "Desktop Copilot custom instructions"
+                    )
+                }
+
+                GSDivider()
+                GSInfo(
+                    text: "Headless native button clicks (AXPress), keyboard shortcuts, scrolling, opening apps, and screen annotations work without moving your mouse. Raw pointer clicks remain gated by Move the system pointer in Settings > Privacy."
                 )
             }
-
-            GSDivider()
-            GSRow(
-                symbol: "text.alignleft",
-                title: "Custom instructions",
-                text: "Plain-text preferences sent with desktop requests. Never store passwords or API keys here."
-            ) {
-                GSTextInput(
-                    text: Binding(
-                        get: { settings.customInstructions },
-                        set: { settings.customInstructions = $0 }
-                    ),
-                    placeholder: "e.g. Confirm before closing tabs",
-                    label: "Desktop Copilot custom instructions"
-                )
-            }
-
-            GSDivider()
-            GSInfo(
-                text: "Headless native button clicks (AXPress), keyboard shortcuts, scrolling, opening apps, and screen annotations work without moving your mouse. Raw pointer clicks remain gated by Move the system pointer in Settings > Privacy."
-            )
+            .disabled(!settings.enabled)
+            .opacity(settings.enabled ? 1 : 0.5)
         }
     }
 

@@ -11092,6 +11092,30 @@
         "file": "Tests/ZeusCoreTests/TranscriptionEngineTests.swift",
         "function": "cliSTTResolutionFailsHonestlyOnExplicitUnreadyEngine"
       }
+    },
+    {
+      "id": "REG-1529",
+      "failure": "Desktop Copilot had no master switch and ran by default: every Chat message and voice turn was checked for desktop commands, live Gemini and OpenAI sessions always received the desktop tool with faster frame streaming, and zeus desktop acted without being turned on.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "disabledAgentExecutesNothing"
+      }
+    },
+    {
+      "id": "REG-1530",
+      "failure": "The pointing regex sent ordinary Chat such as \"Highlight the three biggest risks in this plan\" to the Desktop Copilot instead of the normal brain.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "plainChatHighlightPhrasesNeverReachTheCopilot"
+      }
     }
   ]
 }
