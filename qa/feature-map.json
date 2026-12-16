@@ -6300,6 +6300,81 @@
           ]
         },
         {
+          "id": "F09.visualize-lesson-core",
+          "check": "portable-visualize",
+          "acceptance": "Live Lesson portable core: the lesson plan state machine issues seekBeat before speak with the next beat prefetched, ignores stale speech tokens, releases beats held before the stage is ready, plays a late beat on arrival, finishes only after the stream ended and the last beat was spoken, and pauses and resumes. The parser gives each part the reveal step of the step line before it (explicit beat overrides) and leaves Studio streams unchanged. Label reveal offsets follow the narration. Scene metrics enforce zero floating parts, zero escaping parts, zero glass enclosures, motion, triangle budget and framing on the bicycle and jet engine fixtures. Hologram layout and pointer gestures are pure. No SceneKit, panel, speech or device behavior is covered here.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "seekBeatPrecedesSpeakAndPrefetchOfNextBeatRidesAlong"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "staleSpeechTokenIsIgnored"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "beatsHeldBeforeStageReadyAreReleasedOnStageReady"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "lateBeatPlaysOnArrival"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "finishesOnlyAfterStreamEndedAndLastBeatSpoken"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonPlanTests.swift",
+              "function": "pauseStopsSpeechAndResumeReplaysTheCurrentBeat"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonStreamTests.swift",
+              "function": "partsAfterStepNGetRevealStepN"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonStreamTests.swift",
+              "function": "explicitBeatOverridesTheirPosition"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonStreamTests.swift",
+              "function": "studioStreamsParseExactlyAsBefore"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonStreamTests.swift",
+              "function": "lessonPromptListsEveryPartKind"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonStreamTests.swift",
+              "function": "lessonAsksAreMechanismAsksAndExplicitLessonLeads"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonTimingTests.swift",
+              "function": "fallsBackToThePartIDWordsWhenTheLabelIsNotSpoken"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonTimingTests.swift",
+              "function": "aLabelNeverMentionedIsRevealedAtTheStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
+              "function": "fixtureMeetsTheLessonBudgets"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
+              "function": "aPartPokingThroughAHousingWallEscapes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
+              "function": "panelIsAboutFiftyFivePercentWideAndCentredUnderTheNotch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeSceneMetricsTests.swift",
+              "function": "gestureMappingMatchesTheHologramControls"
+            }
+          ]
+        },
+        {
           "id": "F09.visualize-stage-native",
           "check": "native-VisualizeStageAppTests",
           "acceptance": "All 32 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",

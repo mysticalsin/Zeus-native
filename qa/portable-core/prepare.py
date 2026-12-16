@@ -42,8 +42,12 @@ GROUPS = {
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
              "Visualize/VisualizeExpr.swift", "Visualize/VisualizeSceneIR.swift",
-             "Visualize/VisualizePrompt.swift", "Visualize/VisualizeBuiltinScenes.swift"),
-        tests("VisualizeStudioTests"),
+             "Visualize/VisualizePrompt.swift", "Visualize/VisualizeBuiltinScenes.swift",
+             "Visualize/VisualizeLessonPlan.swift", "Visualize/VisualizeLessonTiming.swift",
+             "Visualize/VisualizeSceneMetrics.swift", "Visualize/VisualizeHologramLayout.swift",
+             "Visualize/VisualizePointerGesture.swift", "Visualize/VisualizeLessonSamples.swift"),
+        tests("VisualizeStudioTests", "VisualizeLessonPlanTests", "VisualizeLessonStreamTests",
+              "VisualizeLessonTimingTests", "VisualizeSceneMetricsTests"),
     ),
     "explanation": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
