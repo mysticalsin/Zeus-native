@@ -7,10 +7,23 @@ private final class ExplanationCardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Stub drag surface; behaviour lands after the tests.
+@MainActor
+final class ExplanationCardDragView: NSView {
+    var onDragBegan: (@MainActor (CGPoint) -> Void)?
+    var onDragMoved: (@MainActor (CGPoint) -> Void)?
+    var onDragEnded: (@MainActor () -> Void)?
+    var pointerLocation: (NSEvent) -> CGPoint = { _ in NSEvent.mouseLocation }
+    private(set) var isDragging = false
+    var activeCursor: NSCursor { .arrow }
+}
+
 /// The card's only interactive control. It accepts the first click so a non-key, non-activating
 /// panel never needs to take focus from the app the owner is working in.
-private final class ExplanationCardCloseButton: NSButton {
+final class ExplanationCardCloseButton: NSButton {
     var onPress: (@MainActor () -> Void)?
+    /// Stub: the pointer cursor lands after the tests.
+    var hoverCursor: NSCursor { .arrow }
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     @objc fileprivate func pressed() { onPress?() }
@@ -45,6 +58,12 @@ final class ExplanationDesktopCard {
     /// Match the pointing overlay: above menus. Chat-owned surfaces never use this card.
     var windowLevel: NSWindow.Level = .floating
     var visibleInShare = false
+    /// Where the pointer is for a drag event, in global points. Fixtures inject a synthetic one.
+    var pointerLocation: @MainActor (NSEvent) -> CGPoint = { _ in NSEvent.mouseLocation }
+    /// The visible frames of every display the card may be moved onto. Fixtures inject fixed ones.
+    var moveScreensProvider: @MainActor () -> [ExplanationRect] = {
+        NSScreen.screens.map { ExplanationRect(x: $0.visibleFrame.minX, y: $0.visibleFrame.minY, width: $0.visibleFrame.width, height: $0.visibleFrame.height) }
+    }
     /// The owner closed the card (button or Esc).
     var onDismissed: (() -> Void)?
     /// The display's visible frame and the bands to keep clear. Live by default; fixtures inject a fixed frame.
