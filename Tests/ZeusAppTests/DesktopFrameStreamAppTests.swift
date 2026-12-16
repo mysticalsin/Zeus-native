@@ -27,7 +27,7 @@ struct DesktopFrameStreamAppTests {
         let review = DesktopActionReviewController.shared
         let priorHost = executor.host
         executor.resetSession()
-        executor.host = desk
+        executor.testingInstallHost(desk)
         executor.accessibilityTrustedOverride = { true }
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
@@ -35,7 +35,7 @@ struct DesktopFrameStreamAppTests {
         review.approvalOverride = { _ in true }
         defer {
             executor.cancel()
-            executor.host = priorHost
+            executor.testingInstallHost(priorHost)
             executor.accessibilityTrustedOverride = nil
             executor.screenPermissionOverride = nil
             executor.physicalPointerEnabledOverride = nil
