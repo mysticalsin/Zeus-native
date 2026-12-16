@@ -1447,6 +1447,14 @@
       "scope": "Own-process native Desktop Copilot settings provider-switch redaction reset, visual review approval/decline and target-patch-change abort, PhysicalPointerSettings L5 gating, mocked multi-turn gateway tool loop, meta-conversation screenshot skip, Ollama cloud-model refusal, live tool pointing-click guard and duplicate ID rejection, zeus desktop CLI parsing, and the Desktop Copilot master switch (default-off settings, disabled agent and live tool calls, pre-Copilot live session profile, plain chat never routed to the Copilot, CLI off error). No live LLM network calls, microphone, or OS TCC prompts."
     },
     {
+      "id": "native-DesktopReviewPanelAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopReviewPanelAppTests",
+      "file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift",
+      "scope": "Own-process Desktop Copilot review card: capture-hidden non-activating non-key panel, no approval before first paint, Carbon hot keys registered only while visible and painted (injected registrar, no real registration), fake-clock 24 s timeout decline, single-use resolve, refusal of Zeus-tagged button approvals, target/pointer/main display placement with the executor-supplied target point, the real first-paint path with no events, Carbon handler signature filtering via synthetic events, and held-key release. No real input posting, microphone, screen capture or OS permission prompt. Carbon hot key events carry no CGEvent, so own-event rejection covers the button path only."
+    },
+    {
       "id": "native-NotchDebugAnimatorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6446,6 +6454,27 @@
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "barShowAndLiveVoiceDoNothingWhileOff"
             }
+          ]
+        },
+        {
+          "id": "F09.desktop-review-card",
+          "check": "native-DesktopReviewPanelAppTests",
+          "acceptance": "The Desktop Copilot review card is a non-activating, non-key, capture-hidden panel. Nothing is approved before its first paint, which the controller reaches on its own without any incoming event. Cmd+Shift+Return, keypad Enter and Esc are consumed Carbon hot keys registered only while the card is visible and painted; they are unregistered on resolve, with a key still held kept until its release so auto-repeat does not reach the target app. The 24 s timeout declines on an injected clock, a review resolves once, and an approval carrying Zeus's own event tag is refused on the button path (Carbon hot key events carry no CGEvent). The executor passes the step's target point, mapped to AppKit global coordinates, so the card opens on the target display, else the pointer display, else the main display. The Carbon handler answers only the review card signature.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardPanelIsNonActivatingCannotBecomeKeyAndHiddenFromCapture"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "nothingIsAcceptedBeforeTheFirstPaint"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "hotKeysExistOnlyWhileTheCardIsVisibleAndPainted"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "declineHotKeyDeclinesAndUnregisters"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "timeoutOfTwentyFourSecondsDeclinesWithoutSleeping"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aResolveIsSingleUse"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "approvalCarryingZeusOwnEventTagIsRefused"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardOpensOnTheDisplayHoldingTheTargetThenThePointerThenMain"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "realPaintPathPaintsAndRegistersHotKeysWithoutAnyEvent"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "droppingTheControllerReleasesItsHotKeys"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aTargetPointMapsFromTheDisplayToAppKitGlobalCoordinates"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "carbonHandlerDeliversOnlyTheReviewCardSignature"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "keysStayRegisteredUntilReleaseSoAHeldPressDoesNotRepeatIntoTheTarget"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "returnAndKeypadEnterBothApprove"}
           ]
         },
         {
