@@ -172,6 +172,7 @@ final class LiveSessionHub {
             originalHost = original
             executor.host = installed
             tap = installed
+            installed.installPacing()
             runControl.tap = installed
         }
         let agent = DesktopCopilotAgent.shared
@@ -188,6 +189,7 @@ final class LiveSessionHub {
     private func sessionEnded() {
         let executor = DesktopCopilotExecutor.shared
         if let tap, executor.host === tap, let originalHost { executor.host = originalHost }
+        tap?.removePacing()
         tap = nil
         originalHost = nil
         runControl.tap = nil
