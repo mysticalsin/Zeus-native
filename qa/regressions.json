@@ -11140,6 +11140,30 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
       }
+    },
+    {
+      "id": "REG-1535",
+      "failure": "Typing and key presses were posted while macOS secure input was on (a password field), and the Desktop Copilot gave no sign that the event went nowhere or into the wrong place.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "secureInputRefusesTypeAndPressButNotAScroll"
+      }
+    },
+    {
+      "id": "REG-1536",
+      "failure": "Takeover was a 45 ms pointer poll: a click or key press by the user did not pause the run, our own synthetic events could not be told apart, and the stop acknowledgement had no measured budget.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aClickOrAKeyNotAimedAtAZeusPanelPausesTheRun"
+      }
     }
   ]
 }
