@@ -845,7 +845,7 @@
       "tier": "native-integration",
       "suite": "ExplanationScreenContextTests",
       "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
-      "scope": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats). No live screen capture or TCC changes."
+      "scope": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats, a beat landing mid-drag, close control kept above the card, linger deferred while held). The cursor tests check the intended NSCursor values only: the cursor actually visible over a foreground app (an accessory app's NSCursor.set() is usually overridden by the frontmost app) is unverified and left to a hand check on a real Mac. No live screen capture or TCC changes."
     },
     {
       "id": "missing-explanation-device",
@@ -4865,7 +4865,7 @@
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
-              "function": "draggingFarRightLeavesAtLeastEightyPointsVisible"
+              "function": "draggingFarRightKeepsTheRightEdgeAndSoTheCloseControlOnTheDisplay"
             },
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
@@ -4910,6 +4910,14 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
               "function": "aResizedCardIsClampedBackOntoTheScreenItWasLeftOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "theCloseControlIsOnADisplayWhereverTheCardIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardOverhangingAShorterDisplayBesideATallerOneKeepsItsCloseControlOnADisplay"
             }
           ]
         },
@@ -5325,7 +5333,7 @@
         {
           "id": "F09.ExplanationScreenContextTests",
           "check": "native-ExplanationScreenContextTests",
-          "acceptance": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats). No live screen capture or TCC changes.",
+          "acceptance": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats, a beat landing mid-drag, close control kept above the card, linger deferred while held). The cursor tests check the intended NSCursor values only: the cursor actually visible over a foreground app (an accessory app's NSCursor.set() is usually overridden by the frontmost app) is unverified and left to a hand check on a real Mac. No live screen capture or TCC changes.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
@@ -5446,6 +5454,22 @@
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
               "function": "aNewTurnPlacesTheCardAfreshInsteadOfWhereTheLastOneWasMoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aBeatLandingBetweenThePressAndTheFirstMoveDoesNotJumpTheCardBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aBeatLandingMidDragKeepsTheNewSizeAndFollowsThePointerFromThere"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theCloseControlStaysAboveTheCardAfterThePressOrdersTheCardFront"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theLingerTimerDoesNotEndTheCardWhileItIsBeingDragged"
             }
           ]
         },

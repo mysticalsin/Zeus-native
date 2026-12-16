@@ -44,9 +44,11 @@ public enum ExplanationCardDrag {
     }
 
     /// Moves the frame the least that keeps `minimumVisible` points (or the whole card, if smaller)
-    /// on one display in both directions, and its top edge no higher than that display's visible top
-    /// so the close control stays reachable. A frame that already qualifies is returned unchanged.
-    /// Any display may be the one it rests on, so the card can be carried across displays.
+    /// on one display in both directions, with its top and right edges no further out than that
+    /// display's visible top and right, so the close control (top-right corner) lies wholly on the
+    /// same display. A frame that already qualifies is returned unchanged. Any display may be the one
+    /// it rests on, so the card can be carried across displays; the rules are checked per display so
+    /// the control never ends up over a gap beside a shorter or narrower neighbour.
     public static func clamp(_ frame: ExplanationRect, screens: [ExplanationRect]) -> ExplanationRect {
         let valid = screens.filter { $0.width > 0 && $0.height > 0 }
         guard !valid.isEmpty, [frame.x, frame.y, frame.width, frame.height].allSatisfy(\.isFinite) else { return frame }
@@ -55,7 +57,7 @@ public enum ExplanationCardDrag {
         for screen in valid {
             let needX = min(minimumVisible, frame.width, screen.width)
             let needY = min(minimumVisible, frame.height, screen.height)
-            let minX = screen.x + needX - frame.width, maxX = screen.x + screen.width - needX
+            let minX = screen.x + needX - frame.width, maxX = screen.x + screen.width - frame.width
             let minY = screen.y + needY - frame.height, maxY = screen.y + screen.height - frame.height
             let x = min(max(frame.x, minX), max(minX, maxX))
             let y = min(max(frame.y, minY), max(minY, maxY))

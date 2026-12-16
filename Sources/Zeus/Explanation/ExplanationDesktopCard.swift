@@ -135,6 +135,7 @@ final class ExplanationDesktopCard {
     /// Cleared when the card is dismissed or the turn ends or a new one begins.
     private var ownerMovedFrame: ExplanationRect?
     private var dragSession: ExplanationCardDragSession?
+    private var lastDragPointer = CGPoint.zero
 
     var isVisible: Bool { cardPanel?.isVisible == true }
     var ownedWindows: [NSWindow] { [cardPanel, closePanel, connectorPanel].compactMap { $0 } }
@@ -188,6 +189,8 @@ final class ExplanationDesktopCard {
         lingerTask?.cancel()
         lingerTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
+            // The card never goes while the owner is holding it.
+            while !Task.isCancelled, self?.dragSession != nil { try? await Task.sleep(for: .milliseconds(100)) }
             guard !Task.isCancelled, let self, self.lifecycle.token == token else { return }
             self.end()
         }
@@ -245,11 +248,15 @@ final class ExplanationDesktopCard {
 
     private func show(_ layout: ExplanationCardLayout) {
         guard var frame = layout.frame else { closeWindows(); return }
-        // A card the owner moved keeps its top-left corner through later beats (placement is only a first guess).
-        if let moved = ownerMovedFrame {
-            frame = ExplanationCardDrag.retained(moved: moved, resizedTo: .init(width: frame.width, height: frame.height),
+        // A card the owner moved, or is holding right now, keeps its top-left corner through later beats
+        // (placement is only a first guess). A press that has not moved yet already counts: otherwise the
+        // beat would re-place the card and the first move would jump it back.
+        let heldFrame = ownerMovedFrame ?? (dragSession != nil ? cardPanel.map(Self.explanationRect(of:)) : nil)
+        if let held = heldFrame {
+            frame = ExplanationCardDrag.retained(moved: held, resizedTo: .init(width: frame.width, height: frame.height),
                                                  screens: moveScreensProvider())
             ownerMovedFrame = frame
+            rebaseDrag(onto: frame)
         }
         let rect = NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
         model.visualSize = layout.visualSize.map { CGSize(width: $0.width, height: $0.height) }
@@ -261,11 +268,17 @@ final class ExplanationDesktopCard {
         let close = closePanel ?? makeClosePanel()
         close.setFrame(Self.closeControlFrame(for: frame), display: true)
         close.level = windowLevel
+        // A child window stays above its parent, so ordering the card front (a click on it) never buries the button.
+        if close.parent == nil { card.addChildWindow(close, ordered: .above) }
         // Once moved the card no longer sits beside the subject, so its connector would point nowhere.
         showConnector(ownerMovedFrame == nil ? layout.connector : nil)
         card.orderFrontRegardless() // Non-activating: never makeKey, never activates another app.
         close.orderFrontRegardless()
         installKeyMonitors()
+    }
+
+    private static func explanationRect(of panel: NSPanel) -> ExplanationRect {
+        ExplanationRect(x: panel.frame.minX, y: panel.frame.minY, width: panel.frame.width, height: panel.frame.height)
     }
 
     private static func closeControlFrame(for card: ExplanationRect) -> NSRect {
@@ -277,20 +290,26 @@ final class ExplanationDesktopCard {
 
     private func beginDrag(pointer: CGPoint) {
         guard let panel = cardPanel else { return }
-        let frame = panel.frame
-        dragSession = ExplanationCardDragSession(
-            frame: ExplanationRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height),
-            pointerX: pointer.x, pointerY: pointer.y)
+        lastDragPointer = pointer
+        dragSession = ExplanationCardDragSession(frame: Self.explanationRect(of: panel), pointerX: pointer.x, pointerY: pointer.y)
     }
 
     private func continueDrag(pointer: CGPoint) {
         guard let session = dragSession, let panel = cardPanel else { return }
+        lastDragPointer = pointer
         let frame = ExplanationCardDrag.clamp(session.frame(pointerX: pointer.x, pointerY: pointer.y),
                                               screens: moveScreensProvider())
         ownerMovedFrame = frame
         panel.setFrame(NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height), display: true)
         closePanel?.setFrame(Self.closeControlFrame(for: frame), display: true)
         connectorPanel?.orderOut(nil)
+    }
+
+    /// A beat can resize the card under a held press. The drag then continues from the new frame and
+    /// the pointer where it last was, instead of writing back the old size.
+    private func rebaseDrag(onto frame: ExplanationRect) {
+        guard dragSession != nil else { return }
+        dragSession = ExplanationCardDragSession(frame: frame, pointerX: lastDragPointer.x, pointerY: lastDragPointer.y)
     }
 
     private func endDrag() { dragSession = nil }
@@ -379,6 +398,8 @@ final class ExplanationDesktopCard {
 
     private func closeWindows() {
         removeKeyMonitors()
+        dragSession = nil
+        if let closePanel { cardPanel?.removeChildWindow(closePanel) }
         for panel in [cardPanel, closePanel, connectorPanel] {
             panel?.orderOut(nil); panel?.contentView = nil; panel?.close()
         }
