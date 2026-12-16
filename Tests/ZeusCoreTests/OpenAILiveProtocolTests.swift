@@ -241,4 +241,34 @@ struct OpenAILiveProtocolTests {
         #expect(noLabelContent.count == 1)
         #expect(noLabelContent[0]["type"] as? String == "input_image")
     }
+
+    @Test func openAILiveSessionToolsReasoningAndToolOutputWithImageEncodeCleanly() throws {
+        let update = OpenAILiveProtocol.sessionUpdateJSON(
+            voice: "marin",
+            instructions: "Act carefully.",
+            outputMode: .nativeAudio,
+            turnDetection: .serverVAD,
+            tools: [["type": "function", "name": "desktop"]],
+            reasoningEffort: "low",
+            silenceDurationMs: 260
+        )
+        #expect(update.contains("\"desktop\""))
+        #expect(update.contains("\"effort\":\"low\""))
+        #expect(update.contains("\"silence_duration_ms\":260"))
+
+        let jpeg = Data([0xFF, 0xD8, 0x09, 0x0A])
+        let events = OpenAILiveProtocol.toolOutputWithImageEvents(
+            callID: "call_42",
+            output: "The screen changed.",
+            jpeg: jpeg,
+            label: "updated screen",
+            itemID: "frame_99"
+        )
+        #expect(events.count == 3)
+        #expect(events[0].contains("function_call_output"))
+        #expect(events[0].contains("call_42"))
+        #expect(events[1].contains("frame_99"))
+        #expect(events[1].contains(jpeg.base64EncodedString()))
+        #expect(events[2].contains("response.create"))
+    }
 }

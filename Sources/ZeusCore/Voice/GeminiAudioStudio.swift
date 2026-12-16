@@ -649,6 +649,7 @@ public enum GeminiTranscription {
 /// real-time bidirectional 16 kHz audio/vision input and 24 kHz native audio output with barge-in.
 public enum GeminiLiveProtocol {
     public enum Model: String, CaseIterable, Identifiable, Codable, Sendable {
+        case live4 = "gemini-4-live"
         case live = "gemini-3.8-live"
         case liveExtendedThinking = "gemini-3.8-live-extended-thinking"
 
@@ -656,6 +657,7 @@ public enum GeminiLiveProtocol {
 
         public var title: String {
             switch self {
+            case .live4: "Gemini 4 Live"
             case .live: "Gemini 3.8 Live"
             case .liveExtendedThinking: "Gemini 3.8 Live Extended Thinking"
             }
@@ -663,6 +665,7 @@ public enum GeminiLiveProtocol {
 
         public var detail: String {
             switch self {
+            case .live4: "Fastest native audio, 1 fps live screen vision, and non-blocking desktop actions."
             case .live: "Sub-second native speech-to-speech with barge-in and vision."
             case .liveExtendedThinking: "Adds deeper background reasoning during live voice turns."
             }
@@ -699,7 +702,11 @@ public enum GeminiLiveProtocol {
         model: Model = .live,
         voiceName: String = GeminiVoiceCatalog.defaultVoice,
         systemInstruction: String? = nil,
-        transcribeAudio: Bool = true
+        transcribeAudio: Bool = true,
+        tools: [[String: Any]]? = nil,
+        silenceDurationMs: Int? = nil,
+        resumptionHandle: String? = nil,
+        slidingWindowCompression: Bool = false
     ) -> String {
         var generationConfig: [String: Any] = [
             "responseModalities": ["AUDIO"],
@@ -725,6 +732,20 @@ public enum GeminiLiveProtocol {
         if transcribeAudio {
             setup["inputAudioTranscription"] = [:] as [String: Any]
             setup["outputAudioTranscription"] = [:] as [String: Any]
+        }
+        if let silenceDurationMs, silenceDurationMs > 0 {
+            setup["realtimeInputConfig"] = [
+                "automaticActivityDetection": ["silenceDurationMs": silenceDurationMs],
+            ]
+        }
+        if slidingWindowCompression {
+            setup["contextWindowCompression"] = ["slidingWindow": [:] as [String: Any]]
+        }
+        if let resumptionHandle, !resumptionHandle.isEmpty {
+            setup["sessionResumption"] = ["handle": resumptionHandle]
+        }
+        if let tools, !tools.isEmpty {
+            setup["tools"] = tools
         }
         return encodeJSON(["setup": setup])
     }
@@ -759,6 +780,60 @@ public enum GeminiLiveProtocol {
                     "parts": [["text": text]],
                 ]],
                 "turnComplete": endOfTurn,
+            ],
+        ])
+    }
+
+    /// Delivers a typed prompt and exact screen frame together in one ordered user turn.
+    public static func clientTextWithImageJSON(_ text: String, jpeg: Data, endOfTurn: Bool = true) -> String {
+        var parts: [[String: Any]] = []
+        if !jpeg.isEmpty {
+            parts.append([
+                "inlineData": [
+                    "mimeType": "image/jpeg",
+                    "data": jpeg.base64EncodedString(),
+                ],
+            ])
+        }
+        parts.append(["text": text])
+        return encodeJSON([
+            "clientContent": [
+                "turns": [[
+                    "role": "user",
+                    "parts": parts,
+                ]],
+                "turnComplete": endOfTurn,
+            ],
+        ])
+    }
+
+    /// Sends a tool result back to Gemini Live, optionally attaching the fresh post-action JPEG inline
+    /// so the model never evaluates an outdated frame.
+    public static func toolResponseJSON(
+        id: String,
+        name: String,
+        output: String,
+        inlineJPEG: Data? = nil,
+        silent: Bool = false
+    ) -> String {
+        var responseEntry: [String: Any] = [
+            "id": id,
+            "name": name,
+            "response": ["output": output],
+        ]
+        if silent {
+            responseEntry["scheduling"] = "SILENT"
+        } else if let inlineJPEG, !inlineJPEG.isEmpty {
+            responseEntry["parts"] = [[
+                "inlineData": [
+                    "mimeType": "image/jpeg",
+                    "data": inlineJPEG.base64EncodedString(),
+                ],
+            ]]
+        }
+        return encodeJSON([
+            "toolResponse": [
+                "functionResponses": [responseEntry],
             ],
         ])
     }

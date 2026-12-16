@@ -1086,7 +1086,9 @@ final class VoiceTurnController {
             )
             || ScreenAwareness.isScreenQuestion(transcript)
             || BrainTurnPrep.usesFrontContext(transcript: transcript)
-            || SpokenPointingAsk.blocksModel(transcript) {
+            || SpokenPointingAsk.blocksModel(transcript)
+            || DesktopLocalCommandParser.parse(transcript, language: DesktopCopilotSettings.shared.language) != nil
+            || DesktopControlMap.pointTarget(transcript, language: DesktopCopilotSettings.shared.language) != nil {
             ahead.cancel()
         }
         if let replay = ahead.take(matching: transcript) {
@@ -1444,6 +1446,10 @@ final class VoiceTurnController {
         }
         if let pointed = await pointSpokenAsk(transcript, speak: speak) {
             return pointed
+        }
+        if !CLIAccess.turnRestricted,
+           let desktopReply = await DesktopCopilotAgent.shared.tryLocalOrPoint(transcript, fromVoice: true) {
+            return speakInstant(desktopReply, transcript: transcript, speak: speak)
         }
         // "Ask Scout to ..." goes to that agent, not to command understanding.
         if AgentRouter.route(transcript, agents: AgentStore().profiles()) != nil { return nil }

@@ -43,6 +43,9 @@ final class GeminiLiveSession: @unchecked Sendable {
         model: GeminiLiveProtocol.Model = .live,
         voiceName: String = GeminiVoiceCatalog.defaultVoice,
         systemInstruction: String? = nil,
+        tools: [[String: Any]]? = nil,
+        silenceDurationMs: Int? = nil,
+        slidingWindowCompression: Bool = false,
         callbacks: Callbacks
     ) -> Bool {
         disconnect()
@@ -65,7 +68,10 @@ final class GeminiLiveSession: @unchecked Sendable {
             model: model,
             voiceName: voiceName,
             systemInstruction: systemInstruction,
-            transcribeAudio: true
+            transcribeAudio: true,
+            tools: tools,
+            silenceDurationMs: silenceDurationMs,
+            slidingWindowCompression: slidingWindowCompression
         )
         sendText(setup)
         receiveLoop(for: task, generation: gen)
@@ -87,6 +93,16 @@ final class GeminiLiveSession: @unchecked Sendable {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn))
+    }
+
+    func sendTextWithImage(_ text: String, jpeg: Data, endOfTurn: Bool = true) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn))
+    }
+
+    func sendToolResponse(id: String, name: String, output: String, inlineJPEG: Data? = nil, silent: Bool = false) {
+        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: inlineJPEG, silent: silent))
     }
 
     func disconnect() {
@@ -210,6 +226,9 @@ final class GeminiLiveController {
     @ObservationIgnored private var inputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var outputTranscript = LiveTranscriptAssembly()
     @ObservationIgnored private var screenShareTask: Task<Void, Never>?
+    @ObservationIgnored private var liveToolTask: Task<Void, Never>?
+    @ObservationIgnored private var liveToolGeneration: UInt64 = 0
+    @ObservationIgnored private var liveToolTasks: [UInt64: Task<Void, Never>] = [:]
 
     var isRunning: Bool { state == .connecting || state == .live }
 
@@ -315,6 +334,42 @@ final class GeminiLiveController {
                     controller.outputTranscript.closeUtterance()
                 }
             },
+            onToolCall: { [weak self] id, name, argsJSON in
+                Self.hop(self, generation: gen) { controller in
+                    let transcript = controller.lastInputTranscript
+                    let previous = controller.liveToolTask
+                    controller.liveToolGeneration &+= 1
+                    let toolGen = controller.liveToolGeneration
+                    let task = Task { @MainActor [weak controller] in
+                        defer {
+                            if let controller {
+                                controller.liveToolTasks.removeValue(forKey: toolGen)
+                                if controller.liveToolGeneration == toolGen {
+                                    controller.liveToolTask = nil
+                                }
+                            }
+                        }
+                        _ = await previous?.value
+                        guard !Task.isCancelled, let controller, controller.controllerGeneration == gen, controller.state == .live else { return }
+                        let result = await DesktopCopilotAgent.shared.handleLiveToolCall(
+                            callID: id,
+                            name: name,
+                            argsJSON: argsJSON,
+                            activeTranscript: transcript
+                        )
+                        guard !Task.isCancelled, controller.controllerGeneration == gen, controller.state == .live else { return }
+                        controller.liveSession.sendToolResponse(
+                            id: id,
+                            name: name,
+                            output: result.output,
+                            inlineJPEG: result.freshJPEG,
+                            silent: result.silent
+                        )
+                    }
+                    controller.liveToolTask = task
+                    controller.liveToolTasks[toolGen] = task
+                }
+            },
             onError: { [weak self] message in
                 Self.hop(self, generation: gen) { controller in
                     LiveVoiceBackendGate.shared.release(.gemini, token: controller.leaseToken)
@@ -340,9 +395,16 @@ final class GeminiLiveController {
         )
 
         let canSeeScreen = FeatureSettings.talkSeeScreen() && CGPreflightScreenCaptureAccess()
+        let copilotSettings = DesktopCopilotSettings.shared
+        let attachDesktopTools = copilotSettings.enableLiveDesktopTools && canSeeScreen
         let effectiveInstruction: String?
         if let systemInstruction {
             effectiveInstruction = systemInstruction
+        } else if attachDesktopTools {
+            effectiveInstruction = ZeusPrompt.system + "\n\n" + DesktopCopilotPrompt.liveStreamInstructions(
+                languageRule: copilotSettings.languageRule,
+                customPreferences: copilotSettings.customInstructions
+            )
         } else {
             effectiveInstruction = canSeeScreen
                 ? ZeusPrompt.system
@@ -354,6 +416,9 @@ final class GeminiLiveController {
             model: chosenModel,
             voiceName: chosenVoice,
             systemInstruction: effectiveInstruction,
+            tools: attachDesktopTools ? [DesktopCopilotToolSchema.geminiLiveTool()] : nil,
+            silenceDurationMs: attachDesktopTools ? 260 : nil,
+            slidingWindowCompression: attachDesktopTools,
             callbacks: callbacks
         )
         if !started {
@@ -371,9 +436,21 @@ final class GeminiLiveController {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
         guard isRunning else { return .failure(ZeusMessageError("Gemini Live is not running. Start it first.")) }
+        lastInputTranscript = clean
         outputTranscript.beginUtterance()
         lastOutputTranscript = ""
         liveSession.sendTextTurn(clean, endOfTurn: true)
+        return .success("Sent to Gemini Live.")
+    }
+
+    func sendTextWithImage(_ text: String, jpeg: Data) -> Result<String, ZeusMessageError> {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return .failure(ZeusMessageError("Nothing to send.")) }
+        guard isRunning else { return .failure(ZeusMessageError("Gemini Live is not running. Start it first.")) }
+        lastInputTranscript = clean
+        outputTranscript.beginUtterance()
+        lastOutputTranscript = ""
+        liveSession.sendTextWithImage(clean, jpeg: jpeg, endOfTurn: true)
         return .success("Sent to Gemini Live.")
     }
 
@@ -391,7 +468,7 @@ final class GeminiLiveController {
         statusMessage = "Idle"
     }
 
-    /// Streams periodic cursor-display JPEG frames while Gemini Live is active and screen sight is permitted.
+    /// Streams periodic 1 fps cursor-display JPEG frames while Gemini Live is active and screen sight is permitted.
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
@@ -414,7 +491,7 @@ final class GeminiLiveController {
                         self.liveSession.sendImageFrame(jpeg: shot.jpegData)
                     }
                 }
-                try? await Task.sleep(for: .seconds(4))
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
@@ -435,6 +512,15 @@ final class GeminiLiveController {
     }
 
     private func teardownIO() {
+        let hadLiveTools = !liveToolTasks.isEmpty || liveToolTask != nil
+        liveToolGeneration &+= 1
+        for task in liveToolTasks.values { task.cancel() }
+        liveToolTasks.removeAll()
+        liveToolTask?.cancel()
+        liveToolTask = nil
+        if hadLiveTools {
+            DesktopCopilotExecutor.shared.cancel()
+        }
         screenShareTask?.cancel()
         screenShareTask = nil
         speechInput?.cancel()

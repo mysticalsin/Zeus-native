@@ -191,7 +191,7 @@ final class CommandCenter {
     private func reply(to command: ZeusCommand, peer: PeerContext?) async -> ZeusCommandReply {
         let text = command.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let gateParts = text.split(separator: " ", maxSplits: 1).map(String.init)
-        let hasSubcommandGate = [.debug, .voice, .stt, .utility, .settings].contains(command.op)
+        let hasSubcommandGate = [.debug, .voice, .stt, .utility, .settings, .desktop].contains(command.op)
         let gateSub = hasSubcommandGate ? (gateParts.first ?? "") : ""
         let gateArg = hasSubcommandGate && gateParts.count > 1 ? gateParts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
         // The switch, then (only when it is on) the peer's signature. Asked only by commands that need it,
@@ -224,6 +224,37 @@ final class CommandCenter {
             return await handleUtility(id: command.id, rawText: text)
         case .settings:
             return await handleSettings(id: command.id, rawText: text)
+        case .desktop:
+            let lower = text.lowercased()
+            if lower.isEmpty || lower == "status" {
+                let map = DesktopCopilotAgent.shared.statusDictionary()
+                let summary = map.keys.sorted().map { "\($0): \(map[$0] ?? "")" }.joined(separator: "\n")
+                return ZeusCommandReply(id: command.id, ok: true, text: summary, status: map)
+            }
+            if lower == "stop" {
+                DesktopCopilotAgent.shared.stop()
+                return ZeusCommandReply(id: command.id, ok: true, text: "Desktop Copilot stopped.")
+            }
+            if lower == "bar" {
+                DesktopCopilotBarController.shared.toggle()
+                let shown = DesktopCopilotBarController.shared.isVisible
+                return ZeusCommandReply(id: command.id, ok: true, text: shown ? "Desktop Copilot bar opened." : "Desktop Copilot bar hidden.")
+            }
+            if lower == "bar show" || lower == "bar open" {
+                DesktopCopilotBarController.shared.show()
+                return ZeusCommandReply(id: command.id, ok: true, text: "Desktop Copilot bar opened.")
+            }
+            if lower == "bar hide" || lower == "bar close" {
+                DesktopCopilotBarController.shared.close()
+                return ZeusCommandReply(id: command.id, ok: true, text: "Desktop Copilot bar hidden.")
+            }
+            let speak = command.speak
+            return await track(command, label: "desktop: \(text)") { voice, _ in
+                let reply = await DesktopCopilotAgent.shared.run(text, fromVoice: false)
+                if speak, !reply.isEmpty { voice.sayAloud(reply) }
+                let failed = reply.hasPrefix("Allow ") || reply.hasPrefix("Desktop Copilot request failed") || reply.hasPrefix("Paused ·")
+                return TurnResult(spoken: reply, actions: ["desktop: \(text)"], error: failed ? reply : nil)
+            }
         case .tasks:
             return ZeusCommandReply(id: command.id, ok: true,
                                     text: entries.isEmpty ? "No tasks yet." : "\(entries.count) recent task(s):",
@@ -238,6 +269,7 @@ final class CommandCenter {
             for index in matches {
                 if entries[index].info.op == ZeusCommand.Op.browse.rawValue { BrowserAgentRunner.shared.stop() }
                 if entries[index].info.op == ZeusCommand.Op.research.rawValue { ResearchRunner.shared.stop() }
+                if entries[index].info.op == ZeusCommand.Op.desktop.rawValue { DesktopCopilotAgent.shared.stop() }
                 entries[index].task?.cancel()
                 voice.cancel(turn: entries[index].turn)
             }
@@ -603,6 +635,7 @@ final class CommandCenter {
             "stt": sttLine,
             "chrome": chromeLine,
             "browser agent": browserAgentLine,
+            "desktop copilot": "\(DesktopCopilotSettings.shared.connection.rawValue) (\(DesktopCopilotAgent.shared.isRunning ? "running" : "idle"))",
             "gemini voice": "\(voiceSettings.geminiVoiceDisplayName) / \(voiceSettings.geminiModel.rawValue) (key: \(voiceSettings.geminiKeySaved ? "saved" : "none"))",
             "openai live": "\(OpenAILiveController.shared.state.rawValue) (\(voiceSettings.openAILiveModel.rawValue), \(voiceSettings.openAILiveSpeakWithKokoro ? "kokoro" : voiceSettings.openAILiveVoice))",
             "gemini live": "\(GeminiLiveController.shared.state.rawValue) (\(voiceSettings.geminiLiveModel.rawValue))",

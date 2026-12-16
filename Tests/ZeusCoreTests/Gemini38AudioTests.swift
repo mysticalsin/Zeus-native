@@ -277,4 +277,35 @@ struct Gemini38AudioTests {
         let parsed = GeminiLiveProtocol.parseServerEvents(withAudioTranscript)
         #expect(parsed == [.outputTranscript(text: "Heard.", isFinal: false)])
     }
+
+    @Test func gemini4LiveSetupToolsInlineImageAndToolResponseEncodeCleanly() throws {
+        let setup = GeminiLiveProtocol.setupJSON(
+            model: .live4,
+            voiceName: "Kore",
+            systemInstruction: "Desktop mode",
+            transcribeAudio: true,
+            tools: [["functionDeclarations": [["name": "desktop", "behavior": "NON_BLOCKING"]]]],
+            silenceDurationMs: 260,
+            resumptionHandle: "resume-123",
+            slidingWindowCompression: true
+        )
+        #expect(setup.contains("models/gemini-4-live"))
+        #expect(setup.contains("NON_BLOCKING"))
+        #expect(setup.contains("260"))
+        #expect(setup.contains("slidingWindow"))
+        #expect(setup.contains("resume-123"))
+
+        let jpeg = Data([0xFF, 0xD8, 0x01, 0x02])
+        let turnWithImg = GeminiLiveProtocol.clientTextWithImageJSON("Click Save", jpeg: jpeg)
+        #expect(turnWithImg.contains("Click Save"))
+        #expect(turnWithImg.contains(jpeg.base64EncodedString()))
+
+        let toolResp = GeminiLiveProtocol.toolResponseJSON(id: "call-1", name: "desktop", output: "Done.", inlineJPEG: jpeg)
+        #expect(toolResp.contains("functionResponses"))
+        #expect(toolResp.contains("call-1"))
+        #expect(toolResp.contains(jpeg.base64EncodedString()))
+
+        let silentResp = GeminiLiveProtocol.toolResponseJSON(id: "call-2", name: "desktop", output: "Ignored", silent: true)
+        #expect(silentResp.contains("SILENT"))
+    }
 }

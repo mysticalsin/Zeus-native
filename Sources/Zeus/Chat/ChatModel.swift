@@ -53,6 +53,7 @@ final class ChatModel {
     private var turn: UUID?
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
+    private var activeDesktopCopilot = false
     private var sendTask: Task<Void, Never>?
     /// Unsaved new chat, kept apart so an empty one never appears in history.
     private var scratch = ChatConversation()
@@ -175,6 +176,11 @@ final class ChatModel {
             }
         }
         if let turn, let active = activeBrain ?? brain { Task { await active.cancel(turn: turn) } }
+        if activeDesktopCopilot {
+            activeDesktopCopilot = false
+            DesktopCopilotAgent.shared.onStatusChange = nil
+            DesktopCopilotAgent.shared.stop()
+        }
         if VisualizePresenter.shared.isStreaming {
             VisualizePresenter.shared.stop(hide: false)
         }
@@ -322,9 +328,52 @@ final class ChatModel {
         }
     }
 
+    func runDesktopCopilot(goal: String) {
+        let text = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isSending else { return }
+        var conversation = current
+        let userMessage = ChatMessage(role: .user, text: text)
+        let reply = ChatMessage(role: .assistant, text: "Looking...", engine: "desktop-copilot", engineReason: "Desktop Copilot")
+        conversation.append(userMessage)
+        conversation.append(reply)
+        upsert(conversation)
+        draft = ""
+        attachScreen = false
+        let turnID = UUID()
+        self.turn = turnID
+        self.activeDesktopCopilot = true
+        self.isSending = true
+        self.sendingID = conversation.id
+        let id = conversation.id
+        DesktopCopilotAgent.shared.onStatusChange = { [weak self] status in
+            guard let self, self.turn == turnID else { return }
+            self.mutate(id, save: false) { $0.update(reply.id, text: status) }
+        }
+        sendTask = Task { @MainActor [weak self] in
+            let result = await DesktopCopilotAgent.shared.run(text, fromVoice: false)
+            guard let self, self.turn == turnID else { return }
+            DesktopCopilotAgent.shared.onStatusChange = nil
+            self.activeDesktopCopilot = false
+            self.mutate(id) { $0.update(reply.id, text: Task.isCancelled ? "Stopped." : result) }
+            self.turn = nil
+            self.sendingID = nil
+            self.isSending = false
+            self.onExchangeFinished()
+        }
+    }
+
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
+        let lower = text.lowercased()
+        if lower.hasPrefix("/desktop ") || lower.hasPrefix("/sky ") {
+            let prefixLen = lower.hasPrefix("/desktop ") ? 9 : 5
+            let goal = String(text.dropFirst(prefixLen)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !goal.isEmpty {
+                runDesktopCopilot(goal: goal)
+                return
+            }
+        }
         if VisualizeRouter.isExplicitVisualizeAsk(text) {
             visualize(topic: text)
             return
@@ -362,6 +411,39 @@ final class ChatModel {
             case .pass:
                 break
             }
+        }
+        let copilotLang = DesktopCopilotSettings.shared.language
+        let localStep = DesktopLocalCommandParser.parse(text, language: copilotLang)
+        let isSafeLocalStep = localStep.map(DesktopLocalCommandParser.isInstantSafeVoiceStep) ?? false
+        let isPointAsk = DesktopControlMap.pointTarget(text, language: copilotLang) != nil
+        if isSafeLocalStep || isPointAsk {
+            let reply = ChatMessage(role: .assistant, text: "Working...", engine: "desktop-copilot", engineReason: "Desktop Copilot")
+            conversation.append(reply)
+            upsert(conversation)
+            draft = ""
+            attachScreen = false
+            let turnID = UUID()
+            self.turn = turnID
+            self.activeDesktopCopilot = true
+            self.isSending = true
+            self.sendingID = conversation.id
+            let id = conversation.id
+            sendTask = Task { @MainActor [weak self] in
+                let result: String
+                if isSafeLocalStep {
+                    result = await DesktopCopilotAgent.shared.tryLocalOrPoint(text, fromVoice: true) ?? "Done."
+                } else {
+                    result = await DesktopCopilotAgent.shared.run(text, fromVoice: false)
+                }
+                guard let self, self.turn == turnID else { return }
+                self.activeDesktopCopilot = false
+                self.mutate(id) { $0.update(reply.id, text: Task.isCancelled ? "Stopped." : result) }
+                self.turn = nil
+                self.sendingID = nil
+                self.isSending = false
+                self.onExchangeFinished()
+            }
+            return
         }
         let refiningVisualize = VisualizeRouter.shouldRefineActiveScene(
             text, hasActiveScene: VisualizePresenter.shared.isVisible

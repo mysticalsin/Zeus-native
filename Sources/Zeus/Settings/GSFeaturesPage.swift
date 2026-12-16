@@ -144,6 +144,7 @@ struct FeaturesSettingsPage: View {
         }
         Group {
             desktopPointingCard
+            GSDesktopCopilotCard()
             visualExplanationCard
             GSCard("Models Zeus uses") {
                 ForEach(Array(RouterEngine.allCases.enumerated()), id: \.element) { index, engine in

@@ -26,6 +26,8 @@ public enum CLIGate {
             return sub != "status"
         case .utility:
             return sub != "list"
+        case .desktop:
+            return sub != "status"
         case .debug:
             if debugSubcommand == "screen-share" { return argument.lowercased() != "state" }
             return sensitiveDebug.contains(debugSubcommand)
@@ -40,6 +42,7 @@ public enum CLIGate {
         case .stt: return sub == "listen" || sub == "file"
         case .voice: return sub == "live"
         case .utility: return sub == "ocr" || sub == "camera-preview"
+        case .desktop: return sub != "status" && sub != "stop" && sub != "bar"
         case .debug: return capturingDebug.contains(debugSubcommand)
         default: return false
         }

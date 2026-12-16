@@ -11,15 +11,17 @@ extension CommandCenter {
         let wasSpeaking = voice.isSpeaking
         let wasOpenAILive = OpenAILiveController.shared.isRunning
         let wasGeminiLive = GeminiLiveController.shared.isRunning
+        let wasDesktopCopilot = DesktopCopilotAgent.shared.isRunning
         let wasLive = wasOpenAILive || wasGeminiLive
         voice.stopSpeaking()
         GeminiVoiceStudio.shared.stopAudio()
         VoicePreviewModel.shared.stop()
         if wasOpenAILive { OpenAILiveController.shared.stop() }
         if wasGeminiLive { GeminiLiveController.shared.stop() }
+        if wasDesktopCopilot { DesktopCopilotAgent.shared.stop() }
         let msg: String
-        if wasSpeaking || wasLive {
-            msg = "Stopped active speech."
+        if wasSpeaking || wasLive || wasDesktopCopilot {
+            msg = wasDesktopCopilot && !wasSpeaking && !wasLive ? "Stopped Desktop Copilot." : "Stopped active speech."
         } else {
             msg = "Nothing was speaking."
         }
@@ -155,7 +157,7 @@ extension CommandCenter {
                     settings.geminiLiveModel = geminiModel
                     changes.append("geminiLiveModel=\(geminiModel.rawValue)")
                 } else {
-                    return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(liveRaw)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live, or live-thinking.")
+                    return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(liveRaw)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live4, live, or live-thinking.")
                 }
             }
             if let liveVoiceRaw = (f["live-voice"] ?? f["live_voice"])?.trimmingCharacters(in: .whitespacesAndNewlines), !liveVoiceRaw.isEmpty {
@@ -383,7 +385,7 @@ extension CommandCenter {
             } else if parseGeminiLiveModel(rawModel) != nil {
                 provider = .gemini
             } else {
-                return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(rawModel)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live, or live-thinking.")
+                return ZeusCommandReply(id: id, ok: false, text: "Unknown live model '\(rawModel)'. Use gpt-realtime-2.1, gpt-realtime-2.1-mini, gpt-realtime, live4, live, or live-thinking.")
             }
         } else if action != "start" {
             if OpenAILiveController.shared.isRunning && !GeminiLiveController.shared.isRunning {
@@ -418,7 +420,7 @@ extension CommandCenter {
                 let model: GeminiLiveProtocol.Model?
                 if !rawModel.isEmpty {
                     guard let parsed = parseGeminiLiveModel(rawModel) else {
-                        return ZeusCommandReply(id: id, ok: false, text: "Unknown Gemini Live model '\(rawModel)'. Use live or live-thinking.")
+                        return ZeusCommandReply(id: id, ok: false, text: "Unknown Gemini Live model '\(rawModel)'. Use live4, live, or live-thinking.")
                     }
                     model = parsed
                 } else {
@@ -978,7 +980,7 @@ extension CommandCenter {
             VoiceSettings.shared.selectGeminiVoice(id: value, displayName: nil)
             return ZeusCommandReply(id: id, ok: true, text: "\(key) = \(VoiceSettings.shared.geminiVoice)")
         case "voice.gemini.liveModel":
-            guard let model = parseGeminiLiveModel(value) else { return ZeusCommandReply(id: id, ok: false, text: "Use live or live-thinking.") }
+            guard let model = parseGeminiLiveModel(value) else { return ZeusCommandReply(id: id, ok: false, text: "Use live4, live, or live-thinking.") }
             VoiceSettings.shared.geminiLiveModel = model
             return ZeusCommandReply(id: id, ok: true, text: "\(key) = \(model.rawValue)")
         case "dictation.engine":
@@ -1089,6 +1091,7 @@ extension CommandCenter {
 
     private func parseGeminiLiveModel(_ raw: String) -> GeminiLiveProtocol.Model? {
         switch raw.lowercased() {
+        case "live4", "4", GeminiLiveProtocol.Model.live4.rawValue: return .live4
         case "live", GeminiLiveProtocol.Model.live.rawValue: return .live
         case "live-thinking", "extended", "thinking", GeminiLiveProtocol.Model.liveExtendedThinking.rawValue: return .liveExtendedThinking
         default: return nil
