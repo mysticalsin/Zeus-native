@@ -31,7 +31,7 @@ extension DesktopCopilotExecutor {
             }
         }
         let changed = nextFrame.jpegData != baseline.jpegData
-        let feedback = guardState.recordAfter(step: step, screenChanged: changed, hasMoreSteps: hasMore)
+        let feedback = recordGuardAfter(step: step, screenChanged: changed, hasMoreSteps: hasMore)
         freshFrameCache = nextFrame
         cachedObservation = (nextFrame, nil)
         VoiceLatency.shared.mark(.verifyDone)

@@ -65,7 +65,7 @@ extension DesktopCopilotExecutor {
             DesktopAXScanner.shared.clear()
             return ""
         }
-        guardState.beginObservation()
+        beginGuardObservation()
         guard isAccessibilityTrusted else {
             cachedObservation = (frame, nil)
             return ""
@@ -199,7 +199,7 @@ extension DesktopCopilotExecutor {
                 let pts = CMTime(value: CMTimeValue(frameIdx), timescale: CMTimeScale(fps))
                 adaptor.append(buffer, withPresentationTime: pts)
             }
-            try? await Task.sleep(for: .milliseconds(100))
+            await host.sleep(milliseconds: 100)
         }
         input.markAsFinished()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in

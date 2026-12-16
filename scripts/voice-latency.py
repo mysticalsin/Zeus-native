@@ -14,7 +14,7 @@ import sys
 STAGES = ["transcript", "request", "first_token", "first_sentence", "tts_request", "first_audio", "turn_end"]
 # Desktop Copilot stages, in the order a step reaches them. Milliseconds since key-up, same clock as the voice stages.
 DESKTOP_STAGES = ["route_decided", "ax_snapshot", "frame_ready", "model_first_line", "model_reply", "review_shown",
-                  "review_answered", "input_posted", "settle_done", "verify_done", "stop_ack"]
+                  "review_answered", "input_posted", "settle_done", "verify_done", "stop_requested", "stop_ack", "stop_ms"]
 PAIR = re.compile(r'(\w+)=("[^"]*"|\S+)')
 LINE = re.compile(r"voice-latency\s+(.*)$")
 STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2}))")

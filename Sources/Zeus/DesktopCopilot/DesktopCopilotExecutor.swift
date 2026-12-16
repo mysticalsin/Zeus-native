@@ -69,7 +69,15 @@ final class DesktopCopilotExecutor {
 
     private(set) var epoch: UInt64 = 0
     private(set) var isExecuting = false
-    var guardState = DesktopActionGuardState()
+    private(set) var guardState = DesktopActionGuardState()
+
+    /// A new observation starts. The guard is only ever changed through the executor, never from outside it.
+    func beginGuardObservation() { guardState.beginObservation() }
+
+    /// The step ran and the screen was compared; returns the guard's feedback for the model.
+    func recordGuardAfter(step: DesktopActionStep, screenChanged: Bool, hasMoreSteps: Bool) -> String? {
+        guardState.recordAfter(step: step, screenChanged: screenChanged, hasMoreSteps: hasMoreSteps)
+    }
     var localSession = DesktopLocalCommandSession()
 
     /// Optional callback invoked when user takeover fires while waiting for a model.
@@ -89,7 +97,11 @@ final class DesktopCopilotExecutor {
 
     /// Frames, Accessibility, input, time and the model. `SystemDesktopHost` is the real machine, tests and
     /// the bench swap in `SyntheticDesktop`. The overrides above still win where a test sets them.
-    var host: any DesktopHost = SystemDesktopHost()
+    private(set) var host: any DesktopHost = SystemDesktopHost()
+    #if DEBUG
+    /// Test seam, compiled out of release builds: nothing shipped can swap the host.
+    func testingInstallHost(_ newHost: any DesktopHost) { host = newHost }
+    #endif
     /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
     var counters = DesktopRunCounters()
 
@@ -205,6 +217,7 @@ final class DesktopCopilotExecutor {
                     || self.userRecentlyTyped()
                     || (self.isBarFocused?() ?? false)
                 if tookOver {
+                    VoiceLatency.shared.mark(.stopRequested)
                     self.disarmTakeoverMonitor()
                     self.onTakeover?()
                     return
@@ -255,6 +268,7 @@ final class DesktopCopilotExecutor {
             if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: lastPointer, current: current)
                 || (isBarFocused?() ?? false)
                 || userRecentlyTyped() {
+                VoiceLatency.shared.mark(.stopRequested)
                 throw DesktopExecutorError.tookControl
             }
         }

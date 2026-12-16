@@ -34,6 +34,8 @@ public enum VoiceStage: String, CaseIterable, Sendable {
     case settleDone = "settle_done"
     /// Post-action verification finished (zero cost when the step skips it).
     case verifyDone = "verify_done"
+    /// A stop was asked for: the spoken stop, Esc, or the takeover monitor saw the user's hand on the mouse or keys.
+    case stopRequested = "stop_requested"
     /// A stop request (spoken stop, Esc, takeover) finished cancelling the run.
     case stopAck = "stop_ack"
 
@@ -98,6 +100,12 @@ public struct VoiceLatencyTrace: Sendable, Equatable {
     /// The log line prints the first rounds only, so a 20-round run cannot make a runaway line.
     public static let maxLoggedRounds = 8
 
+    /// Milliseconds from the stop request to the run being cancelled. Nil unless both were marked.
+    public var stopMs: Int? {
+        guard let requested = marks[.stopRequested], let acknowledged = marks[.stopAck] else { return nil }
+        return max(0, acknowledged - requested)
+    }
+
     /// The headline figure: talk key released to the first audio buffer scheduled for playback.
     public var keyUpToFirstAudioMs: Int? { marks[.firstAudio] }
 
@@ -111,11 +119,12 @@ public struct VoiceLatencyTrace: Sendable, Equatable {
     }
 
     /// Desktop fields, only for a turn that marked a desktop stage, so a plain voice line is unchanged.
-    /// `route_decided=12 ... stop_ack=-`, then `rounds=3` and `r1_frame_ready=900 ...` for rounds after the first.
+    /// `route_decided=12 ... stop_ack=- stop_ms=-`, then `rounds=3` and `r1_frame_ready=900 ...` for rounds after the first.
     /// Milliseconds and counts only: no transcript, screen text, control name or app name.
     private var desktopLogParts: [String] {
         guard hasDesktopMarks else { return [] }
         var parts = VoiceStage.desktopStages.map { "\($0.rawValue)=\(marks[$0].map(String.init) ?? "-")" }
+        parts.append("stop_ms=\(stopMs.map(String.init) ?? "-")")
         parts.append("rounds=\(roundCount)")
         guard roundCount > 1 else { return parts }
         for round in roundMarks.keys.sorted().prefix(Self.maxLoggedRounds) {

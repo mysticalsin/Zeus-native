@@ -207,7 +207,9 @@ final class SyntheticDesktop: DesktopHost {
 }
 
 /// A scripted streaming model. The first chunk ends with a newline, so `model_first_line` is a real stage;
-/// the rest arrives after the simulated delay. Delays are charged to the fake clock, never waited for.
+/// the rest arrives after the simulated delay. Delays are charged to the fake clock when the consumer asks for
+/// the next piece (pull, not push), so the first line is delivered at its own instant and the consumer can mark
+/// it before the rest of the reply is charged. Nothing is ever waited for.
 private struct SyntheticModel: BrainProvider, @unchecked Sendable {
     let desktop: SyntheticDesktop
     let id: ProviderID = .anthropicAPI
@@ -215,20 +217,35 @@ private struct SyntheticModel: BrainProvider, @unchecked Sendable {
     func healthCheck() async -> ProviderHealth { .ready(version: "synthetic") }
     func cancel(turn: UUID) async {}
 
+    /// Where one stream is in its script. Touched only from the main actor, inside the unfolding closure.
+    private final class Cursor: @unchecked Sendable {
+        var reply: String?
+        var piece = 0
+    }
+
     func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        AsyncThrowingStream { continuation in
-            Task { @MainActor in
-                guard let reply = desktop.nextModelReply() else {
-                    continuation.finish()
-                    return
+        let cursor = Cursor()
+        let desktop = desktop
+        return AsyncThrowingStream(unfolding: {
+            await MainActor.run { () -> BrainEvent? in
+                if cursor.piece == 0 {
+                    guard let reply = desktop.nextModelReply() else { return nil }
+                    cursor.reply = reply
                 }
-                desktop.advanceClock(byMs: desktop.delays.modelFirstLineMs)
-                continuation.yield(.textDelta("{\"answer\":\"\",\n"))
-                desktop.advanceClock(byMs: desktop.delays.modelRestOfReplyMs)
-                continuation.yield(.textDelta(reply))
-                continuation.yield(.done(nil))
-                continuation.finish()
+                defer { cursor.piece += 1 }
+                switch cursor.piece {
+                case 0:
+                    desktop.advanceClock(byMs: desktop.delays.modelFirstLineMs)
+                    return .textDelta("{\"answer\":\"\",\n")
+                case 1:
+                    desktop.advanceClock(byMs: desktop.delays.modelRestOfReplyMs)
+                    return .textDelta(cursor.reply ?? "")
+                case 2:
+                    return .done(nil)
+                default:
+                    return nil
+                }
             }
-        }
+        })
     }
 }

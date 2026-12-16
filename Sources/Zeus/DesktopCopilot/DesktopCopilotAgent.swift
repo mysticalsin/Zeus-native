@@ -80,9 +80,11 @@ final class DesktopCopilotAgent {
     }
 
     func stop() {
+        let desktopRunWasActive = isRunning || executor.isExecuting
+        VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunWasActive)
         cancelActiveRun(stopOwnedGemini: true, stopOwnedOpenAI: true)
         updateStatus("Stopped.")
-        VoiceLatency.shared.mark(.stopAck)
+        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: desktopRunWasActive)
     }
 
     private func cancelActiveRun(stopOwnedGemini: Bool, stopOwnedOpenAI: Bool) {
@@ -197,10 +199,16 @@ final class DesktopCopilotAgent {
         guard !trimmed.isEmpty else { return "Ask Zeus what to do on your desktop." }
 
         // A typed or bar run has no voice turn behind it, so it times itself. A voice turn keeps its own trace.
-        let ownsLatencyTrace = !VoiceLatency.shared.isActive
-        if ownsLatencyTrace { VoiceLatency.shared.begin() }
-        defer { if ownsLatencyTrace { VoiceLatency.shared.finish() } }
+        // Ownership is the turn ID, not a flag: if a voice turn replaces this trace mid-run, this run's late
+        // marks are dropped (the task-local scope) and its finish ignores the newer turn.
+        let ownedTurn: String? = VoiceLatency.shared.isActive ? nil : VoiceLatency.shared.begin()
+        defer { if let ownedTurn { VoiceLatency.shared.finish(turn: ownedTurn) } }
+        return await VoiceLatency.$scopedTurn.withValue(ownedTurn) {
+            await self.runTimed(trimmed, fromVoice: fromVoice)
+        }
+    }
 
+    private func runTimed(_ trimmed: String, fromVoice: Bool) async -> String {
         // Local-first path: instant offline commands and local AX pointing never spin up a run loop.
         if !isRunning, let instant = await tryLocalOrPoint(trimmed, fromVoice: fromVoice) {
             return instant
@@ -368,7 +376,7 @@ final class DesktopCopilotAgent {
                     ownsGeminiLiveSession = false
                     return controller.statusMessage
                 }
-                try? await Task.sleep(for: .milliseconds(100))
+                await executor.host.sleep(milliseconds: 100)
             }
             guard controller.state == .live else {
                 ownsGeminiLiveSession = false
@@ -407,7 +415,7 @@ final class DesktopCopilotAgent {
                     ownsOpenAILiveSession = false
                     return controller.statusMessage
                 }
-                try? await Task.sleep(for: .milliseconds(100))
+                await executor.host.sleep(milliseconds: 100)
             }
             guard controller.state == .live else {
                 ownsOpenAILiveSession = false
@@ -1310,9 +1318,11 @@ final class DesktopCopilotAgent {
         if let override = brainProviderOverride {
             return override()
         }
+        #if DEBUG
         if let scripted = executor.host.modelProviderOverride() {
             return scripted
         }
+        #endif
         if AnthropicAPIProvider.hasKey {
             return AnthropicAPIProvider()
         }
