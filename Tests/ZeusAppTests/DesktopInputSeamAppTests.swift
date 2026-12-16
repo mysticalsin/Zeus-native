@@ -493,6 +493,7 @@ struct DesktopInputSeamAppTests {
         samplesMs.sort()
         let p50 = samplesMs[samplesMs.count / 2]
         let p95 = samplesMs[Int(Double(samplesMs.count) * 0.95)]
+        print("[L3-STOP-ACK] p50_ms=\(p50) p95_ms=\(p95) n=\(samplesMs.count)")
         #expect(p50 <= DesktopLatencyBudget.stopAck.p50Ms, "p50 \(p50) ms")
         #expect(p95 <= DesktopLatencyBudget.stopAck.p95Ms, "p95 \(p95) ms")
     }
