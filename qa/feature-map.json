@@ -1444,7 +1444,7 @@
       "tier": "native-integration",
       "suite": "DesktopCopilotAppTests",
       "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-      "scope": "Own-process native Desktop Copilot settings provider-switch redaction reset, visual review approval/decline and target-patch-change abort, PhysicalPointerSettings L5 gating, mocked multi-turn gateway tool loop, meta-conversation screenshot skip, Ollama cloud-model refusal, live tool pointing-click guard and duplicate ID rejection, and zeus desktop CLI parsing. No live LLM network calls, microphone, or OS TCC prompts."
+      "scope": "Own-process native Desktop Copilot settings provider-switch redaction reset, visual review approval/decline and target-patch-change abort, PhysicalPointerSettings L5 gating, mocked multi-turn gateway tool loop, meta-conversation screenshot skip, Ollama cloud-model refusal, live tool pointing-click guard and duplicate ID rejection, zeus desktop CLI parsing, and the Desktop Copilot master switch (default-off settings, disabled agent and live tool calls, pre-Copilot live session profile, plain chat never routed to the Copilot, CLI off error). No live LLM network calls, microphone, or OS TCC prompts."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -6348,7 +6348,7 @@
         {
           "id": "F09.desktop-copilot-native",
           "check": "native-DesktopCopilotAppTests",
-          "acceptance": "DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands.",
+          "acceptance": "DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\"",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
@@ -6373,6 +6373,46 @@
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "ollamaVisionBlocksCloudTaggedModelsAndZeusCLIParsesDesktopSubcommands"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "freshDefaultsAreAllOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "liveToolsNeedBothSwitches"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "disabledAgentExecutesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "enabledAgentStillRunsLocalCommands"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "disabledLiveToolCallsAreRefusedWithoutRunningAnything"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "liveSessionsAreExactlyAsBeforeWhenEitherSwitchIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "liveSessionsGetTheDesktopToolOnlyWithBothSwitchesAndScreenSight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "plainChatHighlightPhrasesNeverReachTheCopilot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "desktopSlashCommandWithMasterSwitchOffSaysSo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "cliDesktopCommandsReturnTheOffErrorWhileDisabled"
             }
           ]
         },
