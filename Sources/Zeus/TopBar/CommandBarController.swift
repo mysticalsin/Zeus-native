@@ -539,7 +539,7 @@ final class CommandBarController {
             let gen = menuScanGeneration
             menuScanTask = Task { @MainActor [weak self] in
                 let found = await Task.detached(priority: .userInitiated) {
-                    Self.readFrontAppMenuItemsOffMain(pid: pid)
+                    MenuIndexer.readCommandBarEntries(pid: pid)
                 }.value
                 guard !Task.isCancelled, let self, self.menuScanGeneration == gen, self.isVisible else { return }
                 for entry in found {
@@ -703,59 +703,6 @@ final class CommandBarController {
         metadataQuery = nil
         if let metadataObserver { NotificationCenter.default.removeObserver(metadataObserver) }
         metadataObserver = nil
-    }
-
-    private struct SendableAXMenuElement: @unchecked Sendable {
-        let raw: AXUIElement
-    }
-
-    private nonisolated static func readFrontAppMenuItemsOffMain(pid: pid_t) -> [(item: CommandBarEngine.Item, element: SendableAXMenuElement)] {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.2)
-        var rawBar: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &rawBar) == .success,
-              let bar = rawBar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
-        let menuBar = bar as! AXUIElement // swiftlint:disable:this force_cast
-        var rawChildren: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &rawChildren) == .success,
-              let rootChildren = rawChildren as? [AXUIElement] else { return [] }
-        var collected: [(item: CommandBarEngine.Item, element: SendableAXMenuElement)] = []
-        collectMenuChildren(rootChildren, trail: [], into: &collected, budget: 80)
-        return collected
-    }
-
-    private nonisolated static func collectMenuChildren(
-        _ children: [AXUIElement],
-        trail: [String],
-        into out: inout [(item: CommandBarEngine.Item, element: SendableAXMenuElement)],
-        budget: Int
-    ) {
-        guard out.count < budget, trail.count <= 3 else { return }
-        for child in children {
-            if out.count >= budget { break }
-            var rawTitle: CFTypeRef?
-            let title = (AXUIElementCopyAttributeValue(child, kAXTitleAttribute as CFString, &rawTitle) == .success
-                ? rawTitle as? String : nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            var rawSub: CFTypeRef?
-            let subChildren = (AXUIElementCopyAttributeValue(child, kAXChildrenAttribute as CFString, &rawSub) == .success
-                ? rawSub as? [AXUIElement] : nil) ?? []
-            if !subChildren.isEmpty {
-                let nextTrail = title.isEmpty ? trail : trail + [title]
-                collectMenuChildren(subChildren, trail: nextTrail, into: &out, budget: budget)
-            } else if !title.isEmpty, !trail.isEmpty {
-                let id = "menu:\(out.count):\(title)"
-                let item = CommandBarEngine.Item(
-                    id: id,
-                    category: .menuItem,
-                    title: title,
-                    subtitle: trail.joined(separator: " > "),
-                    keywords: trail.joined(separator: " "),
-                    symbol: "menubar.rectangle",
-                    payload: id
-                )
-                out.append((item, SendableAXMenuElement(raw: child)))
-            }
-        }
     }
 
     private func showPanel() {

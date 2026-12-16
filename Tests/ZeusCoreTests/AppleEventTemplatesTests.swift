@@ -103,7 +103,7 @@ struct AppleEventTemplatesTests {
 
     #if canImport(Darwin)
     private func address(of event: NSAppleEventDescriptor) -> String? {
-        event.attributeDescriptor(forKeyword: AEKeyword(fourCC("addr")))?.data.flatMap { String(data: $0, encoding: .utf8) }
+        event.attributeDescriptor(forKeyword: AEKeyword(fourCC("addr"))).flatMap { String(data: $0.data, encoding: .utf8) }
     }
     private func fourCC(_ code: String) -> UInt32 { code.utf8.reduce(0) { ($0 << 8) | UInt32($1) } }
 
