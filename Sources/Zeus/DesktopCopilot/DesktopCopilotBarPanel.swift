@@ -9,7 +9,8 @@ import ZeusCore
 /// - Capture-excluded (`sharingType = .none`) so models never see or click their own controls.
 /// - Anchor-preserving layout via `DesktopBarBounds`.
 /// - Automatically parks out of the way when overlapping a click target and restores without stealing focus.
-/// - Double-Escape within 1 second stops an active run, then hides the bar.
+/// - Double-Escape within 1 second stops an active run (a global tap consumes it while a run is active).
+///   When nothing runs, double-Escape hides the bar.
 @MainActor
 @Observable
 final class DesktopCopilotBarController {
@@ -23,12 +24,15 @@ final class DesktopCopilotBarController {
     @ObservationIgnored private var boundsLayout = DesktopBarBounds()
     @ObservationIgnored private var parkedForAction = false
     @ObservationIgnored private var escapeSuspended = false
-    @ObservationIgnored private var lastEscapeAt: TimeInterval = 0
     @ObservationIgnored private var localKeyMonitor: Any?
     @ObservationIgnored private var submitGeneration: UInt64 = 0
     @ObservationIgnored private var submitTask: Task<Void, Never>?
 
-    private init() {}
+    private init() {
+        DesktopStopController.shared.onEscapeOutcome = { [weak self] outcome in
+            self?.showEscapeOutcome(outcome)
+        }
+    }
 
     /// Connects bar parking, focus detection, and Escape suspension to `DesktopCopilotExecutor`.
     func bindExecutor() {
@@ -246,31 +250,33 @@ final class DesktopCopilotBarController {
         localKeyMonitor = nil
     }
 
-    /// Consumes Escape only when the Copilot bar itself is key or actively running (never hijacks Settings/Chat/Review panels).
+    /// Escape reaches the bar here when the global tap is not running (no Accessibility, or only live voice is
+    /// active). While a run is active the tap consumes it first, so the same press never counts twice. The
+    /// two-presses-to-stop rule and the review-card cancel live in `DesktopStopController`.
     private func consumeEscapeIfTargeted() -> Bool {
-        guard isVisible,
-              !escapeSuspended,
-              !DesktopActionReviewController.shared.isReviewing else {
-            return false
-        }
+        guard isVisible, !escapeSuspended else { return false }
         let busy = DesktopCopilotAgent.shared.isRunning || isLiveVoiceActive
         let barIsKey = panel?.isKeyWindow == true
-        guard busy || barIsKey else { return false }
-        let now = ProcessInfo.processInfo.systemUptime
-        if busy {
-            stopAll()
-            lastEscapeAt = now
-            return true
-        }
-        if now - lastEscapeAt < 1.0 {
-            lastEscapeAt = 0
+        guard busy || barIsKey || DesktopActionReviewController.shared.isReviewing else { return false }
+        let outcome = DesktopStopController.shared.handleEscape(
+            atMs: ProcessInfo.processInfo.systemUptime * 1000.0,
+            runActive: busy,
+            barIsKey: barIsKey
+        )
+        return outcome.consumed
+    }
+
+    /// What the bar says and does for an Escape press the controller handled.
+    private func showEscapeOutcome(_ outcome: DesktopEscapeTracker.Outcome) {
+        switch outcome {
+        case .armStop: answerPreview = "Press Esc again to stop."
+        case .showHideHint: answerPreview = "Press Esc again to hide."
+        case .hideBar:
             close()
-        } else {
-            lastEscapeAt = now
-            answerPreview = "Press Esc again to hide."
-            positionPanel(expanded: true)
+            return
+        case .passThrough, .cancelReview, .stop: return
         }
-        return true
+        if isVisible { positionPanel(expanded: true) }
     }
 
     private nonisolated static func createEscapeMonitor(

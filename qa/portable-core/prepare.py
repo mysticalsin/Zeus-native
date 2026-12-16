@@ -37,8 +37,8 @@ GROUPS = {
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
-             "DesktopCopilot/DesktopRunCounters.swift"),
-        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
+             "DesktopCopilot/DesktopRunCounters.swift", "Mac/DriveTypingFlow.swift"),
+        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopInputSeamCoreTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",

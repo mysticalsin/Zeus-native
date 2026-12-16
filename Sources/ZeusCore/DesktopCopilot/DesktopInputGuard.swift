@@ -365,3 +365,229 @@ public struct DesktopBarBounds: Equatable, Sendable {
         return rect
     }
 }
+
+// MARK: - Typing chunks, review floor, input policy, takeover and Escape (L3)
+
+/// Splits text into pieces for `keyboardSetUnicodeString`: at most `maxUnits` UTF-16 units each, and never inside
+/// an extended grapheme cluster, so an emoji family, a flag or a letter with stacked marks always arrives whole.
+public enum DesktopTextChunker {
+    /// The same ceiling Drive's typing uses (`TypePieceSafety.maxUnits`).
+    public static let maxUnits = TypePieceSafety.maxUnits
+
+    /// `nil` when a single grapheme cluster is longer than `maxUnits` (stacked-mark spam): it cannot be typed
+    /// whole, and splitting it would change what appears on screen, so the caller refuses the text.
+    public static func chunks(_ text: String, maxUnits: Int = DesktopTextChunker.maxUnits) -> [String]? {
+        var out: [String] = []
+        var current = ""
+        var currentUnits = 0
+        for character in text {
+            let units = character.utf16.count
+            if units > maxUnits { return nil }
+            if currentUnits + units > maxUnits {
+                out.append(current)
+                current = ""
+                currentUnits = 0
+            }
+            current.append(character)
+            currentUnits += units
+        }
+        if !current.isEmpty { out.append(current) }
+        return out
+    }
+}
+
+/// The review floor with `drag` on it. `DesktopActionGuardPolicy` keeps deciding every other action; a drag
+/// holds a button down across several events, so it is reviewed whatever its source and whatever `localOnly` says.
+public enum DesktopReviewFloor {
+    public static func needsReview(_ step: DesktopActionStep) -> Bool {
+        step.action.isAlwaysReviewed || DesktopActionGuardPolicy.needsReview(step)
+    }
+
+    public static func runsWithoutReview(steps: [DesktopActionStep]) -> Bool {
+        steps.allSatisfy { !needsReview($0) }
+    }
+}
+
+/// The kill flag. One atomic bit that a stop sets from wherever it is detected (an event-tap callback, a button,
+/// the agent), and that the poster reads before every post. Nothing else has to hop threads for a stop to bite.
+public final class DesktopKillFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tripped = false
+
+    public init() {}
+
+    public var isTripped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return tripped
+    }
+
+    public func trip() {
+        lock.lock()
+        tripped = true
+        lock.unlock()
+    }
+
+    public func reset() {
+        lock.lock()
+        tripped = false
+        lock.unlock()
+    }
+}
+
+/// What kind of input an event is, for the poster's policy. Values only, so the policy is testable on its own.
+public enum DesktopInputClass: Equatable, Sendable {
+    case pointerMove, pointerDown, pointerDrag, pointerUp, click, scroll
+    case key, text
+    case backgroundKey, backgroundText, backgroundClick
+
+    /// Events that type: the ones secure event input exists to protect.
+    public var types: Bool {
+        switch self {
+        case .key, .text, .backgroundKey, .backgroundText: true
+        default: false
+        }
+    }
+}
+
+public enum DesktopInputRefusal: Error, Equatable, Sendable, LocalizedError {
+    case killed
+    case driveRunning
+    case secureInput
+    case noButtonHeld
+    case oversizedText
+
+    public var errorDescription: String? {
+        switch self {
+        case .killed: "Stopped."
+        case .driveRunning: "Zeus is already driving your Mac. Stop that first."
+        case .secureInput: "Stopped before typing: another app is reading a password."
+        case .noButtonHeld: "No mouse button is held, so there is nothing to drag or release."
+        case .oversizedText: "That text piece is too long to type safely."
+        }
+    }
+}
+
+public enum DesktopInputPolicy {
+    /// Why an event must not be posted, or `nil` when it may be. Order: kill flag, Drive, secure input.
+    /// A release is the exception: it undoes something Zeus did, so a kill or Drive cannot hold it back, but it is
+    /// only allowed for a button that is actually held.
+    public static func refusal(
+        for input: DesktopInputClass,
+        killed: Bool,
+        secureInput: Bool,
+        driveRunning: Bool,
+        buttonHeld: Bool
+    ) -> DesktopInputRefusal? {
+        if input == .pointerUp { return buttonHeld ? nil : .noButtonHeld }
+        if killed { return .killed }
+        if driveRunning { return .driveRunning }
+        if input.types && secureInput { return .secureInput }
+        if input == .pointerDrag && !buttonHeld { return .noButtonHeld }
+        return nil
+    }
+}
+
+// MARK: Takeover and stop
+
+public enum DesktopTakeoverReason: String, Equatable, Sendable {
+    case pointerMoved
+    case click
+    case key
+}
+
+/// One input the listen-only tap saw. `userData` is the event's `eventSourceUserData`, so Zeus's own events can
+/// be told apart from a person's.
+public enum DesktopObservedInput: Equatable, Sendable {
+    case mouseMoved(to: DesktopPoint, userData: Int64?)
+    case mouseButton(at: DesktopPoint, userData: Int64?)
+    case key(code: Int, aimedAtZeusPanel: Bool, userData: Int64?)
+}
+
+/// Decides whether an observed input means the person took control. The first real pointer move over the limit
+/// (6 pt in Sensitive, the setting's wait limit otherwise), any click, or any key that is not aimed at a Zeus
+/// panel. Events Zeus posted itself never count, and its own pointer moves relocate the anchor.
+public struct DesktopTakeoverClassifier: Equatable, Sendable {
+    public static let escapeKeyCode = 53
+
+    public let mode: DesktopPointerTolerance
+    private var anchor: DesktopPoint?
+
+    public init(mode: DesktopPointerTolerance = .sensitive, initialPointer: DesktopPoint?) {
+        self.mode = mode
+        self.anchor = initialPointer
+    }
+
+    public mutating func observe(_ input: DesktopObservedInput) -> DesktopTakeoverReason? {
+        switch input {
+        case .mouseMoved(let point, let userData):
+            if DriveInputAttribution.isOwnEvent(userData: userData) {
+                anchor = point
+                return nil
+            }
+            guard let anchor else {
+                self.anchor = point
+                return nil
+            }
+            return anchor.distance(to: point) > mode.waitLimitPixels ? .pointerMoved : nil
+        case .mouseButton(_, let userData):
+            return DriveInputAttribution.isOwnEvent(userData: userData) ? nil : .click
+        case .key(let code, let aimedAtZeusPanel, let userData):
+            if DriveInputAttribution.isOwnEvent(userData: userData) || aimedAtZeusPanel { return nil }
+            // Escape is the stop gesture and has its own tracker; it is not a person taking the keyboard.
+            return code == Self.escapeKeyCode ? nil : .key
+        }
+    }
+}
+
+public enum DesktopStopSource: String, Equatable, Sendable {
+    case user, escape, button, voice, shortcut, takeover
+}
+
+/// Where a run stands after a stop or a takeover, for the Live shell to show ("You have control", Resume, Stop).
+public enum DesktopTakeoverState: Equatable, Sendable {
+    case none
+    case tookControl(DesktopTakeoverReason)
+    case stopped
+}
+
+/// Escape while Zeus acts. A run that is active consumes Escape and stops on the second press within a second;
+/// an open review card is cancelled by a single press; the Copilot bar keeps its press-twice-to-hide.
+public struct DesktopEscapeTracker: Equatable, Sendable {
+    public static let doublePressWindowMs = 1_000.0
+
+    public enum Outcome: Equatable, Sendable {
+        case passThrough
+        case cancelReview
+        case armStop
+        case stop
+        case showHideHint
+        case hideBar
+
+        public var consumed: Bool { self != .passThrough }
+    }
+
+    private var lastPressMs: Double?
+
+    public init() {}
+
+    public mutating func reset() { lastPressMs = nil }
+
+    public mutating func press(atMs: Double, runActive: Bool, reviewOpen: Bool, barIsKey: Bool) -> Outcome {
+        if reviewOpen {
+            lastPressMs = nil
+            return .cancelReview
+        }
+        guard runActive || barIsKey else {
+            lastPressMs = nil
+            return .passThrough
+        }
+        let isSecondPress = lastPressMs.map { atMs - $0 <= Self.doublePressWindowMs && atMs >= $0 } ?? false
+        if isSecondPress {
+            lastPressMs = nil
+            return runActive ? .stop : .hideBar
+        }
+        lastPressMs = atMs
+        return runActive ? .armStop : .showHideHint
+    }
+}

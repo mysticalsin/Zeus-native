@@ -80,11 +80,10 @@ final class DesktopCopilotAgent {
     }
 
     func stop() {
-        let desktopRunWasActive = isRunning || executor.isExecuting
-        VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunWasActive)
+        // The kill flag first: that is the acknowledgement. The run is torn down after it.
+        executor.requestStop(source: .user, desktopRunActive: isRunning || executor.isExecuting)
         cancelActiveRun(stopOwnedGemini: true, stopOwnedOpenAI: true)
         updateStatus("Stopped.")
-        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: desktopRunWasActive)
     }
 
     private func cancelActiveRun(stopOwnedGemini: Bool, stopOwnedOpenAI: Bool) {
@@ -100,7 +99,13 @@ final class DesktopCopilotAgent {
             ownsOpenAILiveSession = false
             OpenAILiveController.shared.stop()
         }
-        isRunning = false
+        setRunActive(false)
+    }
+
+    /// The one place `isRunning` changes. The global Escape tap exists only while a run is active.
+    private func setRunActive(_ active: Bool) {
+        isRunning = active
+        DesktopStopController.shared.runActiveChanged(active)
     }
 
     /// Called when a live voice session tears down: its tool calls leave guard state and a baseline frame
@@ -149,6 +154,8 @@ final class DesktopCopilotAgent {
         guard !trimmed.isEmpty else { return nil }
         let language = self.settings.language
         let nowMs = DesktopCopilotExecutor.nowMs()
+        // A new request from the person clears a takeover or a stop left by the last run.
+        executor.beginUserRun()
 
         if let step = executor.localSession.match(trimmed, language: language, nowMs: nowMs) {
             VoiceLatency.shared.mark(.routeDecided)
@@ -197,6 +204,7 @@ final class DesktopCopilotAgent {
         guard settings.enabled else { return Self.offMessage }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Ask Zeus what to do on your desktop." }
+        executor.beginUserRun()
 
         // A typed or bar run has no voice turn behind it, so it times itself. A voice turn keeps its own trace.
         // Ownership is the turn ID, not a flag: if a voice turn replaces this trace mid-run, this run's late
@@ -218,7 +226,7 @@ final class DesktopCopilotAgent {
         cancelActiveRun(stopOwnedGemini: conn != .geminiLive, stopOwnedOpenAI: conn != .openAILive)
         runGeneration &+= 1
         let gen = runGeneration
-        isRunning = true
+        setRunActive(true)
         updateStatus("Looking...")
 
         executor.onTakeover = { [weak self] in
@@ -227,8 +235,7 @@ final class DesktopCopilotAgent {
             self.activeTask?.cancel()
             self.activeTask = nil
             self.executor.cancel()
-            self.isRunning = false
-            VoiceLatency.shared.mark(.stopAck)
+            self.setRunActive(false)
             self.lastAnswer = "Paused · You took control."
             self.updateStatus("Paused · You took control.")
         }
@@ -239,7 +246,7 @@ final class DesktopCopilotAgent {
                 if self.runGeneration == gen {
                     self.executor.disarmTakeoverMonitor()
                     self.executor.finishRun()
-                    self.isRunning = false
+                    self.setRunActive(false)
                     self.activeTask = nil
                 }
             }
@@ -1433,6 +1440,7 @@ final class DesktopCopilotAgent {
         case .copyRegion: "Screenshot copied."
         case .record: "Recording saved."
         case .click, .doubleClick, .rightClick: "Clicked."
+        case .drag: "Dragged."
         case .move: "Moved pointer."
         case .wait: "Waited."
         }
