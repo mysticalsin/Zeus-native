@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -11139,6 +11139,30 @@
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
+      }
+    },
+    {
+      "id": "REG-1533",
+      "failure": "A held Accessibility element id could be pressed after its window had changed or been replaced by a later walk, and the per-turn walk was repeated even when nothing had changed.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelTests.swift",
+        "function": "anIdFromAnEarlierWalkIsRefusedBeforeAnyCheck"
+      }
+    },
+    {
+      "id": "REG-1534",
+      "failure": "Numbered navigation had no expiry or review rule: a numbered pick could outlive its 20 s refs or run without review.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift",
+        "function": "aPickReturnsAClickAtTheBadgeAndIsAlwaysReviewed"
       }
     }
   ]

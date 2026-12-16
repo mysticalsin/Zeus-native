@@ -778,6 +778,13 @@
       "scope": "Desktop Copilot portable core (adapted from saadkamal/opensky, MIT): 14-action batch validator and chord grammar, allowlisted macOS app/folder catalog, offline 67-locale quick-command phrasebook with 15 s scroll repeat, foreground control map secret redaction and unambiguous hit/label lookup, exact-line OCR pointing matcher, visual target patch comparison, pre/post action guard state machine, pointer and controller drift takeover watcher, early pause-overlap speech gate, gateway URL/credential validation, meta-conversation follow-up router, and anchor-preserving bar bounds. No native Accessibility IPC, ScreenCaptureKit, or device acceptance."
     },
     {
+      "id": "portable-world-model",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "world-model",
+      "scope": "Live world model portable core: revisioned WorldModel actor (windows, focused element, per-window element lists with stable ids and refs, last-K change log), notification coalescing per run-loop turn, age-limit and invalidation-driven re-walks, mandatory identity recheck and stale-id refusal at dispatch, secure fields never stored, privacy filters on cached names and values, the token-budgeted serializer and delta, the prompt-context decision (state, delta or frame), and numbered navigation (20 s refs, always reviewed, one pick consumes the list). Synthetic trees only. No Accessibility IPC, AXObserver or device acceptance."
+    },
+    {
       "id": "portable-roadster-visuals",
       "kind": "portable",
       "tier": "contract",
@@ -1461,6 +1468,14 @@
       "suite": "DesktopBenchAppTests",
       "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
       "scope": "Own-process Desktop speed bench: the real Desktop Copilot executor and agent run against SyntheticDesktop (scripted frames, AX tree, menu bar, AX notifications, Apple Event sink, recording input poster, fake clock, scripted transcript and streaming model) for six cases: local phrasebook, AX label, reviewed click, typed text, a three-step model run and stop mid-run. Baseline tests pin today's captures, JPEG decodes, fixed sleeps, reviews, model calls, bytes, pointer moves and the M1 to M5 metrics as the regression floor; target tests record the gap to the latency table with known issues. Capture, AX, transcript and model delays are simulated and labelled so. No real display, microphone, Accessibility, input posting, network or OS prompt."
+    },
+    {
+      "id": "native-WorldAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "WorldAppTests",
+      "file": "Tests/ZeusAppTests/WorldAppTests.swift",
+      "scope": "Own-process world model wiring: the real WorldModel, notification coalescer and WorldFeed driven by SyntheticDesktop's scripted AX tree and notification source (cache hit without a walk, one revision per burst, structural notifications and pid changes forcing a re-walk, age limit on the fake clock, stale ids refused at dispatch), plus the pure AXObserverHub notification-name mapping. The real AXObserver is never created and no Accessibility prompt is raised."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -6778,6 +6793,100 @@
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_doneIsBackedByAPredicate"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "benchWritesJSONAndMarkdownReport"}
+          ]
+        },
+        {
+          "id": "F09.world-model",
+          "check": "portable-world-model",
+          "acceptance": "One actor holds a revisioned text state of the desktop: windows, the focused element, per-window elements with stable ids and refs, and the last K changes. Revisions only increase, a coalesced burst of notifications costs one revision, an identical re-walk costs none, and a walk is served from the cache only while the app is observed, nothing structural changed, the same app is frontmost and the walk is under the age limit. Names and values pass the control-name privacy filter before they are stored, secure fields are never stored and their values never appear, cached lookups cost under a millisecond, and a dispatch is refused for a stale id or a changed window and always runs the identity recheck. The serializer keeps 40 elements within 600 estimated tokens (UTF-8 bytes over four), lists actionable elements first, and a delta stays within 150. The prompt context carries the state or a delta, and no frame, only when every target has an Accessibility identity and the world is fresh.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "revisionsOnlyGoUpAndOnlyWhenTheStateChanges"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aBatchOfNotificationsBumpsTheRevisionOnce"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "stableRefsSurviveAReWalkAndNewElementsGetNewRefs"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theStateHoldsWindowsFocusAndTheLastKChanges"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFreshObservedWindowIsServedFromTheCacheWithoutWalking"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theAgeLimitForcesAReWalk"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anUnobservedWindowIsAlwaysWalked"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "structuralNotificationsInvalidateButFocusAndValueDoNot"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aNotificationForAnotherPidLeavesThisWindowAlone"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFrontmostPidChangeInvalidatesTheOldPidAndTheNewOne"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aCachedWindowIsNeverServedForADifferentFrontmostPid"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aNotificationDuringAWalkLeavesTheResultStaleForTheNextRead"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "clearingTheModelForcesAReWalk"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "secureElementsAreNeverStoredAndTheirValuesNeverAppear"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "privacyFiltersApplyToNamesAndValuesBeforeAnythingIsCached"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aCachedLookupCostsUnderAMillisecond"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anIdFromAnEarlierWalkIsRefusedBeforeAnyCheck"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "dispatchAlwaysRunsTheIdentityRecheck"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFailedIdentityRecheckRefusesAndInvalidatesTheWindow"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "dispatchIsRefusedForAWindowInvalidatedByANotification"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anIdFromTheWrongWindowIsRefused"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "manyNotificationsInOneTurnBecomeOneBatch"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aLaterTurnStartsANewBatch"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "notificationsFromDifferentPidsAreNotMerged"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theFeedAppliesACoalescedBatchAsOneRevisionAndInvalidates"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "stoppingAPidStopsObservingItAndForcesWalks"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "fortyElementsWithMaximumLengthNamesStayWithinSixHundredTokens"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "fortyTypicalElementsFitComfortablyAndKeepEveryElement"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aTightBudgetDropsTheLeastUsefulElementsAndSaysSo"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "theTokenEstimateIsUTF8BytesOverFourRoundedUp"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "actionableElementsComeBeforePassiveOnesAndTheFocusedOneIsFirst"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "anUnnamedActionableControlIsMarkedForNumberedPicking"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "secureFieldsAndTheirValuesNeverReachTheText"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "namesAreFilteredAgainAtSerializationEvenIfAStateWasBuiltByHand"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "coordinatesAreCentresOnTheZeroToThousandScale"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aDeltaStaysWithinOneHundredFiftyTokensAndListsWhatChanged"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aHugeDeltaIsClippedToItsBudget"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "whenEveryTargetHasAnAXIdentityTheFirstPromptCarriesTheStateAndNoFrame"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aLaterPromptCarriesOnlyTheDelta"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "anUnchangedWorldSendsAnEmptyDelta"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aTargetWithoutAnIdentityNeedsTheFrameAndACropForThatTarget"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aRefTheModelDoesNotHoldCountsAsNoIdentity"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aStaleWorldNeedsAFrame"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "noTargetsAtAllNeedsAFrameBecauseThereIsNothingToResolve"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aDeltaGapFallsBackToTheFullState"}
+          ]
+        },
+        {
+          "id": "F09.numbered-navigation",
+          "check": "portable-world-model",
+          "acceptance": "Numbered navigation is the fallback for a control with no Accessibility name. Badges are position data only, numbered in reading order up to 99; refs live 20 s; a numbered pick is always a reviewed click (the review floor still applies), consumes the list, and a stop, an expired list or another window clears it; spoken show, hide and click-number commands parse and ordinary click phrases do not.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "onlyControlsWithoutAnAXNameAreNumberedByDefault"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "numbersFollowReadingOrderAndStartAtOne"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "badgesCarryPositionsOnlyAndNeverNames"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "atMostNinetyNineControlsAreNumbered"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickReturnsAClickAtTheBadgeAndIsAlwaysReviewed"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aSuccessfulPickConsumesTheWholeList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "refsExpireAfterTwentySecondsAndAnExpiredPickClearsTheList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickJustInsideTheWindowStillWorks"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "anUnknownNumberIsRefusedAndKeepsTheListForARetry"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickInAnotherWindowIsRefusedAndClearsTheList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "stopClearsTheNumbers"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showingAgainReplacesTheOldList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showHideAndPickCommandsParse"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "ordinaryClickPhrasesAreNotNumberCommands"}
+          ]
+        },
+        {
+          "id": "F09.world-model-native",
+          "check": "native-WorldAppTests",
+          "acceptance": "The real executor-side wiring is exercised on SyntheticDesktop: the second Accessibility read is served from the world model with no second walk and the same ids, structural notifications, another app coming forward and the age limit force a re-walk, a held target is refused after its window changes, a press invalidates the cache, and the bench's Accessibility snapshot cost drops from the simulated 40 ms walk to the 1 ms cached level. The AXObserver notification names map to world notification kinds; no real observer or prompt is involved.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theSecondSnapshotComesFromTheWorldModelWithoutAnotherWalk"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aBurstOfScriptedNotificationsInvalidatesOnceAndCostsOneRevision"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "valueAndFocusNotificationsKeepTheCacheWarm"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "anotherAppComingForwardInvalidatesTheCachedWindow"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theAgeLimitForcesAReWalkOnTheFakeClock"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aHeldTargetStopsMatchingOnceTheWindowChangesAndMatchesAgainAfterAReWalk"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "anIdThatWasNeverWalkedIsRefused"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aPressInvalidatesTheCacheBecauseTheAppHasChanged"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "secureFocusIsNeverCachedOrSerialized"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "axNotificationNamesMapToWorldNotificationKinds"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theHubWatchesFocusValueWindowTitleAndMenuNotifications"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theScannerOwnsOneWorldModelAndStartsNoObserverUntilItWalks"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_axSnapshot_dropsToCachedLevelOnceTheWorldModelIsWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axLabelWarm_pointsWithNoFrameAndNoWalk"}
           ]
         },
         {
