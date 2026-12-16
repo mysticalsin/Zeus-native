@@ -56,7 +56,33 @@ final class VisualizePresenter {
     /// Monotonically increases each time a fresh scene mounts so reused views snap camera & reset state.
     private(set) var sceneEpoch: Int = 0
 
+    // MARK: Live Lessons
+
+    enum LessonPhase: Equatable {
+        case idle
+        case running
+        case paused
+        case finished
+    }
+
+    /// Where the current scene is shown. `.hologram` only while a lesson is up in the hologram panel.
+    private(set) var presentation: VisualizePresentation = .studio
+    private(set) var lessonPhase: LessonPhase = .idle
+    /// The beat the scene has been sought to; a part revealed later has no node yet. nil outside a lesson.
+    private(set) var lessonRevealedThroughStep: Int?
+    private(set) var lessonRevealStepByPart: [String: Int] = [:]
+    /// Beats the plan has sought to, in order (evidence for tests and the preview report).
+    private(set) var lessonSeekLog: [Int] = []
+    /// Labels revealed so far in the current beat, on the speech clock.
+    private(set) var lessonVisibleLabels: [VisualizeCalloutSpec] = []
+    /// The line being spoken, so a muted Mac still reads the lesson.
+    private(set) var lessonCaption: String = ""
+
     @ObservationIgnored private let panel = VisualizeStagePanel()
+    @ObservationIgnored private let hologramPanel = VisualizeHologramPanel()
+    @ObservationIgnored private var narrator: VisualizeLessonNarrator?
+    @ObservationIgnored private var lessonStreamTask: Task<Void, Never>?
+    @ObservationIgnored private var lessonClock: (any VisualizeLessonClock)?
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var activeRace: FastRaceRun?
     @ObservationIgnored private var reducedMotionStepTask: Task<Void, Never>?
@@ -82,6 +108,32 @@ final class VisualizePresenter {
         self.panel.onWindowClose = { [weak self] in
             self?.handlePanelClosedBySystem()
         }
+        self.hologramPanel.onWindowClose = { [weak self] in
+            self?.handlePanelClosedBySystem()
+        }
+        self.hologramPanel.onEscape = { [weak self] outcome in
+            switch outcome {
+            case .close: self?.close()
+            case .pauseVoice: self?.pauseLesson()
+            }
+        }
+    }
+
+    var isHologramPanelVisible: Bool { hologramPanel.isVisible }
+    var isStagePanelVisible: Bool { panel.isVisible }
+    var isLessonActive: Bool { lessonPhase != .idle }
+
+    /// The Settings toggle `visualize.lessonLabels` (default on); unset counts as on.
+    var lessonLabelsEnabled: Bool {
+        let raw = SettingsStore.shared.string("visualize.lessonLabels")
+        return raw.isEmpty || raw == "true"
+    }
+
+    /// Whether part `id` is on stage right now under the lesson reveal gate.
+    func isPartRevealed(_ id: String) -> Bool {
+        guard let limit = lessonRevealedThroughStep else { return director.scene.parts.contains { $0.id == id } }
+        guard director.scene.parts.contains(where: { $0.id == id }) else { return false }
+        return (lessonRevealStepByPart[id] ?? 0) <= limit
     }
 
     var shouldTick: Bool {
@@ -100,6 +152,7 @@ final class VisualizePresenter {
         screenshots: [ScreenShot] = [],
         history: [Exchange] = []
     ) async -> PresentationResult {
+        endLessonIfActive()
         generation &+= 1
         let gen = generation
         cancelActiveStream()
@@ -397,6 +450,7 @@ final class VisualizePresenter {
 
     /// Presents a prebuilt `VisualizeScene` immediately (used by tests, quick launches, and showcase controls).
     func presentScene(_ scene: VisualizeScene, speaker: (any LineSpeaking)? = nil, speak: Bool = false) {
+        endLessonIfActive()
         generation &+= 1
         let gen = generation
         cancelActiveStream()
@@ -476,6 +530,8 @@ final class VisualizePresenter {
         liveTotalElapsed += dt
         liveStepElapsed += dt
 
+        // A lesson is driven only by its plan: the timer step advance below is for Studio.
+        guard !isLessonActive else { return }
         guard let step = director.currentStep else { return }
         let waitingForSpeech = speaksSteps && !manualTakeover && (activeSpeaker?.isSpeaking == true)
         if waitingForSpeech && liveStepElapsed >= step.duration {
@@ -512,6 +568,10 @@ final class VisualizePresenter {
     // MARK: - User Transport & Controls
 
     func togglePlay() {
+        if isLessonActive {
+            if lessonPhase == .paused { resumeLesson() } else { pauseLesson() }
+            return
+        }
         director.isPlaying.toggle()
         lastTickDate = nil
         if !director.isPlaying {
@@ -523,6 +583,7 @@ final class VisualizePresenter {
     }
 
     func selectStep(_ index: Int) {
+        if isLessonActive { selectLessonBeat(index); return }
         cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
@@ -532,6 +593,7 @@ final class VisualizePresenter {
     }
 
     func nextStep() {
+        if isLessonActive { selectLessonBeat(director.stepIndex + 1); return }
         cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
@@ -541,6 +603,7 @@ final class VisualizePresenter {
     }
 
     func previousStep() {
+        if isLessonActive { selectLessonBeat(director.stepIndex - 1); return }
         cancelReducedMotionStepLoop()
         markManualTakeover()
         liveStepElapsed = 0
@@ -581,9 +644,11 @@ final class VisualizePresenter {
 
     func applyScreenSharePolicy(visibleInShare: Bool) {
         panel.applyScreenSharePolicy(visibleInShare: visibleInShare)
+        hologramPanel.applyScreenSharePolicy(visibleInShare: visibleInShare)
     }
 
     func stop(hide: Bool = false) {
+        endLessonIfActive()
         generation &+= 1
         cancelActiveStream()
         cancelReducedMotionStepLoop()
@@ -599,6 +664,7 @@ final class VisualizePresenter {
         if hide {
             isVisible = false
             panel.hide()
+            hologramPanel.hide()
         }
     }
 
@@ -612,6 +678,7 @@ final class VisualizePresenter {
         lastContext = nil
         isVisible = false
         panel.close()
+        hologramPanel.close()
     }
 
     // MARK: - Internals
@@ -648,8 +715,21 @@ final class VisualizePresenter {
             resetLiveClock(settleSeconds: 0.9)
         }
         isVisible = true
-        panel.show {
-            VisualizeStageView(presenter: self)
+        showCurrentPanel()
+    }
+
+    /// The hologram panel for a lesson presented as a hologram, the regular stage otherwise.
+    private func showCurrentPanel() {
+        if presentation == .hologram {
+            panel.hide()
+            hologramPanel.show {
+                VisualizeHologramStageView(presenter: self, hologramPanel: hologramPanel)
+            }
+        } else {
+            hologramPanel.hide()
+            panel.show {
+                VisualizeStageView(presenter: self)
+            }
         }
     }
 
@@ -739,5 +819,312 @@ final class VisualizePresenter {
         guard !trimmed.isEmpty else { return "Interactive Visualization" }
         let clipped = trimmed.count > 44 ? String(trimmed.prefix(44)).trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
         return clipped.prefix(1).uppercased() + clipped.dropFirst()
+    }
+}
+
+// MARK: - Live Lessons
+
+/// Stands in for the voice when a lesson has no speaker: each line "plays" for the time it would take
+/// to say it, so beats stay up long enough to read in the hologram caption.
+@MainActor
+private final class SilentLessonSpeaker: LineSpeaking {
+    private let clock: any VisualizeLessonClock
+    private var speechGeneration = 0
+    private(set) var isSpeaking = false
+    var engineDescription: String { "silent" }
+
+    init(clock: any VisualizeLessonClock) { self.clock = clock }
+
+    func speak(_ text: String, onStart: (@MainActor () -> Void)?) {
+        speechGeneration += 1
+        let generation = speechGeneration
+        isSpeaking = true
+        onStart?()
+        let duration = VisualizeLessonTiming.mutedSpeechDuration(forText: text)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.clock.sleep(for: duration)
+            if self.speechGeneration == generation { self.isSpeaking = false }
+        }
+    }
+
+    func stop() {
+        speechGeneration += 1
+        isSpeaking = false
+    }
+}
+
+extension VisualizePresenter {
+    /// Plays a built-in lesson (`bicycle`, `jetengine`) through the real parser, plan, narrator and
+    /// stage with no model and no network. Returns false for an unknown slug.
+    @discardableResult
+    func presentSample(
+        slug: String,
+        speaker: (any LineSpeaking)?,
+        clock: (any VisualizeLessonClock)? = nil,
+        presentation preferred: VisualizePresentation? = nil
+    ) -> Bool {
+        guard let sample = VisualizeLessonSamples.sample(forSlug: slug) else { return false }
+        let lessonClock = clock ?? SystemLessonClock()
+        let gen = beginLesson(topic: sample.topic, title: sample.title, presentation: preferred ?? .hologram, speaker: speaker, clock: lessonClock)
+        let stream = VisualizeFixtureStream(sample: sample)
+        lessonStreamTask = Task { @MainActor [weak self] in
+            var parser = VisualizeStreamParser()
+            for chunk in stream.chunks {
+                await lessonClock.sleep(for: chunk.delaySeconds)
+                guard !Task.isCancelled, let self, self.generation == gen else { return }
+                let events = parser.feed(chunk.text)
+                self.applyLessonEvents(events, revealStepByPart: parser.revealStepByPart)
+            }
+            guard !Task.isCancelled, let self, self.generation == gen else { return }
+            let trailing = parser.flushPending()
+            self.applyLessonEvents(trailing, revealStepByPart: parser.revealStepByPart)
+            self.narrator?.endBeatStream()
+        }
+        return true
+    }
+
+    /// Streams a lesson from the model into the hologram (or Studio) stage while it is spoken.
+    func presentLesson(
+        topic: String,
+        candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)],
+        speaker: (any LineSpeaking)? = nil,
+        context: VisualizeContext? = nil,
+        history: [Exchange] = []
+    ) async -> PresentationResult {
+        let preferredSetting = VisualizePresentation.parse(SettingsStore.shared.string("visualize.presentation"))
+        let chosenPresentation = VisualizeRouter.lessonPresentation(for: topic, preferred: preferredSetting)
+        let route = VisualizeRouter.route(topic)
+        guard !candidates.isEmpty else {
+            let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
+            presentScene(fallback, speaker: speaker, speak: speaker != nil)
+            return PresentationResult(
+                title: fallback.header.title, engine: fallback.header.engine,
+                spoken: fallback.combinedNarration, stepCount: fallback.steps.count, usedBuiltin: true
+            )
+        }
+        let gen = beginLesson(topic: topic, title: nil, presentation: chosenPresentation, speaker: speaker, clock: SystemLessonClock())
+
+        let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+        let fastSet = Set(FastTier.fastRace(order: ordered.map(\.engine), ollamaWarm: RouterSettings.shared.ollamaHTTPReachable))
+        var raced = ordered.filter { fastSet.contains($0.engine) }
+        if raced.isEmpty { raced = Array(ordered.prefix(2)) }
+        let request = BrainRequest(
+            turn: UUID(),
+            transcript: VisualizePrompt.userPrompt(topic: topic, route: route, context: context),
+            screenshots: [],
+            axSummary: nil,
+            activeTab: nil,
+            history: Array(history.suffix(4)),
+            systemPrompt: VisualizePrompt.systemPrompt(for: route, mode: .lesson),
+            deep: false,
+            firstTextBudget: nil,
+            carriesDrawImage: false,
+            screenReason: nil,
+            maxTokens: 6000
+        )
+        var parser = VisualizeStreamParser()
+        let race = FastRaceRun(
+            tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
+            request: request,
+            deepTier: nil,
+            deepReason: nil,
+            callbacks: FastRaceRun.Callbacks(
+                filler: { [weak self] in
+                    guard let self, self.generation == gen else { return }
+                    self.statusText = "Building the lesson..."
+                },
+                tierFailed: { id, text in
+                    BrainLatencyBook.shared.recordFailure(id)
+                    VoiceLog.logContent("route", text, prefix: "visualize lesson \(id) failed: ")
+                },
+                firstText: { id, ms in
+                    VoiceLog.log("brain", "route=visualize-lesson engine=\(id) first_token_ms=\(ms)")
+                    BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
+                },
+                deliverDeep: { _ in }
+            )
+        )
+        activeRace = race
+        isStreaming = true
+        do {
+            try await race.run { [weak self] delta in
+                guard let self, self.generation == gen else { return }
+                let events = parser.feed(delta)
+                self.applyLessonEvents(events, revealStepByPart: parser.revealStepByPart)
+            }
+        } catch {
+            VoiceLog.logContent("route", error.localizedDescription, prefix: "visualize lesson stream error: ")
+        }
+        if activeRace === race { activeRace = nil }
+        guard generation == gen else {
+            return PresentationResult(
+                title: director.scene.header.title, engine: .engineA, spoken: "",
+                stepCount: director.scene.steps.count, usedBuiltin: false, superseded: true
+            )
+        }
+        let trailing = parser.flushPending()
+        applyLessonEvents(trailing, revealStepByPart: parser.revealStepByPart)
+        isStreaming = false
+        statusText = nil
+        narrator?.endBeatStream()
+
+        if director.scene.isRenderable {
+            return PresentationResult(
+                title: director.scene.header.title, engine: director.scene.header.engine,
+                spoken: director.scene.combinedNarration, stepCount: director.scene.steps.count, usedBuiltin: false
+            )
+        }
+        // The model produced nothing drawable: fall back to the deterministic scene in Studio.
+        let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
+        presentScene(fallback, speaker: speaker, speak: speaker != nil)
+        return PresentationResult(
+            title: fallback.header.title, engine: fallback.header.engine,
+            spoken: fallback.combinedNarration, stepCount: fallback.steps.count, usedBuiltin: true
+        )
+    }
+
+    /// Hands the running lesson between the hologram panel and the Studio stage. The lesson keeps
+    /// playing; the other surface starts from the same scene, reveal state and voice.
+    func switchPresentation(to newPresentation: VisualizePresentation) {
+        guard isLessonActive, presentation != newPresentation else { return }
+        presentation = newPresentation
+        showCurrentPanel()
+    }
+
+    func pauseLesson() {
+        guard lessonPhase == .running || lessonPhase == .finished else { return }
+        narrator?.pause()
+        if lessonPhase == .running { lessonPhase = .paused }
+    }
+
+    func resumeLesson() {
+        guard isLessonActive else { return }
+        narrator?.resume()
+        director.isPlaying = true
+        if lessonPhase == .paused { lessonPhase = .running }
+    }
+
+    func selectLessonBeat(_ beat: Int) {
+        guard isLessonActive, director.scene.steps.indices.contains(beat) else { return }
+        narrator?.selectBeat(beat)
+    }
+
+    // MARK: Internals
+
+    /// Mounts an empty lesson stage at once and starts the plan: intro line first, beats as they stream.
+    private func beginLesson(
+        topic: String,
+        title: String?,
+        presentation chosen: VisualizePresentation,
+        speaker: (any LineSpeaking)?,
+        clock: any VisualizeLessonClock
+    ) -> UInt64 {
+        endLessonIfActive()
+        generation &+= 1
+        let gen = generation
+        cancelActiveStream()
+        cancelReducedMotionStepLoop()
+        stopActiveNarrationIfNeeded()
+        isStreaming = false
+        statusText = nil
+        contextBadge = nil
+        showTuneDrawer = false
+        showRefineBar = false
+        lastContext = nil
+        speaksSteps = false
+        manualTakeover = false
+        spokenStepIndices.removeAll()
+        activeSpeaker = speaker
+
+        presentation = chosen
+        lessonPhase = .running
+        lessonClock = clock
+        lessonSeekLog = []
+        lessonRevealedThroughStep = -1
+        lessonRevealStepByPart = [:]
+        lessonVisibleLabels = []
+
+        let introText = VisualizeLessonPlan.introSentence(forTopic: topic)
+        lessonCaption = introText ?? ""
+        let placeholderHeader = VisualizeHeader(
+            engine: .engineA,
+            title: title ?? cleanTitle(topic),
+            subtitle: "",
+            theme: .light,
+            mode: .lesson,
+            presentation: chosen
+        )
+        mountScene(VisualizeScene(header: placeholderHeader), resetState: true)
+
+        let voice: any LineSpeaking = speaker ?? SilentLessonSpeaker(clock: clock)
+        let lessonNarrator = VisualizeLessonNarrator(
+            speaker: voice,
+            clock: clock,
+            hooks: VisualizeLessonNarrator.Hooks(
+                seekBeat: { [weak self] beat in self?.lessonSeek(beat) },
+                revealLabel: { [weak self] _, label in self?.lessonVisibleLabels.append(label) },
+                clearLabels: { [weak self] in self?.lessonVisibleLabels = [] },
+                pauseStage: { [weak self] in self?.director.isPlaying = false },
+                finished: { [weak self] in self?.lessonFinished() }
+            )
+        )
+        narrator = lessonNarrator
+        lessonNarrator.start(introText: introText)
+        lessonNarrator.stageReady()
+        return gen
+    }
+
+    private func applyLessonEvents(_ events: [VisualizeStreamEvent], revealStepByPart: [String: Int]) {
+        guard !events.isEmpty else { return }
+        var newBeats: [VisualizeLessonNarrator.Beat] = []
+        for event in events {
+            director.apply(event: event)
+            if case .step(let step) = event {
+                newBeats.append(VisualizeLessonNarrator.Beat(narration: step.narration, labels: step.callouts))
+            }
+        }
+        lessonRevealStepByPart = revealStepByPart
+        triggerSettle(seconds: 0.85)
+        if director.scene.isRenderable { statusText = nil }
+        narrator?.appendBeats(newBeats)
+    }
+
+    /// The plan sought to `beat`: reveal its parts, move the camera, and show its line as the caption.
+    private func lessonSeek(_ beat: Int) {
+        lessonSeekLog.append(beat)
+        lessonRevealedThroughStep = beat
+        lessonVisibleLabels = []
+        director.isPlaying = true
+        director.selectStep(beat, byUser: false)
+        liveStepElapsed = 0
+        liveStepHoldElapsed = 0
+        if director.scene.steps.indices.contains(beat) {
+            lessonCaption = director.scene.steps[beat].narration
+        }
+        triggerSettle(seconds: 0.85)
+    }
+
+    private func lessonFinished() {
+        lessonPhase = .finished
+        lessonCaption = ""
+        // After one narrated pass the motion loops silently.
+        director.isPlaying = true
+    }
+
+    /// Leaves lesson mode: stops the stream, the plan and the voice, and returns to Studio defaults.
+    func endLessonIfActive() {
+        lessonStreamTask?.cancel()
+        lessonStreamTask = nil
+        narrator?.close()
+        narrator = nil
+        lessonClock = nil
+        guard lessonPhase != .idle || presentation != .studio else { return }
+        lessonPhase = .idle
+        lessonRevealedThroughStep = nil
+        lessonRevealStepByPart = [:]
+        lessonVisibleLabels = []
+        lessonCaption = ""
+        presentation = .studio
     }
 }
