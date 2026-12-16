@@ -271,7 +271,7 @@ struct ExplanationScreenContextTests {
                                      displayID: nil, pointer: nil)
     }
 
-    @Test func desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCloseControlTakesMouse() {
+    @Test func desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCardAndItsCloseControlTakeMouse() {
         let card = makeDesktopCard()
         let token = UUID()
         card.begin(token: token)
@@ -285,9 +285,11 @@ struct ExplanationScreenContextTests {
             #expect(!window.isKeyWindow && !window.isMainWindow)
             #expect(window.styleMask.contains(.nonactivatingPanel))
         }
+        // The card itself takes the mouse (to be moved) and so does the close control; the connector never does.
         let interactive = windows.filter { !$0.ignoresMouseEvents }
-        #expect(interactive.count == 1)
-        #expect(interactive.first?.frame.width == 28)
+        #expect(interactive.count == 2)
+        #expect(interactive.contains { $0.frame.width == 28 })
+        #expect(windows.filter { $0.ignoresMouseEvents }.count == windows.count - 2)
     }
 
     @Test func desktopCardIsPlacedBesideTheTargetAndNeverOverIt() throws {
@@ -335,7 +337,7 @@ struct ExplanationScreenContextTests {
         card.begin(token: token)
         card.update(cardInput(token))
         defer { card.end() }
-        let closePanel = try #require(card.ownedWindows.first { !$0.ignoresMouseEvents })
+        let closePanel = try #require(card.ownedWindows.first { !$0.ignoresMouseEvents && $0.frame.width == 28 })
         let button = try #require(closePanel.contentView as? NSButton)
         button.performClick(nil)
         #expect(!card.isVisible && dismissals.value == 1)
@@ -345,6 +347,306 @@ struct ExplanationScreenContextTests {
         card.begin(token: next)
         card.update(cardInput(next))
         #expect(card.isVisible)
+    }
+
+    // MARK: Moving the card
+
+    @MainActor private final class PointerBox { var location = CGPoint.zero }
+
+    private func movableCard(pointer: PointerBox, screens: [ExplanationRect]? = nil) -> ExplanationDesktopCard {
+        let card = makeDesktopCard()
+        card.pointerLocation = { _ in pointer.location }
+        card.moveScreensProvider = { screens ?? [Self.cardScreen] }
+        return card
+    }
+
+    private func cardWindow(_ card: ExplanationDesktopCard) throws -> NSWindow {
+        try #require(card.ownedWindows.first { !$0.ignoresMouseEvents && $0.frame.width > 40 })
+    }
+
+    private func closeWindow(_ card: ExplanationDesktopCard) throws -> NSWindow {
+        try #require(card.ownedWindows.first { !$0.ignoresMouseEvents && $0.frame.width == 28 })
+    }
+
+    private func dragView(_ window: NSWindow, atLocal local: CGPoint? = nil) throws -> ExplanationCardDragView {
+        let content = try #require(window.contentView)
+        let point = local ?? CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        return try #require(content.hitTest(point) as? ExplanationCardDragView)
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0,
+                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                        clickCount: 1, pressure: 1))
+    }
+
+    /// Press at `start`, move through `path`, release; all in global points through the injected pointer.
+    private func drag(_ view: ExplanationCardDragView, in window: NSWindow, pointer: PointerBox,
+                      from start: CGPoint, through path: [CGPoint], release: Bool = true) throws {
+        pointer.location = start
+        view.mouseDown(with: try mouseEvent(.leftMouseDown, in: window))
+        for point in path {
+            pointer.location = point
+            view.mouseDragged(with: try mouseEvent(.leftMouseDragged, in: window))
+        }
+        if release { view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window)) }
+    }
+
+    @Test func desktopCardTakesTheMouseOnlyInsideItsOwnRectAndTheConnectorStaysClickThrough() throws {
+        let card = makeDesktopCard()
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let frame = try #require(card.lastLayout?.frame)
+        #expect(window.frame == NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+        #expect(card.ownedWindows.filter { $0.ignoresMouseEvents }.allSatisfy { $0.frame.width != 28 && $0.frame != window.frame })
+        // Every point of the card, including the part under the 3D view, belongs to the grab surface.
+        let content = try #require(window.contentView)
+        for fraction in [0.05, 0.5, 0.95] {
+            let point = CGPoint(x: content.bounds.width * fraction, y: content.bounds.height * fraction)
+            #expect(content.hitTest(point) is ExplanationCardDragView)
+        }
+    }
+
+    @Test func dragMovesOnlyTheCardAndItsCloseControlByThePointerDelta() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card), close = try closeWindow(card)
+        let before = window.frame, closeBefore = close.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start,
+                 through: [CGPoint(x: start.x - 30, y: start.y + 10), CGPoint(x: start.x - 90, y: start.y - 40)])
+        #expect(window.frame.origin == CGPoint(x: before.minX - 90, y: before.minY - 40))
+        #expect(window.frame.size == before.size)
+        #expect(close.frame.origin == CGPoint(x: closeBefore.minX - 90, y: closeBefore.minY - 40))
+        #expect(card.ownedWindows.allSatisfy { !$0.isKeyWindow && !$0.isMainWindow && !$0.canBecomeKey })
+        #expect(card.isVisible)
+    }
+
+    @Test func aClickWithoutMovementNeitherMovesNorDismissesTheCard() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let dismissals = Counter()
+        card.onDismissed = { dismissals.value += 1 }
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let before = window.frame
+        try drag(try dragView(window), in: window, pointer: pointer, from: CGPoint(x: before.midX, y: before.midY), through: [])
+        #expect(window.frame == before && dismissals.value == 0 && card.isVisible)
+    }
+
+    @Test func aMovedCardStaysWhereTheOwnerPutItWhenALaterBeatArrives() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let before = window.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start,
+                 through: [CGPoint(x: start.x + 120, y: start.y - 60)])
+        let moved = window.frame
+        card.update(cardInput(token, caption: "Now this is a different beat with a longer caption that wraps onto more lines of text."))
+        let later = try cardWindow(card)
+        #expect(later.frame.minX == moved.minX)
+        #expect(later.frame.maxY == moved.maxY)
+    }
+
+    @Test func aDraggedCardIsKeptOnScreenWithAtLeastEightyPointsVisible() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start,
+                 through: [CGPoint(x: start.x + 9000, y: start.y - 9000)])
+        let screen = NSRect(x: Self.cardScreen.x, y: Self.cardScreen.y, width: Self.cardScreen.width, height: Self.cardScreen.height)
+        let visible = window.frame.intersection(screen)
+        #expect(visible.width >= ExplanationCardDrag.minimumVisible && visible.height >= ExplanationCardDrag.minimumVisible)
+        let close = try closeWindow(card)
+        #expect(close.frame.maxX == window.frame.maxX - 6 && close.frame.maxY == window.frame.maxY - 6)
+    }
+
+    @Test func aCardCanBeMovedOntoAnotherDisplay() throws {
+        let pointer = PointerBox()
+        let otherDisplay = ExplanationRect(x: 1440, y: 0, width: 1920, height: 1080)
+        let card = movableCard(pointer: pointer, screens: [Self.cardScreen, otherDisplay])
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start,
+                 through: [CGPoint(x: start.x + 1000, y: start.y)])
+        #expect(window.frame.minX >= 1440 - 460 + 80)
+        #expect(window.frame.intersection(NSRect(x: 1440, y: 0, width: 1920, height: 1080)).width >= 80)
+    }
+
+    @Test func movingTheCardHidesItsConnectorBecauseItNoLongerPointsAtTheSubject() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let connector = try #require(card.ownedWindows.first { $0.ignoresMouseEvents && $0.frame.width != 28 && $0.frame.width < 400 })
+        #expect(connector.isVisible)
+        let window = try cardWindow(card)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x, y: start.y - 50)])
+        #expect(!connector.isVisible)
+    }
+
+    @Test func theCardShowsAnOpenHandAndAClosedHandWhileItIsDragged() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        #expect(view.activeCursor === NSCursor.openHand)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(view, in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x + 5, y: start.y)], release: false)
+        #expect(view.isDragging && view.activeCursor === NSCursor.closedHand)
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        #expect(!view.isDragging && view.activeCursor === NSCursor.openHand)
+    }
+
+    @Test func theCloseControlKeepsAPointerCursorAndStillDismissesAfterAMove() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let dismissals = Counter()
+        card.onDismissed = { dismissals.value += 1 }
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x - 40, y: start.y)])
+        let button = try #require(try closeWindow(card).contentView as? ExplanationCardCloseButton)
+        #expect(button.hoverCursor === NSCursor.pointingHand)
+        button.performClick(nil)
+        #expect(!card.isVisible && dismissals.value == 1)
+    }
+
+    @Test func aNewTurnPlacesTheCardAfreshInsteadOfWhereTheLastOneWasMoved() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let first = UUID()
+        card.begin(token: first)
+        card.update(cardInput(first))
+        let window = try cardWindow(card)
+        let placed = window.frame
+        let start = CGPoint(x: placed.midX, y: placed.midY)
+        try drag(try dragView(window), in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x - 200, y: start.y - 100)])
+        #expect(window.frame != placed)
+        let second = UUID()
+        card.begin(token: second)
+        card.update(cardInput(second))
+        defer { card.end() }
+        #expect(try cardWindow(card).frame == placed)
+    }
+
+    private let longCaption = "Now this is a different beat with a longer caption that wraps onto many more lines of text than the first one did, so the card grows."
+
+    @Test func aBeatLandingBetweenThePressAndTheFirstMoveDoesNotJumpTheCardBack() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let before = window.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        pointer.location = start
+        view.mouseDown(with: try mouseEvent(.leftMouseDown, in: window))
+        card.update(cardInput(token, caption: longCaption)) // the beat lands after the press
+        let resized = try cardWindow(card).frame
+        pointer.location = CGPoint(x: start.x + 60, y: start.y - 30)
+        view.mouseDragged(with: try mouseEvent(.leftMouseDragged, in: window))
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        let after = try cardWindow(card).frame
+        #expect(after.size == resized.size)
+        #expect(after.minX == resized.minX + 60 && after.maxY == resized.maxY - 30)
+    }
+
+    @Test func aBeatLandingMidDragKeepsTheNewSizeAndFollowsThePointerFromThere() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let before = window.frame
+        let start = CGPoint(x: before.midX, y: before.midY)
+        try drag(view, in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x + 40, y: start.y - 20)], release: false)
+        card.update(cardInput(token, caption: longCaption))
+        let resized = try cardWindow(card).frame
+        #expect(resized.height != before.height)
+        pointer.location = CGPoint(x: start.x + 100, y: start.y - 50)
+        view.mouseDragged(with: try mouseEvent(.leftMouseDragged, in: window))
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        let after = try cardWindow(card).frame
+        #expect(after.size == resized.size)
+        #expect(after.minX == resized.minX + 60 && after.maxY == resized.maxY - 30)
+        let close = try closeWindow(card).frame
+        #expect(close.maxX == after.maxX - 6 && close.maxY == after.maxY - 6)
+    }
+
+    @Test func theCloseControlStaysAboveTheCardAfterThePressOrdersTheCardFront() throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card), close = try closeWindow(card)
+        #expect(close.parent === window && window.childWindows?.contains(close) == true)
+        window.orderFrontRegardless() // what a click on the card does to its own window
+        try drag(try dragView(window), in: window, pointer: pointer, from: CGPoint(x: window.frame.midX, y: window.frame.midY), through: [])
+        #expect(close.parent === window && window.childWindows?.contains(close) == true)
+        #expect(close.isVisible)
+    }
+
+    @Test func theLingerTimerDoesNotEndTheCardWhileItIsBeingDragged() async throws {
+        let pointer = PointerBox()
+        let card = movableCard(pointer: pointer)
+        let token = UUID()
+        card.begin(token: token)
+        card.update(cardInput(token))
+        defer { card.end() }
+        let window = try cardWindow(card)
+        let view = try dragView(window)
+        let start = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        try drag(view, in: window, pointer: pointer, from: start, through: [CGPoint(x: start.x + 5, y: start.y)], release: false)
+        card.beginLinger(seconds: 0.05)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(card.isVisible)
+        view.mouseUp(with: try mouseEvent(.leftMouseUp, in: window))
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(!card.isVisible)
     }
 
     @Test func desktopCardGoesSpeechOnlyWhenNothingReadableFits() {

@@ -845,7 +845,7 @@
       "tier": "native-integration",
       "suite": "ExplanationScreenContextTests",
       "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
-      "scope": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control and stale-turn rejection. No live screen capture or TCC changes."
+      "scope": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats, a beat landing mid-drag, close control kept above the card, linger deferred while held). The cursor tests check the intended NSCursor values only: the cursor actually visible over a foreground app (an accessory app's NSCursor.set() is usually overridden by the frontmost app) is unverified and left to a hand check on a real Mac. No live screen capture or TCC changes."
     },
     {
       "id": "missing-explanation-device",
@@ -4838,6 +4838,86 @@
             {
               "file": "Tests/ZeusCoreTests/ExplanationPlaybackTests.swift",
               "function": "onScreenPoseUsesTheSharedMotionBlend"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "dragMovesTheOriginByExactlyThePointerDeltaAndKeepsTheSize"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "dragWithNoPointerMovementDoesNotMoveTheCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "dragIsMeasuredFromWhereTheCardWasGrabbedNotFromItsCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "hitRectIsTheCardFrameAndNothingAroundIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "closeControlSitsInTheTopRightCornerAndDoesNotStartADrag"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardThatIsAlreadyOnAScreenIsLeftExactlyWhereItIs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "draggingFarRightKeepsTheRightEdgeAndSoTheCloseControlOnTheDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "draggingFarLeftLeavesAtLeastEightyPointsVisible"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "draggingFarDownLeavesAtLeastEightyPointsVisible"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "theTopEdgeNeverLeavesTheScreenSoTheCloseControlStaysReachable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardSmallerThanEightyPointsNeedsOnlyItsOwnSizeVisible"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardMayMoveToAnotherDisplayAndStaysThereWhenFullyOnIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardStraddlingTwoDisplaysIsValidAsLongAsOneKeepsEightyPoints"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardDroppedInTheGapBeyondEveryDisplayIsPulledToTheNearestOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "clampingNeverChangesTheCardSize"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "noScreensOrANonFiniteFrameLeavesTheFrameAlone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aLaterBeatThatResizesTheCardKeepsTheOwnersTopLeftCorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aResizedCardIsClampedBackOntoTheScreenItWasLeftOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "theCloseControlIsOnADisplayWhereverTheCardIsDropped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ExplanationCardDragTests.swift",
+              "function": "aCardOverhangingAShorterDisplayBesideATallerOneKeepsItsCloseControlOnADisplay"
             }
           ]
         },
@@ -5253,7 +5333,7 @@
         {
           "id": "F09.ExplanationScreenContextTests",
           "check": "native-ExplanationScreenContextTests",
-          "acceptance": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control and stale-turn rejection. No live screen capture or TCC changes.",
+          "acceptance": "Injected selected-display capture services and owned drawing panels: denial, stale completion, context expiry, mapping and pass-through lifecycle, plus the desktop explanation card's non-activating panels, close control, stale-turn rejection and owner drag (synthetic mouse events: card-only hit area, move, clamp, open/closed hand cursor, position kept across beats, a beat landing mid-drag, close control kept above the card, linger deferred while held). The cursor tests check the intended NSCursor values only: the cursor actually visible over a foreground app (an accessory app's NSCursor.set() is usually overridden by the frontmost app) is unverified and left to a hand check on a real Mac. No live screen capture or TCC changes.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
@@ -5309,7 +5389,7 @@
             },
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
-              "function": "desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCloseControlTakesMouse"
+              "function": "desktopCardPanelsAreNonActivatingNeverKeyOrMainAndOnlyTheCardAndItsCloseControlTakeMouse"
             },
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
@@ -5334,6 +5414,62 @@
             {
               "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
               "function": "desktopCardIgnoresScenesThatHaveOnlyScreenMarks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "desktopCardTakesTheMouseOnlyInsideItsOwnRectAndTheConnectorStaysClickThrough"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "dragMovesOnlyTheCardAndItsCloseControlByThePointerDelta"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aClickWithoutMovementNeitherMovesNorDismissesTheCard"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aMovedCardStaysWhereTheOwnerPutItWhenALaterBeatArrives"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aDraggedCardIsKeptOnScreenWithAtLeastEightyPointsVisible"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aCardCanBeMovedOntoAnotherDisplay"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "movingTheCardHidesItsConnectorBecauseItNoLongerPointsAtTheSubject"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theCardShowsAnOpenHandAndAClosedHandWhileItIsDragged"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theCloseControlKeepsAPointerCursorAndStillDismissesAfterAMove"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aNewTurnPlacesTheCardAfreshInsteadOfWhereTheLastOneWasMoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aBeatLandingBetweenThePressAndTheFirstMoveDoesNotJumpTheCardBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "aBeatLandingMidDragKeepsTheNewSizeAndFollowsThePointerFromThere"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theCloseControlStaysAboveTheCardAfterThePressOrdersTheCardFront"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ExplanationScreenContextTests.swift",
+              "function": "theLingerTimerDoesNotEndTheCardWhileItIsBeingDragged"
             }
           ]
         },
