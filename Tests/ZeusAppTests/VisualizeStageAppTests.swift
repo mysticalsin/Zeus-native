@@ -284,4 +284,22 @@ struct VisualizeStageAppTests {
         // Volumetric envelope remains selectable when nothing solid lies behind it
         #expect(host.preferredPartID(forHitNodes: [bypassNode]) == "bypassAir")
     }
+
+    @Test @MainActor func emptySpaceAroundTheModelIsDraggableAndTheModelIsNot() {
+        let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 640, height: 420))
+        defer { host.dispose() }
+        let turbofan = VisualizeBuiltinScenes.highBypassTurbofan()
+        let director = VisualizeDirectorState(scene: turbofan)
+        host.sync(scene: turbofan, frame: director.evaluate(at: 0.2), theme: .light, sceneEpoch: 1, cameraRevision: 1, isPlaying: false, dt: 0)
+        // A corner of the stage is background: a left drag there moves the window.
+        #expect(host.isEmptyStageSpace(at: NSPoint(x: 4, y: 4)))
+        #expect(host.leftDragAction(at: NSPoint(x: 4, y: 4), modifiers: []) == .moveWindow)
+        // The centre of the stage is the engine: a left drag there orbits.
+        #expect(!host.isEmptyStageSpace(at: NSPoint(x: 320, y: 210)))
+        #expect(host.leftDragAction(at: NSPoint(x: 320, y: 210), modifiers: []) == .orbit)
+        // Option-drag moves the window even over the model.
+        #expect(host.leftDragAction(at: NSPoint(x: 320, y: 210), modifiers: [.option]) == .moveWindow)
+        // AppKit's background dragging stays off; the view decides per click.
+        #expect(host.mouseDownCanMoveWindow == false)
+    }
 }

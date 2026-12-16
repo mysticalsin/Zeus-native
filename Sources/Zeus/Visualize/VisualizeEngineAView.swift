@@ -433,8 +433,76 @@ final class VisualizeSCNHostView: SCNView {
         return delta
     }
 
+    /// True when no solid part of the model lies under `point`. Volumetric envelopes (air, plume) do not
+    /// count, so the translucent flow around an engine still drags the window.
+    func isEmptyStageSpace(at point: NSPoint) -> Bool {
+        guard !isDisposed else { return true }
+        let hits = hitTest(point, options: [
+            .searchMode: SCNHitTestSearchMode.all.rawValue,
+            .ignoreHiddenNodes: true,
+        ])
+        for hit in hits {
+            guard let id = partID(forHitNode: hit.node) else { continue }
+            if mountedSpecs[id]?.kind.isVolumetric != true { return false }
+        }
+        return true
+    }
+
+    /// What a plain left drag starting at `point` does: orbit on the model, move the window elsewhere.
+    func leftDragAction(at point: NSPoint, modifiers: VisualizePointerGesture.Modifiers) -> VisualizePointerGesture.Action {
+        VisualizePointerGesture.action(
+            button: .left,
+            modifiers: modifiers,
+            overHandle: false,
+            overObject: !isEmptyStageSpace(at: point)
+        )
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self {
+            removeTrackingArea(area)
+        }
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    /// Open hand over empty space says "drag to move"; the arrow over the model says "drag to rotate, click to select".
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        if isEmptyStageSpace(at: pt) {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        NSCursor.arrow.set()
+    }
+
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
+        let modifiers: VisualizePointerGesture.Modifiers = event.modifierFlags.contains(.option) ? [.option] : []
+        if leftDragAction(at: pt, modifiers: modifiers) == .moveWindow, let window {
+            mouseDownPoint = nil
+            lastDragPoint = nil
+            didDragSinceMouseDown = false
+            let originBeforeDrag = window.frame.origin
+            NSCursor.closedHand.push()
+            // performDrag runs AppKit's own move loop and consumes the matching mouse-up.
+            window.performDrag(with: event)
+            NSCursor.pop()
+            // A click on empty space without moving still clears the part selection, as before.
+            if window.frame.origin == originBeforeDrag {
+                onSelectPart?(nil)
+            }
+            return
+        }
         mouseDownPoint = pt
         lastDragPoint = pt
         didDragSinceMouseDown = false
