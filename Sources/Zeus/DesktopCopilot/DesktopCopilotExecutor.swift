@@ -175,6 +175,24 @@ final class DesktopCopilotExecutor {
         freshFrameCache = nil
     }
 
+    /// Ends a run: the guard and the baseline frame never outlive it, so the next run cannot meet
+    /// "Waiting for a new screen" or a stale crop. Unlike `cancel()` it leaves a review in flight alone.
+    func finishRun() {
+        guardState.reset()
+        cachedObservation = nil
+        freshFrameCache = nil
+    }
+
+    #if DEBUG
+    /// Test seam: seeds a stale guard as a previous run would have left it. Not compiled into release builds.
+    func testingSeedGuardState(_ state: DesktopActionGuardState) {
+        guardState = state
+    }
+    #endif
+
+    /// True while a baseline observation or fresh frame is held (test seam for the end-of-run reset).
+    var hasObservationState: Bool { cachedObservation != nil || freshFrameCache != nil }
+
     func resetSession() {
         localSession.reset()
         cancel()
@@ -347,6 +365,8 @@ final class DesktopCopilotExecutor {
         onStatus: ((String) -> Void)? = nil
     ) async throws -> ExecutionOutput {
         let steps = try DesktopActionValidator.validate(rawSteps)
+        // The review floor lives here too, so no caller can skip review for a step that needs it.
+        let localOnly = localOnly && DesktopActionGuardPolicy.runsWithoutReview(steps: steps)
         guard !isExecuting, !DesktopActionReviewController.shared.isReviewing else {
             throw DesktopExecutorError.busy
         }

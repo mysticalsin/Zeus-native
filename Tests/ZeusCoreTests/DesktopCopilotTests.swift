@@ -317,8 +317,8 @@ struct DesktopCopilotTests {
         // Every local command the parser can produce is either safe or reviewed, never in between.
         for phrase in ["type x", "click", "right click", "record 5", "screenshot", "copy selection", "scroll down", "open downloads", "label Here"] {
             let step = DesktopLocalCommandParser.parse(phrase)
-            #expect(step != nil, phrase)
-            if let step { #expect(DesktopActionGuardPolicy.runsWithoutReview(step) == !DesktopActionGuardPolicy.needsReview(step), phrase) }
+            #expect(step != nil, "\(phrase)")
+            if let step { #expect(DesktopActionGuardPolicy.runsWithoutReview(step) == !DesktopActionGuardPolicy.needsReview(step), "\(phrase)") }
         }
     }
 

@@ -818,7 +818,7 @@ extension DesktopCopilotAppTests {
 
         for phrase in ["label Floor Marker", "scroll down"] {
             let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint(phrase, fromVoice: false)
-            #expect(reply != nil && reply != DesktopExecutorError.cancelled.localizedDescription, phrase)
+            #expect(reply != nil && reply != DesktopExecutorError.cancelled.localizedDescription, "\(phrase)")
         }
         #expect(log.value.isEmpty)
         #expect(DesktopOverlayMarksController.shared.marks.last?.step.text == "Floor Marker")
@@ -900,7 +900,11 @@ extension DesktopCopilotAppTests {
         rig.settings.customGatewayBaseURL = "http://127.0.0.1:9999/v1"
         rig.settings.customGatewayModel = "vision-test"
         let executor = DesktopCopilotExecutor.shared
-        // The screen never changes, so the scroll is recorded as unverified and a stale guard would block the next step.
+        // A previous run left the guard unverified: without a reset at the end of this run it would block the next step.
+        var stale = DesktopActionGuardState()
+        stale.unverified = true
+        stale.lastAttemptSignature = "scroll|600"
+        executor.testingSeedGuardState(stale)
         executor.frameCaptureOverride = { Self.wideFrame() }
 
         final class Turns: @unchecked Sendable {
@@ -911,16 +915,17 @@ extension DesktopCopilotAppTests {
         let turns = Turns()
         DesktopCopilotAgent.shared.httpTransportOverride = { request in
             let body = turns.next() == 1
-                ? #"{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_scroll","type":"function","function":{"name":"desktop","arguments":"{\"steps\":[{\"action\":\"scroll\",\"dy\":600}]}"}}]}}]}"#
-                : #"{"choices":[{"message":{"role":"assistant","content":"Scrolled."}}]}"#
+                ? #"{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_scroll","type":"function","function":{"name":"desktop","arguments":"{\"steps\":[{\"action\":\"label\",\"x\":500,\"y\":300,\"text\":\"Floor\"}]}"}}]}}]}"#
+                : #"{"choices":[{"message":{"role":"assistant","content":"Marked."}}]}"#
             return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        let reply = await DesktopCopilotAgent.shared.run("Scroll the page", fromVoice: false)
-        #expect(reply == "Scrolled.")
+        let reply = await DesktopCopilotAgent.shared.run("Mark the page", fromVoice: false)
+        #expect(reply == "Marked.")
         #expect(executor.guardState == DesktopActionGuardState(), "guard state survived the end of the run")
         #expect(executor.hasObservationState == false, "the baseline frame survived the end of the run")
 
         // The next run's first mutating step must not meet "Waiting for a new screen".
-        _ = try await executor.execute(steps: [DesktopActionStep(action: .scroll, dy: 600)], localOnly: false)
+        var next = executor.guardState
+        #expect(next.checkBefore(step: DesktopActionStep(action: .scroll, dy: 600), item: nil) == nil)
     }
 }

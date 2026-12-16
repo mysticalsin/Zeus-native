@@ -140,8 +140,9 @@ final class DesktopCopilotAgent {
         let nowMs = DesktopCopilotExecutor.nowMs()
 
         if let step = executor.localSession.match(trimmed, language: language, nowMs: nowMs) {
-            // Typed local commands run directly; voice commands only bypass review for safe navigation/open/label.
-            let runLocalOnly = !fromVoice || DesktopLocalCommandParser.isInstantSafeVoiceStep(step)
+            // Every source (typed, bar, /desktop, CLI, voice) gets the same review floor: only safe steps skip it.
+            let runLocalOnly = DesktopActionGuardPolicy.runsWithoutReview(step)
+            defer { executor.finishRun() }
             updateStatus(step.action.statusVerb)
             do {
                 let output = try await executor.execute(steps: [step], localOnly: runLocalOnly) { [weak self] status in
@@ -206,6 +207,7 @@ final class DesktopCopilotAgent {
             defer {
                 if self.runGeneration == gen {
                     self.executor.disarmTakeoverMonitor()
+                    self.executor.finishRun()
                     self.isRunning = false
                     self.activeTask = nil
                 }
