@@ -17,6 +17,9 @@ import ZeusCore
 final class DesktopCopilotAgent {
     static let shared = DesktopCopilotAgent()
 
+    /// Said whenever Desktop Copilot is asked to act while the master switch is off.
+    static let offMessage = "Desktop Copilot is off. Turn it on in Settings."
+
     static let maxHistoryExchanges = 4
     static let maxRounds = 20
 

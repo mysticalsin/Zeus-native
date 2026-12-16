@@ -8,7 +8,7 @@ import ZeusCore
 @MainActor
 @Suite("Desktop Copilot native app integration", .serialized)
 struct DesktopCopilotAppTests {
-    private static func syntheticFrame(fillByte: UInt8) -> DesktopCopilotExecutor.FrameSnapshot {
+    static func syntheticFrame(fillByte: UInt8) -> DesktopCopilotExecutor.FrameSnapshot {
         let width = 120
         let height = 120
         var pixels = [UInt8](repeating: fillByte, count: width * height * 4)
