@@ -21,8 +21,9 @@ struct DesktopLiveSessionProfile: Equatable {
     static let openAIToolFrameInterval: Duration = .milliseconds(1500)
     static let geminiToolSilenceDurationMs = 260
 
+    /// `agentOwned` is a session Desktop Copilot itself starts for the Gemini Live or OpenAI Live connection.
     @MainActor
-    static func resolve(settings: DesktopCopilotSettings, canSeeScreen: Bool) -> DesktopLiveSessionProfile {
+    static func resolve(settings: DesktopCopilotSettings, canSeeScreen: Bool, agentOwned: Bool = false) -> DesktopLiveSessionProfile {
         let toolsOn = settings.liveToolsActive
         let attaches = toolsOn && canSeeScreen
         return DesktopLiveSessionProfile(
@@ -38,5 +39,63 @@ struct DesktopLiveSessionProfile: Equatable {
             geminiFrameInterval: toolsOn ? geminiToolFrameInterval : geminiIdleFrameInterval,
             openAIFrameInterval: toolsOn ? openAIToolFrameInterval : openAIIdleFrameInterval
         )
+    }
+
+    // MARK: Connect arguments (pure, so tests see exactly what a controller sends)
+
+    struct GeminiConnection {
+        let instruction: String
+        let tools: [[String: Any]]?
+        let silenceDurationMs: Int?
+        let slidingWindowCompression: Bool
+    }
+
+    struct OpenAIConnection {
+        let instructions: String
+        let tools: [[String: Any]]?
+        let reasoningEffort: String?
+    }
+
+    func geminiConnection(systemInstruction: String?, canSeeScreen: Bool) -> GeminiConnection {
+        let instruction: String
+        if let systemInstruction {
+            instruction = systemInstruction
+        } else if let desktopInstructionSuffix {
+            instruction = ZeusPrompt.system + "\n\n" + desktopInstructionSuffix
+        } else {
+            instruction = canSeeScreen
+                ? ZeusPrompt.system
+                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
+        }
+        return GeminiConnection(
+            instruction: instruction,
+            tools: attachesDesktopTool ? [DesktopCopilotToolSchema.geminiLiveTool()] : nil,
+            silenceDurationMs: geminiSilenceDurationMs,
+            slidingWindowCompression: geminiSlidingWindowCompression
+        )
+    }
+
+    /// `modelAcceptsLowReasoningEffort` is true for the realtime 2.1 models.
+    func openAIConnection(systemInstruction: String?, canSeeScreen: Bool, modelAcceptsLowReasoningEffort: Bool) -> OpenAIConnection {
+        let instructions: String
+        if let systemInstruction {
+            instructions = systemInstruction
+        } else if let desktopInstructionSuffix {
+            instructions = ZeusPrompt.system + "\n\n" + desktopInstructionSuffix
+        } else {
+            instructions = canSeeScreen
+                ? ZeusPrompt.system
+                : ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine
+        }
+        return OpenAIConnection(
+            instructions: instructions,
+            tools: attachesDesktopTool ? [DesktopCopilotToolSchema.openAIRealtimeTool()] : nil,
+            reasoningEffort: (attachesDesktopTool && modelAcceptsLowReasoningEffort) ? "low" : nil
+        )
+    }
+
+    /// A running live session whose connection declared the desktop tool must end when Desktop Copilot is switched off.
+    static func sessionMustStopWhenSwitchedOff(profile: DesktopLiveSessionProfile?, isRunning: Bool) -> Bool {
+        isRunning && profile?.attachesDesktopTool == true
     }
 }

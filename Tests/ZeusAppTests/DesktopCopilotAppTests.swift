@@ -607,4 +607,140 @@ extension DesktopCopilotAppTests {
         let stop = try await runCLI("stop", cue: cue)
         #expect(stop.ok == true, "stop stays available while off")
     }
+
+    // MARK: Review findings
+
+    private func sourceText(_ relativePath: String, file: StaticString = #filePath) throws -> String {
+        var url = URL(fileURLWithPath: "\(file)")
+        while url.lastPathComponent != "Tests" { url.deleteLastPathComponent() }
+        url.deleteLastPathComponent()
+        return try String(contentsOf: url.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
+    @Test func agentOwnedLiveSessionsAttachTheToolWheneverTheMasterSwitchIsOn() throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        // Master on, ordinary live tools off (the default): the agent's own session must still be able to act.
+        rig.settings.enabled = true
+        #expect(DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true, agentOwned: true).attachesDesktopTool)
+        #expect(DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true, agentOwned: false).attachesDesktopTool == false)
+        // The user's own live session cadence stays as before while its live tools are off.
+        #expect(DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true, agentOwned: false).geminiFrameInterval == .seconds(4))
+        // Master off: nothing attaches, owned or not.
+        rig.settings.enabled = false
+        rig.settings.enableLiveDesktopTools = true
+        #expect(DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true, agentOwned: true).attachesDesktopTool == false)
+    }
+
+    @Test func liveConnectArgumentsDeclareTheToolOnlyForAnAttachingProfile() throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+
+        let off = DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true)
+        let offGemini = off.geminiConnection(systemInstruction: nil, canSeeScreen: true)
+        #expect(offGemini.tools == nil)
+        #expect(offGemini.instruction == ZeusPrompt.system)
+        #expect(offGemini.silenceDurationMs == nil)
+        #expect(offGemini.slidingWindowCompression == false)
+        let offBlind = off.geminiConnection(systemInstruction: nil, canSeeScreen: false)
+        #expect(offBlind.instruction == ZeusPrompt.system + "\n\n" + ScreenSightNote.textOnlyLine)
+        let offOpenAI = off.openAIConnection(systemInstruction: nil, canSeeScreen: true, modelAcceptsLowReasoningEffort: true)
+        #expect(offOpenAI.tools == nil)
+        #expect(offOpenAI.instructions == ZeusPrompt.system)
+        #expect(offOpenAI.reasoningEffort == nil)
+
+        rig.settings.enabled = true
+        rig.settings.enableLiveDesktopTools = true
+        let on = DesktopLiveSessionProfile.resolve(settings: rig.settings, canSeeScreen: true)
+        let onGemini = on.geminiConnection(systemInstruction: nil, canSeeScreen: true)
+        #expect(onGemini.tools?.count == 1)
+        #expect(onGemini.instruction.hasPrefix(ZeusPrompt.system) && onGemini.instruction != ZeusPrompt.system)
+        #expect(onGemini.silenceDurationMs == 260)
+        #expect(onGemini.slidingWindowCompression)
+        let onOpenAI = on.openAIConnection(systemInstruction: nil, canSeeScreen: true, modelAcceptsLowReasoningEffort: true)
+        #expect(onOpenAI.tools?.count == 1)
+        #expect(onOpenAI.reasoningEffort == "low")
+        #expect(on.openAIConnection(systemInstruction: nil, canSeeScreen: true, modelAcceptsLowReasoningEffort: false).reasoningEffort == nil)
+        // An explicit system instruction always wins, as before.
+        #expect(on.geminiConnection(systemInstruction: "custom", canSeeScreen: true).instruction == "custom")
+    }
+
+    @Test func liveControllersBuildTheirConnectionOnlyFromOneStoredProfile() throws {
+        for (path, connectionCall, cadenceName) in [
+            ("Sources/Zeus/Voice/GeminiLiveSession.swift", "geminiConnection(", "geminiFrameInterval"),
+            ("Sources/Zeus/Voice/OpenAILiveSession.swift", "openAIConnection(", "openAIFrameInterval"),
+        ] {
+            let text = try sourceText(path)
+            #expect(!text.contains("enableLiveDesktopTools"), "\(path) reads a switch directly")
+            #expect(text.contains(connectionCall), "\(path) does not build its connection from the profile")
+            #expect(text.contains(cadenceName), "\(path) does not take its frame cadence from the profile")
+            #expect(!text.contains("Task.sleep(for: .seconds(1))") && !text.contains(".milliseconds(1500)"), "\(path) hard-codes the cadence")
+            #expect(text.components(separatedBy: "DesktopLiveSessionProfile.resolve(").count - 1 == 1, "\(path) resolves the profile more than once")
+            #expect(text.contains("stopIfDesktopToolAttached"), "\(path) cannot end a session when Copilot is switched off")
+        }
+        let agent = try sourceText("Sources/Zeus/DesktopCopilot/DesktopCopilotAgent.swift")
+        #expect(agent.contains("agentOwned: true") || agent.contains("agentOwned: Bool"))
+        #expect(agent.components(separatedBy: "stopIfDesktopToolAttached").count - 1 >= 2, "setEnabled must end both live controllers")
+    }
+
+    @Test func theSettingsToggleSwitchesThroughSetEnabledOnly() throws {
+        let card = try sourceText("Sources/Zeus/Settings/GSDesktopCopilotCard.swift")
+        #expect(card.contains("agent.setEnabled("))
+        #expect(!card.contains("settings.enabled ="), "the card must not flip the switch without the off side effects")
+    }
+
+    @Test func setEnabledFalseStopsTheAgentAndHidesTheBar() throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        let agent = DesktopCopilotAgent.shared
+        let bar = DesktopCopilotBarController.shared
+        agent.setEnabled(true)
+        #expect(rig.settings.enabled)
+        bar.show()
+        #expect(bar.isVisible)
+        agent.setEnabled(false)
+        #expect(rig.settings.enabled == false)
+        #expect(bar.isVisible == false)
+        #expect(agent.isRunning == false)
+        #expect(agent.statusText == "Stopped.")
+        #expect(DesktopLiveSessionProfile.sessionMustStopWhenSwitchedOff(profile: nil, isRunning: true) == false)
+        let attached = DesktopLiveSessionProfile.resolve(settings: { rig.settings.enabled = true; rig.settings.enableLiveDesktopTools = true; return rig.settings }(), canSeeScreen: true)
+        #expect(DesktopLiveSessionProfile.sessionMustStopWhenSwitchedOff(profile: attached, isRunning: true))
+        #expect(DesktopLiveSessionProfile.sessionMustStopWhenSwitchedOff(profile: attached, isRunning: false) == false)
+    }
+
+    @Test func offRefusalToALiveToolCallIsSilent() async throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        let result = await DesktopCopilotAgent.shared.handleLiveToolCall(callID: "g1-silent", name: "desktop", argsJSON: #"{"steps":[]}"#, activeTranscript: "")
+        #expect(result.output == DesktopCopilotAgent.offMessage)
+        #expect(result.silent == true)
+    }
+
+    @Test func replyAheadIsNotSuppressedForDesktopPhrasesWhileOff() throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        for phrase in ["scroll down", "point to the Save button", "label Test Marker"] {
+            #expect(DesktopCopilotAgent.claimsTranscript(phrase, settings: rig.settings) == false, "\(phrase)")
+        }
+        rig.settings.enabled = true
+        #expect(DesktopCopilotAgent.claimsTranscript("scroll down", settings: rig.settings))
+        #expect(DesktopCopilotAgent.claimsTranscript("point to the Save button", settings: rig.settings))
+        #expect(DesktopCopilotAgent.claimsTranscript("What is the capital of France", settings: rig.settings) == false)
+        let voice = try sourceText("Sources/Zeus/App/VoiceTurnController.swift")
+        #expect(voice.contains("DesktopCopilotAgent.claimsTranscript("), "the reply-ahead gate must use the shared predicate")
+    }
+
+    @Test func barShowAndLiveVoiceDoNothingWhileOff() throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        let bar = DesktopCopilotBarController.shared
+        bar.show()
+        #expect(bar.isVisible == false)
+        bar.toggle()
+        #expect(bar.isVisible == false)
+        bar.toggleLiveVoice()
+        #expect(bar.answerPreview == DesktopCopilotAgent.offMessage)
+        #expect(bar.isLiveVoiceActive == false)
+    }
 }

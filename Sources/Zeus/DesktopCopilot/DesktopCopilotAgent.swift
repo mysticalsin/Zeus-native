@@ -57,6 +57,22 @@ final class DesktopCopilotAgent {
 
     // MARK: - Lifecycle
 
+    /// The one place the master switch changes. Switching off also stops any run, the bar and live voice.
+    func setEnabled(_ on: Bool) {
+        settings.enabled = on
+        if !on {
+            stop()
+            DesktopCopilotBarController.shared.close()
+        }
+    }
+
+    /// True when Desktop Copilot would claim this transcript, so a speculative reply for it must not start.
+    static func claimsTranscript(_ transcript: String, settings: DesktopCopilotSettings) -> Bool {
+        guard settings.enabled else { return false }
+        return DesktopLocalCommandParser.parse(transcript, language: settings.language) != nil
+            || DesktopControlMap.pointTarget(transcript, language: settings.language) != nil
+    }
+
     func stop() {
         cancelActiveRun(stopOwnedGemini: true, stopOwnedOpenAI: true)
         updateStatus("Stopped.")
