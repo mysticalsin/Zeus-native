@@ -195,7 +195,7 @@ public enum VisualizePrompt {
         - Narration is spoken English, 1 to 2 clear sentences, no markdown, no em dashes. It names each part the way its callout label does, because the label appears when the voice says it.
         - At most 2 callouts per step, labels at most 40 characters.
         - Up to \(VisualizeStreamParser.maxLessonParts) parts and \(VisualizeStreamParser.maxSteps) steps. Part kinds: \(kindList).
-        - Part fields: id, kind, label, detail, pos, rot, size, radius, length, thickness, count, pitch, cutAngleDeg, tone, finish. Round kinds (gear, bladeRing, forgedWheel, shaft, cutawayCylinder, strut, spring, jetPlume) run along their local Y axis, so rotate them (rot) to point them where you need.
+        - Part fields: id, kind, label, detail, parent, pos, rot, size, radius, innerRadius, length, thickness, count, pitch, cutAngleDeg, tone, finish. Round kinds (gear, bladeRing, forgedWheel, shaft, cutawayCylinder, strut, spring, jetPlume) run along their local Y axis, so rotate them (rot) to point them where you need.
         - Tones: clayLight, clayMid, clayDark, graphite for structure; orange, cobalt, ember, teal, gold for what the beat is about.
         - Every part touches another part or sits inside a housing. Never float a part. Parts inside a housing stay inside it. Use a cutaway housing (cutawayCylinder with cutAngleDeg) so the inside shows, never an opaque closed box.
         - Honor any [LIVE CONTEXT] directly.

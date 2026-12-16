@@ -265,30 +265,31 @@ public enum VisualizeRouter {
         return explainCues.contains(where: { lower.hasPrefix($0) || lower.contains(" " + $0) })
     }
 
-    /// True when a request should open a narrated Live Lesson: an explicit lesson lead ("teach me how",
-    /// "give me a lesson on"), or a plain mechanism question the router sends to the 3D engine.
-    /// Explicit "visualize", "3d cutaway" and "interactive model" asks keep the interactive Studio stage.
+    /// True when a request should open a narrated Live Lesson: an explicit lesson lead ("teach me",
+    /// "give me a lesson on"), or a plain mechanism question. Either way the router must send it to the
+    /// 3D engine, and how-to, screen-concept and explicit "visualize" / "3d cutaway" asks never qualify
+    /// (those keep the Studio stage or other routes).
     public static func isLessonAsk(_ transcript: String) -> Bool {
         let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !prefersDesktopWhiteboard(trimmed) else { return false }
+        guard !isExplicitVisualizeAsk(trimmed), !isScreenConceptExplainAsk(trimmed) else { return false }
         let lower = stripPoliteLead(trimmed)
-        let lessonLeads = [
-            "teach me ", "give me a lesson", "lesson on ", "lesson about ", "live lesson",
-            "walk me through how ", "walk me through what ",
-        ]
-        if lessonLeads.contains(where: { lower.hasPrefix($0) }) { return true }
-        guard shouldTriggerVisualize(trimmed, allowScreenConceptExplain: false), !isExplicitVisualizeAsk(trimmed) else {
-            return false
-        }
+        let howToCues = ["how to ", "how do i ", "how can i ", "how could i ", "how would i "]
+        guard !howToCues.contains(where: { lower.contains($0) }) else { return false }
+
+        let lessonLeads = ["teach me ", "give me a lesson", "lesson on ", "lesson about ", "live lesson"]
+        let hasLessonLead = lessonLeads.contains(where: { lower.hasPrefix($0) })
+        if !hasLessonLead, !shouldTriggerVisualize(trimmed, allowScreenConceptExplain: false) { return false }
         return route(trimmed).engine == .engineA
     }
 
-    /// Where a lesson is shown. Hologram by default (decision U2); "in the studio" or an explicit
-    /// `preferred` setting chooses the Studio stage.
+    /// Where a lesson is shown. Hologram by default (decision U2); the phrases "in the studio" and
+    /// "as a hologram" (or an explicit `preferred` setting) choose. A topic that merely contains the
+    /// word "hologram" or "studio" does not.
     public static func lessonPresentation(for transcript: String, preferred: VisualizePresentation? = nil) -> VisualizePresentation {
         let lower = transcript.lowercased()
-        if lower.contains("in the studio") || lower.contains("on the stage") { return .studio }
-        if lower.contains("hologram") { return .hologram }
+        if lower.contains("in the studio") || lower.contains("in studio mode") { return .studio }
+        if lower.contains("as a hologram") || lower.contains("as hologram") { return .hologram }
         return preferred ?? .hologram
     }
 

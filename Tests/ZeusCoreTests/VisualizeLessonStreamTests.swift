@@ -84,6 +84,40 @@ struct VisualizeLessonStreamTests {
         #expect(scene?.revealStepByPart == ["a": 0, "b": 1])
     }
 
+    @Test func aBeatNamingAStepThatArrivesLaterIsResolvedWhenItArrives() {
+        let text = [lessonHeader, stepLine("s1"), partLine("a", extra: #","beat":"s3""#), stepLine("s2"), partLine("b"), stepLine("s3")]
+            .joined(separator: "\n")
+        #expect(parse(text).scene?.revealStepByPart == ["a": 2, "b": 1])
+    }
+
+    @Test func aBeatNamingAStepThatNeverArrivesKeepsItsPosition() {
+        let text = [lessonHeader, stepLine("s1"), stepLine("s2"), partLine("a", extra: #","beat":"s9""#), stepLine("s3")].joined(separator: "\n")
+        #expect(parse(text).scene?.revealStepByPart == ["a": 1])
+    }
+
+    @Test func revealStepsSurviveAnEncodeDecodeRoundTrip() throws {
+        let text = [lessonHeader, stepLine("s1"), partLine("a"), stepLine("s2"), partLine("b")].joined(separator: "\n")
+        let scene = try #require(parse(text).scene)
+        let decoded = try JSONDecoder().decode(VisualizeScene.self, from: JSONEncoder().encode(scene))
+        #expect(decoded == scene)
+        #expect(decoded.revealStepByPart == ["a": 0, "b": 1])
+    }
+
+    @Test func aMonolithicSceneWithoutRevealStepsStillDecodes() throws {
+        let json = #"{"header":{"engine":"A","mode":"lesson","title":"T"},"parts":[{"id":"a","kind":"sphere"}],"elements":[],"rig":{"sim":[],"bindings":[]},"steps":[]}"#
+        let scene = try JSONDecoder().decode(VisualizeScene.self, from: Data(json.utf8))
+        #expect(scene.revealStepByPart.isEmpty)
+        #expect(scene.header.mode == .lesson)
+    }
+
+    @Test func aMonolithicLessonFallbackKeepsItsRevealSteps() throws {
+        // No NDJSON lines: the parser falls back to the whole-JSON reading.
+        let json = #"{"header":{"engine":"A","mode":"lesson","title":"T"},"parts":[{"id":"a","kind":"sphere"}],"elements":[],"rig":{"sim":[],"bindings":[]},"steps":[{"id":"s1","label":"1","narration":"One."}],"revealStepByPart":{"a":0}}"#
+        var parser = VisualizeStreamParser()
+        _ = parser.feed("Here is the scene: " + json)
+        #expect(parser.finish()?.revealStepByPart == ["a": 0])
+    }
+
     @Test func studioStreamsParseExactlyAsBefore() {
         let text = [#"{"op":"header","engine":"A","title":"T"}"#, partLine("a"), stepLine("s1"), partLine("b")].joined(separator: "\n")
         let result = parse(text)
@@ -105,7 +139,7 @@ struct VisualizeLessonStreamTests {
         let text = [lessonHeader, partLine("a"), partLine("a"), #"{"op":"part","kind":"gear"}"#, #"{"op":"mystery"}"#].joined(separator: "\n")
         // Duplicate id, missing id (decoded with a random id, so kept), unknown op.
         let result = parse(text)
-        #expect(result.parser.skippedObjectCount >= 2)
+        #expect(result.parser.skippedObjectCount == 2)
     }
 
     @Test func revealStepsSurviveChunkedDelivery() throws {
@@ -125,6 +159,7 @@ struct VisualizeLessonStreamTests {
     // MARK: - Samples and fixtures
 
     @Test func samplesAreFoundBySlug() {
+        #expect(!VisualizeLessonSamples.all.isEmpty)
         #expect(VisualizeLessonSamples.all.map(\.slug) == ["bicycle", "jetengine"])
         #expect(VisualizeLessonSamples.sample(forSlug: " JetEngine ")?.slug == "jetengine")
         #expect(VisualizeLessonSamples.sample(forSlug: "nope") == nil)
@@ -212,6 +247,10 @@ struct VisualizeLessonStreamTests {
             "whiteboard how a jet engine works",
             "what is the weather",
             "how do I install a bicycle chain",
+            "walk me through how to export a PDF",
+            "teach me how an LRU cache works",
+            "teach me this diagram on my screen",
+            "teach me how to ride a bicycle",
             "",
         ]
         for transcript in notLessons {
@@ -224,5 +263,8 @@ struct VisualizeLessonStreamTests {
         #expect(VisualizeRouter.lessonPresentation(for: "how does a jet engine work", preferred: .studio) == .studio)
         #expect(VisualizeRouter.lessonPresentation(for: "show me how a jet engine works in the studio", preferred: .hologram) == .studio)
         #expect(VisualizeRouter.lessonPresentation(for: "show it as a hologram", preferred: .studio) == .hologram)
+        // A topic that merely contains the word does not choose the presentation.
+        #expect(VisualizeRouter.lessonPresentation(for: "how does a hologram work", preferred: .studio) == .studio)
+        #expect(VisualizeRouter.lessonPresentation(for: "how does a recording studio work", preferred: .hologram) == .hologram)
     }
 }

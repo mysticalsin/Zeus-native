@@ -1187,7 +1187,20 @@ public struct VisualizeScene: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case header, parts, elements, rig, steps
+        case header, parts, elements, rig, steps, revealStepByPart
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            header: try c.decode(VisualizeHeader.self, forKey: .header),
+            parts: try c.decode([VisualizePartSpec].self, forKey: .parts),
+            elements: try c.decode([VisualizeElementSpec].self, forKey: .elements),
+            rig: try c.decode(VisualizeRigSpec.self, forKey: .rig),
+            steps: try c.decode([VisualizeStepSpec].self, forKey: .steps),
+            // Scenes saved before lessons existed have no reveal steps.
+            revealStepByPart: try c.decodeIfPresent([String: Int].self, forKey: .revealStepByPart) ?? [:]
+        )
     }
 
     public var isRenderable: Bool {
@@ -1274,6 +1287,8 @@ public struct VisualizeStreamParser: Sendable {
     private var steps: [VisualizeStepSpec] = []
     private var stepIDs: Set<String> = []
     private var revealStepByPartID: [String: Int] = [:]
+    /// Part id -> the step id its `"beat"` named before that step had arrived.
+    private var unresolvedBeatByPartID: [String: String] = [:]
     private var skippedObjects = 0
 
     public init() {}
@@ -1437,7 +1452,9 @@ public struct VisualizeStreamParser: Sendable {
             if partIDs.insert(parsed.id).inserted {
                 parts.append(parsed)
                 if header?.mode == .lesson {
-                    revealStepByPartID[parsed.id] = revealStep(forPartLine: data, decoder: decoder)
+                    let (step, unresolvedBeatID) = revealStep(forPartLine: data, decoder: decoder)
+                    revealStepByPartID[parsed.id] = step
+                    if let unresolvedBeatID { unresolvedBeatByPartID[parsed.id] = unresolvedBeatID }
                 }
                 return .part(parsed)
             }
@@ -1483,6 +1500,7 @@ public struct VisualizeStreamParser: Sendable {
                 elementOverrides: parsed.elementOverrides
             )
             steps.append(normalized)
+            resolveBeatReferences(toStepID: parsed.id, stepIndex: steps.count - 1)
             return .step(normalized)
 
         default:
@@ -1495,14 +1513,26 @@ public struct VisualizeStreamParser: Sendable {
     }
 
     /// Lesson grammar: a part belongs to the step line that came before it (lines before the first
-    /// step belong to step 0). An explicit `"beat": "<stepId>"` overrides, when that step already exists.
-    private func revealStep(forPartLine data: Data, decoder: JSONDecoder) -> Int {
-        if let explicitBeatID = (try? decoder.decode(BeatEnvelope.self, from: data))?.beat?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           let explicitIndex = steps.firstIndex(where: { $0.id == explicitBeatID }) {
-            return explicitIndex
+    /// step belong to step 0). An explicit `"beat": "<stepId>"` overrides when that step already
+    /// exists. When it does not exist yet, the part keeps its position for now and the id is returned
+    /// so it can move to that step when the step arrives (see `resolveBeatReferences`).
+    private func revealStep(forPartLine data: Data, decoder: JSONDecoder) -> (step: Int, unresolvedBeatID: String?) {
+        let positionalStep = max(0, steps.count - 1)
+        guard let explicitBeatID = (try? decoder.decode(BeatEnvelope.self, from: data))?.beat?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !explicitBeatID.isEmpty else {
+            return (positionalStep, nil)
         }
-        return max(0, steps.count - 1)
+        if let explicitIndex = steps.firstIndex(where: { $0.id == explicitBeatID }) {
+            return (explicitIndex, nil)
+        }
+        return (positionalStep, explicitBeatID)
+    }
+
+    private mutating func resolveBeatReferences(toStepID stepID: String, stepIndex: Int) {
+        for (partID, beatID) in unresolvedBeatByPartID where beatID == stepID {
+            revealStepByPartID[partID] = stepIndex
+            unresolvedBeatByPartID[partID] = nil
+        }
     }
 
     private func parseMonolithicFallback(_ text: String) -> VisualizeScene? {

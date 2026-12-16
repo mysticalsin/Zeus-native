@@ -901,9 +901,11 @@ SOFTWARE.
 
 ## Deskbuddy: live lessons (MIT)
 
-Zeus's Live Lessons (`Sources/ZeusCore/Visualize/VisualizeLesson*.swift`) are ported from
-Deskbuddy's Live Lessons, Tony's own project (https://github.com/mysticalsin/deskbuddy), which is
-itself derived from clicky by Farza (https://github.com/farzaa/clicky), MIT License.
+Zeus's Live Lessons (`VisualizeLessonPlan.swift`, `VisualizeLessonTiming.swift`,
+`VisualizeLessonSamples.swift`, `VisualizeSceneMetrics.swift`, `VisualizeHologramLayout.swift` and
+`VisualizePointerGesture.swift` in `Sources/ZeusCore/Visualize/`) are ported from Deskbuddy's Live
+Lessons, Tony's own project (https://github.com/mysticalsin/deskbuddy), which is itself derived from
+clicky by Farza (https://github.com/farzaa/clicky), MIT License, Copyright (c) the clicky authors.
 
 Adapted into native Swift 6: the lesson narration state machine (intro, seek-before-speak with a
 120 ms scene lead, next-line prefetch, late-beat handling, token-guarded speech), the label reveal

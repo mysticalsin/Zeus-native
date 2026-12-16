@@ -119,10 +119,58 @@ struct VisualizeLessonPlanTests {
         #expect(plan.handle(.userSelectedBeat(-1)).isEmpty)
     }
 
-    @Test func replayAfterFinishingStartsFromBeatZero() {
+    @Test func resumingAFinishedLessonDoesNotReplayIt() {
         var (plan, _) = readyPlan(beats: 1, beatStreamEnded: true)
         _ = plan.handle(.beatSpeechFinished(token: 1))
-        #expect(plan.handle(.userResumed) == [.seekBeat(0), .speak(beat: 0, token: 2)])
+        #expect(plan.handle(.userResumed).isEmpty)
+    }
+
+    @Test func replayAfterFinishingIsSelectingBeatZero() {
+        var (plan, _) = readyPlan(beats: 1, beatStreamEnded: true)
+        _ = plan.handle(.beatSpeechFinished(token: 1))
+        #expect(plan.handle(.userSelectedBeat(0)) == [.stopSpeech, .seekBeat(0), .speak(beat: 0, token: 2)])
+    }
+
+    @Test func pausingAFinishedLessonPausesTheStageAndResumeReturnsToTheSilentLoop() {
+        var (plan, _) = readyPlan(beats: 1, beatStreamEnded: true)
+        _ = plan.handle(.beatSpeechFinished(token: 1))
+        #expect(plan.handle(.userPaused) == [.pauseStage])
+        #expect(plan.handle(.userPaused).isEmpty)
+        #expect(plan.handle(.userResumed).isEmpty)
+        // Back in the finished state: a pause works again.
+        #expect(plan.handle(.userPaused) == [.pauseStage])
+    }
+
+    @Test func aFailedStageStaysFailed() {
+        var plan = VisualizeLessonPlan()
+        _ = plan.handle(.beatsAppended(count: 2))
+        _ = plan.handle(.start(introText: nil))
+        _ = plan.handle(.stageReady)
+        #expect(plan.handle(.stageFailed) == [.stopSpeech, .finished])
+        #expect(plan.handle(.stageFailed).isEmpty)
+        #expect(plan.handle(.userResumed).isEmpty)
+        #expect(plan.handle(.userSelectedBeat(0)).isEmpty)
+        #expect(plan.handle(.beatsAppended(count: 1)).isEmpty)
+        #expect(plan.handle(.stageReady).isEmpty)
+        #expect(plan.handle(.lessonClosed) == [.stopSpeech])
+    }
+
+    @Test func selectingABeatBeforeTheLessonStartedDoesNothing() {
+        var plan = VisualizeLessonPlan()
+        _ = plan.handle(.beatsAppended(count: 3))
+        _ = plan.handle(.stageReady)
+        #expect(plan.handle(.userSelectedBeat(1)).isEmpty)
+        #expect(plan.handle(.start(introText: nil)) == [.seekBeat(0), .prefetch(1), .speak(beat: 0, token: 1)])
+    }
+
+    @Test func selectingABeatWhilePausedOnlySeeksAndStaysPaused() {
+        var (plan, _) = readyPlan(beats: 4)
+        _ = plan.handle(.userPaused)
+        #expect(plan.handle(.userSelectedBeat(2)) == [.seekBeat(2)])
+        // The line that was playing is stale and nothing speaks while paused.
+        #expect(plan.handle(.beatSpeechFinished(token: 1)).isEmpty)
+        // Resume plays the beat that was selected.
+        #expect(plan.handle(.userResumed) == [.seekBeat(2), .prefetch(3), .speak(beat: 2, token: 2)])
     }
 
     @Test func closedLessonIgnoresEverything() {

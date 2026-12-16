@@ -56,6 +56,10 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
         /// `resumeBeat` is nil when the pause came before any beat began.
         case paused(resumeBeat: Int?)
         case finished
+        /// The lesson had finished (silent loop) and the user paused the motion.
+        case finishedPaused
+        /// The stage could not be shown; nothing but closing is accepted.
+        case failed
         case closed
     }
 
@@ -81,6 +85,9 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
 
     public mutating func handle(_ input: VisualizeLessonInput) -> [VisualizeLessonCommand] {
         if phase == .closed { return [] }
+        if phase == .failed {
+            guard case .lessonClosed = input else { return [] }
+        }
 
         switch input {
         case .start(let introText):
@@ -107,7 +114,8 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
             }
 
         case .stageFailed:
-            phase = .finished
+            isStageReady = false
+            phase = .failed
             currentToken = nil
             return [.stopSpeech, .finished]
 
@@ -168,6 +176,10 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
                 phase = .paused(resumeBeat: nil)
             case .playing(let beat), .waitingForBeat(let beat):
                 phase = .paused(resumeBeat: beat)
+            case .finished:
+                // Nothing is speaking; only the silent motion loop stops.
+                phase = .finishedPaused
+                return [.pauseStage]
             default:
                 return []
             }
@@ -181,16 +193,26 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
                 if isStageReady { return beginBeat(0) }
                 phase = .waitingForStage
                 return []
-            case .finished:
-                guard isStageReady else { return [] }
-                return beginBeat(0)
+            case .finishedPaused:
+                // Back to the silent loop; replaying is selecting beat 0.
+                phase = .finished
+                return []
             default:
                 return []
             }
 
         case .userSelectedBeat(let selectedBeat):
-            guard isStageReady, (0..<knownBeatCount).contains(selectedBeat) else { return [] }
-            return [.stopSpeech] + beginBeat(selectedBeat)
+            guard phase != .notStarted, isStageReady, (0..<knownBeatCount).contains(selectedBeat) else { return [] }
+            switch phase {
+            case .paused:
+                // Look at the beat, stay paused; resume plays from it.
+                phase = .paused(resumeBeat: selectedBeat)
+                return [.seekBeat(selectedBeat)]
+            case .finishedPaused:
+                return [.seekBeat(selectedBeat)]
+            default:
+                return [.stopSpeech] + beginBeat(selectedBeat)
+            }
 
         case .lessonClosed:
             phase = .closed

@@ -60,11 +60,15 @@ struct VisualizeSceneMetricsTests {
             VisualizePartSpec(id: "child", kind: .sphere, parent: "base", position: VisualizeVec3(x: 0, y: 0.15, z: 0), radius: 0.2),
             VisualizePartSpec(id: "air", kind: .airVolume, position: VisualizeVec3(x: 0, y: 9, z: 0)),
         ]))
+        #expect(result.partCount == 3)
+        #expect(result.estimatedTriangles > 0)
         #expect(result.floatingParts.isEmpty)
     }
 
     @Test func aSingleStandalonePartIsNotFloating() {
-        #expect(VisualizeSceneMetrics.measure(scene([VisualizePartSpec(id: "only", kind: .sphere, radius: 1)])).floatingParts.isEmpty)
+        let result = VisualizeSceneMetrics.measure(scene([VisualizePartSpec(id: "only", kind: .sphere, radius: 1)]))
+        #expect(result.partCount == 1)
+        #expect(result.floatingParts.isEmpty)
     }
 
     @Test func aPartPokingThroughAHousingWallEscapes() {
@@ -115,7 +119,8 @@ struct VisualizeSceneMetricsTests {
             parts: [VisualizePartSpec(id: "big", kind: .boxPlate, size: VisualizeVec3(x: 8, y: 4, z: 4))],
             steps: [VisualizeStepSpec(id: "s1", label: "1", narration: "One.")]
         )
-        #expect(VisualizeSceneMetrics.measure(wide).framingFit < 1.0)
+        let fit = VisualizeSceneMetrics.measure(wide).framingFit
+        #expect(fit > 0 && fit < 1.0)
     }
 
     @Test func studioSceneKeepsEverythingAtBeatZero() {

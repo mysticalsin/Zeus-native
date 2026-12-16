@@ -22,7 +22,7 @@ without a presentation defaults to `hologram` (decision U2); a Studio header def
 
 Beat-held reveal: a `part` line that arrives after a `step` line belongs to that step (positional,
 like Deskbuddy's "statements after a `say()`"). An explicit `"beat": "<stepId>"` on the part
-overrides it when that step already exists. Lines before the first step belong to step 0. The
+overrides it when that step already exists; a beat naming a step that has not arrived yet keeps the part at its position until that step arrives, then moves it there (it can only move later, never earlier than the part was first shown). Lines before the first step belong to step 0. The
 parser records the reveal step per part id (`VisualizeScene.revealStepByPart`); the presenter keeps
 a part hidden until the lesson plan seeks to its step, 120 ms before the voice. Studio streams
 record nothing and parse exactly as before.
