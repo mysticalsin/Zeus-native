@@ -163,17 +163,21 @@ final class LiveSessionHub {
     private func sessionBegan() {
         let executor = DesktopCopilotExecutor.shared
         if let driver = cursorDriver, !(executor.host is LiveHostTap) {
-            let original = executor.host
-            let installed = LiveHostTap(
-                inner: original, cursor: driver, speed: { [weak self] in self?.settings.cursorSpeed ?? .standard },
-                reduceMotion: { Motion.reduced },
-                screenHeight: { Double(NSScreen.screens.first?.frame.height ?? 900) },
-                caretRect: { CaretLocator.currentCaretRect() })
-            originalHost = original
-            executor.host = installed
-            tap = installed
-            installed.installPacing()
-            runControl.tap = installed
+            var installed: LiveHostTap?
+            originalHost = executor.installHostDecorator { inner in
+                let made = LiveHostTap(
+                    inner: inner, cursor: driver, speed: { [weak self] in self?.settings.cursorSpeed ?? .standard },
+                    reduceMotion: { Motion.reduced },
+                    screenHeight: { Double(NSScreen.screens.first?.frame.height ?? 900) },
+                    caretRect: { CaretLocator.currentCaretRect() })
+                installed = made
+                return made
+            }
+            if let installed {
+                tap = installed
+                installed.installPacing()
+                runControl.tap = installed
+            }
         }
         let agent = DesktopCopilotAgent.shared
         previousStatusObserver = agent.onStatusChange
@@ -188,7 +192,7 @@ final class LiveSessionHub {
 
     private func sessionEnded() {
         let executor = DesktopCopilotExecutor.shared
-        if let tap, executor.host === tap, let originalHost { executor.host = originalHost }
+        if let tap, let originalHost { executor.removeHostDecorator(tap, restoring: originalHost) }
         tap?.removePacing()
         tap = nil
         originalHost = nil

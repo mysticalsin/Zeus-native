@@ -102,6 +102,20 @@ final class DesktopCopilotExecutor {
     /// Test seam, compiled out of release builds: nothing shipped can swap the host.
     func testingInstallHost(_ newHost: any DesktopHost) { host = newHost }
     #endif
+    /// Wraps the current host in a decorator that forwards to it (the Live cursor tap). The decorator is built from
+    /// the host it wraps, so it can observe and pace calls but never replaces the machine underneath. Returns the
+    /// host that was wrapped; hand it back to `removeHostDecorator` to undo.
+    func installHostDecorator(_ make: (any DesktopHost) -> any DesktopHost) -> any DesktopHost {
+        let wrapped = host
+        host = make(wrapped)
+        return wrapped
+    }
+
+    /// Takes the decorator off again, only if it is still the outermost host.
+    func removeHostDecorator(_ decorator: any DesktopHost, restoring wrapped: any DesktopHost) {
+        if host === decorator { host = wrapped }
+    }
+
     /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
     var counters = DesktopRunCounters()
 

@@ -58,7 +58,7 @@ final class BuddyModel {
     var sparkVisible: Bool {
         if live.isActive { return false }
         // Listening keeps him on screen. Hiding the spark for the whole hold made the bar look late and silent.
-        mode != .thinking && !(mode == .following && PointerZone.shared.overNotchPanel)
+        return mode != .thinking && !(mode == .following && PointerZone.shared.overNotchPanel)
     }
 }
 
