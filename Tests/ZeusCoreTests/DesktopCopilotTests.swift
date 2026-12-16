@@ -283,6 +283,45 @@ struct DesktopCopilotTests {
         #expect(!DesktopPatchCompare.matches(oldRGBA: base, newRGBA: shifted, width: w, height: h))
     }
 
+    /// Review floor (audit S2): one table decides which steps may run without a card, whatever their source.
+    @Test func runsWithoutReviewIsTrueOnlyForSafeSteps() {
+        let table: [(DesktopActionStep, Bool)] = [
+            (DesktopActionStep(action: .scroll, dy: 600), true),
+            (DesktopActionStep(action: .open, text: "downloads"), true),
+            (DesktopActionStep(action: .wait), true),
+            (DesktopActionStep(action: .move, x: 500, y: 400), true),
+            (DesktopActionStep(action: .label, x: 500, y: 400, text: "Here"), true),
+            (DesktopActionStep(action: .box, x: 100, y: 100, w: 300, h: 200), true),
+            (DesktopActionStep(action: .line, x: 100, y: 100, w: 200, h: 150), true),
+            (DesktopActionStep(action: .press, text: "primary+l"), true),
+            (DesktopActionStep(action: .press, text: "ctrl+shift+tab"), true),
+            (DesktopActionStep(action: .press, text: "pagedown"), true),
+            (DesktopActionStep(action: .press, text: "primary+q"), false),
+            (DesktopActionStep(action: .press, text: "primary+c"), false),
+            (DesktopActionStep(action: .press, text: "primary+w"), false),
+            (DesktopActionStep(action: .press), false),
+            (DesktopActionStep(action: .type, text: "hello"), false),
+            (DesktopActionStep(action: .click), false),
+            (DesktopActionStep(action: .click, x: 500, y: 500), false),
+            (DesktopActionStep(action: .doubleClick), false),
+            (DesktopActionStep(action: .rightClick), false),
+            (DesktopActionStep(action: .record, seconds: 5), false),
+            (DesktopActionStep(action: .copyRegion, x: 0, y: 0, w: 1000, h: 1000), false),
+        ]
+        for (step, expected) in table {
+            #expect(DesktopActionGuardPolicy.runsWithoutReview(step) == expected, "\(step.action.rawValue) \(step.text ?? "")")
+        }
+        // A batch skips review only when every step does.
+        #expect(DesktopActionGuardPolicy.runsWithoutReview(steps: [DesktopActionStep(action: .scroll, dy: 600), DesktopActionStep(action: .wait)]))
+        #expect(!DesktopActionGuardPolicy.runsWithoutReview(steps: [DesktopActionStep(action: .scroll, dy: 600), DesktopActionStep(action: .type, text: "x")]))
+        // Every local command the parser can produce is either safe or reviewed, never in between.
+        for phrase in ["type x", "click", "right click", "record 5", "screenshot", "copy selection", "scroll down", "open downloads", "label Here"] {
+            let step = DesktopLocalCommandParser.parse(phrase)
+            #expect(step != nil, phrase)
+            if let step { #expect(DesktopActionGuardPolicy.runsWithoutReview(step) == !DesktopActionGuardPolicy.needsReview(step), phrase) }
+        }
+    }
+
     @Test func actionGuardPolicyAndStateBlockRepeatsAndRequireReview() {
         #expect(DesktopActionGuardPolicy.isSafeKey("primary+l"))
         #expect(DesktopActionGuardPolicy.isSafeKey("ctrl+shift+tab"))
