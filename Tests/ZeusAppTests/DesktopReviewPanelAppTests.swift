@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import Testing
@@ -84,16 +85,21 @@ private struct ReviewHarness {
 
     @MainActor final class UserDataBox { var value: Int64? }
 
-    init() {
+    /// `realPaint` leaves the controller's own first-paint path in place; otherwise paint is fired by hand.
+    init(realPaint: Bool = false) {
         let paint = self.paint
         let box = self.eventUserData
+        var scheduler: (@MainActor (NSPanel, @escaping @MainActor () -> Void) -> Void)?
+        if !realPaint {
+            scheduler = { _, onPainted in
+                paint.schedules += 1
+                paint.pending = onPainted
+            }
+        }
         controller = DesktopActionReviewController(
             clock: clock,
             hotKeys: hotKeys,
-            schedulePaint: { _, onPainted in
-                paint.schedules += 1
-                paint.pending = onPainted
-            },
+            schedulePaint: scheduler,
             currentEventUserData: { box.value }
         )
     }
@@ -223,4 +229,103 @@ struct DesktopReviewPanelAppTests {
                 == left.visibleFrame, "main (first) display as the last resort")
         #expect(DesktopReviewPlacement.area(screens: [], targetPoint: nil, pointer: .zero) == nil)
     }
+
+    /// The real paint path, with no injected scheduler and no event posted: an idle accessory app must still paint.
+    @Test func realPaintPathPaintsAndRegistersHotKeysWithoutAnyEvent() async throws {
+        let harness = ReviewHarness(realPaint: true)
+        let task = await harness.begin()
+        var waited = 0
+        while !harness.controller.isPainted && waited < 200 {
+            try await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        #expect(harness.controller.isPainted, "first paint arrives on its own")
+        #expect(harness.hotKeys.isRegistered)
+        harness.controller.cancelActive()
+        #expect(await task.value == false)
+    }
+
+    @Test func droppingTheControllerReleasesItsHotKeys() {
+        let hotKeys = FakeReviewHotKeys()
+        do {
+            _ = DesktopActionReviewController(clock: FakeReviewClock(), hotKeys: hotKeys)
+        }
+        #expect(hotKeys.unregisterCount >= 1)
+    }
+
+    @Test func aTargetPointMapsFromTheDisplayToAppKitGlobalCoordinates() {
+        // A second display to the right: Quartz origin (1440, 0), primary screen 900 pt tall.
+        let bounds = DesktopRect(x: 1440, y: 0, width: 1000, height: 800)
+        let point = DesktopReviewPlacement.appKitPoint(
+            normalizedX: 500, normalizedY: 250, displayBounds: bounds, primaryScreenHeight: 900)
+        #expect(point == CGPoint(x: 1940, y: 900 - 200))
+    }
+
+    @Test func carbonHandlerDeliversOnlyTheReviewCardSignature() async throws {
+        final class Counter { var approved = 0; var declined = 0 }
+        let counter = Counter()
+        let keys = CarbonDesktopReviewHotKeys()
+        keys.activate(onApprove: { counter.approved += 1 }, onDecline: { counter.declined += 1 })
+
+        let own = sendHotKeyEvent(kind: kEventHotKeyPressed, signature: CarbonHotkeySignature.desktopReview.rawValue, id: 1)
+        #expect(own == noErr, "the card's own key is consumed")
+        let foreign = sendHotKeyEvent(kind: kEventHotKeyPressed, signature: CarbonHotkeySignature.chat.rawValue, id: 1)
+        #expect(foreign == OSStatus(eventNotHandledErr), "another Zeus hot key is left alone")
+
+        var waited = 0
+        while counter.approved == 0 && waited < 200 { try await Task.sleep(for: .milliseconds(10)); waited += 1 }
+        #expect(counter.approved == 1 && counter.declined == 0)
+
+        keys.unregister()
+        _ = sendHotKeyEvent(kind: kEventHotKeyReleased, signature: CarbonHotkeySignature.desktopReview.rawValue, id: 1)
+        try await waitUntil { !keys.isHoldingKeysUntilRelease }
+    }
+
+    @Test func keysStayRegisteredUntilReleaseSoAHeldPressDoesNotRepeatIntoTheTarget() async throws {
+        final class Counter { var approved = 0 }
+        let counter = Counter()
+        let keys = CarbonDesktopReviewHotKeys()
+        keys.activate(onApprove: { counter.approved += 1 }, onDecline: {})
+        _ = sendHotKeyEvent(kind: kEventHotKeyPressed, signature: CarbonHotkeySignature.desktopReview.rawValue, id: 1)
+        // The press reaches the card on the next main-queue turn; the review then resolves and unregisters.
+        try await waitUntil { counter.approved == 1 }
+        keys.unregister()
+        #expect(keys.isHoldingKeysUntilRelease, "a key still down keeps its hot key until released")
+        _ = sendHotKeyEvent(kind: kEventHotKeyReleased, signature: CarbonHotkeySignature.desktopReview.rawValue, id: 1)
+        try await waitUntil { !keys.isHoldingKeysUntilRelease }
+        #expect(keys.isHoldingKeysUntilRelease == false)
+
+        keys.activate(onApprove: {}, onDecline: {})
+        keys.unregister()
+        #expect(keys.isHoldingKeysUntilRelease == false, "nothing held, nothing deferred")
+    }
+
+    @Test func returnAndKeypadEnterBothApprove() {
+        let approveKeys = CarbonDesktopReviewHotKeys.keys.filter { $0.isApprove }.map(\.code)
+        #expect(approveKeys.contains(UInt32(kVK_Return)))
+        #expect(approveKeys.contains(UInt32(kVK_ANSI_KeypadEnter)))
+    }
+}
+
+@MainActor
+private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+    var waited = 0
+    while !condition() && waited < 200 {
+        try await Task.sleep(for: .milliseconds(10))
+        waited += 1
+    }
+}
+
+/// Sends a synthetic hot key event through the application event target. No real hot key is registered.
+@MainActor
+private func sendHotKeyEvent(kind: Int, signature: UInt32, id: UInt32) -> OSStatus {
+    var event: EventRef?
+    CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kind), 0, EventAttributes(kEventAttributeNone), &event)
+    guard let event else { return OSStatus(paramErr) }
+    var hotKeyID = EventHotKeyID(signature: signature, id: id)
+    SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                      MemoryLayout<EventHotKeyID>.size, &hotKeyID)
+    let status = SendEventToEventTarget(event, GetApplicationEventTarget())
+    ReleaseEvent(event)
+    return status
 }

@@ -870,6 +870,14 @@ final class DesktopCopilotExecutor {
         controlName: String?,
         frame: FrameSnapshot
     ) -> DesktopActionReviewRequest {
+        // Where the action lands on screen, so the card opens on that display rather than wherever the pointer is.
+        let targetScreenPoint: CGPoint? = {
+            guard let nx = step.x, let ny = step.y else { return nil }
+            return DesktopReviewPlacement.appKitPoint(
+                normalizedX: nx, normalizedY: ny, displayBounds: frame.displayBounds,
+                primaryScreenHeight: Double(NSScreen.screens.first?.frame.height ?? 0)
+            )
+        }()
         if step.action.isClick, let nx = step.x, let ny = step.y {
             let patch = DesktopPatchCompare.clickPatchRect(
                 normalizedX: nx, normalizedY: ny, imageWidth: frame.width, imageHeight: frame.height
@@ -882,7 +890,8 @@ final class DesktopCopilotExecutor {
                     controlName: controlName,
                     previewImage: NSImage(cgImage: cropped, size: size),
                     markerPoint: CGPoint(x: patch.markerX, y: patch.markerY),
-                    previewSize: size
+                    previewSize: size,
+                    targetScreenPoint: targetScreenPoint
                 )
             }
         } else if step.action == .copyRegion {
@@ -897,7 +906,8 @@ final class DesktopCopilotExecutor {
                     controlName: controlName,
                     previewImage: NSImage(cgImage: cropped, size: size),
                     markerPoint: nil,
-                    previewSize: size
+                    previewSize: size,
+                    targetScreenPoint: targetScreenPoint
                 )
             }
         }
@@ -906,7 +916,8 @@ final class DesktopCopilotExecutor {
             controlName: controlName,
             previewImage: nil,
             markerPoint: nil,
-            previewSize: nil
+            previewSize: nil,
+            targetScreenPoint: targetScreenPoint
         )
     }
 

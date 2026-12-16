@@ -36,57 +36,108 @@ protocol DesktopReviewHotKeyRegistering: AnyObject {
     func unregister()
 }
 
-/// Cmd+Shift+Return and Esc through Carbon `RegisterEventHotKey`: unlike an NSEvent global monitor, a hot key is
-/// consumed, so the press never reaches the app being controlled.
+/// Cmd+Shift+Return (and keypad Enter) and Esc through Carbon `RegisterEventHotKey`: unlike an NSEvent global
+/// monitor, a hot key is consumed, so the press never reaches the app being controlled.
+///
+/// A key that is still down when the review ends stays registered until its release (or a short grace), so the
+/// key's auto-repeat is swallowed instead of typing into the target app.
 @MainActor
 final class CarbonDesktopReviewHotKeys: DesktopReviewHotKeyRegistering {
-    private static let approveID: UInt32 = 1
-    private static let declineID: UInt32 = 2
+    struct Key {
+        let code: UInt32
+        let modifiers: UInt32
+        let id: UInt32
+        let isApprove: Bool
+    }
 
-    private static var active: CarbonDesktopReviewHotKeys?
+    static let keys: [Key] = [
+        Key(code: UInt32(kVK_Return), modifiers: UInt32(cmdKey | shiftKey), id: 1, isApprove: true),
+        Key(code: UInt32(kVK_ANSI_KeypadEnter), modifiers: UInt32(cmdKey | shiftKey), id: 2, isApprove: true),
+        Key(code: UInt32(kVK_Escape), modifiers: 0, id: 3, isApprove: false),
+    ]
+    private static let releaseGraceSeconds = 0.3
+
+    /// The instance whose keys are (or are about to be) registered; the C handler reaches it through here.
+    private static var current: CarbonDesktopReviewHotKeys?
     private static var handlerInstalled = false
 
     private var references: [EventHotKeyRef] = []
+    private var heldKeyIDs: Set<UInt32> = []
     private var onApprove: (@MainActor () -> Void)?
     private var onDecline: (@MainActor () -> Void)?
 
+    /// True while the callbacks are gone but a pressed key keeps its registration until released.
+    var isHoldingKeysUntilRelease: Bool { onApprove == nil && !heldKeyIDs.isEmpty }
+
     func register(onApprove: @escaping @MainActor () -> Void, onDecline: @escaping @MainActor () -> Void) -> Bool {
-        unregister()
+        activate(onApprove: onApprove, onDecline: onDecline)
+        var registeredAny = false
+        for key in Self.keys where registerKey(key) { registeredAny = true }
+        return registeredAny
+    }
+
+    /// Installs the handler and takes the callbacks, without registering any key. `register` builds on it; tests
+    /// use it to drive the handler with synthetic events and no global registration.
+    func activate(onApprove: @escaping @MainActor () -> Void, onDecline: @escaping @MainActor () -> Void) {
+        releaseKeys()
         Self.installHandlerOnce()
         self.onApprove = onApprove
         self.onDecline = onDecline
-        Self.active = self
-        let approve = registerKey(code: UInt32(kVK_Return), modifiers: UInt32(cmdKey | shiftKey), id: Self.approveID)
-        let decline = registerKey(code: UInt32(kVK_Escape), modifiers: 0, id: Self.declineID)
-        return approve || decline
+        Self.current = self
     }
 
     func unregister() {
-        for reference in references { UnregisterEventHotKey(reference) }
-        references = []
         onApprove = nil
         onDecline = nil
-        if Self.active === self { Self.active = nil }
+        guard !heldKeyIDs.isEmpty else {
+            releaseKeys()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseGraceSeconds) {
+            MainActor.assumeIsolated { [weak self] in
+                guard let self, self.onApprove == nil else { return }
+                self.releaseKeys()
+            }
+        }
     }
 
-    private func registerKey(code: UInt32, modifiers: UInt32, id: UInt32) -> Bool {
+    private func releaseKeys() {
+        for reference in references { UnregisterEventHotKey(reference) }
+        references = []
+        heldKeyIDs = []
+        if Self.current === self { Self.current = nil }
+    }
+
+    private func registerKey(_ key: Key) -> Bool {
         var reference: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: CarbonHotkeySignature.desktopReview.rawValue, id: id)
-        let status = RegisterEventHotKey(code, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &reference)
-        guard status == noErr, let reference else { return false }
+        let hotKeyID = EventHotKeyID(signature: CarbonHotkeySignature.desktopReview.rawValue, id: key.id)
+        let status = RegisterEventHotKey(key.code, key.modifiers, hotKeyID, GetApplicationEventTarget(), 0, &reference)
+        guard status == noErr, let reference else {
+            NSLog("Desktop review card could not take hot key id %u (status %d)", key.id, status)
+            return false
+        }
         references.append(reference)
         return true
     }
 
-    private func deliver(id: UInt32) {
-        if id == Self.approveID { onApprove?() } else if id == Self.declineID { onDecline?() }
+    private func pressed(id: UInt32) {
+        heldKeyIDs.insert(id)
+        guard let key = Self.keys.first(where: { $0.id == id }) else { return }
+        if key.isApprove { onApprove?() } else { onDecline?() }
+    }
+
+    private func released(id: UInt32) {
+        heldKeyIDs.remove(id)
+        if heldKeyIDs.isEmpty, onApprove == nil { releaseKeys() }
     }
 
     private static func installHandlerOnce() {
         guard !handlerInstalled else { return }
-        handlerInstalled = true
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+        var specs = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+        ]
+        let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hotKeyID = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
@@ -95,9 +146,16 @@ final class CarbonDesktopReviewHotKeys: DesktopReviewHotKeyRegistering {
                 return OSStatus(eventNotHandledErr)
             }
             let id = hotKeyID.id
-            DispatchQueue.main.async { MainActor.assumeIsolated { CarbonDesktopReviewHotKeys.active?.deliver(id: id) } }
+            let wasRelease = GetEventKind(event) == UInt32(kEventHotKeyReleased)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if wasRelease { CarbonDesktopReviewHotKeys.current?.released(id: id) }
+                    else { CarbonDesktopReviewHotKeys.current?.pressed(id: id) }
+                }
+            }
             return noErr
-        }, 1, &spec, nil, nil)
+        }, specs.count, &specs, nil, nil)
+        handlerInstalled = status == noErr
     }
 }
 
@@ -113,6 +171,16 @@ enum DesktopReviewPlacement {
         if let targetPoint, let match = screens.first(where: { $0.frame.contains(targetPoint) }) { return match.visibleFrame }
         if let match = screens.first(where: { $0.frame.contains(pointer) }) { return match.visibleFrame }
         return screens.first?.visibleFrame
+    }
+
+    /// A step's normalized (0...1000, top-left) point on a display, as an AppKit global point (bottom-left origin).
+    /// `displayBounds` is the display's Quartz frame; AppKit flips y around the primary screen's height.
+    static func appKitPoint(
+        normalizedX: Double, normalizedY: Double, displayBounds: DesktopRect, primaryScreenHeight: Double
+    ) -> CGPoint {
+        let quartzX = displayBounds.x + normalizedX / 1000.0 * displayBounds.width
+        let quartzY = displayBounds.y + normalizedY / 1000.0 * displayBounds.height
+        return CGPoint(x: quartzX, y: primaryScreenHeight - quartzY)
     }
 
     static func cardFrame(in area: CGRect, size: CGSize) -> CGRect {
@@ -161,6 +229,12 @@ final class DesktopActionReviewController {
     private(set) var isPainted = false
 
     var panelForTesting: NSPanel? { panel }
+
+    isolated deinit {
+        hotKeys.unregister()
+        stopObservingPaint()
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+    }
 
     init(
         clock: DesktopReviewClock = DesktopReviewSystemClock(),
@@ -253,15 +327,20 @@ final class DesktopActionReviewController {
 
     private func markPainted(token: UInt64) {
         guard isReviewing, reviewCount == token, !isPainted else { return }
+        stopObservingPaint()
         isPainted = true
-        _ = hotKeys.register(
+        if !hotKeys.register(
             onApprove: { [weak self] in self?.resolve(allowed: true) },
             onDecline: { [weak self] in self?.resolve(allowed: false) }
-        )
+        ) {
+            NSLog("Desktop review card: no hot key could be registered; the buttons still work.")
+        }
     }
 
-    /// "Painted" means: the card was laid out and displayed, then the window finished its next update cycle.
-    /// That is the best AppKit signal available; it does not prove pixels reached the screen.
+    /// "Painted" means: the card was laid out and displayed, then either the next main-queue turn ran or the window
+    /// finished its next update cycle, whichever comes first. The main-queue turn matters: Zeus is an accessory app
+    /// and may be idle, and then no window update fires until some event arrives. This is the best AppKit signal
+    /// available; it does not prove pixels reached the screen.
     private func observeFirstPaint(of panel: NSPanel, onPainted: @escaping @MainActor () -> Void) {
         stopObservingPaint()
         paintObserver = NotificationCenter.default.addObserver(
@@ -271,6 +350,9 @@ final class DesktopActionReviewController {
         }
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.displayIfNeeded()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { onPainted() }
+        }
     }
 
     private func stopObservingPaint() {
