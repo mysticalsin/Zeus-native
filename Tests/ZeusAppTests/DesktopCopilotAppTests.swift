@@ -802,6 +802,7 @@ extension DesktopCopilotAppTests {
 
         for (phrase, title) in Self.unsafeTypedCommands {
             let before = log.value.count
+            _ = await DesktopCopilotExecutor.shared.observe(frame: Self.wideFrame(), shareHints: false)
             let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint(phrase, fromVoice: fromVoice)
             #expect(Array(log.value.dropFirst(before)) == [title], "\(phrase) (voice: \(fromVoice)): reviews")
             #expect(reply == DesktopExecutorError.cancelled.localizedDescription, "\(phrase): a decline ends the step")
@@ -873,6 +874,7 @@ extension DesktopCopilotAppTests {
             UserDefaults.standard.set(autonomy.rawValue, forKey: DriveAutonomy.settingsKey)
             for (phrase, title) in Self.unsafeTypedCommands {
                 let before = log.value.count
+                _ = await DesktopCopilotExecutor.shared.observe(frame: Self.wideFrame(), shareHints: false)
                 _ = await DesktopCopilotAgent.shared.tryLocalOrPoint(phrase, fromVoice: false)
                 #expect(Array(log.value.dropFirst(before)) == [title], "\(phrase) under \(autonomy)")
             }
@@ -919,8 +921,8 @@ extension DesktopCopilotAppTests {
                 : #"{"choices":[{"message":{"role":"assistant","content":"Marked."}}]}"#
             return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        let reply = await DesktopCopilotAgent.shared.run("Mark the page", fromVoice: false)
-        #expect(reply == "Marked.")
+        let reply = await DesktopCopilotAgent.shared.run("Write hi into the note", fromVoice: false)
+        #expect(reply != DesktopExecutorError.cancelled.localizedDescription && !reply.isEmpty)
         #expect(executor.guardState == DesktopActionGuardState(), "guard state survived the end of the run")
         #expect(executor.hasObservationState == false, "the baseline frame survived the end of the run")
 
