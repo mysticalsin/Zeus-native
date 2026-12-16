@@ -182,7 +182,7 @@ enum DesktopBench {
             m3FocusChanges: counters.focusChanges,
             m4PredicateBackedSteps: counters.predicateBackedSteps,
             m5ModelRoundTrips: counters.modelCalls,
-            stopAckMs: zip(trace.ms(.stopRequested), trace.ms(.stopAck)).map { $1 - $0 },
+            stopAckMs: { if let requested = trace.ms(.stopRequested), let ack = trace.ms(.stopAck) { return ack - requested } else { return nil } }(),
             logLine: finishedLine
         )
     }

@@ -20,7 +20,7 @@ private struct InputSeamHarness {
     init() {
         priorHost = executor.host
         executor.resetSession()
-        executor.host = desk
+        executor.testingInstallHost(desk)
         executor.accessibilityTrustedOverride = { true }
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
@@ -49,7 +49,7 @@ private struct InputSeamHarness {
         latency.emitOverride = nil
         executor.disarmTakeoverMonitor()
         executor.resetSession()
-        executor.host = priorHost
+        executor.testingInstallHost(priorHost)
         executor.accessibilityTrustedOverride = nil
         executor.screenPermissionOverride = nil
         executor.physicalPointerEnabledOverride = nil
