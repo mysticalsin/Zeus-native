@@ -830,7 +830,7 @@ commit 3f2a18f54fc928a9a3f51983cf61a6bbefd2f9da, MIT License.
 
 Adapted into native Swift 6 / SceneKit (Metal) / SwiftUI: the deterministic 2-engine topic router
 (Engine A 3D Physical CAD vs Engine C 2D Tactile Conceptual), Color Lock design tokens, procedural
-PBR micro-textures and studio softbox IBL, 26 CAD and volumetric primitives, analytical damped
+PBR micro-textures and studio softbox IBL, 32 CAD and volumetric primitives, analytical damped
 harmonic springs and lift-arc tracks, 2D callout repulsion solver, single-source-of-truth Director
 playback with variant preservation, and the flagship parametric Tesla Roadster flight, turbofan,
 and LRU cache scenes.
@@ -899,4 +899,41 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Deskbuddy: live lessons (MIT)
 
+Zeus's Live Lessons (`VisualizeLessonPlan.swift`, `VisualizeLessonTiming.swift`,
+`VisualizeLessonSamples.swift`, `VisualizeSceneMetrics.swift`, `VisualizeHologramLayout.swift` and
+`VisualizePointerGesture.swift` in `Sources/ZeusCore/Visualize/`) are ported from Deskbuddy's Live
+Lessons, Tony's own project (https://github.com/mysticalsin/deskbuddy), which is itself derived from
+clicky by Farza (https://github.com/farzaa/clicky), MIT License, Copyright (c) the clicky authors.
+
+Adapted into native Swift 6: the lesson narration state machine (intro, seek-before-speak with a
+120 ms scene lead, next-line prefetch, late-beat handling, token-guarded speech), the label reveal
+timing (first mention of the label, the part id words or the last word, scaled to the speech
+duration), the hologram pointer gesture mapping, and the lesson subjects (bicycle drivetrain, jet
+engine) as plain NDJSON streams.
+
+Not taken: the Three.js web view, the JavaScript lesson programs, and the media that the upstream
+license does not cover.
+
+MIT License
+
+Copyright (c) 2026 Farza
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
