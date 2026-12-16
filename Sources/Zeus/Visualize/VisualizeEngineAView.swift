@@ -652,7 +652,7 @@ final class VisualizeSCNHostView: SCNView {
 
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
-        if leftDragAction(at: pt, modifiers: gestureModifiers(event)) == .moveWindow, window != nil {
+        if leftDragAction(at: pt, modifiers: gestureModifiers(event)) == .moveWindow {
             mouseDownPoint = nil
             lastDragPoint = nil
             didDragSinceMouseDown = false

@@ -345,18 +345,21 @@ struct VisualizeHologramAppTests {
         #expect(moves.count == 0)
     }
 
-    @Test @MainActor func studioPresentationStillOrbitsOnEmptySpace() {
+    @Test @MainActor func studioPresentationUsesTheSameRoutingAsTheHologram() {
         let host = VisualizeSCNHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         defer { host.dispose() }
         host.presentation = .studio
         let counter = MoveCounter()
         host.onRequestWindowMove = { _ in counter.count += 1 }
         host.objectHitProvider = { _ in false }
-        let yawBefore = host.orbitYaw
         host.mouseDown(with: mouseEvent(.leftMouseDown, at: NSPoint(x: 20, y: 20)))
-        host.mouseDragged(with: mouseEvent(.leftMouseDragged, at: NSPoint(x: 80, y: 20)))
-        host.mouseUp(with: mouseEvent(.leftMouseUp, at: NSPoint(x: 80, y: 20)))
-        #expect(counter.count == 0)
+        #expect(counter.count == 1)
+        host.objectHitProvider = { _ in true }
+        let yawBefore = host.orbitYaw
+        host.mouseDown(with: mouseEvent(.leftMouseDown, at: NSPoint(x: 300, y: 200)))
+        host.mouseDragged(with: mouseEvent(.leftMouseDragged, at: NSPoint(x: 360, y: 200)))
+        host.mouseUp(with: mouseEvent(.leftMouseUp, at: NSPoint(x: 360, y: 200)))
+        #expect(counter.count == 1)
         #expect(host.orbitYaw != yawBefore)
     }
 
@@ -382,11 +385,11 @@ struct VisualizeHologramAppTests {
         host.presentation = .hologram
         synced(host, scene: scene, dt: 1)
         // The seam is nil here, so this is the real SCNView hit test (flow and volume nodes ignored).
-        #expect(host.isOverObject(at: NSPoint(x: 2, y: 2)) == false)
+        #expect(host.isEmptyStageSpace(at: NSPoint(x: 2, y: 2)))
         // The model is sparse, so scan a grid instead of trusting the exact centre.
         var anyPointHitsTheObject = false
         for gridX in stride(from: 50, to: 600, by: 50) {
-            for gridY in stride(from: 50, to: 400, by: 50) where host.isOverObject(at: NSPoint(x: gridX, y: gridY)) {
+            for gridY in stride(from: 50, to: 400, by: 50) where !host.isEmptyStageSpace(at: NSPoint(x: gridX, y: gridY)) {
                 anyPointHitsTheObject = true
             }
         }

@@ -7,20 +7,20 @@ struct VisualizeHologramPlacementTests {
     private let screen = VisualizeLayoutRect(x: 0, y: 0, width: 1440, height: 900)
     private let secondScreen = VisualizeLayoutRect(x: 1440, y: 0, width: 1920, height: 1080)
 
-    // MARK: Gesture: isOverObject
+    // MARK: Gesture: overObject
 
     @Test func leftDragOnEmptySpaceMovesTheWindowAndOnTheObjectOrbits() {
         typealias Gesture = VisualizePointerGesture
-        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, isOverObject: true) == .orbit)
-        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, isOverObject: false) == .moveWindow)
-        #expect(Gesture.action(button: .left, modifiers: [.option], overHandle: false, isOverObject: true) == .moveWindow)
-        #expect(Gesture.action(button: .left, modifiers: [], overHandle: true, isOverObject: true) == .moveWindow)
+        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, overObject: true) == .orbit)
+        #expect(Gesture.action(button: .left, modifiers: [], overHandle: false, overObject: false) == .moveWindow)
+        #expect(Gesture.action(button: .left, modifiers: [.option], overHandle: false, overObject: true) == .moveWindow)
+        #expect(Gesture.action(button: .left, modifiers: [], overHandle: true, overObject: true) == .moveWindow)
     }
 
     @Test func rightDragAndScrollIgnoreWhetherThePointerIsOverTheObject() {
         typealias Gesture = VisualizePointerGesture
-        #expect(Gesture.action(button: .right, modifiers: [], overHandle: false, isOverObject: false) == .pan)
-        #expect(Gesture.action(button: .scroll, modifiers: [], overHandle: false, isOverObject: false) == .zoom)
+        #expect(Gesture.action(button: .right, modifiers: [], overHandle: false, overObject: false) == .pan)
+        #expect(Gesture.action(button: .scroll, modifiers: [], overHandle: false, overObject: false) == .zoom)
     }
 
     @Test func omittingIsOverObjectKeepsTheOldMapping() {
