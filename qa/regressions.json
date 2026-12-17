@@ -11174,7 +11174,7 @@
       "check": "portable-affordance",
       "guard": {
         "file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift",
-        "function": "parametersAreEscapedControlAndBidiCharactersDropAndQuotesStayData"
+        "function": "parametersAreSanitisedControlAndBidiCharactersDropAndQuotesStayData"
       }
     },
     {
@@ -11211,6 +11211,66 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift",
         "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"
+      }
+    },
+    {
+      "id": "REG-1590",
+      "failure": "A typed Apple Event verb ran free-form command text in Terminal with no review of its full text.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift",
+        "function": "noTemplateAcceptsFreeFormCommandOrScriptText"
+      }
+    },
+    {
+      "id": "REG-1591",
+      "failure": "A pipe-quoted identifier hid a comment opener from the script policy so a shell phrase went undetected.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift",
+        "function": "pipeQuotedBlockCommentOpenersCannotHideWholeLines"
+      }
+    },
+    {
+      "id": "REG-1592",
+      "failure": "Typed text posted with a navigation chord was rated by the chord alone and skipped review.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift",
+        "function": "aNavigationChordWithTypedTextIsStillReviewed"
+      }
+    },
+    {
+      "id": "REG-1593",
+      "failure": "The actuator pressed a menu item whose title had become a destructive command after it was approved.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AffordanceActuatorReviewFindingsAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift",
+        "function": "aMenuItemWhoseTitleBecameDeleteImmediatelyIsRefusedNotPressed"
+      }
+    },
+    {
+      "id": "REG-1594",
+      "failure": "A bare approved flag let any caller run a review-needing plan without the card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift",
+        "function": "noTokenIsRefused"
       }
     }
   ]

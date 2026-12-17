@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 import ZeusCore
 
@@ -193,7 +194,22 @@ struct AXMenuItemHandle: MenuItemHandle {
         return raw as? Bool
     }
 
-    func readState() -> MenuLiveState? { nil }
+    func readState() -> MenuLiveState? {
+        let names = [
+            kAXTitleAttribute, kAXEnabledAttribute, kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute,
+            kAXMenuItemCmdVirtualKeyAttribute, "AXMenuItemPrimaryUIElement",
+        ]
+        var rawValues: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element.raw, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &rawValues) == .success,
+              let values = rawValues as? [Any], values.count == names.count, let enabled = values[1] as? Bool else { return nil }
+        let shortcut = MenuKeyShortcut(
+            char: values[2] as? String ?? "", modifierMask: (values[3] as? NSNumber)?.intValue ?? 0,
+            virtualKey: (values[4] as? NSNumber)?.intValue
+        )
+        // An alternate item points at the primary item it replaces while a modifier key is held.
+        let isAlternate = !(values[5] is NSNull) && CFGetTypeID(values[5] as CFTypeRef) == AXUIElementGetTypeID()
+        return MenuLiveState(title: values[0] as? String ?? "", enabled: enabled, isAlternate: isAlternate, shortcut: shortcut.chord)
+    }
 
     func press() -> Bool {
         AXUIElementPerformAction(element.raw, kAXPressAction as CFString) == .success
@@ -278,16 +294,47 @@ final class MenuIndexer: @unchecked Sendable {
     private var handlesByPID: [pid_t: [String: any MenuItemHandle]] = [:]
     private var inFlight: [CacheKey: Task<MenuWalkOutcome?, Never>] = [:]
     private var activationObserver: NSObjectProtocol?
+    private var terminationObserver: NSObjectProtocol?
 
-    init(walker: @escaping Walker = MenuIndexer.walkWithAccessibility, isSecureInputActive: @escaping @Sendable () -> Bool = { false }) {
+    private let isSecureInputActive: @Sendable () -> Bool
+
+    init(
+        walker: @escaping Walker = MenuIndexer.walkWithAccessibility,
+        isSecureInputActive: @escaping @Sendable () -> Bool = { IsSecureEventInputEnabled() }
+    ) {
         self.walker = walker
+        self.isSecureInputActive = isSecureInputActive
     }
 
-    static func isExcludedFromIndexing(bundleID: String) -> Bool { false }
+    /// Apps whose menus are never walked: password managers and the keychain. Walking reads titles of live
+    /// elements in an app that holds secrets, and nothing here needs them.
+    static func isExcludedFromIndexing(bundleID: String) -> Bool {
+        let lowered = bundleID.lowercased()
+        let exact: Set<String> = ["com.apple.keychainaccess", "com.apple.passwords"]
+        let fragments = ["1password", "onepassword", "bitwarden", "lastpass", "keepass", "dashlane", "enpass", "nordpass", "keeper"]
+        return exact.contains(lowered) || fragments.contains { lowered.contains($0) }
+    }
 
-    func forget(pid: pid_t) {}
+    /// Drops everything kept for a process that has gone: its handles point at dead elements.
+    func forget(pid: pid_t) {
+        lock.lock(); defer { lock.unlock() }
+        handlesByPID[pid] = nil
+        for (key, walked) in walkedPID where walked == pid {
+            snapshots[key] = nil
+            walkedPID[key] = nil
+        }
+    }
 
-    func menuDidChange(pid: pid_t) {}
+    /// Called when an app reports that its menus changed (R2's world model already receives
+    /// `kAXMenuOpenedNotification` from its observer hub). This lane does not edit R2's files, so the call is
+    /// left for the integrator to wire: `WorldModel` -> `MenuIndexer.shared.menuDidChange(pid:)`.
+    func menuDidChange(pid: pid_t) {
+        lock.lock(); defer { lock.unlock() }
+        for (key, walked) in walkedPID where walked == pid {
+            snapshots[key] = nil
+            walkedPID[key] = nil
+        }
+    }
 
     func liveState(pid: pid_t, itemID: String) -> MenuLiveState? { handle(pid: pid, itemID: itemID)?.readState() }
 
@@ -321,7 +368,8 @@ final class MenuIndexer: @unchecked Sendable {
     /// across a suspension point.
     private func lookupOrStartWalk(key: CacheKey, pid: pid_t, force: Bool) -> Lookup {
         lock.lock(); defer { lock.unlock() }
-        if !force, let cached = snapshots[key], walkedPID[key] == pid { return .cached(cached) }
+        // A walk that stopped at its budget or deadline is returned to its caller but never served as complete.
+        if !force, let cached = snapshots[key], !cached.truncated, walkedPID[key] == pid { return .cached(cached) }
         if let running = inFlight[key] { return .walking(running) }
         let walker = self.walker
         let task = Task.detached(priority: .userInitiated) { walker(pid) }
@@ -342,6 +390,9 @@ final class MenuIndexer: @unchecked Sendable {
     /// The index for this app, walked off the main thread unless it is already cached for this version and
     /// this process. A failed walk is not cached.
     func index(pid: pid_t, bundleID: String, version: String, force: Bool = false) async -> MenuIndexSnapshot? {
+        guard !Self.isExcludedFromIndexing(bundleID: bundleID) else { return nil }
+        // Secure event input is on while a password field has focus somewhere: leave every app's menus alone.
+        guard !isSecureInputActive() else { return nil }
         let key = CacheKey(bundleID: bundleID, version: version)
         switch lookupOrStartWalk(key: key, pid: pid, force: force) {
         case .cached(let snapshot):
@@ -424,12 +475,21 @@ final class MenuIndexer: @unchecked Sendable {
                 Task.detached(priority: .utility) { _ = await self.index(pid: pid, bundleID: bundleID, version: version) }
             }
         }
+        // A terminated app's handles and cached snapshot are dropped, so nothing grows for the life of Zeus.
+        terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            self?.forget(pid: app.processIdentifier)
+        }
     }
 
     @MainActor
     func stop() {
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
+        if let terminationObserver { NSWorkspace.shared.notificationCenter.removeObserver(terminationObserver) }
+        terminationObserver = nil
     }
 
     static func version(of app: NSRunningApplication) -> String {
@@ -446,13 +506,21 @@ final class AXMenuBackend: AffordanceMenuBackend {
     private let indexer: MenuIndexer
     init(indexer: MenuIndexer = .shared) { self.indexer = indexer }
 
+    // Accessibility calls block (up to the 200 ms messaging timeout each, and `liveHandle` walks menus), so they
+    // run on a detached task and the main actor is free while they wait.
     func liveState(pid: Int32, itemID: String?, path: [String]) async -> MenuLiveState? {
-        if let itemID { return indexer.liveState(pid: pid, itemID: itemID) }
-        return indexer.liveHandle(pid: pid, path: path)?.readState()
+        let indexer = self.indexer
+        return await Task.detached(priority: .userInitiated) {
+            if let itemID { return indexer.liveState(pid: pid, itemID: itemID) }
+            return indexer.liveHandle(pid: pid, path: path)?.readState()
+        }.value
     }
 
     func press(pid: Int32, itemID: String?, path: [String]) async -> Bool {
-        if let itemID { return indexer.press(pid: pid, itemID: itemID) }
-        return indexer.liveHandle(pid: pid, path: path)?.press() ?? false
+        let indexer = self.indexer
+        return await Task.detached(priority: .userInitiated) {
+            if let itemID { return indexer.press(pid: pid, itemID: itemID) }
+            return indexer.liveHandle(pid: pid, path: path)?.press() ?? false
+        }.value
     }
 }

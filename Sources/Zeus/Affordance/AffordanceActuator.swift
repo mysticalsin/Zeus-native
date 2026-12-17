@@ -39,6 +39,10 @@ struct AffordanceDispatchResult: Equatable, Sendable {
 
 /// What the Desktop Copilot executor calls once the plan is resolved (and reviewed, when the plan needs it).
 /// The executor wiring lands after the input lane merges; until then only tests call it.
+///
+/// `approval` is the token the review card's Allow path issued for exactly this plan and target process
+/// (`AffordanceReviewGate`). There is no flag that stands in for it: a plan that needs review and has no valid
+/// token runs nothing.
 @MainActor
 protocol AffordanceActuator: AnyObject {
     func dispatch(plan: AffordancePlan, approval: AffordanceApprovalToken?) async -> AffordanceDispatchResult
@@ -141,10 +145,14 @@ struct AffordanceBackends {
 
 /// Walks a plan from the best tier down and stops at the first tier that does it.
 ///
-/// - A tier that cannot act (no backend, the call failed) is skipped and the next one is tried.
+/// - A tier that cannot act (no backend, the call failed before anything was sent) is skipped and the next one
+///   is tried.
+/// - A tier that sent its effect and cannot say whether it happened (a Shortcut or Apple Event that timed out
+///   or failed after sending) ends the plan as `indeterminate`: a lower tier would risk doing it twice.
 /// - A refusal (a disabled menu item, secure input) ends the plan: a lower tier would do the same thing by
 ///   another route, such as the item's own shortcut, so it must not run.
-/// - A plan that needs review runs nothing until it is approved.
+/// - A plan that needs review runs nothing until it carries a valid approval token (its plan digest, its
+///   target process, 120 seconds, once).
 /// - Missing Automation permission is reported, never prompted for; a lower tier may still finish the job.
 @MainActor
 final class LadderAffordanceActuator: AffordanceActuator {
@@ -161,11 +169,18 @@ final class LadderAffordanceActuator: AffordanceActuator {
         case refused(AffordanceRefusal)
         case unavailable(String)
         case needsPermission(bundleID: String)
+        /// The effect may have happened. No lower tier may try again.
+        case indeterminate(String)
     }
 
     func dispatch(plan: AffordancePlan, approval: AffordanceApprovalToken?) async -> AffordanceDispatchResult {
-        if plan.requiresReview, approval == nil {
-            return AffordanceDispatchResult(outcome: .needsReview, tier: nil, skipped: [])
+        if plan.requiresReview {
+            guard let approval else { return AffordanceDispatchResult(outcome: .needsReview, tier: nil, skipped: []) }
+            do { try approvals.redeem(approval, for: plan) } catch let error as AffordanceApprovalError {
+                return AffordanceDispatchResult(outcome: .refused(.approvalRejected(error)), tier: nil, skipped: [])
+            } catch {
+                return AffordanceDispatchResult(outcome: .refused(.approvalRejected(.badSignature)), tier: nil, skipped: [])
+            }
         }
         var skipped: [SkippedTier] = []
         var permissionNeeded: String?
@@ -177,6 +192,8 @@ final class LadderAffordanceActuator: AffordanceActuator {
                 return AffordanceDispatchResult(outcome: .needsFrame, tier: .hid, skipped: skipped)
             }
             switch await perform(step, target: plan.target) {
+            case .indeterminate(let reason):
+                return AffordanceDispatchResult(outcome: .indeterminate(reason), tier: step.tier, skipped: skipped)
             case .done:
                 return AffordanceDispatchResult(outcome: .done, tier: step.tier, skipped: skipped)
             case .refused(let refusal):
@@ -192,6 +209,10 @@ final class LadderAffordanceActuator: AffordanceActuator {
             return AffordanceDispatchResult(outcome: .refused(.needsAutomationPermission(bundleID: permissionNeeded)), tier: nil, skipped: skipped)
         }
         return AffordanceDispatchResult(outcome: .unavailable, tier: nil, skipped: skipped)
+    }
+
+    private static func sameTitle(_ live: String, _ indexed: String?) -> Bool {
+        live.trimmingCharacters(in: .whitespacesAndNewlines) == (indexed ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func perform(_ step: AffordanceStep, target: AffordanceTarget) async -> StepResult {
@@ -213,9 +234,11 @@ final class LadderAffordanceActuator: AffordanceActuator {
             guard let shortcuts = backends.shortcuts else { return .unavailable("no Shortcuts backend") }
             switch await shortcuts.run(name: name) {
             case .ran: return .done
+            // Never started: safe to try the next tier.
             case .notFound, .invalidName: return .unavailable("Shortcut not found")
-            case .failed: return .unavailable("Shortcut failed")
-            case .timedOut: return .unavailable("Shortcut timed out")
+            // It ran and stopped part way or never answered: what it did is unknown, so nothing tries again.
+            case .failed: return .indeterminate("the Shortcut failed after it started")
+            case .timedOut: return .indeterminate("the Shortcut timed out and may still have run")
             }
 
         case .appleEvent(let request):
@@ -225,7 +248,8 @@ final class LadderAffordanceActuator: AffordanceActuator {
             case .needsAutomationPermission(let bundleID): return .needsPermission(bundleID: bundleID)
             case .targetNotRunning: return .unavailable("the app is not running")
             case .rejected(let reason): return .unavailable("rejected: \(reason)")
-            case .failed(let code): return .unavailable("Apple Event error \(code)")
+            // The event was sent. An error or a missing reply does not say the app did nothing.
+            case .failed(let code): return .indeterminate("the Apple Event was sent and answered with error \(code)")
             }
 
         case .menuCommand(let path, let itemID, _, _):
@@ -235,6 +259,14 @@ final class LadderAffordanceActuator: AffordanceActuator {
             guard let live = await menu.liveState(pid: pid, itemID: itemID, path: path) else {
                 return .unavailable("the menu item could not be read")
             }
+            // What the user approved is the item as it was indexed. If it now has another title, is a hidden
+            // alternate (Option held), or would rate higher with the title and key equivalent it has now, it is
+            // not that item any more: refuse, and let no lower tier press its key equivalent either.
+            guard !live.isAlternate, Self.sameTitle(live.title, path.last) else { return .refused(.menuItemChanged(path: path)) }
+            let liveRisk = AffordanceRiskPolicy.classifyMenuItem(
+                title: live.title, path: Array(path.dropLast()) + [live.title], shortcut: live.shortcut
+            )
+            guard liveRisk.riskClass.severity <= step.risk.riskClass.severity else { return .refused(.menuItemChanged(path: path)) }
             guard live.enabled else { return .refused(.menuItemDisabled(path: path)) }
             return await menu.press(pid: pid, itemID: itemID, path: path) ? .done : .unavailable("the menu item did not press")
 
@@ -245,6 +277,8 @@ final class LadderAffordanceActuator: AffordanceActuator {
         case .keyShortcut(let chord, _):
             guard let keys = backends.keys else { return .unavailable("no key backend") }
             if backends.isSecureInputActive() { return .refused(.secureInput) }
+            // A key chord goes to whatever app has focus. Post it only when that is the app the plan is for.
+            guard let pid = target.pid, keys.frontmostPID == pid else { return .unavailable("the target app is not the frontmost app") }
             do { try keys.postChord(chord); return .done } catch { return .unavailable("the chord could not be posted") }
 
         case .postToPid(let pid, let chord, let text):

@@ -88,8 +88,9 @@ public enum ScriptApprovalError: Error, Equatable, Sendable {
 }
 
 #if canImport(CryptoKit)
-/// Issues and redeems approval tokens. Only the review card's Allow path calls `issue`; the model has no way
-/// to reach it, and a token is bound to one script hash, expires, and works once. The key lives in memory for
+/// Issues and redeems approval tokens. Only the review card's Allow path calls `issue` (it is not public); the
+/// model has no way to reach it, and a token is bound to one script hash and the bundle ids of the apps the
+/// script addresses, expires, and works once. The key lives in memory for
 /// the process, so a token from another run or another authority never verifies.
 public final class ScriptApprovalAuthority: @unchecked Sendable {
     private let key: SymmetricKey
@@ -104,13 +105,23 @@ public final class ScriptApprovalAuthority: @unchecked Sendable {
         self.key = key
     }
 
+    /// Not public: only the review card's Allow path may mint a token (see `AffordanceReviewGate`), and a
+    /// source scan in the app tests keeps every other caller out.
     package func issue(for request: ScriptReviewRequest) throws -> ScriptApprovalToken {
         guard request.blockedCapabilities.isEmpty else { throw ScriptApprovalError.blockedCapabilities(request.blockedCapabilities) }
+        guard !request.hasNonLiteralTarget else { throw ScriptApprovalError.nonLiteralTarget }
+        guard request.targetBundleIDs.isEmpty == ScriptPolicy.targetAnalysis(in: request.source).targets.isEmpty else {
+            throw ScriptApprovalError.targetsNotResolved
+        }
         let nonce = UUID().uuidString
         let expiresAt = now().addingTimeInterval(timeToLive)
         return ScriptApprovalToken(
-            scriptHash: request.scriptHash, namedCapabilities: request.namedCapabilities, nonce: nonce, expiresAt: expiresAt,
-            signature: sign(hash: request.scriptHash, named: request.namedCapabilities, nonce: nonce, expiresAt: expiresAt)
+            scriptHash: request.scriptHash, namedCapabilities: request.namedCapabilities, targetBundleIDs: request.targetBundleIDs,
+            nonce: nonce, expiresAt: expiresAt,
+            signature: sign(
+                hash: request.scriptHash, named: request.namedCapabilities, targets: request.targetBundleIDs,
+                nonce: nonce, expiresAt: expiresAt
+            )
         )
     }
 
@@ -118,9 +129,13 @@ public final class ScriptApprovalAuthority: @unchecked Sendable {
     @discardableResult
     public func validate(_ token: ScriptApprovalToken?, source: String) throws -> Set<ScriptCapability> {
         guard let token else { throw ScriptApprovalError.missingToken }
-        let expected = sign(hash: token.scriptHash, named: token.namedCapabilities, nonce: token.nonce, expiresAt: token.expiresAt)
+        let expected = sign(
+            hash: token.scriptHash, named: token.namedCapabilities, targets: token.targetBundleIDs, nonce: token.nonce, expiresAt: token.expiresAt
+        )
         guard Self.constantTimeEqual(expected, token.signature) else { throw ScriptApprovalError.badSignature }
         guard token.scriptHash == ScriptHash.sha256Hex(source) else { throw ScriptApprovalError.notIssuedForThisScript }
+        // A script that names an application by a computed name has nothing checkable, whatever the token says.
+        guard !ScriptPolicy.targetAnalysis(in: source).hasNonLiteralTarget else { throw ScriptApprovalError.nonLiteralTarget }
         guard token.expiresAt > now() else { throw ScriptApprovalError.expired }
         lock.lock(); defer { lock.unlock() }
         guard !redeemed.contains(token.nonce) else { throw ScriptApprovalError.alreadyUsed }
@@ -136,9 +151,10 @@ public final class ScriptApprovalAuthority: @unchecked Sendable {
         return named
     }
 
-    private func sign(hash: String, named: Set<ScriptCapability>, nonce: String, expiresAt: Date) -> String {
+    private func sign(hash: String, named: Set<ScriptCapability>, targets: Set<String>, nonce: String, expiresAt: Date) -> String {
         let names = named.map(\.rawValue).sorted().joined(separator: ",")
-        let message = "\(hash)|\(names)|\(nonce)|\(expiresAt.timeIntervalSince1970)"
+        let apps = targets.sorted().map { "\($0.utf8.count):\($0)" }.joined(separator: ",")
+        let message = "\(hash)|\(names)|\(apps)|\(nonce)|\(expiresAt.timeIntervalSince1970)"
         return HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: key).map { String(format: "%02x", $0) }.joined()
     }
 

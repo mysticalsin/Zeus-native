@@ -10,15 +10,17 @@ struct ScriptPolicyTests {
         "tell application \"Music\" to playpause",
         "display dialog \"hello\" buttons {\"OK\"}",
         "set total to 1 + 2\nreturn total",
-        "-- do shell script \"rm -rf /\" is only a comment\nreturn 1",
-        "# keystroke \"x\" in a hash comment\nreturn 1",
-        "(* run script \"x\" in a block comment *)\nreturn 1",
         "tell application \"Safari\" to open location \"https://example.com\"",
+        "return 1 -- an ordinary comment is fine\nreturn 2 # so is this",
         "set theName to \"Dana Lee\"\ntell application \"Calendar\" to activate",
     ]
 
     static let blockedScripts: [(source: String, capability: ScriptCapability)] = [
         ("do shell script \"ls\"", .shellScript),
+        // A phrase inside a comment is flagged too: the check reads the raw and the comment-free text and takes both.
+        ("-- do shell script \"x\"\nreturn 1", .shellScript),
+        ("# keystroke \"x\"\nreturn 1", .systemEventsKeystroke),
+        ("(* run script \"x\" *)\nreturn 1", .scriptIndirection),
         ("DO   SHELL\n  SCRIPT \"ls\"", .shellScript),
         ("do shell \u{00AC}\nscript \"ls\"", .shellScript),
         ("do\tshell script \"ls\" with administrator privileges", .shellScript),
@@ -97,7 +99,7 @@ struct ScriptPolicyTests {
     @Test func aTokenIssuedForTheExactScriptRedeemsOnce() throws {
         let source = "tell application \"Notes\" to activate"
         let authority = authority()
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "Open Notes", source: source))
+        let token = try authority.issue(for: ScriptReviewRequest(summary: "Open Notes", source: source, targetBundleIDs: ["com.apple.Notes"]))
         #expect(token.scriptHash == ScriptHash.sha256Hex(source))
         #expect(try authority.redeem(token, source: source).isEmpty)
         #expect(throws: ScriptApprovalError.alreadyUsed) { try authority.redeem(token, source: source) }

@@ -30,19 +30,35 @@ public enum ScriptTarget: Equatable, Sendable {
     case bundleID(String)
 }
 
+/// The applications a script addresses, and whether any of them is named in a way the check cannot read
+/// (a variable, an expression, a concatenation).
 public struct ScriptTargetAnalysis: Equatable, Sendable {
     public let targets: [ScriptTarget]
     public let hasNonLiteralTarget: Bool
 }
 
-/// The static check. It is deliberately conservative: it reads the script text after comments are removed and
-/// whitespace and line continuations are folded, and it flags a phrase even inside a string. A false positive
-/// costs one explicit line on the review card; a false negative would run something unreviewed.
+/// The static check. It is deliberately conservative: it reads the script text twice, once as written and once
+/// with comments removed, folds whitespace, line continuations, invisible characters and look-alike letters,
+/// and flags a phrase even inside a string. Everything found in either reading counts. A false positive costs
+/// one explicit line on the review card; a false negative would run something unreviewed.
+///
+/// This is a reading aid for the card, not a sandbox: the card shows the full source and the token is bound to
+/// its exact hash, so a reading this check gets wrong still runs only what the user was shown.
 public enum ScriptPolicy {
     public static func detect(source: String) -> Set<ScriptCapability> {
-        let text = normalised(source)
         var found = Set<ScriptCapability>()
-        func contains(_ phrases: [String]) -> Bool { phrases.contains { text.contains($0) } }
+        for reading in [source, stripComments(source)] { found.formUnion(detect(normalisedText: normalised(reading))) }
+        return found
+    }
+
+    private static func detect(normalisedText text: String) -> Set<ScriptCapability> {
+        var found = Set<ScriptCapability>()
+        // A phrase is also looked for with the spaces taken out, so "do ( * x * ) shell script" and
+        // "do shell\u{2003}script" cannot slip between the words.
+        let squeezed = text.replacingOccurrences(of: " ", with: "")
+        func contains(_ phrases: [String]) -> Bool {
+            phrases.contains { text.contains($0) || (squeezed.contains($0.replacingOccurrences(of: " ", with: ""))) }
+        }
 
         if contains(["do shell script", "sysoexec", "do script"]) { found.insert(.shellScript) }
         if contains(["keystroke", "key code", "key down", "key up"]) { found.insert(.systemEventsKeystroke) }
@@ -66,49 +82,178 @@ public enum ScriptPolicy {
     /// Applications the script addresses, in order of first appearance. Used to check Automation permission
     /// before running, so no consent prompt appears in the middle of a turn.
     public static func targetApplications(in source: String) -> [ScriptTarget] {
-        let text = stripComments(source)
-        var targets: [ScriptTarget] = []
-        func add(_ target: ScriptTarget) { if !targets.contains(target) { targets.append(target) } }
-        let pattern = #"application\s+(id\s+)?"([^"]+)""#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
-        let range = NSRange(text.startIndex..., in: text)
-        for match in regex.matches(in: text, range: range) {
-            guard let nameRange = Range(match.range(at: 2), in: text) else { continue }
-            let name = String(text[nameRange])
-            add(match.range(at: 1).location != NSNotFound ? .bundleID(name) : .named(name))
-        }
-        return targets
+        targetAnalysis(in: source).targets
     }
 
-    /// Literal targets, plus whether any target is a variable or an expression.
+    /// The literal targets of both readings of the text, and whether any target is not a literal. A script
+    /// with a non-literal target is refused: nothing could be checked or shown for it.
     public static func targetAnalysis(in source: String) -> ScriptTargetAnalysis {
-        ScriptTargetAnalysis(targets: targetApplications(in: source), hasNonLiteralTarget: false)
+        let stripped = stripComments(source)
+        let analysis = TargetScanner.scan(tokens(of: stripped))
+        var targets = analysis.targets
+        // The raw text as well: a target the comment stripper mistook for a comment is still found.
+        for target in rawLiteralTargets(in: source) where !targets.contains(target) { targets.append(target) }
+        return ScriptTargetAnalysis(targets: targets, hasNonLiteralTarget: analysis.hasNonLiteralTarget)
+    }
+
+    private static func rawLiteralTargets(in source: String) -> [ScriptTarget] {
+        var found: [ScriptTarget] = []
+        let range = NSRange(source.startIndex..., in: source)
+        let patterns: [(String, Bool)] = [
+            (#"\b(?:application|app)\s+id\s+"([^"]+)""#, true),
+            (#"\b(?:application|app)\s+"([^"]+)""#, false),
+            (#"\b(?:application\s+)?process\s+"([^"]+)""#, false),
+        ]
+        var hits: [(Int, ScriptTarget)] = []
+        for (pattern, isID) in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
+            for match in regex.matches(in: source, range: range) {
+                guard let nameRange = Range(match.range(at: 1), in: source) else { continue }
+                let name = String(source[nameRange])
+                hits.append((match.range.location, isID ? .bundleID(name) : .named(name)))
+            }
+        }
+        for (_, target) in hits.sorted(by: { $0.0 < $1.0 }) where !found.contains(target) { found.append(target) }
+        return found
+    }
+
+    // MARK: Tokens and targets
+
+    enum Token: Equatable {
+        case word(String)
+        case string(String)
+        case pipe(String)
+        case other(Character)
+    }
+
+    /// Splits comment-free source into words, string literals, pipe-quoted identifiers and punctuation.
+    static func tokens(of text: String) -> [Token] {
+        var result: [Token] = []
+        let characters = Array(text)
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
+            if character.isWhitespace { index += 1; continue }
+            if character == "\"" {
+                var value = ""
+                index += 1
+                while index < characters.count, characters[index] != "\"" {
+                    if characters[index] == "\\", index + 1 < characters.count { value.append(characters[index + 1]); index += 2; continue }
+                    value.append(characters[index]); index += 1
+                }
+                index += 1
+                result.append(.string(value))
+            } else if character == "|" {
+                var value = ""
+                index += 1
+                while index < characters.count, characters[index] != "|", characters[index] != "\n" { value.append(characters[index]); index += 1 }
+                if index < characters.count, characters[index] == "|" { index += 1 }
+                result.append(.pipe(value))
+            } else if character.isLetter || character == "_" {
+                var word = ""
+                while index < characters.count, characters[index].isLetter || characters[index].isNumber || characters[index] == "_" {
+                    word.append(characters[index]); index += 1
+                }
+                result.append(.word(word.lowercased()))
+            } else {
+                result.append(.other(character)); index += 1
+            }
+        }
+        return result
+    }
+
+    enum TargetScanner {
+        /// Words that may follow `application` without naming one (`application support`, `application of`).
+        private static let notATarget: Set<String> = [
+            "to", "of", "is", "as", "and", "or", "then", "else", "end", "whose", "with", "without", "class", "support", "file",
+            "bundle", "responses", "in", "the", "if", "not", "contains", "equals",
+        ]
+
+        static func scan(_ tokens: [Token]) -> ScriptTargetAnalysis {
+            var targets: [ScriptTarget] = []
+            var nonLiteral = false
+            func add(_ target: ScriptTarget) { if !targets.contains(target) { targets.append(target) } }
+            func token(_ position: Int) -> Token? { position < tokens.count ? tokens[position] : nil }
+            func followedByConcatenation(_ position: Int) -> Bool { token(position) == .other("&") }
+
+            for (position, current) in tokens.enumerated() {
+                guard case .word(let word) = current else { continue }
+                if word == "application" || word == "app" {
+                    if position > 0, tokens[position - 1] == .word("current") { continue }
+                    switch token(position + 1) {
+                    case .string(let name)?:
+                        add(.named(name)); if followedByConcatenation(position + 2) { nonLiteral = true }
+                    case .word("id")?:
+                        if case .string(let id)? = token(position + 2) {
+                            add(.bundleID(id)); if followedByConcatenation(position + 3) { nonLiteral = true }
+                        } else { nonLiteral = true }
+                    case .word("process")?:
+                        if case .string(let name)? = token(position + 2) {
+                            add(.named(name)); if followedByConcatenation(position + 3) { nonLiteral = true }
+                        } else { nonLiteral = true }
+                    case .word(let next)?:
+                        if !notATarget.contains(next) { nonLiteral = true }
+                    case .pipe?:
+                        nonLiteral = true
+                    case .other(let symbol)?:
+                        if symbol == "(" || symbol == "{" { nonLiteral = true }
+                    case nil:
+                        break
+                    }
+                } else if word == "process", position > 0, tokens[position - 1] == .word("tell") {
+                    if case .string(let name)? = token(position + 1) {
+                        add(.named(name)); if followedByConcatenation(position + 2) { nonLiteral = true }
+                    } else { nonLiteral = true }
+                }
+            }
+            return ScriptTargetAnalysis(targets: targets, hasNonLiteralTarget: nonLiteral)
+        }
     }
 
     // MARK: Text handling
 
-    static func normalised(_ source: String) -> String {
-        var text = stripComments(source).precomposedStringWithCompatibilityMapping
+    /// Look-alike letters that fold to the Latin letter they imitate. Not complete (no list can be); it covers
+    /// the Cyrillic and Greek letters that are visually identical to Latin ones in a code font.
+    private static let lookAlikes: [Character: Character] = [
+        "\u{0430}": "a", "\u{0441}": "c", "\u{0435}": "e", "\u{043E}": "o", "\u{0440}": "p", "\u{0445}": "x", "\u{0443}": "y",
+        "\u{0456}": "i", "\u{0458}": "j", "\u{0455}": "s", "\u{04BB}": "h", "\u{0501}": "d", "\u{051B}": "q", "\u{051D}": "w",
+        "\u{043A}": "k", "\u{043C}": "m", "\u{0442}": "t", "\u{0433}": "r", "\u{0437}": "z",
+        "\u{03BF}": "o", "\u{03B1}": "a", "\u{03BD}": "v", "\u{03C1}": "p", "\u{03B9}": "i", "\u{03BA}": "k", "\u{03C5}": "u",
+        "\u{03C7}": "x", "\u{03B5}": "e", "\u{03C4}": "t", "\u{03B7}": "n",
+        "\u{0131}": "i", "\u{2113}": "l",
+    ]
+
+    /// Lower-cased, compatibility-folded (full-width, ligatures), continuation marks and invisible characters
+    /// removed, look-alikes folded, whitespace collapsed to single spaces.
+    static func normalised(_ text: String) -> String {
+        var text = text.precomposedStringWithCompatibilityMapping
         text = text.replacingOccurrences(of: "\u{00AC}\r\n", with: " ")
             .replacingOccurrences(of: "\u{00AC}\n", with: " ")
             .replacingOccurrences(of: "\u{00AC}\r", with: " ")
         text = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
-        return text.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let folded = String(text.lowercased().map { lookAlikes[$0] ?? $0 })
+        return folded.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// Removes `-- line`, `# line` and nested `(* block *)` comments that sit outside string literals.
+    /// Removes `-- line`, `# line` and nested `(* block *)` comments that sit outside string literals and
+    /// pipe-quoted identifiers (`|x--|` is a name, not a comment). A removed comment leaves one space.
     static func stripComments(_ source: String) -> String {
         var out = String.UnicodeScalarView()
         let scalars = Array(source.unicodeScalars)
         var index = 0
         var inString = false
+        var inPipe = false
         var blockDepth = 0
         while index < scalars.count {
             let current = scalars[index]
             let next = index + 1 < scalars.count ? scalars[index + 1] : nil
             if blockDepth > 0 {
                 if current == "(", next == "*" { blockDepth += 1; index += 2; continue }
-                if current == "*", next == ")" { blockDepth -= 1; index += 2; continue }
+                if current == "*", next == ")" {
+                    blockDepth -= 1; index += 2
+                    if blockDepth == 0 { out.append(" ") }
+                    continue
+                }
                 index += 1
                 continue
             }
@@ -119,7 +264,14 @@ public enum ScriptPolicy {
                 index += 1
                 continue
             }
+            if inPipe {
+                out.append(current)
+                if current == "|" || current == "\n" || current == "\r" { inPipe = false }
+                index += 1
+                continue
+            }
             if current == "\"" { inString = true; out.append(current); index += 1; continue }
+            if current == "|" { inPipe = true; out.append(current); index += 1; continue }
             if current == "(", next == "*" { blockDepth = 1; index += 2; continue }
             if (current == "-" && next == "-") || current == "#" {
                 while index < scalars.count, scalars[index] != "\n", scalars[index] != "\r" { index += 1 }

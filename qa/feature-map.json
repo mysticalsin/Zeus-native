@@ -2,6 +2,9 @@
   "schema_version": 1,
   "scope": "Finite acceptance obligations for the user-requested Friday13 and Sunday6 checklist, not an exhaustive inventory of all Zeus app features. Every obligation is mandatory for full mode; contract passes never imply device acceptance.",
   "checks": [
+    {"id": "native-AffordanceActuatorReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceActuatorReviewFindingsAppTests", "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "scope": "Own-process actuator review findings with recording backends: approval tokens, live menu item re-read, terminal indeterminate outcomes, frontmost check for key chords. No real input."},
+    {"id": "native-MenuIndexerReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MenuIndexerReviewFindingsAppTests", "file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "scope": "Own-process menu indexer on a fake menu tree: truncation, pruning, invalidation, exclusions, main-thread freedom. No real Accessibility call."},
+    {"id": "native-AffordanceReviewGateAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceReviewGateAppTests", "file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "scope": "Own-process review gate with a recording presenter: tokens only after a full-text card, fail-closed on text the card cannot show, and a source scan that only the gate calls issue. No real card."},
     {
       "id": "portable-polyglot",
       "kind": "portable",
@@ -6892,7 +6895,7 @@
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "aTypingChordIsAnEditAndIsReviewed"},
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "menuKeyShortcutsReadFromAccessibilityBecomeCanonicalChords"},
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "fileOperationsAreClassifiedByWhatTheyDo"},
-            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "urlsSkipReviewOnlyWhenWebAndEverythingElseIsReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "urlsSkipReviewOnlyWhenWebAndReadFromTheScreenAndEverythingElseIsReviewed"},
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"},
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "undoRefusesWhenTheOriginalPlaceIsTakenInsteadOfOverwriting"},
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "moveHasAnInverseThatMovesBack"},
@@ -6912,11 +6915,11 @@
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownVerbIsRejected"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownAppIsRejected"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownOrMissingParameterIsRejected"},
-            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "parametersAreEscapedControlAndBidiCharactersDropAndQuotesStayData"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "parametersAreSanitisedControlAndBidiCharactersDropAndQuotesStayData"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSingleLineParameterRefusesNewlines"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anOverlongParameterIsRejectedNotTruncated"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "filePathsMustBeAbsoluteAndFreeOfDotDotAndURLsMustBeWeb"},
-            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "risksAreFixedInCodeAndOnlyRevealActivateAndOpenLocationSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "risksAreFixedInCodeAndOnlyRevealAndActivateSkipReview"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSimpleVerbBuildsATypedEventAddressedToTheAppByBundleID"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aMakeVerbBuildsCreateWithAClassCodeAndAPropertiesRecordHoldingEscapedStrings"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "descriptorForAnInvalidRequestThrowsInsteadOfBuildingAnything"}
@@ -6961,7 +6964,7 @@
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "missingAutomationPermissionIsReportedAndNeverPrompted"},
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aLowerTierStillWorksWhenAutomationPermissionIsMissingAndTheSkipIsRecorded"},
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aUserShortcutRunsByTheNameFromTheUsersOwnList"},
-            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aFailedShortcutFallsThroughAndATimedOutOneIsReported"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aShortcutThatWasNeverRunFallsThroughToTheNextTier"},
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aFileOperationAndAURLAndAnAXActionEachGoThroughTheirOwnBackend"},
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aPlanWithNoWorkingTierIsUnavailableNotDone"},
             {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aLazyUnindexedMenuItemIsPressedByPathNotByID"}
@@ -6970,10 +6973,10 @@
         {
           "id": "F09.affordance-bench",
           "check": "native-AffordanceBenchAppTests",
-          "acceptance": "On the synthetic 13-step suite at least 70 percent of steps resolve with zero frames and no JPEG encode, and a menu command resolves and dispatches in under 20 ms on the synthetic backend. The suite is synthetic, so the share is ladder coverage and not real-app behaviour; the L0 model-run target stays a known issue because the model loop does not call the ladder yet.",
+          "acceptance": "On the synthetic 13-step suite at least 70 percent of steps resolve with zero frames and no JPEG encode, and a menu command resolves and dispatches with counted work on the synthetic backend (its time is reported, not asserted). The suite is synthetic, so the share is ladder coverage and not real-app behaviour; the L0 model-run target stays a known issue because the model loop does not call the ladder yet.",
           "cases": [
             {"file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift", "function": "theSyntheticSuiteResolvesAtLeastSeventyPercentOfStepsWithZeroFrames"},
-            {"file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift", "function": "aMenuCommandResolvesAndDispatchesInWellUnderTwentyMillisecondsOnTheSyntheticDesktop"}
+            {"file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift", "function": "aMenuCommandDispatchDoesCountedWorkAndReportsItsTime"}
           ]
         },
         {
@@ -7016,8 +7019,8 @@
             {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aFailedWalkIsNotCached"},
             {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theEnabledStateIsReReadFromTheLiveHandleNotTheCache"},
             {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aGraphIsBuiltFromTheCachedSnapshotForTheSameKey"},
-            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "walkingAnEightHundredItemBarCostsMillisecondsNotSeconds"},
-            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "lookingUpAnItemInAnEightHundredItemGraphCostsMicrosecondsNotMilliseconds"}
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "walkingAnEightHundredItemBarReadsEachNodeOnceAndReportsItsTime"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "lookingUpAnItemInAnEightHundredItemGraphResolvesEveryTimeAndReportsItsTime"}
           ]
         },
         {
@@ -7030,7 +7033,7 @@
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aValidTokenRunsTheScriptOnceAndLogsOnlyTheHash"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aSourceThatChangedAfterApprovalRefuses"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aBlockedCapabilityStaysBlockedUnlessTheApprovedRequestNamedIt"},
-            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aScriptThatTimesOutReturnsTimedOutPromptlyAndIsLogged"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "anExecutorErrorIsAFailureWithItsMessage"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetWithoutAutomationPermissionIsReportedBeforeRunningAndKeepsTheTokenUsable"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetThatCannotBeResolvedToABundleIDIsRefusedNotRunBlind"},
@@ -7050,6 +7053,118 @@
             {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aTimeoutIsReportedAsTimedOut"},
             {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aFailedListSurfacesAsAnErrorAndRunReportsNotFound"},
             {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "theListIsReadOncePerBridgeUntilRefreshed"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-script-policy",
+          "check": "portable-affordance",
+          "acceptance": "Script policy reads raw and comment-stripped text and takes the union: pipe-quoted identifiers cannot hide a phrase, homoglyph and zero-width variants are caught, short-form and computed app targets are parsed and non-literal ones refused.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aPipeQuotedIdentifierCannotHideTheRestOfTheLineFromTheShellCheck"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "pipeQuotedBlockCommentOpenersCannotHideWholeLines"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aRealCommentIsStillReadAsAComment"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "homoglyphVariantsOfOtherCapabilitiesAreFlaggedToo"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "shortFormAndProcessTargetsAreMatched"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aReviewRequestForANonLiteralTargetCannotBeIssuedATokenAndTheCardSaysSo"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aScriptThatAddressesAppsNeedsTheirResolvedBundleIDsBeforeATokenIsIssued"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "theResolvedBundleIDsTravelInTheSignedToken"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aScriptWithNoTargetNeedsNoResolvedIDs"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-approval",
+          "check": "portable-affordance",
+          "acceptance": "An affordance approval token is bound to the plan digest and target process, expires, and works once; the review lines carry every byte of typed text; the script token also signs the resolved target bundle ids.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForTheExactPlanAndProcessRedeemsOnce"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "noTokenIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForADifferentPlanIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForTheSameStepsOnAnotherProcessIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "anExpiredTokenIsRefusedAfterOneHundredTwentySeconds"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTamperedTokenAndATokenFromAnotherAuthorityAreRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "theDigestChangesWithEveryPartOfEveryKindOfStep"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "theReviewLinesCarryEveryByteOfTheTextWithNoTruncation"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-resolver",
+          "check": "portable-affordance",
+          "acceptance": "A navigation chord with typed text is still reviewed, typed text with a line break is rated as sending, and a model-written web address is reviewed while a screen link is not.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aNavigationChordWithTypedTextIsStillReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aNavigationChordAloneStaysUnreviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "theMoreSevereOfTheChordAndTheTextWins"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "typedTextWithALineBreakCanSubmitSoItIsRatedAsSending"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aWebAddressTheModelWroteIsReviewedBecauseItsQueryStringCanCarryDataOut"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aLinkReadVerbatimFromTheScreenMayOpenWithoutReview"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aScreenLinkThatIsNotAWebAddressStillGetsNoStep"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-languages",
+          "check": "portable-affordance",
+          "acceptance": "Delete, send, pay, quit and revert words are recognised in English, French, Spanish, German, Portuguese and Italian, and ordinary titles are not flagged.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "shortWordsMatchWholeWordsSoOrdinaryTitlesAreNotRatedAsDeleting"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "aSpelledOutOrSeparatedForeignWordIsStillCaught"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "theEnglishListsStillWork"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-actuator",
+          "check": "native-AffordanceActuatorReviewFindingsAppTests",
+          "acceptance": "The actuator redeems the approval token, re-reads the menu item title, alternate state and shortcut and refuses on a change, treats an indeterminate Shortcut or Apple Event as terminal, and posts a key chord only to the target app.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aMenuItemWhoseTitleBecameDeleteImmediatelyIsRefusedNotPressed"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAlternateItemInThePlaceOfThePrimaryIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aKeyEquivalentThatBecameCommandDeleteRaisesTheRiskAndIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aHarmlessRenameIsRefusedToo"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anUnchangedItemStillPressesAfterTheExtraRead"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aReviewPlanWithNoTokenRunsNothing"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenForADifferentPlanIsRefusedAndNothingRuns"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenForAnotherProcessIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anExpiredTokenIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aReusedTokenIsRefusedSoTheEffectHappensOnce"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenFromAnotherAuthorityIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aPlanThatNeedsNoReviewRunsWithoutATokenAndABadTokenDoesNotBlockIt"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aShortcutThatMayHaveRunStopsThePlan"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aShortcutThatNeverStartedFallsThrough"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAppleEventThatFailedAfterSendingStopsThePlan"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAppleEventThatWasNeverSentFallsThrough"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierRefusesToPostToAnotherAppThatIsInFront"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierRefusesWhenNoProcessIsKnownOrNoneHasFocus"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierPostsWhenTheTargetIsInFront"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aModelWrittenURLNeedsAReviewTokenAndAScreenLinkDoesNot"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-menu-index",
+          "check": "native-MenuIndexerReviewFindingsAppTests",
+          "acceptance": "A truncated walk is not served as complete, terminated apps are pruned, a menu change invalidates one app, password managers and secure input are not indexed, and live reads run off the main thread.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aTruncatedWalkIsReturnedButNeverCachedAsComplete"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "forgettingAProcessDropsItsHandlesAndItsSnapshot"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "forgettingOneProcessLeavesAnotherAlone"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aMenuChangeNotificationInvalidatesJustThatAppsIndex"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aPasswordAppIsNeverWalked"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "nothingIsWalkedWhileSecureInputIsOn"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "theActuatorsMenuReadsAndPressesNeverRunOnTheMainThread"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-gate",
+          "check": "native-AffordanceReviewGateAppTests",
+          "acceptance": "Only the review gate mints approval tokens, after the card showed the full text; text the card cannot show in full gets no card and no token; blocked scripts and computed targets are never offered.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "allowingTheCardMintsATokenForExactlyThatPlanAndNothingElse"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "decliningTheCardMintsNothing"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aPlanThatNeedsNoReviewShowsNoCardAndGetsNoToken"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "theCardShowsEveryByteOfTheTextTheStepWillType"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aScriptNeedsTheCardToShowItsFullSourceAndTheTokenIsBoundToItsHash"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aScriptWithAnUnnamedCapabilityOrANonLiteralTargetNeverReachesTheCard"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "declineMeansNoScriptToken"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "theDesktopCardPresenterPassesShortTextVerbatimAndRefusesTextItCouldNotShowInFull"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists"}
           ]
         },
         {

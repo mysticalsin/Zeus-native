@@ -135,14 +135,38 @@ public enum AffordanceRiskPolicy {
         var danger: AffordanceRisk?
     }
 
-    private static let payWords = ["pay", "purchase", "buy", "checkout", "subscribe", "donate"]
+    // Words are matched as letters-only substrings ("D.e.l.e.t.e" still matches), so each list holds the long,
+    // distinctive words. A short or common word that would match inside ordinary titles ("bin" in "Combine",
+    // "order" in "Borders") goes in the matching `...Tokens` list and counts only as a whole word.
+    private static let payWords = [
+        "pay", "purchase", "buy", "checkout", "subscribe", "donate",
+        // French, Spanish, German, Portuguese, Italian
+        "acheter", "achat", "paiement", "commander", "souscrire", "abonner", "comprar", "comprare", "suscribir", "donar", "pagar",
+        "pagamento", "pagare", "bezahl", "kaufen", "bestellen", "abonnieren", "spenden", "acquista", "assinar", "encomendar",
+        "ordinare",
+    ]
+    private static let payTokens = ["order", "commande", "pedido", "pedir", "paga", "pago", "compra", "doar"]
     private static let deleteWords = [
         "delete", "erase", "remove", "trash", "discard", "destroy", "wipe", "empty", "clear", "reset", "uninstall", "shred", "format",
+        "supprimer", "effacer", "corbeille", "poubelle", "eliminar", "borrar", "vaciar", "papelera", "loschen", "entfernen",
+        "entleeren", "papierkorb", "verwerfen", "zurucksetzen", "excluir", "apagar", "remover", "esvaziar", "lixeira", "cancella",
+        "rimuovi", "svuota", "cestino", "descartar", "scartare", "restablecer", "reinitialiser",
     ]
+    private static let deleteTokens = ["bin", "vider", "elimina", "leeren"]
+    /// Ending the app or going back to the last saved version loses unsaved work, so both are rated as deleting.
+    private static let quitRevertWords = [
+        "revert", "revenir", "quitter", "salir", "beenden", "ripristina",
+    ]
+    private static let quitRevertTokens = ["quit", "sair", "esci"]
     private static let sendWords = [
         "send", "submit", "post", "publish", "share", "upload", "confirm", "approve", "accept", "authorize", "allow",
         "agree", "invite", "transmit", "deliver", "tweet", "email",
+        "envoyer", "publier", "partager", "valider", "confirmer", "accepter", "autoriser", "inviter", "soumettre", "enviar",
+        "publicar", "compartir", "compartilhar", "confirmar", "aceptar", "aceitar", "autorizar", "invitar", "convidar", "aprobar",
+        "aprovar", "senden", "versenden", "offentlichen", "bestatigen", "akzeptieren", "einladen", "hochladen", "freigeben",
+        "genehmigen", "invia", "pubblica", "condividi", "conferma", "accetta", "autorizza", "invita", "approva",
     ]
+    private static let sendTokens = ["teilen", "posten"]
     private static let credentialWords = ["password", "passcode", "signin", "login", "logout", "signout", "credential", "keychain", "token", "secret"]
 
     static func analyse(_ raw: String) -> TextAnalysis {
@@ -174,9 +198,14 @@ public enum AffordanceRiskPolicy {
             let found = AffordanceRisk(riskClass: riskClass, reasons: [reason], cannotUndo: cannotUndo)
             danger = danger.map { $0.merged(with: found) } ?? found
         }
-        if payWords.contains(where: { compact.contains($0) }) { note(.pay, "mentions paying or buying", cannotUndo: true) }
-        if deleteWords.contains(where: { compact.contains($0) }) { note(.delete, "mentions deleting", cannotUndo: true) }
-        if sendWords.contains(where: { compact.contains($0) }) { note(.send, "mentions sending or submitting", cannotUndo: true) }
+        let tokens = Set(folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        func matches(_ words: [String], _ wholeWords: [String]) -> Bool {
+            words.contains(where: { compact.contains($0) }) || wholeWords.contains(where: { tokens.contains($0) })
+        }
+        if matches(payWords, payTokens) { note(.pay, "mentions paying or buying", cannotUndo: true) }
+        if matches(deleteWords, deleteTokens) { note(.delete, "mentions deleting", cannotUndo: true) }
+        if matches(quitRevertWords, quitRevertTokens) { note(.delete, "quits the app or reverts changes", cannotUndo: true) }
+        if matches(sendWords, sendTokens) { note(.send, "mentions sending or submitting", cannotUndo: true) }
         if credentialWords.contains(where: { compact.contains($0) }) { note(.credential, "mentions credentials", cannotUndo: false) }
         return TextAnalysis(folded: folded, compact: compact, suspicious: suspicious, danger: danger)
     }
@@ -285,6 +314,15 @@ public enum AffordanceRiskPolicy {
 
     // MARK: Other tiers
 
+    /// Text typed into an app: at least an edit. A line break presses Return, which can submit a form or run a
+    /// line in a terminal, so text that carries one is rated as sending.
+    public static func classifyTypedText(_ text: String) -> AffordanceRisk {
+        if text.contains(where: { $0.isNewline }) {
+            return AffordanceRisk(riskClass: .send, reasons: ["typed text contains a line break, which presses Return"], cannotUndo: true)
+        }
+        return AffordanceRisk(riskClass: .edit, reasons: ["types text"], cannotUndo: false)
+    }
+
     public static func classifyFileOperation(_ operation: AffordanceFileOperation) -> AffordanceRisk {
         switch operation {
         case .reveal:
@@ -298,9 +336,14 @@ public enum AffordanceRiskPolicy {
         }
     }
 
+    /// A web address the model wrote is reviewed: opening it sends a request, and its query string is a channel
+    /// for data. Only a link read verbatim from the current screen's Accessibility tree skips the card.
     public static func classifyURL(_ string: String, source: AffordanceURLSource = .model) -> AffordanceRisk {
         if let url = URL(string: string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil {
-            return AffordanceRisk(riskClass: .navigation, reasons: ["opens a web page"], cannotUndo: false)
+            if source == .screenLink {
+                return AffordanceRisk(riskClass: .navigation, reasons: ["opens a link that is on the screen"], cannotUndo: false)
+            }
+            return AffordanceRisk(riskClass: .send, reasons: ["opens a web address the model wrote; its query can carry data out"], cannotUndo: true)
         }
         return AffordanceRisk(riskClass: .unknown, reasons: ["not a plain web link"], cannotUndo: false)
     }

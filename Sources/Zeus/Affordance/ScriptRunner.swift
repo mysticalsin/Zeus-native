@@ -33,8 +33,14 @@ struct OsascriptProcessExecutor: ScriptExecuting {
     var runner: any ScriptProcessRunning = SystemScriptProcessRunner()
     static let executable = "/usr/bin/osascript"
 
+    /// The child is killed at the deadline (SIGTERM, then SIGKILL), so a script that times out is no longer
+    /// running. In-process `NSAppleScript` could not offer that: it is main-thread-only and cannot be stopped.
     func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome {
-        .failed("not implemented")
+        let result = await runner.run(executable: Self.executable, arguments: ["-"], input: Data(source.utf8), timeout: timeout)
+        if result.timedOut || result.status == 124 { return .timedOut }
+        if result.status == 0 { return .finished(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .failed(message.isEmpty ? "osascript exited with status \(result.status)" : message)
     }
 }
 
@@ -141,12 +147,20 @@ final class ScriptRunner: @unchecked Sendable {
         let blocked = ScriptPolicy.blocked(source: source, named: named)
         guard blocked.isEmpty else { return finish(.refused(.blockedCapabilities(blocked)), .refused) }
 
+        // Resolve every addressed app first, and require that they are the apps the card was shown for: a name can
+        // point at another app by the time the script runs (a second copy installed, an app renamed).
+        var resolved: [(target: ScriptTarget, bundleID: String)] = []
         for target in ScriptPolicy.targetApplications(in: source) {
             guard let bundleID = bundleIDResolver(target) else {
                 let name: String
                 switch target { case .named(let value), .bundleID(let value): name = value }
                 return finish(.refused(.unknownTarget(name: name)), .refused)
             }
+            resolved.append((target, bundleID))
+        }
+        guard Set(resolved.map(\.bundleID)) == (token?.targetBundleIDs ?? []) else { return finish(.refused(.targetsChanged), .refused) }
+
+        for (_, bundleID) in resolved {
             switch permission.status(forBundleID: bundleID) {
             case .granted: continue
             case .denied, .notDetermined: return finish(.needsAutomationPermission(bundleID: bundleID), .needsPermission)

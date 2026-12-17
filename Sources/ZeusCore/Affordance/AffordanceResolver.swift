@@ -150,7 +150,7 @@ public enum AffordanceResolver {
 
         // 2. URL scheme (web links only: javascript:, data: and file: never become a step)
         if let url = intent.url, isPlainWebURL(url) {
-            steps.append(AffordanceStep(tier: .urlScheme, action: .openURL(url), risk: AffordanceRiskPolicy.classifyURL(url)))
+            steps.append(AffordanceStep(tier: .urlScheme, action: .openURL(url), risk: AffordanceRiskPolicy.classifyURL(url, source: intent.urlSource)))
         }
 
         // 3. the user's own Shortcut, by the exact name in their list
@@ -175,7 +175,9 @@ public enum AffordanceResolver {
         // 6. AX action or setValue
         if let elementID = intent.axElementID {
             let action = intent.axAction ?? (intent.axValue == nil ? "AXPress" : "AXSetValue")
-            let risk = AffordanceRiskPolicy.classifyMenuItem(title: intent.name, path: [intent.name], shortcut: nil)
+            var risk = AffordanceRiskPolicy.classifyMenuItem(title: intent.name, path: [intent.name], shortcut: nil)
+            // A value written into a field is text the model chose: rate it like typed text.
+            if let value = intent.axValue { risk = risk.merged(with: AffordanceRiskPolicy.classifyTypedText(value)) }
             steps.append(AffordanceStep(
                 tier: .axAction, action: .axAction(elementID: elementID, action: action, value: intent.axValue), risk: risk
             ))
@@ -183,10 +185,15 @@ public enum AffordanceResolver {
 
         // 8. postToPid: a chord or text addressed to one process
         if let pid = target.pid, intent.keyChord != nil || intent.typedText != nil {
-            let risk = intent.keyChord.map(AffordanceRiskPolicy.classifyShortcut)
-                ?? AffordanceRisk(riskClass: .edit, reasons: ["types text"], cannotUndo: false)
+            // Both signals count: a navigation chord does not make the text that goes with it safe.
+            var risk = intent.keyChord.map(AffordanceRiskPolicy.classifyShortcut)
+            if let text = intent.typedText {
+                let textRisk = AffordanceRiskPolicy.classifyTypedText(text)
+                risk = risk.map { $0.merged(with: textRisk) } ?? textRisk
+            }
+            let stepRisk = risk ?? AffordanceRisk(riskClass: .edit, reasons: ["types text"], cannotUndo: false)
             steps.append(AffordanceStep(
-                tier: .postToPid, action: .postToPid(pid: pid, chord: intent.keyChord, text: intent.typedText), risk: risk
+                tier: .postToPid, action: .postToPid(pid: pid, chord: intent.keyChord, text: intent.typedText), risk: stepRisk
             ))
         }
 

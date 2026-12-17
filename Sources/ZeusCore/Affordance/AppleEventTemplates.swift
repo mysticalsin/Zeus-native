@@ -99,7 +99,8 @@ public enum AppleEventTemplates {
         activate("com.apple.Safari"),
         AppleEventTemplate(
             bundleID: "com.apple.Safari", verb: "open_location", summary: "Open a web address", eventClass: "GURL", eventID: "GURL",
-            form: .simple(directObject: "url"), parameters: [.init("url", .webURL)], riskClass: .navigation, cannotUndo: false
+            // The address came from the model and its query string can carry data out, so it is reviewed.
+            form: .simple(directObject: "url"), parameters: [.init("url", .webURL)], riskClass: .send, cannotUndo: true
         ),
         // Mail: composing a draft is typed; sending is deliberately absent and goes through review in the UI.
         activate("com.apple.mail"),
@@ -145,13 +146,11 @@ public enum AppleEventTemplates {
         // Keynote
         activate("com.apple.iWork.Keynote"),
         openDocument("com.apple.iWork.Keynote", summary: "Open a presentation"),
-        // Terminal: running a command is a script, so it is reviewed and has no undo.
+        // Terminal: activation only. There is deliberately no verb that runs text. A command the model writes is a
+        // script: it goes through `ScriptRunner` behind a review card that shows the full text and a token bound to
+        // its hash (decision 4), never through a typed event. Add no template whose parameter is a command, a
+        // script or source text; AppleEventTemplatesTests scans the catalogue for exactly that.
         activate("com.apple.Terminal"),
-        AppleEventTemplate(
-            bundleID: "com.apple.Terminal", verb: "run_command", summary: "Run a command in Terminal", eventClass: "core", eventID: "dosc",
-            form: .simple(directObject: "command"), parameters: [.init("command", .text(multiline: false))],
-            riskClass: .script, cannotUndo: true
-        ),
     ]
 
     private static func transport(_ bundleID: String, _ verb: String, _ code: String, _ summary: String) -> AppleEventTemplate {
