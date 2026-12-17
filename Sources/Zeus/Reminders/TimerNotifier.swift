@@ -27,7 +27,7 @@ final class UserNotificationTimer: TimerNotifying, @unchecked Sendable {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        // No sound: while Zeus runs, the notch cue rings. A banner alone is enough for a background app.
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
         // The same id replaces the earlier timer's notification: one timer at a time, as in the notch.
         try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

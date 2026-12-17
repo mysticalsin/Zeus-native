@@ -11260,6 +11260,66 @@
         "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
         "function": "deniedNotificationsScheduleNothingAndSayNothing"
       }
+    },
+    {
+      "id": "REG-1602",
+      "failure": "\"demain soir \u00e0 8h\" gave 08:00 and \"\u00e0 7h du soir\" 07:00 because an h-form ignored the part of the day.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "anHFormWithAPartOfTheDayUsesThePartTable"
+      }
+    },
+    {
+      "id": "REG-1603",
+      "failure": "\"pour\" marked any number as a time: \"une table pour 4\" became 16:00 and \"au four pour 2h\" 02:00.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "pourOnlyMarksALongHFormOrOneWithMinutes"
+      }
+    },
+    {
+      "id": "REG-1604",
+      "failure": "\"\u00e0 7h\" said at 10:00 became 07:00 tomorrow, though a person means tonight; a past morning h-form with no day gives no time.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "aMorningHFormAlreadyPastTodayGivesNoTime"
+      }
+    },
+    {
+      "id": "REG-1605",
+      "failure": "\"look at 3 to 5 options\" became 15:00, and \"whats\", \"est-ce\" and \"qu'est-ce\" questions were taken as reminders.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "aNumberBeforeToAndMoreQuestionWordsGiveNoTime"
+      }
+    },
+    {
+      "id": "REG-1606",
+      "failure": "The timer is not saved across a relaunch, so a timer notification left from the previous run still rang and \"cancel timer\" could not remove it; it is now cancelled once at launch.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
+        "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"
+      }
     }
   ]
 }

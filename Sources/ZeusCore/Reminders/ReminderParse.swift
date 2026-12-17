@@ -86,6 +86,7 @@ public enum ReminderParse {
     private static let questionWords: Set<String> = [
         "what", "what's", "when", "where", "which", "how", "why", "who", "if", "whether",
         "quoi", "quand", "comment", "pourquoi", "qui", "si", "ou", "quel", "quelle",
+        "whats", "est-ce", "qu'est-ce",
     ]
 
     private static let frenchMarkers: Set<String> = [
@@ -250,6 +251,8 @@ public enum ReminderParse {
         var fixed: Bool
         /// A 12 with no am/pm: noon, unless "tonight" or "this evening" makes it midnight.
         var twelveHour = false
+        /// Written "19h" or "7 heures": 24-hour, except that 1 to 11 with a part of the day reads through the part table.
+        var hForm = false
     }
 
     private struct Found {
@@ -381,6 +384,8 @@ public enum ReminderParse {
         if start == 0 { return true }
         if end >= n.count || n[end...].allSatisfy({ politeWords.contains($0) }) { return true }
         let next = n[end]
+        // "look at 3 to 5 options": a number after "to" makes it a range, not the end of a time.
+        if next == "to", end + 1 < n.count, Int(n[end + 1]) != nil || numberValue(n[end + 1]) != nil { return false }
         if afterTimeWords.contains(next) || next.hasPrefix("d'") || next.hasPrefix("qu'") { return true }
         return day(n, end) != nil || part(n, end, adjacent: true) != nil
     }
@@ -388,8 +393,10 @@ public enum ReminderParse {
     private static func clock(_ n: [String], _ index: Int, french: Bool, adjacent: Bool) -> (value: Clock, length: Int)? {
         var at = index
         var marked = false
+        var pour = false
         if ["at", "around", "vers"].contains(n[at]) || (french && ["a", "pour"].contains(n[at])) {
             marked = true
+            pour = n[at] == "pour"
             at += 1
         }
         guard at < n.count else { return nil }
@@ -432,6 +439,8 @@ public enum ReminderParse {
             }
         }
         guard (0...23).contains(hour), (0..<60).contains(minute) else { return nil }
+        // "pour" also means "for" ("une table pour 4", "au four pour 2h"): it marks only a long h-form or one with minutes.
+        if pour { guard hasH, hour >= 12 || minute != 0 else { return nil } }
         let placed = boundary(n, start: index, end: index + length)
         if let isPM = meridian {
             guard (1...12).contains(hour), marked || adjacent || placed else { return nil }
@@ -440,7 +449,7 @@ public enum ReminderParse {
         if hasH {
             // 24-hour, and "2h" or "2 heures" inside a title ("the 2h documentary") is a length, not a time.
             guard marked || adjacent else { return nil }
-            return (Clock(hour: hour, minute: minute, fixed: true), length)
+            return (Clock(hour: hour, minute: minute, fixed: true, hForm: true), length)
         }
         if bare, !oclock {
             // A bare "at N" counts only where the sentence puts a time ("look at 3 options" does not).
@@ -467,7 +476,9 @@ public enum ReminderParse {
         let hours: [Int]
         if let clock = found.clock {
             minute = clock.minute
-            if clock.fixed && !(clock.twelveHour && (found.part == .night || found.part == .evening)) {
+            let partOfDay = found.part == .afternoon || found.part == .evening || found.part == .night
+            let hFormByPart = clock.hForm && (1...11).contains(clock.hour) && partOfDay
+            if clock.fixed && !hFormByPart && !(clock.twelveHour && (found.part == .night || found.part == .evening)) {
                 hours = [clock.hour]
             } else if clock.twelveHour {
                 // "tonight at 12" is midnight, the start of the next day.
@@ -493,7 +504,10 @@ public enum ReminderParse {
         }
         let offsets: [Int]
         switch found.day {
-        case nil: offsets = [0, 1]
+        case nil:
+            // "à 7h" said at 10:00 is colloquially tonight, not tomorrow morning: a past morning h-form is not guessed.
+            let morningHForm = found.clock.map { $0.hForm && (1...11).contains($0.hour) } ?? false
+            offsets = morningHForm && found.part == nil ? [0] : [0, 1]
         case .offset(0)?: offsets = [0]   // an explicit today that is already past is not tomorrow
         case .offset(let days)?: offsets = [days]
         case .weekday(let weekday, let next)?:

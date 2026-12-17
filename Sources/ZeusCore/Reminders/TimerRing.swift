@@ -47,6 +47,19 @@ public final class TimerRingController: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let action = sync.next(for: timer, now: now) else { return }
+        enqueue(action)
+    }
+
+    /// The timer is not saved across a relaunch, so a notification left from the previous run would still ring with no timer to
+    /// cancel it. Call once at launch.
+    public func clearStale() {
+        lock.lock()
+        defer { lock.unlock() }
+        enqueue(.cancel)
+    }
+
+    /// Caller holds `lock`.
+    private func enqueue(_ action: TimerRingSync.Action) {
         let previous = tail
         let notifier = notifier
         let french = french
@@ -65,9 +78,6 @@ public final class TimerRingController: @unchecked Sendable {
             }
         }
     }
-
-    /// Skeleton for the re-review round.
-    public func clearStale() {}
 
     /// Waits until every change so far has reached the notifier. For tests and shutdown.
     public func idle() async {

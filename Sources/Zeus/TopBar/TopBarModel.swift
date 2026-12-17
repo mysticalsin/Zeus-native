@@ -247,7 +247,7 @@ final class TopBarModel {
     /// Fling, once the app built it. The Shelf reads it for Nearby Macs and sends through it.
     var fling: (any FlingSending)?
     /// Every change (new timer, +5 min, pause, resume, stop, a focus round) keeps the timer's notification in step.
-    var focus = FocusTimer() { didSet { TimerRing.shared.apply(focus) } }
+    var focus = FocusTimer() { didSet { timerRing.apply(focus) } }
     var note: String {
         didSet { defaults.set(note, forKey: "topBar.note") }
     }
@@ -510,7 +510,7 @@ final class TopBarModel {
     /// A menu from the notch (the ... button) is open: the notch stays up while it is.
     var menuOpen = false
 
-    /// The controller that keeps the timer's notification in step with `focus`. Skeleton: not used yet.
+    /// The controller that keeps the timer's notification in step with `focus`; tests inject one with a fake notifier.
     @ObservationIgnored let timerRing: TimerRingController
 
     init(defaults: UserDefaults = .standard, timerRing: TimerRingController = TimerRing.shared) {

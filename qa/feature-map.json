@@ -6619,7 +6619,11 @@
               {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aQuestionAfterTheLeadIsNotAReminder"},
               {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareHourOnALaterDayFallsThroughUnlessItIsAMorningHour"},
               {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "frenchHFormsAreTwentyFourHour"},
-              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "nextFridayWhenFridayIsStillThisWeekFallsThrough"}
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "nextFridayWhenFridayIsStillThisWeekFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAPartOfTheDayUsesThePartTable"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "pourOnlyMarksALongHFormOrOneWithMinutes"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aMorningHFormAlreadyPastTodayGivesNoTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberBeforeToAndMoreQuestionWordsGiveNoTime"}
           ]
         },
         {
@@ -6651,7 +6655,8 @@
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theControllerFollowsTheTimerThroughPlusFivePauseAndStop"},
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "deniedNotificationsScheduleNothingAndSayNothing"},
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNotifierThatThrowsDoesNotStopLaterChanges"},
-              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"}
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"}
           ]
         },
         {
