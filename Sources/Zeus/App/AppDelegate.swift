@@ -1120,7 +1120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The monitor plays the installed talk cues. This path does not also play listenStart.
             hotkey.onPress = { [weak self] in
                 // Inside a Live session the microphone is already open: the key only marks where the turn ends.
-                if LiveSessionHub.shared.controller.isActive { return false }
+                if LiveSessionHub.shared.controller.microphoneOpen { return false }
                 return self?.talkKeyPressed(builtinCue: false) ?? false
             }
             // Right Option shows the bar at the key-down. The microphone still opens in talkKeyPressed, when the hold
@@ -1128,7 +1128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkey.onHoldAppear = { [weak self] in self?.buddy.call() }
             hotkey.onHoldHide = { [weak self] in self?.buddy.releaseUnansweredCall() }
             hotkey.onRelease = { [weak self] in
-                if LiveSessionHub.shared.controller.isActive {
+                if LiveSessionHub.shared.controller.microphoneOpen {
                     LiveSessionHub.shared.controller.pushToTalkReleased()
                     return
                 }

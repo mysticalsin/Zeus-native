@@ -104,17 +104,19 @@ final class DesktopCopilotExecutor {
     #endif
     /// Wraps the current host in a decorator that forwards to it (the Live cursor tap). The decorator is built from
     /// the host it wraps, so it can observe and pace calls but never replaces the machine underneath. Returns the
-    /// host that was wrapped; hand it back to `removeHostDecorator` to undo.
+    /// host that was wrapped; hand the decorator to `removeHostDecorator` to undo.
     func installHostDecorator(_ make: (any DesktopHost) -> any DesktopHost) -> any DesktopHost {
         let wrapped = host
         host = make(wrapped)
         return wrapped
     }
 
-    /// Takes the decorator off again, wherever it sits in the chain: the outermost host is swapped back, and a
-    /// decorator buried under a later one is unlinked from the one above it by identity. Either way it ends up
-    /// out of the chain, never left installed and killed.
-    func removeHostDecorator(_ decorator: any DesktopHost, restoring wrapped: any DesktopHost) {
+    /// Takes the decorator off again, wherever it sits in the chain, and puts back what it wraps right now (its own
+    /// `wrappedHost`, never a host remembered from install time, which goes stale when something below it changes).
+    /// The outermost host is swapped back; a decorator buried under a later one is unlinked from the one above it by
+    /// identity. Either way it ends up out of the chain, never left installed and killed.
+    func removeHostDecorator(_ decorator: any DesktopHostDecorating) {
+        let wrapped = decorator.wrappedHost
         if host === decorator {
             host = wrapped
             return
@@ -128,8 +130,6 @@ final class DesktopCopilotExecutor {
             link = decorating.wrappedHost
         }
     }
-
-    func removeHostDecorator(_ decorator: any DesktopHostDecorating) {}
 
     /// Whether `candidate` is anywhere in the host chain.
     func hostChainContains(_ candidate: any DesktopHost) -> Bool {

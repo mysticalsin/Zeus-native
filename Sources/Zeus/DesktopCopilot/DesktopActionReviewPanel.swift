@@ -270,7 +270,9 @@ final class DesktopActionReviewController {
         guard !Task.isCancelled else { return false }
         #if DEBUG
         if let approvalOverride {
-            reviewCount &+= 1
+            // A real card that is waiting keeps its token: bumping the count here would make its own 24 s timeout and its
+            // cancel handler fail the `reviewCount == token` check, and the await would never resolve.
+            if !isReviewing { reviewCount &+= 1 }
             return await approvalOverride(request)
         }
         #endif

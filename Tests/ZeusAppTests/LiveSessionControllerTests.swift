@@ -634,7 +634,9 @@ struct LiveSessionControllerTests {
         #expect(rig.controller.strip.phase != .preparing, "typed text must not stick on Thinking with nothing to answer it")
         rig.controller.retry()
         await rig.settle()
-        #expect(rig.controller.strip.phase == .listening, "Retry still reconnects")
+        #expect(rig.transport.openCount == 2, "Retry still reconnects")
+        #expect(rig.transport.sentTexts == ["rename the file"], "and sends the request that had nowhere to go")
+        #expect(rig.controller.strip.phase == .preparing)
     }
 
     @Test func aFailedStepStillReturnsToListeningOnALiveTransport() async {

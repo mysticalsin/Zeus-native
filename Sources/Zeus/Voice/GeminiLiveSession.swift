@@ -391,7 +391,7 @@ final class GeminiLiveController {
                             id: id,
                             name: name,
                             output: result.output,
-                            inlineJPEG: result.freshJPEG,
+                            inlineJPEG: LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: controller.streamsScreenFrames),
                             silent: result.silent
                         )
                     }

@@ -72,7 +72,7 @@ struct LiveSupportTests {
         #expect(values.earconsOn)
         #expect(values.earconVolumePercent == 35)
         #expect(values.reviewMode == .sensitive)
-        #expect(values.speculation)
+        #expect(values.speculation == false, "nothing reads it yet")
         #expect(values.liveStream)
         #expect(values.ambientOffers == false)
         #expect(values.answerCardStyle == AnswerCardStyle.preset(.dark))

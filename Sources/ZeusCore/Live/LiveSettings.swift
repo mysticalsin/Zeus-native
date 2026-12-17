@@ -20,7 +20,7 @@ public struct LiveSettingsValues: Equatable, Sendable {
     public var earconVolumePercent = LiveEarconPolicy.defaultVolumePercent
     public var reviewMode = LiveReviewMode.sensitive
     /// Off disables eager commit and speculative calls. Ghosts remain.
-    public var speculation = true
+    public var speculation = false
     /// Off is text-only: no live screen or voice stream.
     public var liveStream = true
     /// Placeholder: ambient offers are off by default and nothing reads this yet.
@@ -61,8 +61,10 @@ public enum LiveSettingsStore {
         if let volume = defaults.object(forKey: Key.earconVolume) as? Int {
             values.earconVolumePercent = min(max(volume, 0), 100)
         }
-        values.reviewMode = LiveReviewMode(rawValue: defaults.string(forKey: Key.reviewMode) ?? "") ?? .sensitive
-        values.speculation = defaults.object(forKey: Key.speculation) as? Bool ?? true
+        // Nothing reads the review mode or speculation yet, so whatever was saved loads as the supported value:
+        // a stored "Everything" or an "on" must not read as a promise the app does not keep.
+        values.reviewMode = .sensitive
+        values.speculation = false
         values.liveStream = defaults.object(forKey: Key.liveStream) as? Bool ?? true
         values.ambientOffers = defaults.object(forKey: Key.ambientOffers) as? Bool ?? false
         values.wakeStartsLive = defaults.object(forKey: Key.wakeStartsLive) as? Bool ?? false

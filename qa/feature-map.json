@@ -489,6 +489,22 @@
       "scope": "Actual Desktop Copilot agent: status observers by token beside onStatusChange, and the typed outcome of each Live tool call on SyntheticDesktop-free executor overrides. No network, display or OS permission."
     },
     {
+      "id": "native-LiveFallbackStripTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveFallbackStripTests",
+      "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+      "scope": "The real fallback strip panel for a Live session with no visible notch strip: raised once per show instead of once per poll, and placed again when the displays change. No focus, no capture, no real content."
+    },
+    {
+      "id": "native-LiveSnapshotTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveSnapshotTests",
+      "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+      "scope": "Renders the Zeus Live surfaces (strip states, cursor, ripple, answer card presets, low contrast card, HID rim) in process and checks the pixels."
+    },
+    {
       "id": "native-LiveHostTapExecutorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -4183,6 +4199,18 @@
             {
               "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
               "function": "aRememberedPositionOnTheReviewCardFallsBackToTheAutomaticPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aSavedEverythingReviewAndSpeculationLoadAsTheSupportedValues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aToolResultScreenshotIsDroppedWhenLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theFallbackStripHangsFromTheTopAndDropsBelowAnOpenNotchPanel"
             }
           ]
         },
@@ -4238,6 +4266,22 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
               "function": "theRequestSpokenWithTheWakePhraseOpensTheSessionAndIsSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aDroppedSocketStaysOnTheErrorInsteadOfReturningToListeningOnADeadTransport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aFailedStepStillReturnsToListeningOnALiveTransport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "endingASessionClearsTheExchangesAndTheRequestRetryWouldResend"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "theMicrophoneIsOpenOnlyInAVoiceSessionThatHasConnected"
             }
           ]
         },
@@ -4249,6 +4293,68 @@
             {
               "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
               "function": "aKilledTapThrowsCancelledInsteadOfDroppingTheEventSilently"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveFallbackStripTests",
+          "check": "native-LiveFallbackStripTests",
+          "acceptance": "The real fallback strip panel for a Live session with no visible notch strip: raised once per show instead of once per poll, and placed again when the displays change. No focus, no capture, no real content.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "theStripIsFrontedOncePerShowNotOncePerPoll"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "aDisplayChangePlacesAVisibleStripAgain"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveSnapshotTests",
+          "check": "native-LiveSnapshotTests",
+          "acceptance": "Renders the Zeus Live surfaces (strip states, cursor, ripple, answer card presets, low contrast card, HID rim) in process and checks the pixels.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theStripRendersInAllSevenStates"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "eachStateSaysSomethingDifferent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theStateDotColoursDiffer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theRestingCursorIsFilledAndTheFrozenOneIsHollow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "aClickShowsARippleAndReduceMotionShowsAStaticRingInstead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "typingShowsACaretAndASecureFieldShowsALock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "scrollChevronsAppear"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theAnswerCardPresetsRenderOnTheirOwnBackground"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theLowContrastCardKeepsTheOwnersColoursAndShowsTheHint"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theHIDRimDrawsAtTheEdgeAndLeavesTheMiddleClear"
             }
           ]
         },
@@ -4268,6 +4374,10 @@
             {
               "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
               "function": "aDecoratorThatIsNotInTheChainChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "removingATapRestoresWhatItWrapsNowNotWhatItWrappedAtInstall"
             }
           ]
         },
@@ -4342,6 +4452,14 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
               "function": "theKeyThatWasRegisteredIsTheOneTheCardTheMenuAndTheOtherHoldersSee"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theHubTellsTheSurfaceOnlyWhenItsNeedChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theHoldersCanBeReadWithoutLiveForTheChordLiveMustStayOff"
             }
           ]
         },
@@ -4400,6 +4518,22 @@
             {
               "file": "Tests/ZeusAppTests/LiveLintTests.swift",
               "function": "theSettingsCardOffersNothingItDoesNotWire"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "neitherToolPathSendsAScreenshotWhenLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "noToolOutputIsBuiltWithAnImageWhenTheFilterSaysNone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theTalkKeyIsSwallowedOnlyWhileTheMicrophoneIsOpen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theHubTakesTheTalkChordWithoutItselfAmongTheHolders"
             }
           ]
         },
@@ -7198,6 +7332,7 @@
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "hotKeysExistOnlyWhileTheCardIsVisibleAndPainted"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "declineHotKeyDeclinesAndUnregisters"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "timeoutOfTwentyFourSecondsDeclinesWithoutSleeping"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aWaitingReviewStillResolvesByItsTimeoutWhenAnOverrideFiresMeanwhile"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aResolveIsSingleUse"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "approvalCarryingZeusOwnEventTagIsRefused"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardOpensOnTheDisplayHoldingTheTargetThenThePointerThenMain"},

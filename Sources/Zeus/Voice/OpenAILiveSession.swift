@@ -633,7 +633,8 @@ final class OpenAILiveController {
                 )
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live else { return }
                 var nextItemID: String?
-                if let jpeg = result.freshJPEG, !jpeg.isEmpty {
+                let toolImage = LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: self.streamsScreenFrames)
+                if let jpeg = toolImage {
                     self.screenFrameSequence &+= 1
                     let itemID = "zeus_screen_\(gen)_\(self.screenFrameSequence)"
                     if let priorID = self.lastScreenItemID {
@@ -645,7 +646,7 @@ final class OpenAILiveController {
                 self.liveSession.sendToolOutputWithImage(
                     callID: callID,
                     output: result.output,
-                    jpeg: result.freshJPEG,
+                    jpeg: toolImage,
                     label: "updated screen",
                     itemID: nextItemID
                 )

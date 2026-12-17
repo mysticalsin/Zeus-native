@@ -49,7 +49,6 @@ final class LiveSessionHub {
     let runControl = LiveDesktopRunControl()
     private(set) lazy var controller: LiveSessionController = makeController()
     private var tap: LiveHostTap?
-    private var originalHost: (any DesktopHost)?
     private var statusObserverToken: Int?
     private var runOutcomeObserverToken: Int?
     private var escapeMonitors: [Any] = []
@@ -116,7 +115,7 @@ final class LiveSessionHub {
         let executor = DesktopCopilotExecutor.shared
         if let driver = cursorDriver, tap == nil {
             var installed: LiveHostTap?
-            originalHost = executor.installHostDecorator { inner in
+            _ = executor.installHostDecorator { inner in
                 let made = LiveHostTap(
                     inner: inner, cursor: driver, speed: { [weak self] in self?.settings.cursorSpeed ?? .standard },
                     reduceMotion: { Motion.reduced },
@@ -147,10 +146,9 @@ final class LiveSessionHub {
 
     private func sessionEnded() {
         let executor = DesktopCopilotExecutor.shared
-        if let tap, let originalHost { executor.removeHostDecorator(tap, restoring: originalHost) }
+        if let tap { executor.removeHostDecorator(tap) }
         tap?.removePacing()
         tap = nil
-        originalHost = nil
         runControl.tap = nil
         if let token = statusObserverToken { DesktopCopilotAgent.shared.removeStatusObserver(token) }
         if let token = runOutcomeObserverToken { DesktopCopilotAgent.shared.removeRunOutcomeObserver(token) }
@@ -197,13 +195,14 @@ final class LiveSessionHub {
     /// The keys Live must stay off: the other Zeus shortcuts (Chat, the agent picker, the to-do key, the prompter pause
     /// and the approval answers while they are on) and the talk chord while it is active.
     private func takenShortcuts() -> [Shortcut] {
-        let others = TalkChordRouting.holders().filter { $0.name != Self.holderName }.compactMap(\.shortcut)
+        let others = TalkChordRouting.holders(includingLive: false).compactMap(\.shortcut)
         let keyed = TilingKeyClash.Keys.live(liveShortcut: nil).others.map(\.shortcut)
         let dictation = DictationSettings.shared
         let heard = VoiceKey.effectiveTalkKey(chosen: Preferences.shared.pushToTalk, dictation: dictation.enabled ? dictation.key : nil,
                                               pointing: PointingSettings.enabled ? PointingSettings.shortcut : nil,
                                               voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled)
-        let chord = TalkChordRouting.current(heard: heard, shared: dictation.enabled && Preferences.shared.pushToTalk == dictation.key).chord
+        let chord = TalkChordRouting.current(heard: heard, shared: dictation.enabled && Preferences.shared.pushToTalk == dictation.key,
+                                             excludingLive: true).chord
         return others + keyed + (chord.map { [$0] } ?? [])
     }
 
@@ -292,13 +291,19 @@ final class LiveSessionHub {
     private func watchSurface() {
         surfaceWatcher?.cancel()
         surfaceWatcher = Task { @MainActor [weak self] in
+            var lastNeed = false
             while !Task.isCancelled {
                 guard let self else { return }
                 let strip = controller.strip
                 let needs = LiveSurfacePolicy.needsFallbackStrip(
                     stripVisible: strip.isVisible, notchAttached: notch != nil,
                     notchClosed: notch?.model.presentation == .closed)
-                fallbackStrip.setVisible(needs)
+                fallbackStrip.setTopInset(notch?.openPanelDepth ?? 0)
+                // The surface hears about a change, not every poll.
+                if needs != lastNeed {
+                    fallbackStrip.setVisible(needs)
+                    lastNeed = needs
+                }
                 if !strip.isVisible, !controller.isActive { return }
                 try? await Task.sleep(for: .milliseconds(120))
             }

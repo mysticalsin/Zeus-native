@@ -7,19 +7,23 @@ import ZeusCore
 @MainActor
 enum TalkChordRouting {
     /// Chat, the agent picker, Quick to-do and Zeus Live: the Carbon shortcuts a person can put on Control-Option-Space.
+    /// `includingLive: false` is the view the Live hotkey itself needs: the chord it must stay off is the talk key's, worked
+    /// out without Live among the holders (Live's own key would otherwise change the chord it is choosing around).
     static func holders(includingLive: Bool = true) -> [(name: String, shortcut: Shortcut?)] {
         let extras = ExtraPreferences.shared
-        return [("Chat", ChatHotkeyMonitor.shared.hotkey.shortcut),
-                ("Agent picker", extras.openNotch.tilingShortcut),
-                ("Quick to-do", extras.quickTodo.tilingShortcut),
-                (LiveSessionHub.holderName, LiveSessionHub.shared.registeredShortcutValue)]
+        var all: [(name: String, shortcut: Shortcut?)] = [
+            ("Chat", ChatHotkeyMonitor.shared.hotkey.shortcut),
+            ("Agent picker", extras.openNotch.tilingShortcut),
+            ("Quick to-do", extras.quickTodo.tilingShortcut)]
+        if includingLive { all.append((LiveSessionHub.holderName, LiveSessionHub.shared.registeredShortcutValue)) }
+        return all
     }
 
     /// The chord for the talk key as heard, or nil with the name of the holder that keeps Control-Option-Space.
-    static func current(heard: Shortcut?, shared: Bool) -> (chord: Shortcut?, heldBy: String?) {
+    static func current(heard: Shortcut?, shared: Bool, excludingLive: Bool = false) -> (chord: Shortcut?, heldBy: String?) {
         guard let heard else { return (nil, nil) }
         return VoiceKey.talkChord(heard: heard, shared: shared, voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled,
-                                  holders: holders())
+                                  holders: holders(includingLive: !excludingLive))
     }
 }
 

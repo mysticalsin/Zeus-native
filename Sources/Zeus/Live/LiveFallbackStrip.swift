@@ -18,6 +18,8 @@ final class LiveFallbackStrip {
     private var expanded = false
     private(set) var frontCount = 0
     private(set) var placeCount = 0
+    private var topInset: CGFloat = 0
+    private var screenObserver: NSObjectProtocol?
 
     static let collapsedHeight: CGFloat = LiveStripLayout.collapsedHeight + 12
     static let expandedHeight: CGFloat = LiveStripLayout.expandedHeight + 12
@@ -32,13 +34,42 @@ final class LiveFallbackStrip {
     func setVisible(_ visible: Bool) {
         if visible {
             let window = window ?? makeWindow()
-            if !window.isVisible { place(window) }
+            // Fronted once per show. The hub asks on every poll, and re-raising a status-level window each time would keep
+            // it above the open notch header.
+            guard !window.isVisible else { return }
+            place(window)
             window.orderFrontRegardless()
             frontCount += 1
+            observeScreens()
         } else if let window, window.isVisible {
             expanded = false
             window.orderOut(nil)
+            stopObservingScreens()
         }
+    }
+
+    /// How far below the top edge the strip hangs, so it clears an open notch panel instead of covering its header.
+    func setTopInset(_ inset: CGFloat) {
+        guard inset != topInset else { return }
+        topInset = inset
+        if let window, window.isVisible { place(window) }
+    }
+
+    private func observeScreens() {
+        guard screenObserver == nil else { return }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, window.isVisible else { return }
+                self.place(window)
+            }
+        }
+    }
+
+    private func stopObservingScreens() {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
     }
 
     private func place(_ window: LiveFallbackStripWindow) {
@@ -46,8 +77,8 @@ final class LiveFallbackStrip {
         let screen = NSScreen.main ?? NSScreen.screens.first
         guard let frame = screen?.visibleFrame else { return }
         let height = expanded ? Self.expandedHeight : Self.collapsedHeight
-        window.setFrame(CGRect(x: frame.midX - LiveStripLayout.width / 2, y: frame.maxY - height - 8,
-                               width: LiveStripLayout.width, height: height), display: true)
+        window.setFrame(LiveStripPlacement.frame(visibleFrame: frame, width: LiveStripLayout.width, height: height, topInset: topInset),
+                        display: true)
     }
 
     private func hoverChanged(_ hovering: Bool) {
@@ -88,6 +119,12 @@ final class LiveFallbackStrip {
 @MainActor
 protocol LiveFallbackSurface: AnyObject {
     func setVisible(_ visible: Bool)
+    /// Where the strip hangs below the top edge (below an open notch panel). A recorder may ignore it.
+    func setTopInset(_ inset: CGFloat)
+}
+
+extension LiveFallbackSurface {
+    func setTopInset(_ inset: CGFloat) {}
 }
 
 extension LiveFallbackStrip: LiveFallbackSurface {}

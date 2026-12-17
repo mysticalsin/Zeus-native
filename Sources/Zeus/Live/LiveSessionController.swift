@@ -73,7 +73,7 @@ final class LiveSessionController {
     var isActive: Bool { state.isActive }
 
     /// True while the microphone is open: a voice session whose transport is connected.
-    var microphoneOpen: Bool { false }
+    private(set) var microphoneOpen = false
 
     // MARK: Entry points
 
@@ -150,6 +150,8 @@ final class LiveSessionController {
         strip.partialTranscript = LiveStripModel.tail(of: line, words: 8)
         strip.rememberExchange(line)
         lastRequest = line
+        // Nothing is open to take it: the error stays, and Retry sends it once the connection is back.
+        guard transportConnected || connecting else { return }
         transport.sendText(line)
         beginTurnMetering()
         dispatch(.typedLine)
@@ -211,6 +213,7 @@ final class LiveSessionController {
     func transportClosed() {
         guard state.isActive else { return }
         transportConnected = false
+        microphoneOpen = false
         if state.phase == .done { dispatch(.doneTimeout) }
         dispatch(.runFailed)
     }
@@ -264,6 +267,11 @@ final class LiveSessionController {
             idleTimer = clock.schedule(afterMs: Double(seconds) * 1_000) { [weak self] in self?.dispatch(.idleTimeout) }
         case .closeTransports:
             transportConnected = false
+            microphoneOpen = false
+            // What was said does not outlive the session: not the hover list and not the request Retry would resend.
+            lastRequest = nil
+            pendingInitialRequest = nil
+            strip.exchanges = []
             transport.close()
             cancelTimers()
         case .clearBadge:
@@ -292,7 +300,11 @@ final class LiveSessionController {
             doneTimer = clock.schedule(afterMs: seconds * 1_000) { [weak self] in self?.dispatch(.doneTimeout) }
         case .armErrorTimer(let seconds):
             errorTimer?.cancel()
-            errorTimer = clock.schedule(afterMs: seconds * 1_000) { [weak self] in self?.dispatch(.errorTimeout) }
+            errorTimer = clock.schedule(afterMs: seconds * 1_000) { [weak self] in
+                // A dead transport stays on the error, where Retry reconnects: Listening would be said to nobody.
+                guard let self, transportConnected else { return }
+                dispatch(.errorTimeout)
+            }
         }
     }
 
@@ -325,6 +337,7 @@ final class LiveSessionController {
             }
             connecting = false
             transportConnected = opened
+            microphoneOpen = opened && withMicrophone
             if opened {
                 refreshBadge()
                 connectedAfterOpen()

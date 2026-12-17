@@ -34,7 +34,7 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 GROUPS = {
     "desktop-copilot": (
-        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift"),
@@ -355,7 +355,7 @@ GROUPS = {
     # Command-hold Murmur cue: keep the Classic stereo image, trim the pad, and drop DC bias.
     "murmur-listen": (
         core("DictationBehavior.swift", "Dictation/DictationFlow.swift", "Dictation/MurmurHoldCue.swift",
-             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Dictation/DictationFlow.swift", "Sound/SoundCatalog.swift",
+             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Sound/SoundCatalog.swift",
              "Voice/TalkHold.swift"),
         tests("MurmurHoldPolishTests", "TalkHoldTests"),
         ["Sources/Zeus/Sounds/StartClassic.m4a", "Sources/Zeus/Sounds/StopClassic.m4a"],

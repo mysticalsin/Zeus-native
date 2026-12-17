@@ -213,7 +213,7 @@ extension DesktopCopilotAppTests {
             #expect(wrapped === desk)
             let installed = try #require(tap)
             #expect(executor.host === installed)
-            executor.removeHostDecorator(installed, restoring: wrapped)
+            executor.removeHostDecorator(installed)
             #expect(executor.host === desk)
         }
 
@@ -311,13 +311,13 @@ extension DesktopCopilotAppTests {
             let (second, secondWrapped) = installTap(executor, sink)
             #expect(executor.host === second && secondWrapped === first)
             first.kill()
-            executor.removeHostDecorator(first, restoring: firstWrapped)
+            executor.removeHostDecorator(first)
             #expect(!executor.hostChainContains(first), "the buried tap is out of the chain")
             #expect(executor.hostChainContains(second))
             #expect(second.wrappedHost === desk, "the one above now wraps what the removed one wrapped")
             try second.post(.scroll(dy: 10))
             #expect(desk.postedEvents.count == 1, "input still reaches the machine through the rest of the chain")
-            executor.removeHostDecorator(second, restoring: desk)
+            executor.removeHostDecorator(second)
             #expect(executor.host === desk)
         }
 
@@ -329,7 +329,7 @@ extension DesktopCopilotAppTests {
             defer { executor.testingInstallHost(prior) }
             let stranger = LiveHostTap(inner: SyntheticDesktop(), cursor: RecordingCursorSink(), speed: { .standard },
                                        reduceMotion: { false }, screenHeight: { 900 }, caretRect: { nil })
-            executor.removeHostDecorator(stranger, restoring: desk)
+            executor.removeHostDecorator(stranger)
             #expect(executor.host === desk)
             #expect(!executor.hostChainContains(stranger))
         }

@@ -169,13 +169,16 @@ public enum LiveSurfacePolicy {
 /// share and not the fresh screenshot a desktop tool call would otherwise carry back.
 public enum LiveToolImagePolicy {
     public static func image(_ jpeg: Data?, streamsScreen: Bool) -> Data? {
-        jpeg
+        guard streamsScreen, let jpeg, !jpeg.isEmpty else { return nil }
+        return jpeg
     }
 }
 
 /// Where the fallback strip sits: hanging from the top of the usable screen, below an open notch panel when there is one.
 public enum LiveStripPlacement {
     public static func frame(visibleFrame: CGRect, width: CGFloat, height: CGFloat, topInset: CGFloat) -> CGRect {
-        CGRect(x: visibleFrame.midX - width / 2, y: visibleFrame.maxY - height - 8, width: width, height: height)
+        let room = max(0, visibleFrame.height - height - 16)
+        let inset = min(max(0, topInset), room)
+        return CGRect(x: visibleFrame.midX - width / 2, y: visibleFrame.maxY - height - 8 - inset, width: width, height: height)
     }
 }

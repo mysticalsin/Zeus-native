@@ -81,6 +81,13 @@ final class NotchController {
         window?.makeKey()
     }
 
+    /// How far down from the top of the screen the open notch panel reaches, for surfaces that must sit below it. Zero while
+    /// the notch is closed.
+    var openPanelDepth: CGFloat {
+        guard model.presentation != .closed, let window else { return 0 }
+        return window.frame.height
+    }
+
     func liveStripHoverChanged(_ hovering: Bool) {
         if !hovering { liveFieldWantsKeyboard = false }
     }
