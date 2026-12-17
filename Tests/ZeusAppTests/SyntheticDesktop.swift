@@ -96,8 +96,8 @@ final class SyntheticDesktop: DesktopHost {
     /// What the scripted secure-input and Drive probes answer.
     var secureInputEnabled = false { didSet { poster.secureInput = secureInputEnabled } }
     var driveRunning = false { didSet { poster.driveRunning = driveRunning } }
-    /// Whether a postToPid event changes the screen. False models an app that ignores it.
-    var backgroundInputChangesScreen = true
+    /// True reads the real monotonic clock from `nowMs()`, for the wall-clock stop measurement. Off by default.
+    var useWallClock = false
     /// The scripted stand-ins for the two operating-system taps. Tests call `emit` and `press` where the system would.
     let observer = ScriptedInputObserver()
     let escapeInterceptor = ScriptedEscapeInterceptor()
@@ -109,6 +109,7 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var modelRequestCount = 0
 
     init() {
+        escapeInterceptor.clock = { [unowned self] in nowMs() }
         poster.afterDeliver = { [unowned self] event in
             switch event {
             case .mouseMove(let point), .mouseDown(let point), .mouseDragged(let point), .mouseUp(let point):
@@ -118,12 +119,7 @@ final class SyntheticDesktop: DesktopHost {
             default:
                 break
             }
-            switch event {
-            case .backgroundChord, .backgroundText, .backgroundClick:
-                if backgroundInputChangesScreen { appReacts() }
-            default:
-                appReacts()
-            }
+            appReacts()
             onPost?(event)
         }
     }
@@ -208,7 +204,7 @@ final class SyntheticDesktop: DesktopHost {
 
     func pointerLocation() -> DesktopPoint { pointer }
     func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
-    func nowMs() -> Double { clockMs }
+    func nowMs() -> Double { useWallClock ? ProcessInfo.processInfo.systemUptime * 1000.0 : clockMs }
 
     func sleep(milliseconds: Int) async {
         guard !Task.isCancelled else { return }
@@ -329,10 +325,13 @@ final class RecordingInputPoster: DesktopInputPoster {
 final class ScriptedInputObserver: DesktopInputObserver {
     private var handler: (@MainActor (DesktopObservedInput) -> Void)?
     private(set) var startCount = 0
+    /// False models "the system would not give a tap" (no Input Monitoring or Accessibility).
+    var available = true
     var isRunning: Bool { handler != nil }
 
     func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool {
         startCount += 1
+        guard available else { return false }
         self.handler = handler
         return true
     }
@@ -342,18 +341,37 @@ final class ScriptedInputObserver: DesktopInputObserver {
     func emit(_ input: DesktopObservedInput) { handler?(input) }
 }
 
-/// Stands in for the active Escape tap. `press` returns whether the tap would consume the key.
+/// Stands in for the active Escape tap. `press` runs the same pure decision the real tap runs on its own
+/// thread, reports to the main actor the way the real one hops, and returns whether the key would be consumed.
 @MainActor
 final class ScriptedEscapeInterceptor: DesktopEscapeInterceptor {
-    private var handler: (@MainActor (Double) -> Bool)?
-    var isRunning: Bool { handler != nil }
+    private var state: DesktopEscapeState?
+    private var killFlag: DesktopKillFlag?
+    private var onEscape: (@MainActor (DesktopEscapeReport) -> Void)?
+    private var lastPressWasConsumed = false
+    /// False models "no Accessibility, so the active tap cannot be created".
+    var available = true
+    var clock: () -> Double = { 0 }
+    var isRunning: Bool { state != nil }
 
-    func start(_ handler: @escaping @MainActor (Double) -> Bool) -> Bool {
-        self.handler = handler
+    func start(state: DesktopEscapeState, killFlag: DesktopKillFlag, onEscape: @escaping @MainActor (DesktopEscapeReport) -> Void) -> Bool {
+        guard available else { return false }
+        self.state = state
+        self.killFlag = killFlag
+        self.onEscape = onEscape
         return true
     }
 
-    func stop() { handler = nil }
+    func stop() {
+        state = nil
+        killFlag = nil
+        onEscape = nil
+    }
 
-    func press(atMs timestampMs: Double) -> Bool { handler?(timestampMs) ?? false }
+    func press(atMs timestampMs: Double) -> Bool {
+        guard let state, let killFlag else { return false }
+        let decision = DesktopEscapeTapLogic.resolve(state: state, killFlag: killFlag, atMs: timestampMs, ackClock: clock)
+        if let report = decision.report { onEscape?(report) }
+        return decision.consume
+    }
 }

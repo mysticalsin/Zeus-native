@@ -131,12 +131,9 @@ struct DesktopInputSeamCoreTests {
         #expect(refusal(.key, secure: true, drive: true) == .driveRunning)
         #expect(refusal(.key, secure: true) == .secureInput)
         #expect(refusal(.text, secure: true) == .secureInput)
-        #expect(refusal(.backgroundKey, secure: true) == .secureInput)
-        #expect(refusal(.backgroundText, secure: true) == .secureInput)
         // Secure input blocks keys and text only. A pointer event does not type.
         #expect(refusal(.click, secure: true) == nil)
         #expect(refusal(.scroll, secure: true) == nil)
-        #expect(refusal(.backgroundClick, secure: true) == nil)
     }
 
     @Test func aReleaseIsAllowedWhileKilledOrDriveRunsButOnlyForAHeldButton() {
@@ -398,5 +395,115 @@ struct DesktopInputSeamCoreTests {
         }
         #expect(try signature(500) != signature(700))
         #expect(try signature(500) == signature(500))
+    }
+}
+
+/// Review findings on the takeover and Escape rules: Controller drift-following kept on the event path, the pure
+/// choice between the event tap and the pointer poll, and the thread-safe Escape state the active tap reads.
+@Suite("Desktop input seam, review findings, portable core")
+struct DesktopInputSeamReviewCoreTests {
+    private func point(_ x: Double, _ y: Double = 0) -> DesktopPoint { DesktopPoint(x: x, y: y) }
+
+    // MARK: Per-sensitivity thresholds are intended (6 / 10 / 16 points while waiting for a model)
+
+    @Test func theTakeoverLimitIsSixTenAndSixteenPointsBySensitivity() {
+        #expect(DesktopPointerTolerance.sensitive.waitLimitPixels == 6)
+        #expect(DesktopPointerTolerance.standard.waitLimitPixels == 10)
+        #expect(DesktopPointerTolerance.controller.waitLimitPixels == 16)
+        for (mode, limit) in [(DesktopPointerTolerance.sensitive, 6.0), (.standard, 10.0), (.controller, 16.0)] {
+            var classifier = DesktopTakeoverClassifier(mode: mode, initialPointer: point(100))
+            #expect(classifier.observe(.mouseMoved(to: point(100 + limit), userData: nil), atMs: 10) == nil, "\(mode) at the limit")
+            #expect(classifier.observe(.mouseMoved(to: point(100 + limit + 0.5), userData: nil), atMs: 20) == .pointerMoved, "\(mode) over the limit")
+        }
+    }
+
+    // MARK: Controller drift-following survives the move to events
+
+    @Test func aControllerClassifierFollowsSlowStickDriftOnTheEventPath() {
+        var classifier = DesktopTakeoverClassifier(mode: .controller, initialPointer: point(100), atMs: 0)
+        for step in 1...20 {
+            let reason = classifier.observe(.mouseMoved(to: point(100 + Double(step) * 3), userData: nil), atMs: Double(step) * 150)
+            #expect(reason == nil, "step \(step)")
+        }
+    }
+
+    @Test func aControllerClassifierStillStopsAtSixtyFourFromTheOriginAndOnAFastJump() {
+        var drifting = DesktopTakeoverClassifier(mode: .controller, initialPointer: point(100), atMs: 0)
+        var firstReport: Double?
+        for step in 1...60 where firstReport == nil {
+            let x = 100 + Double(step) * 3.5
+            if drifting.observe(.mouseMoved(to: point(x), userData: nil), atMs: Double(step) * 150) != nil { firstReport = x - 100 }
+        }
+        #expect((firstReport ?? 0) > 64)
+        var jumping = DesktopTakeoverClassifier(mode: .controller, initialPointer: point(100), atMs: 0)
+        #expect(jumping.observe(.mouseMoved(to: point(140), userData: nil), atMs: 40) == .pointerMoved)
+    }
+
+    @Test func aSensitiveClassifierDoesNotFollowCreep() {
+        var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100), atMs: 0)
+        var reported = false
+        for step in 1...6 where classifier.observe(.mouseMoved(to: point(100 + Double(step) * 2), userData: nil), atMs: Double(step) * 100) != nil {
+            reported = true
+        }
+        #expect(reported)
+    }
+
+    @Test func ownEventsStillRelocateTheAnchorForEveryMode() {
+        for mode in DesktopPointerTolerance.allCases {
+            var classifier = DesktopTakeoverClassifier(mode: mode, initialPointer: point(100), atMs: 0)
+            #expect(classifier.observe(.mouseMoved(to: point(900), userData: DriveInputAttribution.eventTag), atMs: 5) == nil)
+            #expect(classifier.observe(.mouseMoved(to: point(903), userData: nil), atMs: 10) == nil, "\(mode): measured from Zeus's own move")
+        }
+    }
+
+    // MARK: The event tap needs a permission preflight; without one the poll comes back
+
+    @Test func theTapIsTriedOnlyWhenInputMonitoringOrAccessibilityIsAlreadyGranted() {
+        #expect(!DesktopTakeoverSource.canTryTap(listenEventAccess: false, accessibilityTrusted: false))
+        #expect(DesktopTakeoverSource.canTryTap(listenEventAccess: true, accessibilityTrusted: false))
+        #expect(DesktopTakeoverSource.canTryTap(listenEventAccess: false, accessibilityTrusted: true))
+        #expect(DesktopTakeoverSource.canTryTap(listenEventAccess: true, accessibilityTrusted: true))
+    }
+
+    @Test func aTapThatDidNotStartFallsBackToThePointerPoll() {
+        #expect(DesktopTakeoverSource.select(tapStarted: true) == .eventTap)
+        #expect(DesktopTakeoverSource.select(tapStarted: false) == .pointerPoll)
+    }
+
+    // MARK: Escape state, read from the tap's own thread
+
+    @Test func escapeStateIgnoresEscapeWhileNothingRuns() {
+        let state = DesktopEscapeState()
+        #expect(state.press(atMs: 0) == .passThrough)
+        state.runActive = true
+        #expect(state.press(atMs: 10) == .armStop)
+        state.runActive = false
+        #expect(state.press(atMs: 20) == .passThrough, "a run that ended forgets the first press")
+    }
+
+    @Test func escapeStateStopsOnTheSecondPressAndCancelsAReviewOnOne() {
+        let state = DesktopEscapeState()
+        state.runActive = true
+        #expect(state.press(atMs: 0) == .armStop)
+        #expect(state.press(atMs: 400) == .stop)
+        state.reviewOpen = true
+        #expect(state.press(atMs: 2_000) == .cancelReview)
+        state.reviewOpen = false
+        #expect(state.press(atMs: 2_100) == .armStop, "the review press was not half a stop")
+    }
+
+    @Test func escapeStateIsSafeToHitFromManyThreads() async {
+        let state = DesktopEscapeState()
+        state.runActive = true
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<64 {
+                group.addTask {
+                    _ = state.press(atMs: Double(index))
+                    state.reviewOpen = index.isMultiple(of: 2)
+                    state.runActive = true
+                }
+            }
+        }
+        #expect(state.runActive)
     }
 }
