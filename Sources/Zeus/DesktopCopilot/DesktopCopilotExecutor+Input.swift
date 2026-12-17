@@ -24,45 +24,260 @@ extension DesktopCopilotExecutor {
         "8": 28, "9": 25,
     ]
 
+    /// How often the AXPress watch and the takeover fallback poll sample the pointer and the keyboard.
+    static let axPressPollIntervalMs = 35
+    static let takeoverPollIntervalMs = 45
+
+    /// How recent a key-down must be to count as a person's, for a poll that samples every `intervalMs`. The
+    /// window is the interval plus a margin, so a key pressed just after one sample is still fresh at the next.
+    static func keyWindow(forPollIntervalMs intervalMs: Int) -> TimeInterval {
+        Double(intervalMs) / 1000.0 + 0.025
+    }
+
+    /// Why the AXPress watch ended early.
+    private enum AXPressInterruption {
+        case cancelled
+        case tookControl(DesktopTakeoverReason)
+    }
+
     func performHeadlessAXPress(
         target: DesktopControlTarget,
         expectedPointer: DesktopPoint,
         mode: DesktopPointerTolerance,
         token: UInt64
     ) async throws -> Bool {
-        let poll = Task<DesktopExecutorError?, Never> { @MainActor [weak self] in
+        let poll = Task<AXPressInterruption?, Never> { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self, self.epoch == token else {
                     DesktopAXScanner.shared.clear()
                     return .cancelled
                 }
-                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer())
-                    || (self.isBarFocused?() ?? false)
-                    || self.userRecentlyTyped() {
+                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer()) {
                     DesktopAXScanner.shared.clear()
-                    return .tookControl
+                    return .tookControl(.pointerMoved)
                 }
-                try? await Task.sleep(for: .milliseconds(35))
+                if (self.isBarFocused?() ?? false) || self.userRecentlyTyped(window: Self.keyWindow(forPollIntervalMs: Self.axPressPollIntervalMs)) {
+                    DesktopAXScanner.shared.clear()
+                    return .tookControl(.key)
+                }
+                try? await Task.sleep(for: .milliseconds(Self.axPressPollIntervalMs))
             }
             return nil
         }
         let ok = await host.accessibilityPress(target)
         poll.cancel()
-        if let pollError = await poll.value {
-            throw pollError
+        switch await poll.value {
+        case .cancelled?: throw DesktopExecutorError.cancelled
+        case .tookControl(let reason)?:
+            handleTakeover(reason: reason)
+            throw DesktopExecutorError.tookControl
+        case nil: break
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         return ok
     }
 
-    /// Posts one input event through the host and counts it. Every synthetic input goes through here.
+    // MARK: - The input seam
+
+    /// Posts one input event through the host's poster and counts it. Every synthetic input goes through here,
+    /// so the tag, the kill flag, the secure-input and Drive refusals and the held-button tracking apply to all.
     func postInput(_ event: DesktopInputEvent) throws {
-        try host.post(event)
-        counters.hidPosts += 1
-        switch event {
-        case .mouseMove, .click: counters.pointerMoves += 1
-        case .scroll, .chord, .unicodeText: break
+        // Counted into a local first: a test hook (or a stop) can post a release from inside this call, and two
+        // inout accesses to `counters` at once would be an exclusivity violation.
+        var posted = DesktopRunCounters()
+        do {
+            try host.inputPoster.post(event, counters: &posted)
+        } catch let refusal as DesktopInputRefusal {
+            throw Self.executorError(for: refusal)
         }
+        counters.hidPosts += posted.hidPosts
+        counters.pointerMoves += posted.pointerMoves
+    }
+
+    static func executorError(for refusal: DesktopInputRefusal) -> DesktopExecutorError {
+        switch refusal {
+        case .killed: .cancelled
+        case .secureInput: .secureFieldBlocked
+        case .driveRunning, .noButtonHeld, .oversizedText: .unsupported(refusal.localizedDescription)
+        }
+    }
+
+    /// Lets go of a mouse button Zeus holds down. Called on every way out of a drag: success, error, cancel,
+    /// stop and takeover. A no-op when nothing is held, and never held back by the kill flag.
+    func releaseHeldButtons() {
+        var posted = DesktopRunCounters()
+        if host.inputPoster.releaseHeldButton(counters: &posted) {
+            // The abort Escape is Zeus's key: `userRecentlyTyped` must not read it as the person's.
+            lastSyntheticKeyUptime = host.nowMs() / 1000.0
+        }
+        counters.hidPosts += posted.hidPosts
+        counters.pointerMoves += posted.pointerMoves
+    }
+
+    // MARK: - Stop and takeover
+
+    func setTakeoverState(_ state: DesktopTakeoverState) {
+        guard takeoverState != state else { return }
+        takeoverState = state
+        onTakeoverStateChange?(state)
+    }
+
+    /// Sets the kill flag and writes both stop marks from one place, so a stop and a takeover share one
+    /// definition of "requested" and "acknowledged". `detectedAtMs` is when the triggering event happened (the
+    /// key press, the pointer move) on the host clock; without one it is now. `acknowledgedAtMs` is given when
+    /// another thread already set the flag (the Escape tap does, with no main-actor hop), and is then the
+    /// moment that happened; the flag is only set again, which is harmless.
+    private func tripKillFlag(detectedAtMs: Double?, acknowledgedAtMs: Double?, desktopRunActive: Bool) {
+        let detected = detectedAtMs ?? host.nowMs()
+        host.inputPoster.gate.killFlag.trip()
+        counters.eventTimeFallbacks = DesktopEventClock.fallbackCount
+        let acknowledged = acknowledgedAtMs ?? host.nowMs()
+        let now = host.nowMs()
+        VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunActive, msAgo: now - detected)
+        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: desktopRunActive, msAgo: now - acknowledged)
+    }
+
+    /// Stop. The kill flag is set first, so no event is posted after this line, and that is the acknowledgement
+    /// (`stop_ack`). Held buttons are released and the run is cancelled after it.
+    /// `desktopRunActive` keeps a stop with nothing running from turning a plain voice turn into a desktop line.
+    /// Asking again while already stopped changes nothing, so one press that reaches this from two callers
+    /// (the stop control and the agent) is still one stop with one set of marks.
+    func requestStop(
+        source: DesktopStopSource,
+        detectedAtMs: Double? = nil,
+        acknowledgedAtMs: Double? = nil,
+        desktopRunActive: Bool = true
+    ) {
+        if takeoverState == .stopped, host.inputPoster.gate.killFlag.isTripped { return }
+        tripKillFlag(detectedAtMs: detectedAtMs, acknowledgedAtMs: acknowledgedAtMs, desktopRunActive: desktopRunActive)
+        releaseHeldButtons()
+        cancel()
+        setTakeoverState(.stopped)
+    }
+
+    /// The person took control (the takeover monitor, the pointer poll or a check inside a step saw a real
+    /// move, click or key). Same order as a stop: mark the detection, set the kill flag, acknowledge, release.
+    /// The run pauses; only `resumeAfterTakeover` or a new request lets it post again. A stop is final, so a
+    /// takeover that arrives after one leaves the state as `.stopped`.
+    func handleTakeover(reason: DesktopTakeoverReason, detectedAtMs: Double? = nil) {
+        tripKillFlag(detectedAtMs: detectedAtMs, acknowledgedAtMs: nil, desktopRunActive: true)
+        releaseHeldButtons()
+        if takeoverState != .stopped { setTakeoverState(.tookControl(reason)) }
+        cancel()
+        onTakeover?()
+    }
+
+    /// Clears a takeover so steps may post again. A stop is never resumed.
+    @discardableResult
+    func resumeAfterTakeover() -> Bool {
+        guard case .tookControl = takeoverState else { return false }
+        host.inputPoster.gate.killFlag.reset()
+        setTakeoverState(.none)
+        return true
+    }
+
+    /// A new request from the person starts clean: no latched takeover, no stale kill flag. This is the only
+    /// place (besides `resumeAfterTakeover` for a takeover) that clears a stop; a tool call never does.
+    func beginUserRun() {
+        host.inputPoster.gate.killFlag.reset()
+        setTakeoverState(.none)
+    }
+
+    /// Where takeover is read from now: the event tap, the pointer poll, or `nil` while nothing is armed.
+    var takeoverSource: DesktopTakeoverSource? { takeoverMonitor?.source }
+
+    func armTakeoverMonitor(mode: DesktopPointerTolerance? = nil) {
+        disarmTakeoverMonitor()
+        let monitor = DesktopTakeoverMonitor(
+            mode: mode ?? DesktopCopilotSettings.shared.pointerTolerance,
+            initialPointer: host.pointerLocation(),
+            observer: host.makeInputObserver(),
+            onTakeover: { [weak self] reason, eventAtMs in self?.handleTakeover(reason: reason, detectedAtMs: eventAtMs) }
+        )
+        takeoverMonitor = monitor
+        // No tap (no permission granted, or the system refused one): fall back to the pointer poll, so a
+        // takeover while Zeus waits for a model is never silently lost.
+        if monitor.start() == .pointerPoll { startTakeoverPoll(monitor, token: epoch) }
+    }
+
+    private func startTakeoverPoll(_ monitor: DesktopTakeoverMonitor, token: UInt64) {
+        takeoverPollTask = Task { @MainActor [weak self, weak monitor] in
+            while !Task.isCancelled {
+                guard let self, let monitor, monitor.isRunning, self.epoch == token else { return }
+                monitor.ingest(.mouseMoved(to: self.host.pointerLocation(), userData: nil))
+                if monitor.isRunning, self.userRecentlyTyped(window: Self.keyWindow(forPollIntervalMs: Self.takeoverPollIntervalMs)) {
+                    monitor.ingest(.key(code: -1, aimedAtZeusPanel: false, userData: nil))
+                }
+                try? await Task.sleep(for: .milliseconds(Self.takeoverPollIntervalMs))
+            }
+        }
+    }
+
+    func disarmTakeoverMonitor() {
+        takeoverPollTask?.cancel()
+        takeoverPollTask = nil
+        takeoverMonitor?.stop()
+        takeoverMonitor = nil
+    }
+
+    // MARK: - Typing
+
+    /// Types `text` as Unicode chunks of 20 UTF-16 units or fewer, never splitting a grapheme cluster, and never
+    /// touching the clipboard. Re-checks for a takeover and for a secure field before every chunk.
+    func typeText(_ text: String, checkTakeover: () throws -> Void) async throws {
+        guard let chunks = DesktopTextChunker.chunks(text) else {
+            throw DesktopExecutorError.unsupported("That text has a character Zeus cannot type safely.")
+        }
+        for chunk in chunks {
+            try checkTakeover()
+            if host.focusedElementIsSecure() { throw DesktopExecutorError.secureFieldBlocked }
+            try postInput(.unicodeText(chunk))
+            lastSyntheticKeyUptime = host.nowMs() / 1000.0
+            await host.sleep(milliseconds: 12)
+        }
+    }
+
+    // MARK: - Drag
+
+    /// Presses at the start, drags to the end in even steps, releases at the end. The button is released on every
+    /// way out: the `defer` covers errors and a cancel, and `cancel()`, `requestStop` and `handleTakeover` release
+    /// at once, without waiting for this task to resume. A release that finds the drag unfinished sends a
+    /// tagged Escape first (see `releaseHeldButton`), so the drag is cancelled and not dropped. `checkTakeover` gets the point Zeus last put the pointer.
+    func performDrag(
+        step: DesktopActionStep,
+        bounds: DesktopRect,
+        slow: Bool,
+        checkTakeover: (DesktopPoint) throws -> Void
+    ) async throws -> DesktopPoint {
+        guard let x = step.x, let y = step.y, let x2 = step.x2, let y2 = step.y2 else {
+            throw DesktopExecutorError.unsupported("A drag needs a start and an end.")
+        }
+        let start = DesktopCoordinateSpace.screenPoint(normalizedX: x, normalizedY: y, in: bounds)
+        let end = DesktopCoordinateSpace.screenPoint(normalizedX: x2, normalizedY: y2, in: bounds)
+        defer { releaseHeldButtons() }
+
+        try checkTakeover(host.pointerLocation())
+        try postInput(.mouseMove(to: start))
+        await host.sleep(milliseconds: 15)
+        try checkTakeover(start)
+        try postInput(.mouseDown(at: start))
+        await host.sleep(milliseconds: 40)
+        let stepCount = slow ? 16 : 6
+        var last = start
+        for index in 1...stepCount {
+            try checkTakeover(last)
+            let t = Double(index) / Double(stepCount)
+            let next = DesktopPoint(
+                x: (start.x + (end.x - start.x) * t).rounded(),
+                y: (start.y + (end.y - start.y) * t).rounded()
+            )
+            try postInput(.mouseDragged(to: next))
+            last = next
+            await host.sleep(milliseconds: 10)
+        }
+        try checkTakeover(last)
+        try postInput(.mouseUp(at: end))
+        return end
     }
 
     // MARK: - Open App / Folder
@@ -122,74 +337,6 @@ extension DesktopCopilotExecutor {
         }
         guard status == 0 else {
             throw DesktopExecutorError.unsupported("Could not open \(macAppName).")
-        }
-    }
-
-    // MARK: - Low-level Quartz Input Posting
-
-    static func postMouseMove(to point: DesktopPoint) {
-        let q = CGPoint(x: point.x, y: point.y)
-        CGWarpMouseCursorPosition(q)
-        let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: q, mouseButton: .left)
-        event?.post(tap: .cghidEventTap)
-    }
-
-    static func postMouseClick(at point: DesktopPoint, rightButton: Bool, clickCount: Int) {
-        let q = CGPoint(x: point.x, y: point.y)
-        let downType: CGEventType = rightButton ? .rightMouseDown : .leftMouseDown
-        let upType: CGEventType = rightButton ? .rightMouseUp : .leftMouseUp
-        let button: CGMouseButton = rightButton ? .right : .left
-        for n in 1...max(1, clickCount) {
-            for type in [downType, upType] {
-                let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: q, mouseButton: button)
-                event?.setIntegerValueField(.mouseEventClickState, value: Int64(n))
-                event?.post(tap: .cghidEventTap)
-            }
-        }
-    }
-
-    static func postScroll(dy: Int) {
-        let amount = Int32(clamping: -dy)
-        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0)
-        event?.post(tap: .cghidEventTap)
-    }
-
-    static func postChord(_ raw: String) throws {
-        guard let parsed = DesktopChordValidator.parse(raw),
-              let keyCode = keyCodes[parsed.key] else {
-            throw DesktopExecutorError.unsupported("Unsupported shortcut: \(raw)")
-        }
-        var flags: CGEventFlags = []
-        for mod in parsed.modifiers {
-            switch mod {
-            case "primary", "meta": flags.insert(.maskCommand)
-            case "shift": flags.insert(.maskShift)
-            case "ctrl": flags.insert(.maskControl)
-            case "alt": flags.insert(.maskAlternate)
-            default: break
-            }
-        }
-        for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)
-            event?.flags = flags
-            event?.post(tap: .cghidEventTap)
-        }
-    }
-
-    static func postUnicodeText(_ text: String) {
-        var idx = text.startIndex
-        while idx < text.endIndex {
-            let end = text.index(idx, offsetBy: 12, limitedBy: text.endIndex) ?? text.endIndex
-            let units = Array(String(text[idx..<end]).utf16)
-            for down in [true, false] {
-                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
-                event.flags = []
-                units.withUnsafeBufferPointer {
-                    event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: $0.baseAddress)
-                }
-                event.post(tap: .cghidEventTap)
-            }
-            idx = end
         }
     }
 }

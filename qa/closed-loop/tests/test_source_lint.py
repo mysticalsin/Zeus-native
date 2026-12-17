@@ -361,6 +361,7 @@ AUDITED_BLOCKING_FILES = {
     "Zeus/App/KeychainSelfTest.swift": "Command-line self test: no window exists.",
     "Zeus/Voice/VoiceSample.swift": "Command-line sample mode: no window exists.",
     "Zeus/Tiling/TilingRunLoopThread.swift": "stop() waits for the tap thread to remove its tap. That thread runs only the tap callback and the teardown, so it ends in microseconds, and the wait is bounded to 2 s.",
+    "Zeus/DesktopCopilot/DesktopEventTaps.swift": "start() waits for the Escape tap's own thread to create its tap and run loop. That thread only builds the tap before it signals, so it takes microseconds, and the wait is bounded to 2 s. The tap callback itself never waits on main.",
     "ZeusCore/Insomnia/InsomniaCommands.swift": "ProcessCommandRunner runs on the Insomnia serial queue; every wait has a timeout.",
     "ZeusCore/Diagnostics/FlightRecorder.swift": "The ditto zip is exported from Task.detached (GSDiagnosticsLogs).",
 }
