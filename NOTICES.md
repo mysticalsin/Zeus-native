@@ -18,7 +18,8 @@ never in the product UI.
   speech-seconds gate, the threshold and let-through policy, the voiceprint mean and cosine score). Each
   translated file carries a one-line header naming its source (VoicePrint.swift, VoiceIDPolicy.swift,
   SpeechSeconds.swift). No Python, weights or assets are included.
-- OpenUltron's NOTICE file, reproduced as the license requires (section 4(d)), and its LICENSE, which carries
+- The parts of OpenUltron's NOTICE file that pertain to this derivative (the WeSpeaker model is credited
+  below), as the license requires (section 4(d)), and its LICENSE, which carries
   "Copyright 2025 The OpenJarvis Authors":
 
   > Ultron (Open Ultron)
@@ -42,7 +43,7 @@ never in the product UI.
 
   Copyright 2025 The OpenJarvis Authors, licensed under the Apache License, Version 2.0
   (http://www.apache.org/licenses/LICENSE-2.0). The translation is Zeus's own and was changed from the
-  original (Swift, a different speaker model and threshold); it is not endorsed by OpenUltron or OpenJarvis.
+  original (Swift, a different runtime, front end and threshold; the speaker model is the same WeSpeaker ResNet34); it is not endorsed by OpenUltron or OpenJarvis.
 - Voice ID speaker model: WeSpeaker ResNet34 trained on VoxCeleb, CC BY 4.0
   (https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM; attribution: the WeSpeaker authors
   and the VoxCeleb dataset). Run on this Mac through FluidAudio's Core ML conversion. It is downloaded only

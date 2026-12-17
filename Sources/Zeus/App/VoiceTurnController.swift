@@ -106,8 +106,13 @@ final class VoiceTurnController {
     /// The speech session of the turn that is listening, so a late capture failure never ends a newer turn.
     private var talkSession: Int?
 
-    /// Voice ID's gate. The app's own; a test passes another.
-    var voiceID: VoiceIDGate = .shared
+    /// Voice ID's gate. A test injects its own through the initialiser; otherwise the app's shared one, looked up on
+    /// first use so that building a controller never opens the Keychain or the support folder.
+    private var injectedVoiceID: VoiceIDGate?
+    var voiceID: VoiceIDGate {
+        get { injectedVoiceID ?? .shared }
+        set { injectedVoiceID = newValue }
+    }
 
     /// Card on screen when this listen started. A spoken yes uses this id, not whichever card is up at the transcript.
     private var spokenApprovalCardID: String?
@@ -197,7 +202,9 @@ final class VoiceTurnController {
 
          seeScreen: @escaping () -> Bool = { FeatureSettings.talkSeeScreen() },
 
-         screenPermission: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }) {
+         screenPermission: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() },
+         voiceID: VoiceIDGate? = nil) {
+        injectedVoiceID = voiceID
         _ = Microphones.cache // starts the device watch and the first list read off main, before any press
         self.drawConsent = drawConsent
         seeScreenConsent = seeScreen
@@ -876,7 +883,7 @@ final class VoiceTurnController {
         if let engine, let session, let dictation = DictationHub.shared.controller {
             let samples = speech.takeSamples(owning: session)
             if spokenApprovalCardID != nil, voiceID.isActive {
-                approvalVoice = await voiceID.verdict(forAudio: samples)
+                approvalVoice = await voiceID.approvalVerdict(forAudio: samples)
             }
             guard stillCurrent(generation: generation, run: run) else {
                 stream?.cancel()
@@ -891,7 +898,7 @@ final class VoiceTurnController {
         } else {
             stream?.cancel()
             if let session, spokenApprovalCardID != nil, voiceID.isActive {
-                approvalVoice = await voiceID.verdict(forAudio: speech.takeSamples(owning: session))
+                approvalVoice = await voiceID.approvalVerdict(forAudio: speech.takeSamples(owning: session))
             }
         }
         guard stillCurrent(generation: generation, run: run) else {

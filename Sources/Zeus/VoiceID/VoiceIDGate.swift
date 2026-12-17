@@ -47,11 +47,15 @@ final class VoiceIDGate {
     @ObservationIgnored private let policyOverride: VoiceIDPolicy?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let wakeDeadline: Duration
+    @ObservationIgnored private let approvalDeadline: Duration
     @ObservationIgnored private var cachedEmbedder: (any VoiceEmbedder)?
     @ObservationIgnored private var loading: Task<(any VoiceEmbedder)?, Never>?
 
     /// A cold model load can take seconds. The wake word waits this long for a verdict and then goes ahead unjudged.
     static let defaultWakeDeadline: Duration = .milliseconds(400)
+    /// A spoken yes can wait a little longer than the wake word, but not forever: past this it is unjudged and the
+    /// card waits for a click.
+    static let defaultApprovalDeadline: Duration = .seconds(2)
 
     init(vault: VoicePrintVault = VoicePrintVault(),
          isEnabled: @escaping @MainActor () -> Bool = { SettingsStore.shared.bool(VoiceIDSetting.id) },
@@ -59,7 +63,8 @@ final class VoiceIDGate {
          policy: VoiceIDPolicy? = nil,
          collecting: VoiceIDCollecting = .shared,
          now: @escaping @Sendable () -> Date = { Date() },
-         wakeDeadline: Duration = VoiceIDGate.defaultWakeDeadline) {
+         wakeDeadline: Duration = VoiceIDGate.defaultWakeDeadline,
+         approvalDeadline: Duration = VoiceIDGate.defaultApprovalDeadline) {
         self.vault = vault
         self.isEnabled = isEnabled
         self.provider = embedder
@@ -67,6 +72,7 @@ final class VoiceIDGate {
         self.collecting = collecting
         self.now = now
         self.wakeDeadline = wakeDeadline
+        self.approvalDeadline = approvalDeadline
         refresh()
     }
 
@@ -161,9 +167,18 @@ final class VoiceIDGate {
         let deadline = wakeDeadline
         Task { @MainActor [self] in
             let judged = await Self.race(deadline: deadline) { await self.verdict(forAudio: audio) }
+            if judged == nil { VoiceLog.log("voice-id", "wake: no verdict inside the deadline, went ahead unjudged") }
             let verdict = judged ?? .unjudged
             if VoiceIDPolicy.wakeAdmits(verdict) { proceed(WakeVerdict(verdict: verdict, at: now())) } else { rejected() }
         }
+    }
+
+    /// The verdict for a spoken approval's audio, or `.unjudged` once the approval deadline passes (the card then waits
+    /// for a click).
+    func approvalVerdict(forAudio audio: [Float]?) async -> VoiceIDVerdict {
+        let judged = await Self.race(deadline: approvalDeadline) { await self.verdict(forAudio: audio) }
+        if judged == nil { VoiceLog.log("voice-id", "approval: no verdict inside the deadline, left for a click") }
+        return judged ?? .unjudged
     }
 
     /// `work`'s answer, or nil once `deadline` passes. The work is not cancelled (a model load keeps going and serves

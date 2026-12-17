@@ -254,14 +254,14 @@ final class WakeWordController {
 
     /// Every wake, from the microphone or injected, passes Voice ID here (off by default): only a clear mismatch is
     /// ignored. Off, unjudged, too slow or a broken model all wake. The verdict goes with this wake to its turn.
-    private func routeWake(_ request: String, audio: [Float]?, listener: WakeWordListener?, done: (@MainActor () -> Void)? = nil) {
+    private func routeWake(_ request: String, audio: [Float]?, listener: WakeWordListener?, done: (@MainActor (Bool) -> Void)? = nil) {
         VoiceIDGate.shared.filterWake(audio: audio, proceed: { [weak self] wake in
-            defer { done?() }
-            guard let self, self.listener === listener else { return }
+            guard let self, self.listener === listener else { done?(false); return }
             self.woke(request, voice: wake)
+            done?(true)
         }, rejected: { [weak self] in
-            defer { done?() }
-            guard let self, self.listener === listener else { return }
+            guard let self, self.listener === listener else { done?(false); return }
+            defer { done?(false) }
             VoiceLog.log("wake", "voice id: not the owner's voice, ignored")
             self.stopListener()
             self.evaluate()
@@ -292,8 +292,12 @@ final class WakeWordController {
             return nil
         }
         // No audio to judge, so Voice ID has no opinion: the wake opens and any spoken approval waits for a click.
-        await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
-            routeWake(request, audio: nil, listener: nil) { finished.resume() }
+        let woke = await withCheckedContinuation { (finished: CheckedContinuation<Bool, Never>) in
+            routeWake(request, audio: nil, listener: nil) { finished.resume(returning: $0) }
+        }
+        guard woke else {
+            evaluate()
+            return "error: the wake was dropped because the listener restarted; try again"
         }
         for _ in 0..<400 {
             if !voice.turnRunning, !voice.isListening { break }

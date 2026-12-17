@@ -11,7 +11,7 @@ import ZeusCore
 /// and never readable by others, even for a moment.
 struct VoicePrintVault: Sendable {
     static let fileName = "voice-id.enc"
-    /// The plain JSON file an earlier build wrote. Never read; `forget` removes it.
+    /// The plain JSON file an earlier build wrote. Never read; any touch of the vault removes it.
     static let legacyFileName = "voice-id.json"
     static let keyAccount = "voice.id.vaultKey"
 
@@ -33,6 +33,7 @@ struct VoicePrintVault: Sendable {
     }
 
     func load() -> LoadResult {
+        removeLegacy()
         guard FileManager.default.fileExists(atPath: url.path) else { return .empty }
         guard let bytes = try? Data(contentsOf: url),
               let key = keychain.get(Self.keyAccount).flatMap({ FaceVault.key(fromBase64: $0) }),
@@ -43,6 +44,7 @@ struct VoicePrintVault: Sendable {
 
     @discardableResult
     func save(_ print: VoicePrint) -> Bool {
+        removeLegacy()
         let key: Data
         if let stored = keychain.get(Self.keyAccount).flatMap({ FaceVault.key(fromBase64: $0) }) {
             key = stored
@@ -71,6 +73,12 @@ struct VoicePrintVault: Sendable {
         var target = url
         try? target.setResourceValues(values)
         return true
+    }
+
+    /// The plain file an earlier build wrote holds the template unsealed; it goes the first time the vault is touched.
+    private func removeLegacy() {
+        let legacy = url.deletingLastPathComponent().appendingPathComponent(Self.legacyFileName)
+        if FileManager.default.fileExists(atPath: legacy.path) { try? FileManager.default.removeItem(at: legacy) }
     }
 
     /// Deletes the voiceprint (a damaged one and an older plain one included) and its key. True when no file remains.

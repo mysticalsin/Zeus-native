@@ -29,7 +29,8 @@ public struct VoiceIDPolicy: Equatable, Sendable {
     /// How far under the owner's weakest self-score the threshold sits.
     public static let thresholdMargin: Float = 0.1
     /// A per-owner threshold never leaves this range, so a lucky or a poor enrolment cannot match everyone or no one.
-    public static let thresholdRange: ClosedRange<Float> = 0.35...0.6
+    /// It never rises above the default until it has been measured on real voices; it may only loosen, to 0.4.
+    public static let thresholdRange: ClosedRange<Float> = 0.4...0.5
 
     /// The weakest self-score minus the margin, kept inside `thresholdRange`. No usable score gives the default.
     public static func calibratedThreshold(selfScores: [Float]) -> Float {
