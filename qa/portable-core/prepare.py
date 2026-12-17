@@ -40,6 +40,14 @@ GROUPS = {
              "DesktopCopilot/DesktopRunCounters.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
     ),
+    "affordance": (
+        core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
+             "Affordance/AffordanceRisk.swift", "Affordance/AffordanceFileOps.swift",
+             "Affordance/AppleEventTemplates.swift", "Affordance/ScriptPolicy.swift",
+             "Affordance/ScriptApproval.swift"),
+        tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
+              "AppleEventTemplatesTests", "ScriptPolicyTests"),
+    ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
              "Visualize/VisualizeExpr.swift", "Visualize/VisualizeSceneIR.swift",

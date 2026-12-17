@@ -11140,6 +11140,78 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
       }
+    },
+    {
+      "id": "REG-1537",
+      "failure": "An affordance menu item was judged by its title, so a control titled Show Sidebar or View that ran a send, delete or payment skipped the review card.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift",
+        "function": "aDeceptiveTitleIsStillReviewed"
+      }
+    },
+    {
+      "id": "REG-1538",
+      "failure": "A menu item the index recorded as enabled was pressed after the app had disabled it, because the enabled state was read from the cache and not from the live item.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AffordanceActuatorAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift",
+        "function": "aDisabledItemIsRefusedAtDispatchEvenThoughTheIndexSaidEnabled"
+      }
+    },
+    {
+      "id": "REG-1539",
+      "failure": "A typed Apple Event parameter carrying quotes, control or bidi characters could be read as script instead of data.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift",
+        "function": "parametersAreEscapedControlAndBidiCharactersDropAndQuotesStayData"
+      }
+    },
+    {
+      "id": "REG-1540",
+      "failure": "Checking Automation permission for an Apple Event target could raise the system consent prompt, so Zeus asked the user on the model's behalf.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AppleEventSenderAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift",
+        "function": "everyAutomationPermissionCallInTheSourcesPassesAskUserIfNeededFalse"
+      }
+    },
+    {
+      "id": "REG-1543",
+      "failure": "Model-written AppleScript could run after its review card was approved even though its source had changed since the card was shown.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ScriptRunnerAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift",
+        "function": "aSourceThatChangedAfterApprovalRefuses"
+      }
+    },
+    {
+      "id": "REG-1544",
+      "failure": "A file moved to the Trash by a desktop step gave no restore URL, so the step could not be undone.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift",
+        "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"
+      }
     }
   ]
 }
