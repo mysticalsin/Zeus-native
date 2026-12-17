@@ -233,9 +233,11 @@ final class SyntheticDesktop: DesktopHost {
     /// The real scanner's press: the model's gate first (`authorizeDispatch`), then the identity recheck, then one
     /// press, then the world is invalidated through the ordered feed.
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
-        if await world.authorizeDispatch(elementID: target.control.id, windowID: target.windowID) != nil { return false }
-        let element = await world.lookup(id: target.control.id)
-        guard let element, await identityChecker.isSameElement(element, windowID: target.windowID) else { return false }
+        let decision = await world.resolveForDispatch(
+            elementID: target.control.id, windowID: target.windowID, checker: identityChecker,
+            rewalk: { [self] in await self.walkScriptedTree() }
+        )
+        guard case .allowed = decision else { return false }
         pressedControlIDs.append(target.control.id)
         appReacts()
         // The next read of the world applies the reset; the feed keeps it in order with every notification.
@@ -246,6 +248,8 @@ final class SyntheticDesktop: DesktopHost {
     private var identityChecker: SyntheticIdentityChecker {
         SyntheticIdentityChecker(override: identityOverride, live: controls)
     }
+
+    func accessibilityInvalidate() { worldFeed.invalidate(pid: nil) }
 
     func noteSyntheticInput() {
         syntheticInputNotes += 1
@@ -258,16 +262,15 @@ final class SyntheticDesktop: DesktopHost {
 
     func post(_ event: DesktopInputEvent) throws {
         postedEvents.append(event)
-        if case .mouseMove(let point) = event { fakePointer = point }
+        if case .mouseMove(let point) = event { pointer = point }
         appReacts()
         onPost?(event)
     }
 
-    /// The press path now suspends on the model's gate, which lets the executor's AXPress takeover poll run once.
-    /// That poll reads the real pointer, so the fake reports the real pointer too: no phantom takeover.
-    /// It follows the moves the executor posts, as a real pointer would.
-    private lazy var fakePointer = DesktopCopilotExecutor.currentQuartzPointer()
-    func pointerLocation() -> DesktopPoint { fakePointer }
+    /// Where the fake pointer is: fixed, and moved only by the moves the executor posts. Nothing here reads the real
+    /// pointer, so no test depends on where the machine's cursor happens to be.
+    var pointer = DesktopPoint(x: 700, y: 450)
+    func pointerLocation() -> DesktopPoint { pointer }
     func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
     func nowMs() -> Double { clockMs }
 

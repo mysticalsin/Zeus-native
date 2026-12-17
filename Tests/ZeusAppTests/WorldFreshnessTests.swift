@@ -42,8 +42,10 @@ struct DesktopWorldFreshnessTests {
             _ = await executor.observe(frame: frame, shareHints: false)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 900, y: 900)], localOnly: false)
             #expect(desk.syntheticInputNotes >= 1)
+            // One walk for the click at a point the cached map had nothing at, one for the observe after the input.
+            let walksAfterClick = desk.accessibilityWalkCount
             _ = await executor.observe(frame: frame, shareHints: false)
-            #expect(desk.accessibilityWalkCount == 2)
+            #expect(desk.accessibilityWalkCount == walksAfterClick + 1, "the observe after the click is cold")
         }
     }
 
@@ -99,6 +101,31 @@ struct DesktopWorldFreshnessTests {
             #expect(desk.pressedControlIDs.isEmpty)
             #expect(desk.postedEvents.isEmpty)
             #expect(desk.accessibilityWalkCount == 2, "re-walked once, then refused: no loop")
+        }
+    }
+
+    @Test func aClickAtAControlTheCachedMapNeverSawReWalksOnceAndFindsIt() async throws {
+        try await DesktopBench.withScopedDesk { desk, _ in
+            let executor = DesktopCopilotExecutor.shared
+            var cardNames: [String?] = []
+            DesktopActionReviewController.shared.approvalOverride = { request in
+                cardNames.append(request.controlName)
+                return true
+            }
+            let frame = await executor.capturePrimaryFrame()
+            _ = await executor.observe(frame: frame, shareHints: false)
+            // A control appears and the app says nothing: the cached map has no hit where the model will click.
+            desk.controls.append(DesktopRawControl(id: "delete", role: .button, name: "Delete", x: 400, y: 300, width: 80, height: 30))
+            let mapped = DesktopControlMap.build(
+                snapshot: DesktopControlSnapshot(windowID: desk.windowID, controls: desk.controls),
+                bounds: desk.displayBounds
+            ).first { $0.name == "Delete" }
+            let delete = try #require(mapped)
+            _ = try await executor.execute(
+                steps: [DesktopActionStep(action: .click, x: Double(delete.x), y: Double(delete.y))], localOnly: false
+            )
+            #expect(desk.accessibilityWalkCount == 2, "a nil hit from a cache-served map re-walks once")
+            #expect(cardNames == ["Delete"], "the new control is reviewed, not clicked as an unknown point: \(cardNames)")
         }
     }
 

@@ -61,6 +61,14 @@ final class FakeAXBackend: AXObserverBackend, @unchecked Sendable {
         get { lock.withLock { gateValue } }
         set { lock.withLock { gateValue = newValue } }
     }
+    /// Answers "is this process still running?", asked once after the session is in the hub's table. A test uses it
+    /// to make the app quit at exactly that point.
+    var alive: @Sendable (pid_t) -> Bool {
+        get { lock.withLock { aliveValue } }
+        set { lock.withLock { aliveValue = newValue } }
+    }
+    private var aliveValue: @Sendable (pid_t) -> Bool = { _ in true }
+    func isAlive(pid: pid_t) -> Bool { alive(pid) }
     var sessions: [FakeAXSession] { lock.withLock { all } }
     func sessions(for pid: pid_t) -> [FakeAXSession] { sessions.filter { $0.pid == pid } }
 
@@ -205,6 +213,76 @@ struct WorldHubLifecycleTests {
         let source = try hubSource()
         #expect(source.contains("Unmanaged.passRetained"))
         #expect(!source.contains("passUnretained"), "an unretained refcon can be freed while the callback reads it")
+    }
+
+    @MainActor
+    @Test func anAppThatQuitsBetweenTheInsertAndTheAttachNeverGetsItsSourceAttached() async {
+        let backend = FakeAXBackend()
+        let hub = AXObserverHub(backend: backend)
+        // The termination lands on main after the session is in the table and before `attach()` runs.
+        backend.alive = { pid in
+            hub.handleTermination(pid: pid)
+            return true
+        }
+        _ = hub.startObserving(pid: 10)
+        await drainMainQueue()
+        let events = backend.sessions(for: 10)[0].events
+        #expect(!events.contains("attach"), "a source added after the context was released reads a freed refcon: \(events)")
+        #expect(events.suffix(3) == ["detach", "unregisterAll", "release"], "\(events)")
+        #expect(hub.watchedPIDs.isEmpty)
+    }
+
+    @Test func anAppThatIsAlreadyGoneAfterRegistrationIsNotLeftInTheTable() {
+        let backend = FakeAXBackend()
+        backend.alive = { _ in false }
+        let hub = AXObserverHub(backend: backend)
+        #expect(!hub.startObserving(pid: 10), "a dead pid is not observed")
+        #expect(hub.watchedPIDs.isEmpty, "and it must not sit in the table until the pid is recycled")
+        let events = backend.sessions(for: 10)[0].events
+        #expect(!events.contains("attach"))
+        #expect(events.suffix(2) == ["unregisterAll", "release"], "\(events)")
+    }
+
+    @Test func registrationStopsAtTheFirstRefusedStructuralNotification() {
+        let backend = FakeAXBackend()
+        backend.refused = ["AXWindowCreated"]
+        let hub = AXObserverHub(backend: backend)
+        #expect(!hub.startObserving(pid: 10))
+        let names = backend.sessions(for: 10)[0].registeredNames
+        #expect(names.last == "AXWindowCreated")
+        #expect(names.count <= AXObserverHub.requiredNotificationNames.count,
+                "a refused app answers each call slowly: do not make the other \(AXObserverHub.observedAXNotificationNames.count - 1) calls (\(names.count) made)")
+    }
+
+    @Test func noTestOrSourcePathReadsTheRealPointerOutsideTheRealHost() throws {
+        let token = "current" + "QuartzPointer"
+        var offenders: [String] = []
+        for root in ["Sources/Zeus", "Tests/ZeusAppTests"] {
+            let base = try repoRoot().appendingPathComponent(root)
+            for case let url as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                if text.contains(token), !["DesktopHost.swift", "DesktopCopilotExecutor.swift"].contains(url.lastPathComponent) {
+                    offenders.append(url.lastPathComponent)
+                }
+            }
+        }
+        #expect(offenders.isEmpty, "only SystemDesktopHost may read the real pointer: \(offenders)")
+        let input = try String(contentsOf: repoRoot().appendingPathComponent("Sources/Zeus/DesktopCopilot/DesktopCopilotExecutor+Input.swift"), encoding: .utf8)
+        #expect(!input.contains(token), "the AXPress takeover poll goes through host.pointerLocation()")
+    }
+
+    @Test func syntheticInputPostedByTheDriveAndHandsLanesIsNotedForTheWorldModel() throws {
+        for file in ["Sources/Zeus/Mac/DriveController.swift", "Sources/Zeus/Hands/HandsLane.swift"] {
+            let text = try String(contentsOf: repoRoot().appendingPathComponent(file), encoding: .utf8)
+            #expect(text.contains("noteSyntheticInput()"), "\(file) posts input the app never announces")
+        }
+    }
+
+    private func repoRoot(file: StaticString = #filePath) throws -> URL {
+        var url = URL(fileURLWithPath: "\(file)")
+        while url.lastPathComponent != "Tests" { url.deleteLastPathComponent() }
+        url.deleteLastPathComponent()
+        return url
     }
 
     private func hubSource(file: StaticString = #filePath) throws -> String {
@@ -477,5 +555,30 @@ struct DesktopAXScannerFakeSourceTests {
         let before = rig.walks.count
         for _ in 0..<3 { _ = await rig.scanner.snapshot() }
         #expect(rig.walks.count == before + 3, "walk-only: with no observer nothing can say the cache went stale")
+    }
+    @Test func aRefusedAppIsNotRetriedForTwoSecondsAndThenIsTriedAgain() async {
+        let rig = ScannerRig()
+        rig.backend.refused = ["AXWindowCreated"]
+        for _ in 0..<4 {
+            _ = await rig.scanner.snapshot()
+            await rig.scanner.settleObservation()
+        }
+        #expect(rig.backend.sessions(for: 10).count == 1, "a refusing app is not asked on every read")
+        rig.clock.advance(byMs: 2_100)
+        _ = await rig.scanner.snapshot()
+        await rig.scanner.settleObservation()
+        #expect(rig.backend.sessions(for: 10).count == 2, "after the back-off it is asked again")
+    }
+
+    @Test func aPressAfterAValueNotificationReWalksOnceInsteadOfRefusingOutright() async throws {
+        let rig = ScannerRig()
+        await rig.warmUp()
+        let snapshot = try #require(await rig.scanner.snapshot())
+        let target = DesktopControlTarget(windowID: snapshot.windowID, control: snapshot.controls[0])
+        let warm = rig.walks.count
+        rig.backend.sessions(for: 10)[0].fire("AXValueChanged")
+        await rig.scanner.settleObservation()
+        _ = await rig.scanner.press(target)
+        #expect(rig.walks.count == warm + 1, "the review window changed a value: re-walk once, then the live check decides")
     }
 }
