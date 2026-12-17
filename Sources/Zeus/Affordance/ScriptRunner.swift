@@ -16,13 +16,15 @@ protocol ScriptExecuting: Sendable {
 
 /// Starts a helper process with the given stdin, argv only (no shell), and kills it at the deadline.
 protocol ScriptProcessRunning: Sendable {
-    func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult
+    func run(executable: String, arguments: [String], input: Data, environment: [String: String]?, timeout: TimeInterval) async -> ProcessResult
 }
 
 struct SystemScriptProcessRunner: ScriptProcessRunning {
-    func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult {
+    func run(executable: String, arguments: [String], input: Data, environment: [String: String]?, timeout: TimeInterval) async -> ProcessResult {
         await Task.detached(priority: .userInitiated) {
-            let result = BoundedSubprocess.run(executable, arguments, input: input, timeout: timeout, maxOutputBytes: 1_048_576)
+            let result = BoundedSubprocess.run(
+                executable, arguments, input: input, environment: environment, ownProcessGroup: true, timeout: timeout, maxOutputBytes: 1_048_576
+            )
             return ProcessResult(status: result.status, stdout: result.output, stderr: result.error, timedOut: result.status == 124)
         }.value
     }
@@ -36,7 +38,7 @@ struct OsascriptProcessExecutor: ScriptExecuting {
     /// The child is killed at the deadline (SIGTERM, then SIGKILL), so a script that times out is no longer
     /// running. In-process `NSAppleScript` could not offer that: it is main-thread-only and cannot be stopped.
     func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome {
-        let result = await runner.run(executable: Self.executable, arguments: ["-"], input: Data(source.utf8), timeout: timeout)
+        let result = await runner.run(executable: Self.executable, arguments: ["-"], input: Data(source.utf8), environment: nil, timeout: timeout)
         if result.timedOut || result.status == 124 { return .timedOut }
         if result.status == 0 { return .finished(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)

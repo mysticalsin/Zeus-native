@@ -29,14 +29,16 @@ final class RecordLog: @unchecked Sendable {
 
 /// A process runner that starts nothing: it records the argv and stdin it was given and answers from a script.
 final class FakeScriptProcessRunner: ScriptProcessRunning, @unchecked Sendable {
-    struct Call: Equatable { let executable: String; let arguments: [String]; let input: Data; let timeout: TimeInterval }
+    struct Call: Equatable {
+        let executable: String; let arguments: [String]; let input: Data; let environment: [String: String]?; let timeout: TimeInterval
+    }
     private let lock = NSLock()
     private var recorded: [Call] = []
     var result = ProcessResult(status: 0, stdout: "ok\n", stderr: "", timedOut: false)
     var calls: [Call] { lock.lock(); defer { lock.unlock() }; return recorded }
 
-    func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult {
-        lock.withLock { recorded.append(Call(executable: executable, arguments: arguments, input: input, timeout: timeout)) }
+    func run(executable: String, arguments: [String], input: Data, environment: [String: String]?, timeout: TimeInterval) async -> ProcessResult {
+        lock.withLock { recorded.append(Call(executable: executable, arguments: arguments, input: input, environment: environment, timeout: timeout)) }
         return result
     }
 }
@@ -211,6 +213,16 @@ struct OsascriptProcessExecutorAppTests {
         #expect(call?.executable.hasSuffix("sh") == false)
     }
 
+    @Test func theChildGetsAMinimalEnvironmentAndNotZeusOwn() async throws {
+        let runner = FakeScriptProcessRunner()
+        _ = await OsascriptProcessExecutor(runner: runner).execute(source: "return 1", timeout: 5)
+        let environment = try #require(runner.calls.first?.environment, "an explicit environment, not the inherited one")
+        #expect(Set(environment.keys) == ["PATH", "HOME", "LANG"])
+        #expect(environment["PATH"] == "/usr/bin:/bin")
+        #expect(environment["HOME"]?.isEmpty == false)
+        #expect(environment["LANG"]?.isEmpty == false)
+    }
+
     @Test func aTimeoutFromTheKillingRunnerIsReportedAsTimedOut() async {
         let runner = FakeScriptProcessRunner()
         runner.result = ProcessResult(status: 124, stdout: "", stderr: "", timedOut: true)
@@ -232,7 +244,7 @@ struct OsascriptProcessExecutorAppTests {
     /// A real child, no script: a helper that would outlive its deadline is killed and reported. This is the
     /// kill path the in-process NSAppleScript never had.
     @Test func theSystemRunnerKillsAHelperThatOutlivesItsDeadline() async {
-        let result = await SystemScriptProcessRunner().run(executable: "/bin/sleep", arguments: ["30"], input: Data(), timeout: 0.3)
+        let result = await SystemScriptProcessRunner().run(executable: "/bin/sleep", arguments: ["30"], input: Data(), environment: nil, timeout: 0.3)
         #expect(result.timedOut)
         #expect(result.status == 124)
     }

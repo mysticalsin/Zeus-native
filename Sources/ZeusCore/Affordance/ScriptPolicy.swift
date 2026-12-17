@@ -12,6 +12,8 @@ public enum ScriptCapability: String, CaseIterable, Codable, Sendable {
     /// `run script`, `load script`, raw `«event»` codes, the Objective-C bridge, page JavaScript: ways to run
     /// code this check cannot read.
     case scriptIndirection
+    /// `open location`: opening a web address sends a request whose address can carry data out.
+    case opensWebAddress
 
     /// The words the review card uses for it.
     public var plainWords: String {
@@ -20,6 +22,7 @@ public enum ScriptCapability: String, CaseIterable, Codable, Sendable {
         case .systemEventsKeystroke: "types keys into whatever app has focus"
         case .credentialAccess: "touches passwords, keys or the keychain"
         case .scriptIndirection: "runs other code that cannot be checked here"
+        case .opensWebAddress: "opens web addresses, and an address can carry your data out"
         }
     }
 }

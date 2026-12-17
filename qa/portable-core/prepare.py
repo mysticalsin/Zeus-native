@@ -47,7 +47,7 @@ GROUPS = {
              "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
         tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
               "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
-              "AffordanceApprovalTests", "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests"),
+              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",

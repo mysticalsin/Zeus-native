@@ -10,13 +10,14 @@ struct ScriptPolicyTests {
         "tell application \"Music\" to playpause",
         "display dialog \"hello\" buttons {\"OK\"}",
         "set total to 1 + 2\nreturn total",
-        "tell application \"Safari\" to open location \"https://example.com\"",
         "return 1 -- an ordinary comment is fine\nreturn 2 # so is this",
         "set theName to \"Dana Lee\"\ntell application \"Calendar\" to activate",
     ]
 
     static let blockedScripts: [(source: String, capability: ScriptCapability)] = [
         ("do shell script \"ls\"", .shellScript),
+        // A model-written address can carry data out in its query string, so opening one is named on the card.
+        ("tell application \"Safari\" to open location \"https://example.com\"", .opensWebAddress),
         // A phrase inside a comment is flagged too: the check reads the raw and the comment-free text and takes both.
         ("-- do shell script \"x\"\nreturn 1", .shellScript),
         ("# keystroke \"x\"\nreturn 1", .systemEventsKeystroke),

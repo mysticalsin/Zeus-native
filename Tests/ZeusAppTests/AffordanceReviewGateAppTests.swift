@@ -110,6 +110,20 @@ struct AffordanceReviewGateAppTests {
         #endif
     }
 
+    // MARK: The gate owns the authorities
+
+    @Test func theGateOwnsTheOnlyPairOfAuthoritiesAndTokensRedeemAgainstThem() async throws {
+        let presenter = RecordingReviewPresenter()
+        let gate = AffordanceReviewGate(presenter: presenter)
+        let plan = typingPlan("hello")
+        let token = try #require(await gate.requestApproval(for: plan))
+        try gate.approvals.redeem(token, for: plan)
+
+        let script = ScriptReviewRequest(summary: "Open Notes", source: "tell application \"Notes\" to activate", targetBundleIDs: ["com.apple.Notes"])
+        let scriptToken = try #require(await gate.requestApproval(for: script))
+        #expect(try gate.scripts.validate(scriptToken, source: script.source).isEmpty)
+    }
+
     // MARK: Who may mint
 
     /// Only the review path calls `issue`. A call from anywhere else would be a bypass of decision 4.
@@ -125,9 +139,7 @@ struct AffordanceReviewGateAppTests {
             scanned += 1
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
-            if text.contains(".issue(for") || text.contains("func issue(for") {
-                if !allowed.contains(name) { offenders.append("\(name): mints a token") }
-            }
+            if ApprovalMintPolicy.mintsTokens(in: text), !allowed.contains(name) { offenders.append("\(name): mints a token") }
             if text.contains("public func issue(") { offenders.append("\(name): issue must not be public") }
             if text.range(of: #"enum AffordanceApproval\b"#, options: .regularExpression) != nil || (text.contains("case approved") && name.hasPrefix("Affordance")) {
                 offenders.append("\(name): a bare approval value")

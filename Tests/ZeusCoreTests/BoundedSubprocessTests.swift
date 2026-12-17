@@ -78,3 +78,40 @@ struct BoundedSubprocessTests {
         #expect(BoundedSubprocess.run("/zeus-test-does-not-exist", []).status == 126)
     }
 }
+
+@Suite("Bounded helper process group")
+struct BoundedSubprocessProcessGroupTests {
+    private func isGone(_ pid: Int32) -> Bool {
+        for _ in 0..<100 {
+            if kill(pid, 0) == -1 && errno == ESRCH { return true }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return false
+    }
+
+    @Test func aTimeoutInItsOwnProcessGroupKillsTheGrandchildToo() throws {
+        let began = ContinuousClock.now
+        let result = BoundedSubprocess.run(
+            "/bin/sh", ["-c", "/bin/sleep 30 & echo $!; wait"], ownProcessGroup: true, timeout: 0.4
+        )
+        #expect(result.status == 124)
+        let grandchild = try #require(Int32(result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(isGone(grandchild), "the helper the child started must not outlive the timeout")
+        #expect(began.duration(to: .now) < .seconds(3))
+    }
+
+    @Test func aChildThatIgnoresTermInItsOwnGroupIsStillKilledWithItsDescendants() throws {
+        let result = BoundedSubprocess.run(
+            "/bin/sh", ["-c", "trap '' TERM; (trap '' TERM; exec /bin/sleep 30) & echo $!; wait"], ownProcessGroup: true, timeout: 0.4
+        )
+        #expect(result.status == 124)
+        let grandchild = try #require(Int32(result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(isGone(grandchild))
+    }
+
+    @Test func aNormalRunInItsOwnGroupStillReturnsItsOutputAndStatus() {
+        let result = BoundedSubprocess.run("/bin/sh", ["-c", "cat; exit 3"], input: Data("hi".utf8), ownProcessGroup: true, timeout: 2)
+        #expect(result.status == 3)
+        #expect(result.output == "hi")
+    }
+}

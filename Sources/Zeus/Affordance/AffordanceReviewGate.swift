@@ -15,15 +15,23 @@ protocol AffordanceReviewPresenting: AnyObject {
 /// this file the only caller.
 @MainActor
 final class AffordanceReviewGate {
-    private let approvals: AffordanceApprovalAuthority
-    private let scripts: ScriptApprovalAuthority
+    private let mintApprovals: AffordanceApprovalAuthority
+    private let mintScripts: ScriptApprovalAuthority
     private let presenter: any AffordanceReviewPresenting
 
     init(approvals: AffordanceApprovalAuthority, scripts: ScriptApprovalAuthority, presenter: any AffordanceReviewPresenting) {
-        self.approvals = approvals
-        self.scripts = scripts
+        mintApprovals = approvals
+        mintScripts = scripts
         self.presenter = presenter
     }
+
+    convenience init(presenter: any AffordanceReviewPresenting) {
+        self.init(approvals: AffordanceApprovalAuthority(), scripts: ScriptApprovalAuthority(), presenter: presenter)
+    }
+
+    /// Placeholder until the gate owns the authorities the actuator and the runner redeem against.
+    var approvals: AffordanceApprovalAuthority { AffordanceApprovalAuthority() }
+    var scripts: ScriptApprovalAuthority { ScriptApprovalAuthority() }
 
     /// nil when the plan needs no review (nothing to approve) or the user declined.
     func requestApproval(for plan: AffordancePlan) async -> AffordanceApprovalToken? {
@@ -32,7 +40,7 @@ final class AffordanceReviewGate {
         guard await presenter.present(title: "Allow this?", fullText: plan.reviewLines.joined(separator: "\n"), cannotUndo: cannotUndo) else {
             return nil
         }
-        return approvals.issue(for: plan)
+        return mintApprovals.issue(for: plan)
     }
 
     /// nil when the script is blocked, has a computed target, or the user declined.
@@ -40,7 +48,7 @@ final class AffordanceReviewGate {
         guard request.blockedCapabilities.isEmpty, !request.hasNonLiteralTarget else { return nil }
         let text = request.plainWordsSummary + "\n\n" + request.source
         guard await presenter.present(title: "Run this script?", fullText: text, cannotUndo: request.cannotUndo) else { return nil }
-        return try? scripts.issue(for: request)
+        return try? mintScripts.issue(for: request)
     }
 }
 

@@ -102,10 +102,13 @@ public struct AffordanceGraph: Equatable, Sendable {
     public let lazySubmenus: [[String]]
     public let userShortcutNames: [String]
     public let urlSchemes: Set<String>
+    /// Web addresses that are links on the current screen, read from the Accessibility tree (never from the
+    /// model). Only an address that is exactly one of these may skip review as a "screen link".
+    public let screenLinks: Set<String>
 
     public init(
         bundleID: String, version: String, menuItems: [MenuAffordance], lazySubmenus: [[String]],
-        userShortcutNames: [String], urlSchemes: Set<String>
+        userShortcutNames: [String], urlSchemes: Set<String>, screenLinks: Set<String> = []
     ) {
         self.bundleID = bundleID
         self.version = version
@@ -113,14 +116,16 @@ public struct AffordanceGraph: Equatable, Sendable {
         self.lazySubmenus = lazySubmenus
         self.userShortcutNames = userShortcutNames
         self.urlSchemes = urlSchemes
+        self.screenLinks = screenLinks
     }
 
     public init(
-        bundleID: String, version: String, snapshot: MenuIndexSnapshot, userShortcutNames: [String], urlSchemes: Set<String> = []
+        bundleID: String, version: String, snapshot: MenuIndexSnapshot, userShortcutNames: [String], urlSchemes: Set<String> = [],
+        screenLinks: Set<String> = []
     ) {
         self.init(
             bundleID: bundleID, version: version, menuItems: snapshot.items, lazySubmenus: snapshot.lazySubmenus,
-            userShortcutNames: userShortcutNames, urlSchemes: urlSchemes
+            userShortcutNames: userShortcutNames, urlSchemes: urlSchemes, screenLinks: screenLinks
         )
     }
 
@@ -130,7 +135,7 @@ public struct AffordanceGraph: Equatable, Sendable {
     public func replacingBundleID(_ bundleID: String) -> AffordanceGraph {
         AffordanceGraph(
             bundleID: bundleID, version: version, menuItems: menuItems, lazySubmenus: lazySubmenus,
-            userShortcutNames: userShortcutNames, urlSchemes: urlSchemes
+            userShortcutNames: userShortcutNames, urlSchemes: urlSchemes, screenLinks: screenLinks
         )
     }
 

@@ -17,7 +17,7 @@ public enum BoundedSubprocess {
     }
 
     public static func run(_ executable: String, _ arguments: [String], input: Data? = nil,
-                           environment: [String: String]? = nil,
+                           environment: [String: String]? = nil, ownProcessGroup: Bool = false,
                            timeout: TimeInterval = 600, maxOutputBytes: Int = 8 * 1024 * 1024) -> Result {
         guard timeout.isFinite, timeout > 0, maxOutputBytes > 0 else {
             return Result(status: 125, output: "", error: "Invalid helper limits.")
