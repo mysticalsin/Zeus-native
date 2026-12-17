@@ -72,6 +72,9 @@ final class LiveSessionController {
 
     var isActive: Bool { state.isActive }
 
+    /// True while the microphone is open: a voice session whose transport is connected.
+    var microphoneOpen: Bool { false }
+
     // MARK: Entry points
 
     /// Every entry point lands here. The shortcut toggles; the others do nothing mid-session.

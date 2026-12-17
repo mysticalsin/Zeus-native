@@ -7,7 +7,7 @@ import ZeusCore
 @MainActor
 enum TalkChordRouting {
     /// Chat, the agent picker, Quick to-do and Zeus Live: the Carbon shortcuts a person can put on Control-Option-Space.
-    static func holders() -> [(name: String, shortcut: Shortcut?)] {
+    static func holders(includingLive: Bool = true) -> [(name: String, shortcut: Shortcut?)] {
         let extras = ExtraPreferences.shared
         return [("Chat", ChatHotkeyMonitor.shared.hotkey.shortcut),
                 ("Agent picker", extras.openNotch.tilingShortcut),

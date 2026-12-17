@@ -188,6 +188,28 @@ struct DesktopReviewPanelAppTests {
         #expect(harness.hotKeys.isRegistered == false)
     }
 
+    /// An approval override that fires while a real card waits must not strand that card: its 24 s timeout has to
+    /// still resolve it. The wait below is bounded, so a regression fails here instead of hanging the run.
+    @Test func aWaitingReviewStillResolvesByItsTimeoutWhenAnOverrideFiresMeanwhile() async {
+        let harness = ReviewHarness()
+        let task = await harness.begin()
+        harness.paint.firePaint()
+        harness.controller.approvalOverride = { _ in true }
+        let other = await harness.controller.requestApproval(ReviewHarness.request)
+        #expect(other, "the override answers its own request")
+        harness.controller.approvalOverride = nil
+        harness.clock.advance(by: 24)
+        var waited = 0
+        while harness.controller.isReviewing && waited < 200 {
+            try? await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        let resolved = !harness.controller.isReviewing
+        if !resolved { harness.controller.cancelActive() }
+        #expect(resolved, "the waiting card must time out and decline, whatever an override did meanwhile")
+        #expect(await task.value == false)
+    }
+
     @Test func aResolveIsSingleUse() async {
         let harness = ReviewHarness()
         let task = await harness.begin()

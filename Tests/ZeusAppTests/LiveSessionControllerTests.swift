@@ -619,4 +619,70 @@ struct LiveSessionControllerTests {
         #expect(blank.transport.sentTexts.isEmpty)
         #expect(blank.controller.strip.phase == .listening)
     }
+
+    // MARK: Re-review: a dead socket never goes back to Listening
+
+    @Test func aDroppedSocketStaysOnTheErrorInsteadOfReturningToListeningOnADeadTransport() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.transport.onClosed?()
+        #expect(rig.controller.strip.phase == .error)
+        rig.clock.advance(byMs: 60_000)
+        #expect(rig.controller.strip.phase == .error, "the error timer must not say Listening to a socket that is gone")
+        rig.controller.submitText("rename the file")
+        #expect(rig.controller.strip.phase != .preparing, "typed text must not stick on Thinking with nothing to answer it")
+        rig.controller.retry()
+        await rig.settle()
+        #expect(rig.controller.strip.phase == .listening, "Retry still reconnects")
+    }
+
+    @Test func aFailedStepStillReturnsToListeningOnALiveTransport() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.runEnded(.failed)
+        #expect(rig.controller.strip.phase == .error)
+        rig.clock.advance(byMs: 60_000)
+        #expect(rig.controller.strip.phase == .listening, "the connection is fine, so the error timer returns to Listening")
+    }
+
+    // MARK: Re-review: what the session said does not outlive it
+
+    @Test func endingASessionClearsTheExchangesAndTheRequestRetryWouldResend() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.submitText("rename the file")
+        #expect(rig.controller.strip.exchanges == ["rename the file"])
+        rig.controller.stop(source: .stopButton)
+        #expect(rig.controller.strip.exchanges.isEmpty, "the hover list must not carry the last session's words")
+        rig.transport.openResult = false
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.transport.openResult = true
+        rig.controller.retry()
+        await rig.settle()
+        #expect(rig.transport.sentTexts == ["rename the file"], "Retry in a new session never resends the old one's request")
+    }
+
+    // MARK: Re-review: the microphone, not the session, owns the talk key
+
+    @Test func theMicrophoneIsOpenOnlyInAVoiceSessionThatHasConnected() async {
+        let voice = LiveRig()
+        #expect(voice.controller.microphoneOpen == false)
+        voice.controller.start(source: .shortcut)
+        await voice.settle()
+        #expect(voice.controller.microphoneOpen, "a voice session has the microphone open")
+        voice.controller.stop(source: .stopButton)
+        #expect(voice.controller.microphoneOpen == false)
+
+        var text = LiveSettingsValues()
+        text.startIn = .text
+        let typed = LiveRig(settings: text)
+        typed.controller.start(source: .shortcut)
+        await typed.settle()
+        #expect(typed.controller.isActive)
+        #expect(typed.controller.microphoneOpen == false, "a text session has no microphone, so it must not swallow the talk key")
+    }
 }

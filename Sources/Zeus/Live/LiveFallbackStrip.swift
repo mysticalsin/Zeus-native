@@ -16,6 +16,8 @@ final class LiveFallbackStrip {
     private let baseActions: LiveStripActions
     private var window: LiveFallbackStripWindow?
     private var expanded = false
+    private(set) var frontCount = 0
+    private(set) var placeCount = 0
 
     static let collapsedHeight: CGFloat = LiveStripLayout.collapsedHeight + 12
     static let expandedHeight: CGFloat = LiveStripLayout.expandedHeight + 12
@@ -32,6 +34,7 @@ final class LiveFallbackStrip {
             let window = window ?? makeWindow()
             if !window.isVisible { place(window) }
             window.orderFrontRegardless()
+            frontCount += 1
         } else if let window, window.isVisible {
             expanded = false
             window.orderOut(nil)
@@ -39,6 +42,7 @@ final class LiveFallbackStrip {
     }
 
     private func place(_ window: LiveFallbackStripWindow) {
+        placeCount += 1
         let screen = NSScreen.main ?? NSScreen.screens.first
         guard let frame = screen?.visibleFrame else { return }
         let height = expanded ? Self.expandedHeight : Self.collapsedHeight

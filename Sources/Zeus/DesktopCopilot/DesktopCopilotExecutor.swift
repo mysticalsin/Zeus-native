@@ -129,6 +129,8 @@ final class DesktopCopilotExecutor {
         }
     }
 
+    func removeHostDecorator(_ decorator: any DesktopHostDecorating) {}
+
     /// Whether `candidate` is anywhere in the host chain.
     func hostChainContains(_ candidate: any DesktopHost) -> Bool {
         var link: any DesktopHost = host

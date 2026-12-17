@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import ZeusCore
+@testable import Zeus
 
 /// Source lint for Zeus Live: no shadows, and every button has the pointer cursor and a hover state.
 @Suite("Live lint")
@@ -138,5 +140,38 @@ struct LiveLintTests {
         #expect(text.contains("shortcutSummary"), "the card shows the key that was actually registered")
         #expect(!text.contains("shortcutTitle"))
         #expect(text.contains("binding(\\.wakeStartsLive)") && text.contains("binding(\\.notchClickStartsLive)"))
+    }
+
+    // MARK: Re-review
+
+    @Test func neitherToolPathSendsAScreenshotWhenLiveStreamIsOff() throws {
+        for name in ["GeminiLiveSession", "OpenAILiveSession"] {
+            let text = try Self.source("Sources/Zeus/Voice/\(name).swift")
+            #expect(text.contains("LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: "), "\(name) must filter the tool screenshot")
+            #expect(!text.contains("inlineJPEG: result.freshJPEG"), "\(name) passes the raw screenshot to the tool response")
+            #expect(!text.contains("jpeg: result.freshJPEG"), "\(name) passes the raw screenshot to the tool output")
+        }
+    }
+
+    @Test func noToolOutputIsBuiltWithAnImageWhenTheFilterSaysNone() {
+        let jpeg = Data(repeating: 0xAB, count: 64)
+        let none = LiveToolImagePolicy.image(jpeg, streamsScreen: false)
+        let gemini = GeminiLiveProtocol.toolResponseJSON(id: "c1", name: "desktop", output: "Done", inlineJPEG: none)
+        #expect(!gemini.contains("inlineData") && !gemini.contains(jpeg.base64EncodedString()))
+        let openAI = OpenAILiveProtocol.toolOutputWithImageEvents(callID: "c1", output: "Done", jpeg: none, label: "updated screen", itemID: "i1")
+        #expect(openAI.count == 2, "the output and the response request only: \(openAI.count) events")
+        #expect(openAI.allSatisfy { !$0.contains("image") && !$0.contains(jpeg.base64EncodedString()) })
+    }
+
+    @Test func theTalkKeyIsSwallowedOnlyWhileTheMicrophoneIsOpen() throws {
+        let delegate = try Self.source("Sources/Zeus/App/AppDelegate.swift")
+        #expect(delegate.contains("LiveSessionHub.shared.controller.microphoneOpen"))
+        #expect(!delegate.contains("if LiveSessionHub.shared.controller.isActive { return false }"),
+                "a text-mode session has no microphone, so it must not eat the talk key")
+    }
+
+    @Test func theHubTakesTheTalkChordWithoutItselfAmongTheHolders() throws {
+        let hub = try Self.source("Sources/Zeus/Live/LiveSessionHub.swift")
+        #expect(hub.contains("excludingLive: true"), "the chord Live must stay off is computed without Live among the holders")
     }
 }

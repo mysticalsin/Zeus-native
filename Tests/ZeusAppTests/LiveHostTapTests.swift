@@ -217,6 +217,29 @@ extension DesktopCopilotAppTests {
             #expect(executor.host === desk)
         }
 
+        @Test func removingATapRestoresWhatItWrapsNowNotWhatItWrappedAtInstall() throws {
+            let executor = DesktopCopilotExecutor.shared
+            let desk = SyntheticDesktop()
+            let replacement = SyntheticDesktop()
+            let sink = RecordingCursorSink()
+            let prior = executor.host
+            executor.testingInstallHost(desk)
+            defer { executor.testingInstallHost(prior) }
+            var tap: LiveHostTap?
+            _ = executor.installHostDecorator { inner in
+                let made = LiveHostTap(inner: inner, cursor: sink, speed: { .standard }, reduceMotion: { false },
+                                       screenHeight: { 900 }, caretRect: { nil })
+                tap = made
+                return made
+            }
+            let installed = try #require(tap)
+            // Something below the tap was changed after it was installed.
+            installed.wrappedHost = replacement
+            executor.removeHostDecorator(installed)
+            #expect(executor.host === replacement, "the host captured at install is stale: the tap's own wrapped host is the truth")
+            #expect(!executor.hostChainContains(installed))
+        }
+
         @Test func theKillFlagStopsARealExecutorRunMidStream() async throws {
             let desk = SyntheticDesktop()
             let sink = RecordingCursorSink()

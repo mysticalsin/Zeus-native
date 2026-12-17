@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import ZeusCore
@@ -90,8 +91,6 @@ struct LiveSupportTests {
         values.startIn = .text
         values.earconsOn = false
         values.earconVolumePercent = 80
-        values.reviewMode = .everything
-        values.speculation = false
         values.liveStream = false
         values.ambientOffers = true
         values.answerCardStyle = AnswerCardStyle.preset(.highContrast)
@@ -272,5 +271,42 @@ struct LiveSupportTests {
         LiveSettingsStore.save(values, to: defaults)
         let back = LiveSettingsStore.load(from: defaults)
         #expect(back.wakeStartsLive && back.notchClickStartsLive)
+    }
+
+    // MARK: Re-review: unsupported settings load as the supported values
+
+    @Test func aSavedEverythingReviewAndSpeculationLoadAsTheSupportedValues() throws {
+        let suite = NSTemporaryDirectory() + "zeus.live.settings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var values = LiveSettingsValues()
+        values.reviewMode = .everything
+        values.speculation = true
+        LiveSettingsStore.save(values, to: defaults)
+        let back = LiveSettingsStore.load(from: defaults)
+        #expect(back.reviewMode == .sensitive, "nothing reads Everything yet, so it must not load as if it were on")
+        #expect(back.speculation == false, "nothing reads Speculation yet, so it must not load as if it were on")
+    }
+
+    // MARK: Re-review: no screenshot leaves with Live stream off
+
+    @Test func aToolResultScreenshotIsDroppedWhenLiveStreamIsOff() {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        #expect(LiveToolImagePolicy.image(jpeg, streamsScreen: false) == nil)
+        #expect(LiveToolImagePolicy.image(jpeg, streamsScreen: true) == jpeg)
+        #expect(LiveToolImagePolicy.image(nil, streamsScreen: true) == nil)
+        #expect(LiveToolImagePolicy.image(Data(), streamsScreen: true) == nil, "an empty image is no image")
+    }
+
+    // MARK: Re-review: the fallback strip sits below an open notch panel
+
+    @Test func theFallbackStripHangsFromTheTopAndDropsBelowAnOpenNotchPanel() {
+        let screen = CGRect(x: 0, y: 40, width: 1440, height: 860)
+        let closed = LiveStripPlacement.frame(visibleFrame: screen, width: 320, height: 46, topInset: 0)
+        #expect(closed.maxY == screen.maxY - 8)
+        #expect(closed.midX == screen.midX)
+        let open = LiveStripPlacement.frame(visibleFrame: screen, width: 320, height: 46, topInset: 180)
+        #expect(open.maxY == screen.maxY - 8 - 180, "below the open panel, not on top of its header")
+        #expect(open.midX == closed.midX)
     }
 }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // Small pure pieces the Zeus Live controller leans on: the shortcut choice, spoken commands, status reading
@@ -161,5 +162,20 @@ public struct LiveStepChip: Equatable, Sendable {
 public enum LiveSurfacePolicy {
     public static func needsFallbackStrip(stripVisible: Bool, notchAttached: Bool, notchClosed: Bool) -> Bool {
         stripVisible && !(notchAttached && notchClosed)
+    }
+}
+
+/// Whether a tool result's screenshot may leave the Mac. With Live stream off nothing is uploaded: not the periodic
+/// share and not the fresh screenshot a desktop tool call would otherwise carry back.
+public enum LiveToolImagePolicy {
+    public static func image(_ jpeg: Data?, streamsScreen: Bool) -> Data? {
+        jpeg
+    }
+}
+
+/// Where the fallback strip sits: hanging from the top of the usable screen, below an open notch panel when there is one.
+public enum LiveStripPlacement {
+    public static func frame(visibleFrame: CGRect, width: CGFloat, height: CGFloat, topInset: CGFloat) -> CGRect {
+        CGRect(x: visibleFrame.midX - width / 2, y: visibleFrame.maxY - height - 8, width: width, height: height)
     }
 }

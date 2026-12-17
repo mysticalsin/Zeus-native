@@ -452,7 +452,7 @@
       "id": "native-LiveSessionHubTests",
       "kind": "native-fixture",
       "tier": "native-integration",
-      "suite": "LiveSessionHubTests",
+      "suite": "DesktopCopilotAppTests/LiveSessionHubTests",
       "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
       "scope": "Actual LiveSessionHub with the real controller and voice transport over a fake backend, an ephemeral settings store and a recording fallback surface: Live stream off reaches the backend as no mic and no screen, the wake and notch-click opt-ins, the fallback strip for a session with no notch, observers by token, and the registered key shown by the card, the menu and the other holders. No socket, microphone, screen or window."
     },
