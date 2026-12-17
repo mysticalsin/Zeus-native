@@ -84,14 +84,16 @@ struct DesktopFrameStoreTests {
     @MainActor
     @Test func aReadFrameIsAnOwnedCopyWithTheDeliveredPixels() async throws {
         let store = DesktopFrameStore()
-        store.beginSession(displayBounds: bounds, nowMs: DesktopFrameStream.nowMs())
-        store.publish(buffer: buffer(width: 48, height: 24, gray: 200), dirtyRects: [], nowMs: DesktopFrameStream.nowMs())
-        let frame = try #require(await store.latestFrame(maxAgeMs: 250, nowMs: DesktopFrameStream.nowMs()))
+        // One fixed instant: the first copy can be slow on a busy machine, and the frame must not age meanwhile.
+        let now = DesktopFrameStream.nowMs()
+        store.beginSession(displayBounds: bounds, nowMs: now)
+        store.publish(buffer: buffer(width: 48, height: 24, gray: 200), dirtyRects: [], nowMs: now)
+        let frame = try #require(await store.latestFrame(maxAgeMs: 250, nowMs: now))
         #expect(frame.image.width == 48 && frame.image.height == 24)
         #expect(frame.dirtyRects == [DesktopRect(x: 0, y: 0, width: 48, height: 24)], "no rectangles means the whole frame")
         let plane = try #require(DesktopCopilotExecutor.pixelPlane(of: frame.image, crop: nil))
         #expect(plane.rgba[0] == 200)
-        let again = try #require(await store.latestFrame(maxAgeMs: 250, nowMs: DesktopFrameStream.nowMs()))
+        let again = try #require(await store.latestFrame(maxAgeMs: 250, nowMs: now))
         #expect(again.image === frame.image, "the same frame is copied once")
     }
 
