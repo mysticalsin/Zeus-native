@@ -217,7 +217,7 @@ struct WorldHubLifecycleTests {
 
 // MARK: - Scanner through the fake source
 
-private final class Counter: @unchecked Sendable {
+private final class ScanCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
     var count: Int { lock.withLock { value } }
@@ -240,7 +240,7 @@ private final class ScannerRig: @unchecked Sendable {
     let backend = FakeAXBackend()
     let hub: AXObserverHub
     let front = PIDBox(10)
-    let walks = Counter()
+    let walks = ScanCounter()
     let trusted = PIDBox(1)
     let clock = SyntheticClockBox(startMs: 1_000)
     let scanner: DesktopAXScanner
@@ -341,7 +341,7 @@ struct DesktopAXScannerFakeSourceTests {
 
     @Test func registrationNeverStallsTheTurnEvenWhenTheFrontAppHangs() async {
         let rig = ScannerRig()
-        let released = Counter()
+        let released = ScanCounter()
         let gate = DispatchSemaphore(value: 0)
         rig.backend.gate = { gate.wait() }
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) {

@@ -154,7 +154,7 @@ public enum WorldSerializer {
     private static func elementLine(_ element: WorldElement, bounds: DesktopRect, nameLimit: Int) -> String {
         let name = DesktopControlNameFilter.clean(element.name)
         let nameText = name.isEmpty ? "#" : "\"\(clipped(name, to: nameLimit))\""
-        "\(element.ref) \(abbreviation(for: element.role)) \(nameText) \(position(element, bounds: bounds))"
+        return "\(element.ref) \(abbreviation(for: element.role)) \(nameText) \(position(element, bounds: bounds))"
     }
 
     /// Centre on the 0...1000 scale `DesktopControlMap` uses, so a pick maps straight to a click.
