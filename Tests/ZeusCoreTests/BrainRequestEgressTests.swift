@@ -91,4 +91,21 @@ struct BrainRequestEgressTests {
         #expect(!record.detail.contains("4111"))
         #expect(VoiceLogRecord.contentDescription("pin 4821", includeContent: true).contains("4821") == false)
     }
+
+    @Test func theScrubbersLuhnCheckAgreesWithTheWikiScanner() {
+        var seed: UInt64 = 7
+        for length in [2, 13, 14, 15, 16, 19] {
+            for _ in 0..<200 {
+                var digits = ""
+                for _ in 0..<length {
+                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                    digits += String((seed >> 33) % 10)
+                }
+                #expect(SecretPatterns.isLuhnValid(digits) == SensitiveInfoScanner.isLuhnValid(digits), "disagree on \(digits)")
+            }
+        }
+        for text in ["", "1", "12a4", "4111 1111", "4111111111111111"] {
+            #expect(SecretPatterns.isLuhnValid(text) == SensitiveInfoScanner.isLuhnValid(text))
+        }
+    }
 }

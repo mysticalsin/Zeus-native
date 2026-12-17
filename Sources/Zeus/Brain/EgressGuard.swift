@@ -13,13 +13,13 @@ enum EgressGuard {
 }
 
 extension EgressGuard {
-    /// HOOK for the Desktop Copilot tool loop. `DesktopCopilotAgent.sendChatCompletion` posts chat messages (tool
-    /// results, screen text, memory) straight to a model gateway, not through a `BrainProvider`, and that file belongs
-    /// to other lanes. Its owner should pass `messages` through this call before building the HTTP body.
+    /// The Desktop Copilot tool loop posts chat messages (tool results, screen text, memory) straight to a model
+    /// gateway, not through a `BrainProvider`; `DesktopCopilotAgent.sendChatCompletion` passes them through here
+    /// before it builds the HTTP body. A message that cannot be scrubbed is replaced, never sent as it was.
     static func cleanChatMessages(_ messages: [[String: Any]], engine: String) -> [[String: Any]] {
-        let (value, hidden) = EgressScrubber.scrubJSON(messages)
+        let (cleaned, hidden) = EgressScrubber.scrubChatMessages(messages)
         EgressLedger.shared.record(hidden: hidden)
         if hidden > 0 { VoiceLog.log("egress", "engine=\(engine) hidden=\(hidden)") }
-        return value as? [[String: Any]] ?? messages
+        return cleaned
     }
 }

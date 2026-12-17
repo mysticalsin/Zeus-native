@@ -1,8 +1,8 @@
 import Foundation
 
 // Translated from OpenUltron (Apache 2.0) server/ultron_safety.py and security/credential_stripper.py,
-// and modified for Zeus: Swift, more provider key formats, a Luhn check shared with SensitiveInfoScanner,
-// issuer-prefix gating for card numbers, and span merging so every secret counts once.
+// and modified for Zeus: Swift, more provider key formats, a Luhn check, issuer-prefix gating for card numbers,
+// and span merging so every secret counts once.
 
 /// What kind of secret a span is. Never carries the value.
 public enum SecretKind: String, Sendable, CaseIterable {
@@ -18,6 +18,18 @@ public struct SecretSpan: Equatable, Sendable {
 /// The shapes of things that must never leave the Mac: provider keys and tokens, labelled passwords and PINs,
 /// one-time codes next to the words that name them, and Luhn-valid card numbers.
 public enum SecretPatterns {
+    // MARK: Shared with DiagnosticsRedactor (one source, so the two cannot drift)
+
+    /// A name that marks the value after `:` or `=` as a secret. It may carry an identifier prefix (DUST_API_KEY,
+    /// GITLAB_TOKEN, AWS_SECRET_ACCESS_KEY); the prefix is capped so a long run of word characters stays cheap.
+    /// Use it case-insensitively.
+    public static let assignmentKeyName = #"[A-Za-z0-9_]{0,40}?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret[_-]?access[_-]?key|secret[_-]?key|secret|private[_-]?key|credentials?|password|passwd|authorization|license[_-]?key|licence)"#
+
+    /// A run of 32 or more hex digits: an MD5 or SHA digest used as a key, a session id, a webhook secret.
+    public static let longHex = #"\b[A-Fa-f0-9]{32,}\b"#
+
+    // MARK: Rules
+
     private struct Rule: @unchecked Sendable {
         let kind: SecretKind
         let regex: NSRegularExpression
@@ -39,43 +51,141 @@ public enum SecretPatterns {
     // Marker texts a second pass must not treat as a value.
     private static let notAMarker = #"(?!\[hidden secret\]|\[redacted\])"#
 
-    private static let labels = #"(?:password|passcode|passwd|pwd|passphrase|(?:client[ _-]?)?secret|api[ _-]?key|apikey|(?:access|auth|refresh)[ _-]?token|private[ _-]?key)"#
-    private static let otpWords = #"(?:otp|one[- ]time[ -](?:code|password|passcode|pin)|verification[ -]code|security[ -]code|login[ -]code|sign[- ]?in[ -]code|auth(?:entication)?[ -]code|confirmation[ -]code|2fa[ -]code|mfa[ -]code|authenticator[ -]code|passcode)"#
-    private static let otpDigits = #"(\d(?:[ -]?\d){3,7})"#
-    private static let value = #""[^"\n]{1,200}"|'[^'\n]{1,200}'"#
+    private static let labels = #"(?:password|passcode|passwd|pwd|passphrase|mot[ ]de[ ]passe|contrase[ñn]a|passwort|kennwort|(?:client[ _-]?)?secret|api[ _-]?key|apikey|(?:access|auth|refresh)[ _-]?token|private[ _-]?key)"#
+    private static let otpWords = #"(?:otp|one[- ]time[ -](?:code|password|passcode|pin)|verification[ -]code|security[ -]code|login[ -]code|sign[- ]?in[ -]code|auth(?:entication)?[ -]code|confirmation[ -]code|2fa[ -]code|mfa[ -]code|authenticator[ -]code|passcode|code[ ]de[ ](?:v[ée]rification|s[ée]curit[ée]|confirmation|connexion)|c[óo]digo[ ]de[ ](?:verificaci[óo]n|seguridad|confirmaci[óo]n)|best[äa]tigungscode|sicherheitscode|verifizierungscode|einmalpasswort)"#
+    /// Digits of a one-time code: 4 to 8 together, or the common 3-3 and 2-2-2 groupings, or 4-4 with a space.
+    /// A dash never joins an 8-digit run, so a date (2026-12-17) or a phone number is not a code.
+    private static let otpDigits = #"(\d{4}[ ]\d{4}|\d{3}[ -]\d{3}|\d{2}[ -]\d{2}[ -]\d{2}|\d{4,8})"#
+    private static let otpEnd = #"(?!\d|[-/.:]\d)"#
+    /// The window between the naming words and the digits: no digit, no sentence end, and never a hidden-secret marker.
+    private static let otpGap = #"[^\d\n.!?;\[\]]{0,30}?"#
+    /// Words before "code" that make "code is 5145" a postal, area or error code, not a one-time code.
+    private static let notACodeOwner = #"(?<!(?:zip|postal|post|area|country|promo|promotion|discount|coupon|error|status|exit|return|response|source|dial|bar|qr|html|http|color|colour|tracking|invoice|order|product|item)[ \t\-])"#
 
-    private static let rules: [Rule] = [
+    private static let quoted = #"(["'])(?!\[hidden secret\]|\[redacted\])((?:(?!\1)[^\\\n]|\\.){1,200})\1"#
+    private static let unquoted = #"([^\s"',;&})\]]+)"#
+    private static let assignSeparator = #"["']?[ \t]*[:=][ \t]*(?:(?:Bearer|Basic)[ \t]+)?"#
+
+    /// Quoted and unquoted forms of "name = value" for one kind of name. A quoted value is hidden inside its quotes,
+    /// so `{"password":"x"}` stays valid JSON. An unquoted value must look like a secret, not like code.
+    private static func assignmentRules(name: String) -> [Rule] {
+        [
+            rule(.labelledSecret, name + assignSeparator + quoted, group: 2, insensitive: true),
+            rule(.labelledSecret, name + assignSeparator + notAMarker + unquoted, group: 1, insensitive: true, accepts: looksLikeSecretValue),
+        ]
+    }
+
+    private static let providerRules: [Rule] = [
         // Provider keys and tokens, in each provider's documented format.
         rule(.apiKey, #"\bsk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}"#),
         rule(.apiKey, #"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"#),
         rule(.apiKey, #"\bAIza[0-9A-Za-z_\-]{35}"#),
         rule(.apiKey, #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#),
+        rule(.apiKey, #"\bgsk_[A-Za-z0-9]{20,}"#),
+        rule(.apiKey, #"\bxai-[A-Za-z0-9]{20,}"#),
         rule(.token, #"\bgh[pousr]_[A-Za-z0-9]{30,}"#),
         rule(.token, #"\bgithub_pat_[A-Za-z0-9_]{22,}"#),
+        rule(.token, #"\bglpat-[A-Za-z0-9_\-]{20,}"#),
         rule(.token, #"\bxox[abeprs]-[A-Za-z0-9\-]{10,}"#),
+        rule(.token, #"\bxapp-[A-Za-z0-9\-]{10,}"#),
         rule(.token, #"\bhf_[A-Za-z0-9]{30,}"#),
+        rule(.token, #"\bya29\.[A-Za-z0-9_\-]{20,}"#),
+        rule(.token, #"\bGOCSPX-[A-Za-z0-9_\-]{20,}"#),
+        rule(.token, #"\bwhsec_[A-Za-z0-9]{16,}"#),
         rule(.token, #"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{4,}"#),
         rule(.token, #"\bbearer[ \t]+([A-Za-z0-9._~+/=\-]{20,})"#, group: 1, insensitive: true),
+        // user:password@host in a URL: only the password goes, so the host stays readable.
+        rule(.token, #"\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@"'\[\]]+:([^\s/@"'\[\]]{1,100})@"#, group: 1),
+        // A long hex string is a credential; a 40-digit one is far more often a git commit, and needs a digit and a letter.
+        rule(.token, longHex, accepts: isHexCredential),
         rule(.privateKey, #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)"#),
-        // Labelled values: "password: x", "api key = x", and "the password is x2" (a value with a digit).
-        rule(.labelledSecret, #"\b"# + labels + #"\b["']?[ \t]*[:=][ \t]*"# + notAMarker + "(" + value + #"|[^\s"',;]+)"#, group: 1, insensitive: true),
-        rule(.labelledSecret, #"\b"# + labels + #"\b[ \t]+is[ \t]+"# + notAMarker + "(" + value + #"|[^\s"',;]*\d[^\s"',;]*)"#, group: 1, insensitive: true),
-        rule(.labelledSecret, #"\b(?:pin|cvv2?|cvc2?)\b[ \t]*(?:[:=]|is)?[ \t]*(\d{3,8})\b"#, group: 1, insensitive: true),
-        // One-time codes: the digits after the naming words, or before them ("482913 is your security code").
-        rule(.oneTimeCode, #"\b"# + otpWords + #"\b[^\d\n]{0,30}?(?<!\d)"# + otpDigits + #"(?!\d|[-/.:]\d)"#, group: 1, insensitive: true),
-        rule(.oneTimeCode, #"(?<![\d.])"# + otpDigits + #"(?!\d|[-/.:]\d)(?=[ \t]+(?:(?:is|was)[ \t]+)?(?:(?:your|the|my)[ \t]+)?"# + otpWords + #"\b)"#, group: 1, insensitive: true),
-        // Card numbers: whole candidates only (contiguous, grouped 4-4-4-4, or 4-6-5), a known issuer prefix, then Luhn.
-        rule(.cardNumber, #"(?<!\d)(?:\d{13,19}|\d{4}(?:[ \-]\d{4}){2,3}(?:[ \-]\d{1,3})?|\d{4}[ \-]\d{6}[ \-]\d{5})(?!\d)"#, accepts: isCardNumber),
+        rule(.privateKey, #"-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|\z)"#),
     ]
 
-    /// 13 to 19 digits, an issuer-style first digit (so a millisecond timestamp is not a card), and a valid Luhn sum.
+    // Names with an identifier prefix (OPENAI_API_KEY=, DB_PASSWORD=, bare token=) and the human labels (in four languages).
+    private static let nameRules: [Rule] =
+        assignmentRules(name: #"(?<![A-Za-z0-9_])"# + assignmentKeyName)
+        + assignmentRules(name: #"\b"# + labels + #"\b"#)
+
+    private static let contextRules: [Rule] = [
+        // "the password is x2" (a value with a digit), in English, French, Spanish and German.
+        rule(.labelledSecret, #"\b"# + labels + #"\b[ \t]+(?:is|est|es|ist)[ \t]+"# + notAMarker + #"([^\s"',;]*\d[^\s"',;]*)"#, group: 1, insensitive: true),
+        rule(.labelledSecret, #"\b"# + labels + #"\b[ \t]+(?:is|est|es|ist)[ \t]+"# + quoted, group: 2, insensitive: true),
+        rule(.labelledSecret, #"\b(?:pin|cvv2?|cvc2?)\b[ \t]*(?:[:=]|is)?[ \t]*(\d{3,8})\b"#, group: 1, insensitive: true),
+        // One-time codes: the digits after the naming words, or before them ("482913 is your security code").
+        rule(.oneTimeCode, #"\b"# + otpWords + #"\b"# + otpGap + #"(?<!\d)"# + otpDigits + otpEnd, group: 1, insensitive: true),
+        rule(.oneTimeCode, #"(?<![\d.])"# + otpDigits + otpEnd + #"(?=[ \t]+(?:(?:is|was)[ \t]+)?(?:(?:your|the|my)[ \t]+)?"# + otpWords + #"\b)"#, group: 1, insensitive: true),
+        // "your code is 482913" / "le code est 482913", unless the code is a postal, area or error code.
+        rule(.oneTimeCode, notACodeOwner + #"\bcode[ \t]+(?:is|was|est|es|ist)[ \t]+(\d{4,8})"# + otpEnd, group: 1, insensitive: true),
+        // Card numbers: whole candidates only (contiguous, 4-4-4-4, 4-6-5, 4-6-4 or 4-5-6), a known issuer prefix, then Luhn.
+        rule(.cardNumber, #"(?<!\d)(?:\d{13,19}|\d{4}(?:[ \-]\d{4}){2,3}(?:[ \-]\d{1,3})?|\d{4}[ \-]\d{6}[ \-]\d{5}|\d{4}[ \-]\d{6}[ \-]\d{4}|\d{4}[ \-]\d{5}[ \-]\d{6})(?!\d)"#, accepts: isCardNumber),
+    ]
+
+    private static let rules: [Rule] = providerRules + nameRules + contextRules
+
+    /// Whether an unquoted value after a secret-looking name is itself shaped like a secret. Code that reads or builds
+    /// a value (`password = request.password`, `apiKey = Keychain.get(`, `token: Token?`) is not.
+    static func looksLikeSecretValue(_ value: String) -> Bool {
+        guard value.count >= 3 else { return false }
+        if let first = value.first, "$@{<[%\\".contains(first) { return false }
+        if value.contains(where: { "()[]{}<>".contains($0) }) { return false }
+        if value.range(of: #"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+[?!]?$"#, options: .regularExpression) != nil { return false }
+        let hasDigit = value.unicodeScalars.contains { (48...57).contains($0.value) }
+        // A bare word with a Swift or sentence-ending "?" or "!" is a type or prose.
+        if !hasDigit, value.range(of: #"^[A-Za-z_][A-Za-z0-9_]*[?!]$"#, options: .regularExpression) != nil { return false }
+        let hasSymbol = value.contains { "!@#$%^&*~+=/\\|".contains($0) }
+        return hasDigit || hasSymbol
+    }
+
+    /// Hex of 32+ digits is a credential unless it is exactly 40 digits (a git commit) or has no letter or no digit.
+    static func isHexCredential(_ value: String) -> Bool {
+        guard value.count != 40 else { return false }
+        let hasDigit = value.unicodeScalars.contains { (48...57).contains($0.value) }
+        let hasLetter = value.unicodeScalars.contains { !(48...57).contains($0.value) }
+        return hasDigit && hasLetter
+    }
+
+    /// 13 to 19 digits, an issuer-style prefix (so a millisecond timestamp is not a card), and a valid Luhn sum.
+    /// Visa, Mastercard, Amex, Diners, Discover, JCB, UnionPay (3-6), Mastercard 2-series, RuPay (81, 82), Troy (9792)
+    /// and UATP (1, 15 digits).
     static func isCardNumber(_ candidate: String) -> Bool {
         let digits = String(String.UnicodeScalarView(candidate.unicodeScalars.filter { (48...57).contains($0.value) }))
-        guard (13...19).contains(digits.count), let first = digits.first, "3456".contains(first) || digits.hasPrefix("2") else { return false }
-        if digits.hasPrefix("2") {
+        guard (13...19).contains(digits.count), let first = digits.first else { return false }
+        switch first {
+        case "3", "4", "5", "6":
+            break
+        case "2":
             guard let prefix = Int(digits.prefix(4)), (2221...2720).contains(prefix) else { return false }
+        case "1":
+            guard digits.count == 15 else { return false }
+        case "8":
+            guard digits.hasPrefix("81") || digits.hasPrefix("82"), digits.count >= 16 else { return false }
+        case "9":
+            guard digits.hasPrefix("9792"), digits.count >= 16 else { return false }
+        default:
+            return false
         }
-        return SensitiveInfoScanner.isLuhnValid(digits)
+        return isLuhnValid(digits)
+    }
+
+    /// Luhn checksum over a string of ASCII digits. It gives the same answer as `SensitiveInfoScanner.isLuhnValid`
+    /// (a test holds the two together) and lives here so this file, and the live voice protocols that use it,
+    /// build without the wiki scanner.
+    static func isLuhnValid(_ digits: String) -> Bool {
+        let values = digits.unicodeScalars.compactMap { scalar -> Int? in
+            (48...57).contains(scalar.value) ? Int(scalar.value) - 48 : nil
+        }
+        guard values.count == digits.unicodeScalars.count, values.count >= 2 else { return false }
+        var sum = 0
+        for (position, digit) in values.reversed().enumerated() {
+            var value = digit
+            if position % 2 == 1 {
+                value *= 2
+                if value > 9 { value -= 9 }
+            }
+            sum += value
+        }
+        return sum % 10 == 0
     }
 
     /// Every secret in the text, sorted, with overlapping spans merged so each secret counts once.

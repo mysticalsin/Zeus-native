@@ -8,6 +8,9 @@ public enum EgressScrubber {
     /// The one replacement text. It matches none of the patterns, so scrubbing twice changes nothing more.
     public static let marker = "[hidden secret]"
 
+    /// What replaces a chat message that could not be scrubbed.
+    public static let withheld = "[message withheld: it could not be checked for secrets]"
+
     /// The text with every secret replaced by `marker`, and how many were hidden.
     public static func scrub(_ text: String) -> (text: String, hiddenCount: Int) {
         let spans = SecretPatterns.spans(in: text)
@@ -22,12 +25,25 @@ public enum EgressScrubber {
     /// The scrubbed text only, for callers that report nothing.
     public static func scrubbed(_ text: String) -> String { scrub(text).text }
 
+    /// Scrubs one outgoing text and notes the hidden count with the privacy ledger (a number, never a value).
+    /// For payload builders that have no request object, such as a live voice session's tool result.
+    public static func outbound(_ text: String) -> String {
+        let result = scrub(text)
+        if result.hiddenCount > 0 { EgressLedger.shared.record(hidden: result.hiddenCount) }
+        return result.text
+    }
+
+    /// `outbound` for an optional text.
+    public static func outbound(_ text: String?) -> String? { text.map { outbound($0) } }
+
     /// Scrubs every string inside a JSON-shaped value (chat messages, tool-call arguments, tool results).
-    /// Keys are kept, non-strings are unchanged, and inline `data:` payloads (images) are skipped.
+    /// Keys are kept and numbers, booleans and null are unchanged. A value of any other type is turned into
+    /// text and scrubbed, so nothing unknown passes through unchecked. Only a base64 `data:` payload (an inline
+    /// image) is skipped, and only when the whole string is that payload.
     public static func scrubJSON(_ value: Any) -> (value: Any, hiddenCount: Int) {
         switch value {
         case let text as String:
-            if text.hasPrefix("data:") { return (text, 0) }
+            if isBase64DataURL(text) { return (text, 0) }
             let result = scrub(text)
             return (result.text, result.hiddenCount)
         case let array as [Any]:
@@ -47,8 +63,34 @@ public enum EgressScrubber {
                 cleaned[key] = result.value
             }
             return (cleaned, hidden)
-        default:
+        case is NSNumber, is NSNull:
             return (value, 0)
+        default:
+            let result = scrub(String(describing: value))
+            return (result.text, result.hiddenCount)
+        }
+    }
+
+    /// Chat messages ready for a model gateway. A message that does not come back as a dictionary is replaced by a
+    /// placeholder: the scrubber fails closed, never open.
+    public static func scrubChatMessages(_ messages: [[String: Any]]) -> (messages: [[String: Any]], hiddenCount: Int) {
+        var hidden = 0
+        let cleaned = messages.map { message -> [String: Any] in
+            let result = scrubJSON(message)
+            hidden += result.hiddenCount
+            return (result.value as? [String: Any]) ?? ["role": "user", "content": withheld]
+        }
+        return (cleaned, hidden)
+    }
+
+    /// `data:<type>;base64,<payload>` and nothing else: the payload is not text, and scanning megabytes of it
+    /// would cost time for nothing. Anything after the payload, or a different shape, is scanned.
+    static func isBase64DataURL(_ text: String) -> Bool {
+        guard text.hasPrefix("data:"),
+              let header = text.range(of: #"^data:[\w/+.\-]+;base64,"#, options: .regularExpression) else { return false }
+        return text[header.upperBound...].utf8.allSatisfy { byte in
+            (65...90).contains(byte) || (97...122).contains(byte) || (48...57).contains(byte)
+                || byte == 43 || byte == 47 || byte == 61 || byte == 10 || byte == 13 || byte == 32
         }
     }
 }

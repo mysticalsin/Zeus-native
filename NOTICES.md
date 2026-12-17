@@ -941,11 +941,30 @@ SOFTWARE.
 ## OpenUltron: egress secret scrub (Apache License 2.0)
 
 Zeus's egress scrubber (`Sources/ZeusCore/Security/SecretPatterns.swift` and
-`Sources/ZeusCore/Security/EgressScrubber.swift`) is translated from OpenUltron,
-https://github.com/codeWithNitish01 (Ultron, "Open Ultron"), commit
-997ff412572217bbee62c4a698f50a8ea821abe8, Apache License 2.0. Copyright 2026 Nitish.
-OpenUltron is itself a derivative work based on OpenJarvis (https://github.com/open-jarvis/OpenJarvis),
-used under the Apache License 2.0, as OpenUltron's own NOTICE states.
+`Sources/ZeusCore/Security/EgressScrubber.swift`) is translated from OpenUltron ("Ultron (Open Ultron)"),
+https://github.com/codeWithNitish01/OpenUltron, commit 997ff412572217bbee62c4a698f50a8ea821abe8,
+licensed under the Apache License, Version 2.0. Its NOTICE file states:
+
+    Ultron (Open Ultron)
+    Copyright 2026 Nitish (https://github.com/codeWithNitish01)
+
+    This software is a derivative work based on OpenJarvis
+    (https://github.com/open-jarvis/OpenJarvis), used under the Apache License,
+    Version 2.0. The Apache License and the original copyright notices are retained
+    in the LICENSE file, as required.
+
+    OpenJarvis
+    Copyright The OpenJarvis Authors and contributors.
+    Developed at Hazy Research and the Scaling Intelligence Lab, Stanford University.
+    Authors: Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal,
+    Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart,
+    Caia Costello, Chuan Li, Christopher Re and Azalia Mirhoseini.
+    Paper: "OpenJarvis: Personal AI, On Personal Devices", arXiv:2605.17172.
+
+    Open Ultron is an independent project and is not affiliated with or endorsed
+    by the OpenJarvis authors or Stanford University.
+
+The LICENSE file of that commit ends with the notice "Copyright 2025 The OpenJarvis Authors".
 
 Translated into Swift 6 and modified: the credential patterns of `security/credential_stripper.py`
 (API keys, AWS, GitHub and Slack tokens, Bearer tokens) and the redaction rules of
@@ -959,6 +978,7 @@ Reimplemented from the idea, not translated: the untrusted-data envelope in
 `server/assistant_tools.py`.
 
 Not taken: OpenUltron's environment-variable secret list, its tool loop, telemetry, message senders and
-every other module.
+every other module, and the assets and models its NOTICE credits to others (the head scan, three.js and the
+WeSpeaker speaker model).
 
 The Apache License 2.0 text is reproduced in full above, under FluidAudio.

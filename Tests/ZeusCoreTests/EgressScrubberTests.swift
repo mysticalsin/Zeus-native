@@ -84,7 +84,7 @@ struct EgressScrubberTests {
 
     @Test func aLuhnPassingTimestampIsNotACard() {
         // 13 digits starting with 1, the shape of a millisecond timestamp.
-        #expect(SensitiveInfoScanner.isLuhnValid("1700000000004"))
+        #expect(SecretPatterns.isLuhnValid("1700000000004"))
         let r = EgressScrubber.scrub("t=1700000000004 and 1700000000000")
         #expect(r.hiddenCount == 0)
     }
@@ -294,7 +294,7 @@ struct EgressScrubberTests {
     private func card(prefix: String, length: Int) -> String {
         var digits = Array(prefix.compactMap(\.wholeNumberValue))
         while digits.count < length - 1 { digits.append((digits.count * 7 + 3) % 10) }
-        for check in 0...9 where SensitiveInfoScanner.isLuhnValid((digits + [check]).map(String.init).joined()) {
+        for check in 0...9 where SecretPatterns.isLuhnValid((digits + [check]).map(String.init).joined()) {
             return (digits + [check]).map(String.init).joined()
         }
         preconditionFailure("no Luhn digit")

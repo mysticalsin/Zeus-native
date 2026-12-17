@@ -1212,6 +1212,7 @@ final class DesktopCopilotAgent {
         maxTokens: Int? = nil,
         disableThinking: Bool = false
     ) async throws -> ChatCompletionTurn {
+        let messages = EgressGuard.cleanChatMessages(messages, engine: "desktop-copilot")
         var body: [String: Any] = [
             "model": endpoint.model,
             "messages": messages,
