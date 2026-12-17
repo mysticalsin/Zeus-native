@@ -78,6 +78,9 @@ extension DesktopCopilotAppTests {
                 restore()
                 defaults.removePersistentDomain(forName: suite)
             }
+            // Answer every review from the seam: a real review card would wait for a click that never comes.
+            DesktopActionReviewController.shared.approvalOverride = { _ in true }
+            defer { DesktopActionReviewController.shared.approvalOverride = nil }
             var outcomes: [LiveRunOutcome] = []
             let token = agent.addRunOutcomeObserver { outcomes.append($0) }
             defer { agent.removeRunOutcomeObserver(token) }
@@ -89,8 +92,6 @@ extension DesktopCopilotAppTests {
             #expect(outcomes == [.succeeded], "\(outcomes)")
 
             DesktopCopilotExecutor.shared.physicalPointerEnabledOverride = { false }
-            DesktopActionReviewController.shared.approvalOverride = { _ in true }
-            defer { DesktopActionReviewController.shared.approvalOverride = nil }
             _ = await agent.handleLiveToolCall(
                 callID: "live-outcome-click-\(UUID().uuidString)", name: "desktop",
                 argsJSON: #"{"steps":[{"action":"click","x":300,"y":400}]}"#, activeTranscript: "click it")
