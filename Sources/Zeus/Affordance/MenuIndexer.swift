@@ -17,6 +17,8 @@ struct MenuNodeAttributes: Equatable, Sendable {
 /// needs a fresh walk.
 protocol MenuItemHandle: Sendable {
     func readEnabled() -> Bool?
+    /// Title, enabled state, alternate flag and key equivalent, read from the live element.
+    func readState() -> MenuLiveState?
     func press() -> Bool
 }
 
@@ -191,6 +193,8 @@ struct AXMenuItemHandle: MenuItemHandle {
         return raw as? Bool
     }
 
+    func readState() -> MenuLiveState? { nil }
+
     func press() -> Bool {
         AXUIElementPerformAction(element.raw, kAXPressAction as CFString) == .success
     }
@@ -275,9 +279,17 @@ final class MenuIndexer: @unchecked Sendable {
     private var inFlight: [CacheKey: Task<MenuWalkOutcome?, Never>] = [:]
     private var activationObserver: NSObjectProtocol?
 
-    init(walker: @escaping Walker = MenuIndexer.walkWithAccessibility) {
+    init(walker: @escaping Walker = MenuIndexer.walkWithAccessibility, isSecureInputActive: @escaping @Sendable () -> Bool = { false }) {
         self.walker = walker
     }
+
+    static func isExcludedFromIndexing(bundleID: String) -> Bool { false }
+
+    func forget(pid: pid_t) {}
+
+    func menuDidChange(pid: pid_t) {}
+
+    func liveState(pid: pid_t, itemID: String) -> MenuLiveState? { handle(pid: pid, itemID: itemID)?.readState() }
 
     /// The real walk: the whole bar, off the caller's thread, with details and the Electron hint.
     static func walkWithAccessibility(pid: pid_t) -> MenuWalkOutcome? {
@@ -434,12 +446,12 @@ final class AXMenuBackend: AffordanceMenuBackend {
     private let indexer: MenuIndexer
     init(indexer: MenuIndexer = .shared) { self.indexer = indexer }
 
-    func isEnabled(pid: Int32, itemID: String?, path: [String]) -> Bool? {
-        if let itemID { return indexer.isEnabled(pid: pid, itemID: itemID) }
-        return indexer.liveHandle(pid: pid, path: path)?.readEnabled()
+    func liveState(pid: Int32, itemID: String?, path: [String]) async -> MenuLiveState? {
+        if let itemID { return indexer.liveState(pid: pid, itemID: itemID) }
+        return indexer.liveHandle(pid: pid, path: path)?.readState()
     }
 
-    func press(pid: Int32, itemID: String?, path: [String]) -> Bool {
+    func press(pid: Int32, itemID: String?, path: [String]) async -> Bool {
         if let itemID { return indexer.press(pid: pid, itemID: itemID) }
         return indexer.liveHandle(pid: pid, path: path)?.press() ?? false
     }

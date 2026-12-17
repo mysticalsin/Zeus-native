@@ -149,8 +149,9 @@ struct AffordanceRiskTests {
         #expect(AffordanceRiskPolicy.classifyFileOperation(.open(path: "/tmp/a")).requiresReview)
     }
 
-    @Test func urlsSkipReviewOnlyWhenWebAndEverythingElseIsReviewed() {
-        #expect(!AffordanceRiskPolicy.classifyURL("https://example.com/a").requiresReview)
+    @Test func urlsSkipReviewOnlyWhenWebAndReadFromTheScreenAndEverythingElseIsReviewed() {
+        #expect(!AffordanceRiskPolicy.classifyURL("https://example.com/a", source: .screenLink).requiresReview)
+        #expect(AffordanceRiskPolicy.classifyURL("https://example.com/a").requiresReview, "a model-written URL is reviewed")
         #expect(AffordanceRiskPolicy.classifyURL("mailto:a@example.com").requiresReview)
         #expect(AffordanceRiskPolicy.classifyURL("shortcuts://run-shortcut?name=x").requiresReview)
         #expect(AffordanceRiskPolicy.classifyURL("not a url").requiresReview)

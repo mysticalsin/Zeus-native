@@ -1,18 +1,13 @@
 import Foundation
 import ZeusCore
 
-/// The review card's answer, as far as the actuator is concerned. The confirmation lane produces `.approved`
-/// after the user presses Allow; nothing here can produce it.
-enum AffordanceApproval: Equatable, Sendable {
-    case none
-    case approved
-}
-
 enum AffordanceRefusal: Equatable, Sendable {
     case menuItemDisabled(path: [String])
     case needsAutomationPermission(bundleID: String)
     case secureInput
     case invalid(String)
+    case approvalRejected(AffordanceApprovalError)
+    case menuItemChanged(path: [String])
 }
 
 struct SkippedTier: Equatable, Sendable {
@@ -31,6 +26,8 @@ struct AffordanceDispatchResult: Equatable, Sendable {
         case needsFrame
         /// No tier could act.
         case unavailable
+        /// A tier sent the effect and cannot say whether it happened (a timeout or an error after sending).
+        case indeterminate(String)
     }
 
     let outcome: Outcome
@@ -44,28 +41,41 @@ struct AffordanceDispatchResult: Equatable, Sendable {
 /// The executor wiring lands after the input lane merges; until then only tests call it.
 @MainActor
 protocol AffordanceActuator: AnyObject {
-    func dispatch(plan: AffordancePlan, approval: AffordanceApproval) async -> AffordanceDispatchResult
+    func dispatch(plan: AffordancePlan, approval: AffordanceApprovalToken?) async -> AffordanceDispatchResult
 }
 
 extension AffordanceActuator {
     func dispatch(plan: AffordancePlan) async -> AffordanceDispatchResult {
-        await dispatch(plan: plan, approval: .none)
+        await dispatch(plan: plan, approval: nil)
     }
 }
 
 // MARK: Backends
 
+/// What a menu item says about itself right now, read from the live element.
+struct MenuLiveState: Equatable, Sendable {
+    var title: String
+    var enabled: Bool
+    /// A hidden alternate item that replaces the primary one while a modifier is held ("Delete Immediately").
+    var isAlternate: Bool
+    /// The key equivalent printed in the menu now, as a canonical chord.
+    var shortcut: String?
+}
+
 /// Reads and presses menu items. `itemID` is nil inside a lazy submenu, where the backend finds the item by path.
+/// Both calls are async because Accessibility calls block and must never run on the main actor.
 @MainActor
 protocol AffordanceMenuBackend: AnyObject {
-    /// The item's enabled state, read now. `nil` when it cannot be read.
-    func isEnabled(pid: Int32, itemID: String?, path: [String]) -> Bool?
-    func press(pid: Int32, itemID: String?, path: [String]) -> Bool
+    /// The item's title, enabled state, alternate flag and key equivalent, read now. `nil` when it cannot be read.
+    func liveState(pid: Int32, itemID: String?, path: [String]) async -> MenuLiveState?
+    func press(pid: Int32, itemID: String?, path: [String]) async -> Bool
 }
 
 /// Posts a key chord to the frontmost app (tier 7: a shortcut read from the menu).
 @MainActor
 protocol AffordanceKeyPoster: AnyObject {
+    /// The process that has keyboard focus now.
+    var frontmostPID: Int32? { get }
     func postChord(_ chord: String) throws
 }
 
@@ -139,9 +149,11 @@ struct AffordanceBackends {
 @MainActor
 final class LadderAffordanceActuator: AffordanceActuator {
     private let backends: AffordanceBackends
+    private let approvals: AffordanceApprovalAuthority
 
-    init(backends: AffordanceBackends) {
+    init(backends: AffordanceBackends, approvals: AffordanceApprovalAuthority) {
         self.backends = backends
+        self.approvals = approvals
     }
 
     private enum StepResult {
@@ -151,8 +163,8 @@ final class LadderAffordanceActuator: AffordanceActuator {
         case needsPermission(bundleID: String)
     }
 
-    func dispatch(plan: AffordancePlan, approval: AffordanceApproval) async -> AffordanceDispatchResult {
-        if plan.requiresReview, approval != .approved {
+    func dispatch(plan: AffordancePlan, approval: AffordanceApprovalToken?) async -> AffordanceDispatchResult {
+        if plan.requiresReview, approval == nil {
             return AffordanceDispatchResult(outcome: .needsReview, tier: nil, skipped: [])
         }
         var skipped: [SkippedTier] = []
@@ -220,11 +232,11 @@ final class LadderAffordanceActuator: AffordanceActuator {
             guard let menu = backends.menu, let pid = target.pid else { return .unavailable("no menu backend") }
             // Titles and enabled state were read at index time. The app may have changed them since, so read the
             // item again now. An item that cannot be read is not pressed blind.
-            guard let enabled = menu.isEnabled(pid: pid, itemID: itemID, path: path) else {
+            guard let live = await menu.liveState(pid: pid, itemID: itemID, path: path) else {
                 return .unavailable("the menu item could not be read")
             }
-            guard enabled else { return .refused(.menuItemDisabled(path: path)) }
-            return menu.press(pid: pid, itemID: itemID, path: path) ? .done : .unavailable("the menu item did not press")
+            guard live.enabled else { return .refused(.menuItemDisabled(path: path)) }
+            return await menu.press(pid: pid, itemID: itemID, path: path) ? .done : .unavailable("the menu item did not press")
 
         case .axAction(let elementID, let action, let value):
             guard let ax = backends.ax else { return .unavailable("no Accessibility backend") }

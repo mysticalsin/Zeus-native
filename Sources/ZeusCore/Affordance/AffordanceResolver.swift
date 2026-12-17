@@ -35,11 +35,19 @@ public struct AffordanceTarget: Equatable, Sendable {
 
 /// What the model (or a replayed program) wants done, with every way it knows to say it. The resolver turns
 /// this into an ordered plan; fields it cannot use are simply not turned into steps.
+/// Where a URL came from. Only a link read verbatim from the current screen's Accessibility tree is trusted
+/// to open without a review card; a URL the model wrote can carry data out in its query string.
+public enum AffordanceURLSource: Equatable, Sendable {
+    case model
+    case screenLink
+}
+
 public struct AffordanceIntent: Equatable, Sendable {
     /// Plain words, used to find a menu item by title when no path is given.
     public var name: String
     public var fileOperation: AffordanceFileOperation?
     public var url: String?
+    public var urlSource: AffordanceURLSource = .model
     public var shortcutName: String?
     public var appleEvent: AppleEventRequest?
     public var menuPath: [String]?
@@ -54,6 +62,7 @@ public struct AffordanceIntent: Equatable, Sendable {
         name: String,
         fileOperation: AffordanceFileOperation? = nil,
         url: String? = nil,
+        urlSource: AffordanceURLSource = .model,
         shortcutName: String? = nil,
         appleEvent: AppleEventRequest? = nil,
         menuPath: [String]? = nil,
@@ -67,6 +76,7 @@ public struct AffordanceIntent: Equatable, Sendable {
         self.name = name
         self.fileOperation = fileOperation
         self.url = url
+        self.urlSource = urlSource
         self.shortcutName = shortcutName
         self.appleEvent = appleEvent
         self.menuPath = menuPath

@@ -18,9 +18,14 @@ struct AffordanceActuatorAppTests {
         let shortcuts = FakeShortcutRunner()
         let permission: FakeAutomationPermission
         let transport: SyntheticAppleEventTransport
+        let authority: AffordanceApprovalAuthority
         let actuator: LadderAffordanceActuator
 
-        init(permission: [String: AutomationPermissionStatus] = [:], withMenu: Bool = true) {
+        init(
+            permission: [String: AutomationPermissionStatus] = [:], withMenu: Bool = true,
+            authority: AffordanceApprovalAuthority = AffordanceApprovalAuthority()
+        ) {
+            self.authority = authority
             let desk = SyntheticDesktop()
             self.desk = desk
             menu = SyntheticMenuBackend(desk: desk)
@@ -30,7 +35,14 @@ struct AffordanceActuatorAppTests {
             actuator = LadderAffordanceActuator(backends: AffordanceBackends(
                 menu: withMenu ? menu : nil, keys: keys, pid: keys, ax: ax, urls: urls, files: files,
                 shortcuts: shortcuts, appleEvents: sender
-            ))
+            ), approvals: authority)
+        }
+
+        /// What the review card's Allow path would hand over: a token for exactly this plan.
+        func token(for plan: AffordancePlan) -> AffordanceApprovalToken { authority.issue(for: plan) }
+
+        func approvedDispatch(_ plan: AffordancePlan) async -> AffordanceDispatchResult {
+            await actuator.dispatch(plan: plan, approval: token(for: plan))
         }
     }
 
@@ -42,7 +54,7 @@ struct AffordanceActuatorAppTests {
 
     @Test func aMenuCommandRunsAtTierFiveWithNoFrameNoPostedEventAndNoModel() async {
         let rig = Rig()
-        let result = await rig.actuator.dispatch(plan: plan(AffordanceIntent(name: "Save", menuPath: ["File", "Save"]), desk: rig.desk), approval: .approved)
+        let result = await rig.approvedDispatch(plan(AffordanceIntent(name: "Save", menuPath: ["File", "Save"]), desk: rig.desk))
         #expect(result.outcome == .done)
         #expect(result.tier == .menuCommand)
         #expect(rig.menu.pressedPaths == [["File", "Save"]])
@@ -59,7 +71,7 @@ struct AffordanceActuatorAppTests {
         let planned = plan(AffordanceIntent(name: "Undo", menuPath: ["Edit", "Undo"]), desk: rig.desk)
         // Dispatch time: the app disabled it.
         rig.desk.menuBar[2].enabled = false
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .refused(.menuItemDisabled(path: ["Edit", "Undo"])))
         #expect(rig.menu.enabledReads == 1, "the state is re-read at dispatch")
         #expect(rig.menu.pressedPaths.isEmpty)
@@ -70,14 +82,14 @@ struct AffordanceActuatorAppTests {
     @Test func aItemDisabledAtIndexTimeIsRefusedToo() async {
         let rig = Rig()
         let planned = plan(AffordanceIntent(name: "Undo", menuPath: ["Edit", "Undo"]), desk: rig.desk)
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .refused(.menuItemDisabled(path: ["Edit", "Undo"])))
     }
 
     @Test func whenTheMenuBackendCannotPressTheShortcutFromTheMenuIsTheNextTier() async {
         let rig = Rig()
         rig.menu.pressSucceeds = false
-        let result = await rig.actuator.dispatch(plan: plan(AffordanceIntent(name: "Copy", menuPath: ["Edit", "Copy"]), desk: rig.desk), approval: .approved)
+        let result = await rig.approvedDispatch(plan(AffordanceIntent(name: "Copy", menuPath: ["Edit", "Copy"]), desk: rig.desk))
         #expect(result.outcome == .done)
         #expect(result.tier == .keyShortcut)
         #expect(rig.keys.chords == ["cmd+c"])
@@ -94,7 +106,7 @@ struct AffordanceActuatorAppTests {
         #expect(held.outcome == .needsReview)
         #expect(rig.menu.pressedPaths.isEmpty)
         #expect(rig.menu.enabledReads == 0)
-        let allowed = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let allowed = await rig.approvedDispatch(planned)
         #expect(allowed.outcome == .done)
         #expect(rig.menu.pressedPaths == [["Message", "Send"]])
     }
@@ -110,7 +122,7 @@ struct AffordanceActuatorAppTests {
     @Test func aHIDOnlyPlanReturnsNeedsFrameAndTouchesNothing() async {
         let rig = Rig()
         let planned = plan(AffordanceIntent(name: "Click the logo", hidDescription: "click (10, 10)"), desk: rig.desk)
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .needsFrame)
         #expect(result.tier == .hid)
         #expect(rig.desk.postedEvents.isEmpty)
@@ -121,9 +133,9 @@ struct AffordanceActuatorAppTests {
         let rig = Rig(withMenu: false)
         let actuator = LadderAffordanceActuator(backends: AffordanceBackends(
             keys: rig.keys, pid: rig.keys, isSecureInputActive: { true }
-        ))
+        ), approvals: rig.authority)
         let planned = plan(AffordanceIntent(name: "Type", typedText: "hunter2"), desk: rig.desk)
-        let result = await actuator.dispatch(plan: planned, approval: .approved)
+        let result = await actuator.dispatch(plan: planned, approval: rig.token(for: planned))
         #expect(result.outcome == .refused(.secureInput))
         #expect(rig.keys.pidPosts.isEmpty)
         #expect(rig.keys.chords.isEmpty)
@@ -146,7 +158,7 @@ struct AffordanceActuatorAppTests {
         let target = AffordanceTarget(bundleID: "com.apple.Notes", pid: nil)
         let request = AppleEventRequest(bundleID: "com.apple.Notes", verb: "create_note", parameters: ["name": "n", "body": "b"])
         let planned = plan(AffordanceIntent(name: "Note", appleEvent: request), desk: rig.desk, target: target)
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .refused(.needsAutomationPermission(bundleID: "com.apple.Notes")))
         #expect(rig.transport.sendCount == 0)
         #expect(rig.desk.sentAppleEvents.isEmpty)
@@ -159,7 +171,7 @@ struct AffordanceActuatorAppTests {
             intent: AffordanceIntent(name: "Save", appleEvent: request, menuPath: ["File", "Save"]),
             target: AffordanceTarget(bundleID: "com.apple.Notes", pid: 1), graph: rig.desk.affordanceGraph(bundleID: "com.apple.Notes")
         )
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .done)
         #expect(result.tier == .menuCommand)
         #expect(result.skipped.map(\.tier) == [.typedAppleEvent])
@@ -169,33 +181,33 @@ struct AffordanceActuatorAppTests {
     @Test func aUserShortcutRunsByTheNameFromTheUsersOwnList() async {
         let rig = Rig()
         let planned = plan(AffordanceIntent(name: "Resize", shortcutName: "resize images"), desk: rig.desk)
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .done)
         #expect(result.tier == .userShortcut)
         #expect(rig.shortcuts.ran == ["Resize Images"])
     }
 
-    @Test func aFailedShortcutFallsThroughAndATimedOutOneIsReported() async {
+    @Test func aShortcutThatWasNeverRunFallsThroughToTheNextTier() async {
         let rig = Rig()
-        rig.shortcuts.outcome = .failed(status: 1, message: "nope")
+        rig.shortcuts.outcome = .notFound
         let planned = plan(AffordanceIntent(name: "Save", shortcutName: "Resize Images", menuPath: ["File", "Save"]), desk: rig.desk)
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.tier == .menuCommand)
         #expect(result.skipped.map(\.tier) == [.userShortcut])
     }
 
     @Test func aFileOperationAndAURLAndAnAXActionEachGoThroughTheirOwnBackend() async {
         let rig = Rig()
-        let file = await rig.actuator.dispatch(
-            plan: plan(AffordanceIntent(name: "Reveal", fileOperation: .reveal(path: "/tmp/synthetic.txt")), desk: rig.desk), approval: .approved
+        let file = await rig.approvedDispatch(
+            plan(AffordanceIntent(name: "Reveal", fileOperation: .reveal(path: "/tmp/synthetic.txt")), desk: rig.desk)
         )
         #expect(file.tier == .fileOperation)
         #expect(rig.files.operations == [.reveal(path: "/tmp/synthetic.txt")])
-        let url = await rig.actuator.dispatch(plan: plan(AffordanceIntent(name: "Open", url: "https://example.com/x"), desk: rig.desk))
+        let url = await rig.actuator.dispatch(plan: plan(AffordanceIntent(name: "Open", url: "https://example.com/x", urlSource: .screenLink), desk: rig.desk))
         #expect(url.tier == .urlScheme)
         #expect(rig.urls.opened.map(\.absoluteString) == ["https://example.com/x"])
-        let ax = await rig.actuator.dispatch(
-            plan: plan(AffordanceIntent(name: "Share", axElementID: "share", axAction: "AXPress"), desk: rig.desk), approval: .approved
+        let ax = await rig.approvedDispatch(
+            plan(AffordanceIntent(name: "Share", axElementID: "share", axAction: "AXPress"), desk: rig.desk)
         )
         #expect(ax.tier == .axAction)
         #expect(rig.ax.performed.map(\.elementID) == ["share"])
@@ -205,8 +217,9 @@ struct AffordanceActuatorAppTests {
     @Test func aPlanWithNoWorkingTierIsUnavailableNotDone() async {
         let desk = SyntheticDesktop()
         let planned = plan(AffordanceIntent(name: "Save", menuPath: ["File", "Save"]), desk: desk)
-        let actuator = LadderAffordanceActuator(backends: AffordanceBackends())
-        let result = await actuator.dispatch(plan: planned, approval: .approved)
+        let authority = AffordanceApprovalAuthority()
+        let actuator = LadderAffordanceActuator(backends: AffordanceBackends(), approvals: authority)
+        let result = await actuator.dispatch(plan: planned, approval: authority.issue(for: planned))
         #expect(result.outcome == .unavailable)
     }
 
@@ -219,7 +232,7 @@ struct AffordanceActuatorAppTests {
         let planned = AffordanceResolver.resolve(
             intent: AffordanceIntent(name: "Export", menuPath: ["File", "Export", "As PDF"]), target: Self.target, graph: emptyIndex
         )
-        let result = await rig.actuator.dispatch(plan: planned, approval: .approved)
+        let result = await rig.approvedDispatch(planned)
         #expect(result.outcome == .done)
         #expect(rig.menu.pressedPaths == [["File", "Export", "As PDF"]])
     }

@@ -60,7 +60,7 @@ struct AffordanceBenchAppTests {
         for step in steps {
             let capturesBefore = sharedDesk.captureCount
             let plan = AffordanceResolver.resolve(intent: step.intent, target: step.target, graph: step.target.bundleID == graph.bundleID ? graph : nil)
-            let result = await rig.actuator.dispatch(plan: plan, approval: .approved)
+            let result = await rig.approvedDispatch(plan)
             let zeroFrame = result.outcome == .done && sharedDesk.captureCount == capturesBefore && !(result.tier?.needsFrame ?? true)
             if zeroFrame { zeroFrameSteps += 1 }
             report.append("\(zeroFrame ? "zero-frame" : "needs-frame") | \(step.name) | tier \(result.tier.map { String($0.rawValue) } ?? "-") | \(result.outcome)")
@@ -73,22 +73,29 @@ struct AffordanceBenchAppTests {
         #expect(sharedDesk.jpegEncodeCount == 0)
     }
 
-    @Test func aMenuCommandResolvesAndDispatchesInWellUnderTwentyMillisecondsOnTheSyntheticDesktop() async {
+    /// Timing is report-only: a wall-clock bound on a shared build machine is a flake. What is asserted is the
+    /// work done (counted), which is what makes the path fast: one live read and one press per dispatch, no
+    /// capture, no posted event, no second tier.
+    @Test func aMenuCommandDispatchDoesCountedWorkAndReportsItsTime() async {
         let rig = AffordanceActuatorAppTests.Rig()
         let graph = rig.desk.affordanceGraph()
         let intent = AffordanceIntent(name: "Save", menuPath: ["File", "Save"])
         let target = AffordanceTarget(bundleID: "com.example.notes", pid: 4242)
         let iterations = 200
         let clock = ContinuousClock()
+        var tiers = Set<AffordanceTier>()
         let elapsed = await clock.measure {
             for _ in 0..<iterations {
                 let plan = AffordanceResolver.resolve(intent: intent, target: target, graph: graph)
-                _ = await rig.actuator.dispatch(plan: plan, approval: .approved)
+                if let tier = await rig.approvedDispatch(plan).tier { tiers.insert(tier) }
             }
         }
         let milliseconds = (Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000) / Double(iterations)
-        print("affordance bench: resolve + dispatch of a menu command = \(milliseconds) ms each (synthetic backend, so no Accessibility latency)")
-        #expect(milliseconds < 20)
+        print("affordance bench (report only): resolve + dispatch of a menu command = \(milliseconds) ms each (synthetic backend, so no Accessibility latency)")
         #expect(rig.menu.pressedPaths.count == iterations)
+        #expect(rig.menu.enabledReads == iterations, "exactly one live read per dispatch")
+        #expect(tiers == [.menuCommand])
+        #expect(rig.keys.chords.isEmpty && rig.keys.pidPosts.isEmpty)
+        #expect(rig.desk.captureCount == 0 && rig.desk.postedEvents.isEmpty)
     }
 }

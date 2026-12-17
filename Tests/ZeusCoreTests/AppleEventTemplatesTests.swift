@@ -51,7 +51,7 @@ struct AppleEventTemplatesTests {
         }
     }
 
-    @Test func parametersAreEscapedControlAndBidiCharactersDropAndQuotesStayData() throws {
+    @Test func parametersAreSanitisedControlAndBidiCharactersDropAndQuotesStayData() throws {
         let hostile = "He said \"hi\" \\ \u{0}\u{7}\u{202E}evil\u{200B}\r\nline two"
         let validated = try AppleEventTemplates.validate(
             AppleEventRequest(bundleID: "com.apple.Notes", verb: "create_note", parameters: ["name": "ok", "body": hostile])
@@ -87,16 +87,15 @@ struct AppleEventTemplatesTests {
         }
     }
 
-    @Test func risksAreFixedInCodeAndOnlyRevealActivateAndOpenLocationSkipReview() throws {
+    @Test func risksAreFixedInCodeAndOnlyRevealAndActivateSkipReview() throws {
         func risk(_ app: String, _ verb: String, _ parameters: [String: String] = [:]) throws -> AffordanceRisk {
             try #require(AppleEventTemplates.risk(of: AppleEventRequest(bundleID: app, verb: verb, parameters: parameters)))
         }
         #expect(try !risk("com.apple.finder", "reveal", ["path": "/tmp/a"]).requiresReview)
         #expect(try !risk("com.apple.Safari", "activate").requiresReview)
-        #expect(try !risk("com.apple.Safari", "open_location", ["url": "https://example.com"]).requiresReview)
+        #expect(try risk("com.apple.Safari", "open_location", ["url": "https://example.com/?q=x"]).requiresReview, "a model-written URL is reviewed")
         #expect(try risk("com.apple.finder", "empty_trash").riskClass == .delete)
         #expect(try risk("com.apple.finder", "empty_trash").cannotUndo)
-        #expect(try risk("com.apple.Terminal", "run_command", ["command": "ls"]).riskClass == .script)
         #expect(try risk("com.apple.Notes", "create_note", ["name": "a", "body": "b"]).requiresReview)
         #expect(try risk("com.apple.Music", "play_pause").requiresReview)
     }
@@ -133,4 +132,36 @@ struct AppleEventTemplatesTests {
         }
     }
     #endif
+
+    // MARK: Review finding 1: no template takes free-form command or script text
+
+    /// Every parameter any template may carry. A new template that needs a new name must be added here on
+    /// purpose, which is the moment to ask whether it lets the model write a command.
+    static let allowedParameterNames: Set<String> = ["path", "url", "subject", "body", "name", "summary", "start", "end"]
+    static let forbiddenFragments = ["command", "script", "source", "shell", "code", "exec", "applescript", "javascript"]
+
+    @Test func noTemplateAcceptsFreeFormCommandOrScriptText() {
+        for app in AppleEventTemplates.supportedBundleIDs {
+            for verb in AppleEventTemplates.verbs(bundleID: app) {
+                guard let template = AppleEventTemplates.template(bundleID: app, verb: verb) else { continue }
+                #expect(template.riskClass != .script, "\(app) \(verb): a script is never a typed event")
+                #expect(!(template.eventClass == "core" && template.eventID == "dosc"), "\(app) \(verb): Terminal do script")
+                #expect(!(template.eventClass == "syso" || template.eventID == "exec"), "\(app) \(verb): shell exec")
+                #expect(!template.verb.lowercased().contains("command") && !template.verb.lowercased().contains("script"), "\(app) \(verb)")
+                for parameter in template.parameters {
+                    #expect(Self.allowedParameterNames.contains(parameter.name), "\(app) \(verb) takes an unlisted parameter \(parameter.name)")
+                    let lowered = parameter.name.lowercased()
+                    for fragment in Self.forbiddenFragments { #expect(!lowered.contains(fragment), "\(app) \(verb) \(parameter.name)") }
+                }
+            }
+        }
+    }
+
+    @Test func theTerminalHasNoVerbThatRunsText() throws {
+        #expect(AppleEventTemplates.verbs(bundleID: "com.apple.Terminal") == ["activate"])
+        #expect(throws: AppleEventTemplates.Rejection.unknownVerb("run_command")) {
+            try AppleEventTemplates.validate(AppleEventRequest(bundleID: "com.apple.Terminal", verb: "run_command", parameters: ["command": "ls"]))
+        }
+        #expect(AppleEventTemplates.risk(of: AppleEventRequest(bundleID: "com.apple.Terminal", verb: "run_command", parameters: ["command": "ls"])) == nil)
+    }
 }

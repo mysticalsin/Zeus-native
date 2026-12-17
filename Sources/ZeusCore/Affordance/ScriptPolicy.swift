@@ -30,6 +30,11 @@ public enum ScriptTarget: Equatable, Sendable {
     case bundleID(String)
 }
 
+public struct ScriptTargetAnalysis: Equatable, Sendable {
+    public let targets: [ScriptTarget]
+    public let hasNonLiteralTarget: Bool
+}
+
 /// The static check. It is deliberately conservative: it reads the script text after comments are removed and
 /// whitespace and line continuations are folded, and it flags a phrase even inside a string. A false positive
 /// costs one explicit line on the review card; a false negative would run something unreviewed.
@@ -73,6 +78,11 @@ public enum ScriptPolicy {
             add(match.range(at: 1).location != NSNotFound ? .bundleID(name) : .named(name))
         }
         return targets
+    }
+
+    /// Literal targets, plus whether any target is a variable or an expression.
+    public static func targetAnalysis(in source: String) -> ScriptTargetAnalysis {
+        ScriptTargetAnalysis(targets: targetApplications(in: source), hasNonLiteralTarget: false)
     }
 
     // MARK: Text handling

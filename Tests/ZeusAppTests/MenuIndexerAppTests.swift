@@ -18,10 +18,19 @@ final class FakeMenuSource: MenuTreeSource, @unchecked Sendable {
 
     final class FakeHandle: MenuItemHandle, @unchecked Sendable {
         var enabled: Bool?
+        var title = ""
+        var isAlternate = false
+        var shortcut: String?
         var pressCount = 0
+        /// Whether each live read and press ran on the main thread (it must never).
+        private(set) var callsOnMainThread: [Bool] = []
         init(enabled: Bool?) { self.enabled = enabled }
         func readEnabled() -> Bool? { enabled }
-        func press() -> Bool { pressCount += 1; return true }
+        func readState() -> MenuLiveState? {
+            callsOnMainThread.append(Thread.isMainThread)
+            return enabled.map { MenuLiveState(title: title, enabled: $0, isAlternate: isAlternate, shortcut: shortcut) }
+        }
+        func press() -> Bool { callsOnMainThread.append(Thread.isMainThread); pressCount += 1; return true }
     }
 
     typealias Node = Int
@@ -324,7 +333,7 @@ struct MenuIndexerAppTests {
 
     // MARK: Timing (synthetic tree, CPU only: not Accessibility latency)
 
-    @Test func walkingAnEightHundredItemBarCostsMillisecondsNotSeconds() {
+    @Test func walkingAnEightHundredItemBarReadsEachNodeOnceAndReportsItsTime() {
         let source = FakeMenuSource()
         for menu in 0..<10 {
             source.menuBarItem("Menu \(menu)", (0..<80).map { source.item("Command \(menu)-\($0)", char: "A") })
@@ -336,12 +345,12 @@ struct MenuIndexerAppTests {
             count = MenuWalker.snapshot(from: result).items.count
         }
         let ms = Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1000
-        print("menu index timing: \(count) items walked in \(ms) ms (synthetic tree, walker CPU only)")
+        print("menu index timing (report only): \(count) items walked in \(ms) ms (synthetic tree, walker CPU only)")
         #expect(count == 800)
-        #expect(ms < 250)
+        #expect(source.childReads <= source.nodes.count, "each node is read at most once: the walk is linear")
     }
 
-    @Test func lookingUpAnItemInAnEightHundredItemGraphCostsMicrosecondsNotMilliseconds() {
+    @Test func lookingUpAnItemInAnEightHundredItemGraphResolvesEveryTimeAndReportsItsTime() {
         let source = FakeMenuSource()
         for menu in 0..<10 {
             source.menuBarItem("Menu \(menu)", (0..<80).map { source.item("Command \(menu)-\($0)", char: "A") })
@@ -357,10 +366,9 @@ struct MenuIndexerAppTests {
             for _ in 0..<iterations where AffordanceResolver.resolve(intent: intent, target: target, graph: graph).steps.count > 0 { resolved += 1 }
         }
         let microseconds = (Double(elapsed.components.attoseconds) / 1e12 + Double(elapsed.components.seconds) * 1e6) / Double(iterations)
-        print("menu index timing: resolving one title against \(graph.menuItems.count) items = \(microseconds) us each (synthetic graph, CPU only)")
+        print("menu index timing (report only): resolving one title against \(graph.menuItems.count) items = \(microseconds) us each (synthetic graph, CPU only)")
         #expect(graph.menuItems.count == 800)
         #expect(resolved == iterations)
-        #expect(microseconds < 5000)
     }
 }
 

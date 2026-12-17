@@ -44,9 +44,10 @@ GROUPS = {
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
              "Affordance/AffordanceRisk.swift", "Affordance/AffordanceFileOps.swift",
              "Affordance/AppleEventTemplates.swift", "Affordance/ScriptPolicy.swift",
-             "Affordance/ScriptApproval.swift"),
+             "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
         tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
-              "AppleEventTemplatesTests", "ScriptPolicyTests"),
+              "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
+              "AffordanceApprovalTests", "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",

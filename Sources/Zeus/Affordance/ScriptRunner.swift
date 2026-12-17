@@ -2,24 +2,39 @@ import AppKit
 import Foundation
 import ZeusCore
 
-struct ScriptExecutionError: Error, Equatable {
-    let message: String
+enum ScriptExecutionOutcome: Equatable, Sendable {
+    case finished(String)
+    case failed(String)
+    case timedOut
 }
 
-/// Runs AppleScript source and returns its result as text. Blocking: the runner calls it off the main thread.
+/// Runs AppleScript source and returns its result as text. The executor owns the timeout: when it says
+/// `timedOut` the script is no longer running.
 protocol ScriptExecuting: Sendable {
-    func execute(source: String) throws -> String
+    func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome
 }
 
-struct NSAppleScriptExecutor: ScriptExecuting {
-    func execute(source: String) throws -> String {
-        guard let script = NSAppleScript(source: source) else { throw ScriptExecutionError(message: "The script did not compile.") }
-        var errorInfo: NSDictionary?
-        let result = script.executeAndReturnError(&errorInfo)
-        if let errorInfo {
-            throw ScriptExecutionError(message: (errorInfo["NSAppleScriptErrorMessage"] as? String) ?? "The script failed.")
-        }
-        return result.stringValue ?? ""
+/// Starts a helper process with the given stdin, argv only (no shell), and kills it at the deadline.
+protocol ScriptProcessRunning: Sendable {
+    func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult
+}
+
+struct SystemScriptProcessRunner: ScriptProcessRunning {
+    func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult {
+        await Task.detached(priority: .userInitiated) {
+            let result = BoundedSubprocess.run(executable, arguments, input: input, timeout: timeout, maxOutputBytes: 1_048_576)
+            return ProcessResult(status: result.status, stdout: result.output, stderr: result.error, timedOut: result.status == 124)
+        }.value
+    }
+}
+
+/// Runs approved source in a child `/usr/bin/osascript` that reads the script from stdin.
+struct OsascriptProcessExecutor: ScriptExecuting {
+    var runner: any ScriptProcessRunning = SystemScriptProcessRunner()
+    static let executable = "/usr/bin/osascript"
+
+    func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome {
+        .failed("not implemented")
     }
 }
 
@@ -31,6 +46,9 @@ enum ScriptRunRefusal: Equatable, Sendable {
     case alreadyUsed
     case blockedCapabilities(Set<ScriptCapability>)
     case unknownTarget(name: String)
+    case nonLiteralTarget
+    case targetsNotResolved
+    case targetsChanged
 
     init(_ error: ScriptApprovalError) {
         switch error {
@@ -40,6 +58,8 @@ enum ScriptRunRefusal: Equatable, Sendable {
         case .expired: self = .expired
         case .alreadyUsed: self = .alreadyUsed
         case .blockedCapabilities(let set): self = .blockedCapabilities(set)
+        case .nonLiteralTarget: self = .nonLiteralTarget
+        case .targetsNotResolved: self = .targetsNotResolved
         }
     }
 }
@@ -76,7 +96,7 @@ final class ScriptRunner: @unchecked Sendable {
 
     init(
         authority: ScriptApprovalAuthority,
-        executor: any ScriptExecuting = NSAppleScriptExecutor(),
+        executor: any ScriptExecuting = OsascriptProcessExecutor(),
         permission: any AutomationPermissionChecking = SystemAutomationPermission(),
         bundleIDResolver: @escaping @Sendable (ScriptTarget) -> String? = ScriptRunner.resolveWithWorkspace,
         timeout: TimeInterval = 30,
@@ -147,43 +167,7 @@ final class ScriptRunner: @unchecked Sendable {
         }
     }
 
-    // MARK: Execution with a timeout
-
-    private enum Execution: Sendable {
-        case finished(String)
-        case failed(String)
-        case timedOut
-    }
-
-    private final class OneShot: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<Execution, Never>?
-        init(_ continuation: CheckedContinuation<Execution, Never>) { self.continuation = continuation }
-        func resume(_ value: Execution) {
-            lock.lock()
-            let pending = continuation
-            continuation = nil
-            lock.unlock()
-            pending?.resume(returning: value)
-        }
-    }
-
-    /// NSAppleScript cannot be cancelled. On timeout the caller gets `timedOut` at once and the abandoned
-    /// script's thread finishes (or hangs) on its own; the timer runs on another queue so it is never blocked by it.
-    private func execute(_ source: String) async -> Execution {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Execution, Never>) in
-            let box = OneShot(continuation)
-            let executor = self.executor
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    box.resume(.finished(try executor.execute(source: source)))
-                } catch let error as ScriptExecutionError {
-                    box.resume(.failed(error.message))
-                } catch {
-                    box.resume(.failed(String(describing: error)))
-                }
-            }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { box.resume(.timedOut) }
-        }
+    private func execute(_ source: String) async -> ScriptExecutionOutcome {
+        await executor.execute(source: source, timeout: timeout)
     }
 }

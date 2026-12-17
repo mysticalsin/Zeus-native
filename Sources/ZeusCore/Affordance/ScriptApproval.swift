@@ -26,10 +26,14 @@ public struct ScriptReviewRequest: Equatable, Sendable {
     public let namedCapabilities: Set<ScriptCapability>
     /// Found but not named. While this is not empty no approval can be issued.
     public let blockedCapabilities: Set<ScriptCapability>
+    /// The script addresses an application in a way the check cannot read (a variable or an expression).
+    public let hasNonLiteralTarget: Bool
+    /// Bundle ids of every application the script addresses, resolved by the caller when the card is built.
+    public let targetBundleIDs: Set<String>
     /// A script's effects are unknown, so it is always shown as impossible to undo.
     public let cannotUndo = true
 
-    public init(summary: String, source: String, namedCapabilities: Set<ScriptCapability> = []) {
+    public init(summary: String, source: String, namedCapabilities: Set<ScriptCapability> = [], targetBundleIDs: Set<String> = []) {
         self.summary = summary
         self.source = source
         scriptHash = ScriptHash.sha256Hex(source)
@@ -37,6 +41,8 @@ public struct ScriptReviewRequest: Equatable, Sendable {
         detectedCapabilities = detected
         self.namedCapabilities = namedCapabilities
         blockedCapabilities = detected.subtracting(namedCapabilities)
+        hasNonLiteralTarget = ScriptPolicy.targetAnalysis(in: source).hasNonLiteralTarget
+        self.targetBundleIDs = targetBundleIDs
     }
 
     /// The plain-words text for the card: the summary, then one line for each capability the script has.
@@ -49,13 +55,19 @@ public struct ScriptReviewRequest: Equatable, Sendable {
 public struct ScriptApprovalToken: Equatable, Sendable {
     public let scriptHash: String
     public let namedCapabilities: Set<ScriptCapability>
+    /// The bundle ids of the apps the script addresses, as resolved when the card was shown.
+    public let targetBundleIDs: Set<String>
     public let nonce: String
     public let expiresAt: Date
     public let signature: String
 
-    public init(scriptHash: String, namedCapabilities: Set<ScriptCapability>, nonce: String, expiresAt: Date, signature: String) {
+    public init(
+        scriptHash: String, namedCapabilities: Set<ScriptCapability>, targetBundleIDs: Set<String> = [], nonce: String,
+        expiresAt: Date, signature: String
+    ) {
         self.scriptHash = scriptHash
         self.namedCapabilities = namedCapabilities
+        self.targetBundleIDs = targetBundleIDs
         self.nonce = nonce
         self.expiresAt = expiresAt
         self.signature = signature
@@ -69,6 +81,10 @@ public enum ScriptApprovalError: Error, Equatable, Sendable {
     case badSignature
     case expired
     case alreadyUsed
+    /// The script addresses an application by a computed or non-literal name, so no target can be checked.
+    case nonLiteralTarget
+    /// The script addresses applications and the request carries no resolved bundle ids.
+    case targetsNotResolved
 }
 
 #if canImport(CryptoKit)
@@ -88,7 +104,7 @@ public final class ScriptApprovalAuthority: @unchecked Sendable {
         self.key = key
     }
 
-    public func issue(for request: ScriptReviewRequest) throws -> ScriptApprovalToken {
+    package func issue(for request: ScriptReviewRequest) throws -> ScriptApprovalToken {
         guard request.blockedCapabilities.isEmpty else { throw ScriptApprovalError.blockedCapabilities(request.blockedCapabilities) }
         let nonce = UUID().uuidString
         let expiresAt = now().addingTimeInterval(timeToLive)

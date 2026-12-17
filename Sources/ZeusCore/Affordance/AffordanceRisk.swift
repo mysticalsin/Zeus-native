@@ -15,7 +15,7 @@ public enum AffordanceRiskClass: String, CaseIterable, Sendable, Codable {
     /// Only these two may skip the review card. Everything else, including `unknown`, is reviewed.
     public var mayBeUnreviewed: Bool { self == .navigation || self == .view }
 
-    var severity: Int {
+    public var severity: Int {
         switch self {
         case .navigation: 0
         case .view: 1
@@ -298,7 +298,7 @@ public enum AffordanceRiskPolicy {
         }
     }
 
-    public static func classifyURL(_ string: String) -> AffordanceRisk {
+    public static func classifyURL(_ string: String, source: AffordanceURLSource = .model) -> AffordanceRisk {
         if let url = URL(string: string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil {
             return AffordanceRisk(riskClass: .navigation, reasons: ["opens a web page"], cannotUndo: false)
         }

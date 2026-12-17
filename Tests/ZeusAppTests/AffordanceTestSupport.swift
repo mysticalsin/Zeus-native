@@ -23,22 +23,31 @@ extension SyntheticDesktop {
     }
 }
 
-/// Reads and presses items on the synthetic menu bar. The enabled state is read live, so a test can flip it
-/// after indexing.
+/// Reads and presses items on the synthetic menu bar. The state is read live, so a test can flip it after
+/// indexing: the enabled flag on the desk, and the title, alternate flag and key equivalent through the
+/// overrides below (the desk's own entries are R2's to change, so these live here).
 @MainActor
 final class SyntheticMenuBackend: AffordanceMenuBackend {
     let desk: SyntheticDesktop
     private(set) var pressedPaths: [[String]] = []
     private(set) var enabledReads = 0
     var pressSucceeds = true
+    /// What the item calls itself now, by the path it was indexed under.
+    var liveTitles: [[String]: String] = [:]
+    var alternatePaths: Set<[String]> = []
+    var liveShortcuts: [[String]: String] = [:]
     init(desk: SyntheticDesktop) { self.desk = desk }
 
-    func isEnabled(pid: Int32, itemID: String?, path: [String]) -> Bool? {
+    func liveState(pid: Int32, itemID: String?, path: [String]) async -> MenuLiveState? {
         enabledReads += 1
-        return desk.menuBar.first { $0.path == path }?.enabled
+        guard let entry = desk.menuBar.first(where: { $0.path == path }) else { return nil }
+        return MenuLiveState(
+            title: liveTitles[path] ?? entry.title, enabled: entry.enabled, isAlternate: alternatePaths.contains(path),
+            shortcut: liveShortcuts[path] ?? entry.shortcut
+        )
     }
 
-    func press(pid: Int32, itemID: String?, path: [String]) -> Bool {
+    func press(pid: Int32, itemID: String?, path: [String]) async -> Bool {
         guard pressSucceeds, desk.enabledMenuItem(path: path) != nil else { return false }
         pressedPaths.append(path)
         desk.emit(.menuOpened(path.joined(separator: ">")))
@@ -48,6 +57,8 @@ final class SyntheticMenuBackend: AffordanceMenuBackend {
 
 @MainActor
 final class RecordingKeyPoster: AffordanceKeyPoster, AffordancePidPoster {
+    /// The process that has keyboard focus. Tests move it to simulate another app coming to the front.
+    var frontmostPID: Int32? = 4242
     private(set) var chords: [String] = []
     private(set) var pidPosts: [(pid: Int32, chord: String?, text: String?)] = []
     func postChord(_ chord: String) throws { chords.append(chord) }
@@ -121,4 +132,12 @@ final class SyntheticAppleEventTransport: AppleEventTransport {
             parameters: request.parameters
         ))
     }
+}
+
+/// A clock a test moves by hand, for token expiry.
+final class ApprovalClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date = Date(timeIntervalSince1970: 5_000)
+    var value: Date { lock.lock(); defer { lock.unlock() }; return date }
+    func advance(_ seconds: TimeInterval) { lock.lock(); date = date.addingTimeInterval(seconds); lock.unlock() }
 }
