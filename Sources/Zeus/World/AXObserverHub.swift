@@ -25,6 +25,8 @@ protocol AXObserverBackend: Sendable {
     /// An observer for `pid`, or `nil` when the system refuses. `deliver` gets each notification's AX name, on the
     /// main thread.
     func makeSession(pid: pid_t, deliver: @escaping @Sendable (String) -> Void) -> AXObserverSession?
+    /// Whether the process is still running. Asked once registration is done, since registration is slow.
+    func isAlive(pid: pid_t) -> Bool
 }
 
 /// The real notification source for the world model: one `AXObserver` per watched pid for focus, value, window,
@@ -137,14 +139,20 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
         guard let session = backend.makeSession(pid: pid, deliver: { [weak self] name in
             self?.receive(axName: name, pid: pid)
         }) else { return false }
+        // The structural set first, and stop at the first one refused: an app that refuses it is walk-only, and every
+        // further call to it is another slow IPC.
         var accepted = Set<String>()
-        for name in Self.observedAXNotificationNames where session.register(name) { accepted.insert(name) }
+        for name in Self.requiredNotificationNames {
+            guard session.register(name) else { break }
+            accepted.insert(name)
+        }
         guard Self.isObservable(accepted: accepted) else {
             // Never attached, so no callback can be running: unwind and release right here.
             session.unregisterAll()
             session.releaseContext()
             return false
         }
+        for name in Self.observedAXNotificationNames where !accepted.contains(name) && session.register(name) { accepted.insert(name) }
         let raced = lock.withLock { () -> Bool in
             if entries[pid] != nil { return true }
             entries[pid] = session
@@ -155,7 +163,17 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
             session.releaseContext()
             return true
         }
-        session.attach()
+        // The app may have quit while its notifications were being registered, and its termination notice may have
+        // come before the entry existed: nothing would ever remove this one.
+        if !backend.isAlive(pid: pid) {
+            stopObserving(pid: pid)
+            return false
+        }
+        // Attached under the table lock, only if the entry is still this session. A termination on main removes the
+        // entry under the same lock and then tears the session down, so the source is never added after teardown.
+        lock.withLock {
+            if entries[pid] === session { session.attach() }
+        }
         return true
     }
 
@@ -228,6 +246,8 @@ private final class ObserverContext {
 
 struct LiveAXObserverBackend: AXObserverBackend {
     func isTrusted() -> Bool { AXIsProcessTrusted() }
+
+    func isAlive(pid: pid_t) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
 
     func makeSession(pid: pid_t, deliver: @escaping @Sendable (String) -> Void) -> AXObserverSession? {
         var created: AXObserver?

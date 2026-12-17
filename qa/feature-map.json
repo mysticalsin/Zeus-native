@@ -1486,6 +1486,30 @@
       "scope": "Own-process world model wiring: the real WorldModel, notification coalescer and WorldFeed driven by SyntheticDesktop's scripted AX tree and notification source (cache hit without a walk, one revision per burst, structural notifications and pid changes forcing a re-walk, age limit on the fake clock, stale ids refused at dispatch), plus the pure AXObserverHub notification-name mapping. The real AXObserver is never created and no Accessibility prompt is raised."
     },
     {
+      "id": "native-WorldHubLifecycleTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "WorldHubLifecycleTests",
+      "file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift",
+      "scope": "Own-process AXObserverHub lifecycle on a fake Accessibility source: the structural set decides observability, registration stops at the first refused structural notification, the source is attached only while the session is still in the table and the app is alive, teardown runs on main in order (detach, remove, release), a late callback is dropped, and the callback context is retained. The real AXObserver is never created and no Accessibility prompt is raised."
+    },
+    {
+      "id": "native-DesktopAXScannerFakeSourceTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopAXScannerFakeSourceTests",
+      "file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift",
+      "scope": "Own-process DesktopAXScanner on a fake Accessibility source and a scripted walk: warm reads, saved handles, clear versus cancelInFlight, structural and value notifications, synthetic input, eviction beyond the observed-app limit, refused-app back-off, and a press that re-walks once. No real Accessibility, no prompt."
+    },
+    {
+      "id": "native-DesktopWorldFreshnessTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/DesktopWorldFreshnessTests",
+      "file": "Tests/ZeusAppTests/WorldFreshnessTests.swift",
+      "scope": "Own-process executor freshness on SyntheticDesktop: input Zeus posts invalidates the world, a stale cached control name never reaches the review card, a click at a point the cached map never saw re-walks once, and a new run reuses the world only when nothing changed. No display, Accessibility or posted events."
+    },
+    {
       "id": "native-NotchDebugAnimatorTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6914,6 +6938,68 @@
             {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "axNotificationNamesMapToWorldNotificationKinds"},
             {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theHubWatchesFocusValueWindowTitleAndMenuNotifications"},
             {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theScannerOwnsOneWorldModelAndStartsNoObserverUntilItWalks"}
+          ]
+        },
+        {
+          "id": "F09.world-hub-lifecycle",
+          "check": "native-WorldHubLifecycleTests",
+          "acceptance": "The observer hub is correct under termination races: an app that quits between insert and attach never gets its source attached, a dead pid is not left in the table, teardown is ordered on main, and a refused app costs one registration call, not eighteen. A source lint pins that nothing but the real host reads the real pointer, and that Drive and Hands input is noted for the world model.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatAcceptsEveryNotificationIsObservedAndItsSourceIsAttached"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatAcceptsOneNotificationOfTwelveIsNotObservable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "refusingAnyOneOfTheStructuralNotificationsMakesTheAppNotObservable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theDestroyedNotificationIsNotReliedOnForChildWindows"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "withoutAccessibilityTrustNothingIsCreated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "startingTwiceKeepsOneSession"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "stoppingFromAnotherThreadTearsDownOnTheMainThreadInOrder"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aNotificationThatArrivesAfterStopIsDropped"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppTerminationStopsObservingAndReportsAppTerminated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationIsBoundedByAShortMessagingTimeoutOnTheApplicationElement"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theCallbackContextIsRetainedNotUnretained"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatQuitsBetweenTheInsertAndTheAttachNeverGetsItsSourceAttached"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatIsAlreadyGoneAfterRegistrationIsNotLeftInTheTable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationStopsAtTheFirstRefusedStructuralNotification"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "noTestOrSourcePathReadsTheRealPointerOutsideTheRealHost"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "syntheticInputPostedByTheDriveAndHandsLanesIsNotedForTheWorldModel"}
+          ]
+        },
+        {
+          "id": "F09.world-scanner",
+          "check": "native-DesktopAXScannerFakeSourceTests",
+          "acceptance": "The scanner reads through the world model: observed warm reads cost no walk, a structural or value notification and posted input force one, a refused app is not asked again for two seconds, a press after a value change re-walks once before the live check, and registration never stalls a turn.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theFirstReadWalksAndAnObservedAppIsThenServedFromTheModel"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "withoutTrustNothingIsObservedOrWalked"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theScannersOwnProcessIsNeverObserved"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationNeverStallsTheTurnEvenWhenTheFrontAppHangs"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aSavedSnapshotThatNoLongerHoldsForcesARealWalkEvenWhenTheModelIsWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "savedHoldsOnlyForTheWindowItWasSavedFor"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "clearDropsTheSavedHandlesAndForcesAWalkButCancellingInFlightWorkKeepsTheModelWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aClearFollowedByAFreshWalkIsNeverMarkedInvalidated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aStructuralNotificationFromTheFakeAppForcesTheNextReadToWalk"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aSyntheticInputNoteForcesTheNextReadToWalk"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theOldestObservedAppIsEvictedBeyondTheLimit"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "goingBackToAnObservedAppKeepsItAndDoesNotRestartItsObserver"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aTerminatedAppLeavesTheObservedListSoARecycledPidIsObservedAgain"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatCannotBeObservedIsForgottenSoItRetriesAndIsNeverServedFromTheModel"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aRefusedAppIsNotRetriedForTwoSecondsAndThenIsTriedAgain"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aPressAfterAValueNotificationReWalksOnceInsteadOfRefusingOutright"}
+          ]
+        },
+        {
+          "id": "F09.world-freshness",
+          "check": "native-DesktopWorldFreshnessTests",
+          "acceptance": "The executor never acts on a stale map: posted input, a renamed control, a control the cache never saw and a changed window each cost one re-walk before the review card or the click.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aSyntheticScrollTheAppNeverAnnouncesStillMakesTheNextObserveWalk"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aSyntheticClickOnBlankScreenAlsoInvalidatesTheMap"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aStepThatPostsNothingDoesNotInvalidateTheMap"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aStaleCachedControlNameNeverReachesTheReviewCard"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aControlThatStillFailsTheLiveCheckAfterTheReWalkIsRefusedBeforeAnyCard"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aClickAtAControlTheCachedMapNeverSawReWalksOnceAndFindsIt"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "anUnchangedControlShowsItsNameWithNoExtraWalk"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "theSecondRunsFirstSnapshotIsWarmWhenNothingChangedAndColdAfterAStructuralChange"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "pointingTwiceWalksTheTreeOnceBecauseTheSecondReadIsServedFromTheModel"}
           ]
         },
         {

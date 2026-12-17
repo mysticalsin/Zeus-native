@@ -45,6 +45,8 @@ protocol DesktopHost: AnyObject {
     /// Zeus just posted input (or pressed): the app changed and may have said nothing, so the world model must not
     /// serve the map from before it. Ordered with every notification. Hosts without a world model ignore it.
     func noteSyntheticInput()
+    /// The cached map missed where the model means to act: forget it, so the next snapshot is a real walk.
+    func accessibilityInvalidate()
     /// A run starts or ends: Accessibility work in flight for the earlier run is cancelled. The world model is kept
     /// and reused only if it is still fresh.
     func accessibilityCancelInFlight()
@@ -67,6 +69,7 @@ protocol DesktopHost: AnyObject {
 
 extension DesktopHost {
     func noteSyntheticInput() {}
+    func accessibilityInvalidate() {}
     func accessibilityCancelInFlight() {}
 }
 
@@ -100,6 +103,10 @@ final class SystemDesktopHost: DesktopHost {
 
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
         await DesktopAXScanner.shared.press(target)
+    }
+
+    func accessibilityInvalidate() {
+        DesktopAXScanner.shared.invalidateWorld()
     }
 
     func noteSyntheticInput() {

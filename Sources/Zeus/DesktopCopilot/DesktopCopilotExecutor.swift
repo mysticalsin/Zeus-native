@@ -323,6 +323,17 @@ final class DesktopCopilotExecutor {
                 var hitItem: DesktopMappedControl? = (step.action.isClick && step.x != nil && step.y != nil)
                     ? DesktopControlMap.hit(mappedControls, x: step.x!, y: step.y!)
                     : nil
+                // A miss on a map that may have come from the cache is not proof that nothing is there: the app can
+                // have added a control without saying so. Walk once more and look again, before treating it as bare.
+                if hitItem == nil, let x = step.x, let y = step.y, step.action.isClick, isAccessibilityTrusted {
+                    host.accessibilityInvalidate()
+                    let snap = await host.accessibilitySnapshot()
+                    VoiceLatency.shared.mark(.axSnapshot)
+                    guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+                    let fresh = DesktopControlMap.build(snapshot: snap, bounds: bounds)
+                    if let obs = cachedObservation { cachedObservation = (obs.frame, fresh) }
+                    hitItem = DesktopControlMap.hit(fresh, x: x, y: y)
+                }
                 // The cached map can name a control that has since changed. Confirm it live before the guard and the
                 // review card use it; on a mismatch re-walk once, then refuse.
                 if let item = hitItem, let x = step.x, let y = step.y {

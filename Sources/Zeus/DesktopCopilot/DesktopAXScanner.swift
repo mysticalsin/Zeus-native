@@ -90,6 +90,9 @@ final class DesktopAXScanner: @unchecked Sendable {
     private let feed: WorldFeed
     /// Pids the hub watches, oldest first. Guarded by `lock`.
     private var observedPIDs: [pid_t] = []
+    /// Apps that refused the structural set, and when they may be asked again. Guarded by `lock`.
+    private var refusedUntilMs: [pid_t: Double] = [:]
+    static let refusalBackoffMs: Double = 2_000
 
     init(
         source: WorldNotificationSource = AXObserverHub(),
@@ -128,6 +131,11 @@ final class DesktopAXScanner: @unchecked Sendable {
     /// untouched. A structural change or an input Zeus posted makes that read cold.
     func cancelInFlight() {
         lock.withLock { cancelledToken &+= 1 }
+    }
+
+    /// Forgets what the model holds for every app, through the ordered feed. The saved handles stay.
+    func invalidateWorld() {
+        feed.invalidate(pid: nil)
     }
 
     /// Zeus posted an input of its own: the app changed and said nothing. Ordered like every notification.
@@ -179,7 +187,13 @@ final class DesktopAXScanner: @unchecked Sendable {
     /// Marks the saved snapshot used before invoking so a timeout or uncertain app response is never retried.
     func press(_ target: DesktopControlTarget) async -> Bool {
         let token = lock.withLock { cancelledToken }
-        if await world.authorizeDispatch(elementID: target.control.id, windowID: target.windowID) != nil { return false }
+        // A value change during the review must not refuse a target the live check below would accept: the model
+        // re-walks once and asks again. The live recheck still gates the press.
+        let gate = await world.resolveForDispatch(
+            elementID: target.control.id, windowID: target.windowID, checker: AlwaysSameElement(),
+            rewalk: { [self] in await self.walkOnQueue(token: token) }
+        )
+        guard case .allowed = gate else { return false }
         let pressed: Bool = await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { continuation.resume(returning: false); return }
@@ -225,7 +239,11 @@ final class DesktopAXScanner: @unchecked Sendable {
     /// Starts watching `pid` (most recent last) and stops the oldest beyond the limit. Both run on the registration
     /// queue, in order, so a stop can never overtake the start it follows and `snapshot()` never waits on them.
     private func observe(pid: pid_t) {
+        let now = environment.nowMs()
         let (needsStart, evicted): (Bool, pid_t?) = lock.withLock {
+            // An app that just refused is not asked again on every read: each ask is a run of slow IPCs.
+            if let until = refusedUntilMs[pid], now < until { return (false, nil) }
+            refusedUntilMs[pid] = nil
             if let index = observedPIDs.firstIndex(of: pid) {
                 observedPIDs.remove(at: index)
                 observedPIDs.append(pid)
@@ -240,16 +258,27 @@ final class DesktopAXScanner: @unchecked Sendable {
             if !feed.observe(pid: pid) {
                 // The hub refuses without permission or for an app that rejects the structural set: forget it so it
                 // retries, and the model keeps walking that app instead of trusting a cache nobody can invalidate.
-                self?.forget(pid: pid)
+                self?.refuse(pid: pid)
             }
             if let evicted { feed.stopObserving(pid: evicted) }
         }
     }
 
-    /// A pid that is gone, or was refused, leaves the list so it neither counts toward the limit nor blocks a
-    /// recycled pid from being observed.
+    /// A refused or dead app leaves the list, and is not asked again for `refusalBackoffMs`.
+    private func refuse(pid: pid_t) {
+        let until = environment.nowMs() + Self.refusalBackoffMs
+        lock.withLock {
+            observedPIDs.removeAll { $0 == pid }
+            refusedUntilMs[pid] = until
+        }
+    }
+
+    /// A pid that quit leaves the list so it neither counts toward the limit nor blocks a recycled pid.
     private func forget(pid: pid_t) {
-        lock.withLock { observedPIDs.removeAll { $0 == pid } }
+        lock.withLock {
+            observedPIDs.removeAll { $0 == pid }
+            refusedUntilMs[pid] = nil
+        }
     }
 
     // MARK: - Synchronous AX implementation (runs strictly on private `queue`)
@@ -677,6 +706,11 @@ final class DesktopAXScanner: @unchecked Sendable {
         }
         return CGRect(origin: pt, size: sz)
     }
+}
+
+/// The model half of the press gate only: the live recheck runs on the scanner queue, right before the press.
+private struct AlwaysSameElement: WorldIdentityChecker {
+    func isSameElement(_ element: WorldElement, windowID: String) async -> Bool { true }
 }
 
 /// Runs the live element recheck (`CFEqual` on the window and the element, geometry, hit test) for the world model's
