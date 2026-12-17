@@ -42,6 +42,12 @@ protocol DesktopHost: AnyObject {
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool
     /// Whether the focused element is a password or secure field.
     func focusedElementIsSecure() -> Bool
+    /// Zeus just posted input (or pressed): the app changed and may have said nothing, so the world model must not
+    /// serve the map from before it. Ordered with every notification. Hosts without a world model ignore it.
+    func noteSyntheticInput()
+    /// A run starts or ends: Accessibility work in flight for the earlier run is cancelled. The world model is kept
+    /// and reused only if it is still fresh.
+    func accessibilityCancelInFlight()
 
     /// Posts one input event. Throws only for a chord the system cannot map.
     func post(_ event: DesktopInputEvent) throws
@@ -57,6 +63,11 @@ protocol DesktopHost: AnyObject {
 
     /// A model to use instead of the configured brain. The real host returns `nil`.
     func modelProviderOverride() -> BrainProvider?
+}
+
+extension DesktopHost {
+    func noteSyntheticInput() {}
+    func accessibilityCancelInFlight() {}
 }
 
 /// The real machine. Each method is the code the executor ran inline before the seam existed.
@@ -89,6 +100,14 @@ final class SystemDesktopHost: DesktopHost {
 
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
         await DesktopAXScanner.shared.press(target)
+    }
+
+    func noteSyntheticInput() {
+        DesktopAXScanner.shared.noteSyntheticInput()
+    }
+
+    func accessibilityCancelInFlight() {
+        DesktopAXScanner.shared.cancelInFlight()
     }
 
     func focusedElementIsSecure() -> Bool {
