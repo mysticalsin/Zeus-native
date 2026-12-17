@@ -238,9 +238,11 @@ struct VoiceIDTests {
     // MARK: Threshold calibration
 
     @Test func theThresholdIsTheWeakestSelfScoreMinusTheMarginInsideTheRange() {
-        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.9, 0.8, 0.95]) == 0.6)
+        // Capped at the default until it is measured on real voices: never looser than 0.4, never stricter than 0.5.
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.9, 0.8, 0.95]) == 0.5)
         #expect(abs(VoiceIDPolicy.calibratedThreshold(selfScores: [0.55, 0.9, 0.7]) - 0.45) < 1e-6)
-        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.4, 0.9]) == 0.35)
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.4, 0.9]) == 0.4)
+        #expect(VoiceIDPolicy.thresholdRange == 0.4...0.5)
         #expect(VoiceIDPolicy.calibratedThreshold(selfScores: []) == VoiceIDPolicy.defaultThreshold)
         #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.8, .nan]) == VoiceIDPolicy.defaultThreshold)
     }
@@ -253,7 +255,7 @@ struct VoiceIDTests {
         #expect(scores.count == 3)
         #expect(scores.allSatisfy { $0 > 0.9 && $0 <= 1 })
         guard case .enrolled(let print) = plan.outcome else { Issue.record("expected an enrolment"); return }
-        #expect(print.threshold == 0.6)
+        #expect(print.threshold == 0.5)
         #expect(plan.finish() == print)
     }
 

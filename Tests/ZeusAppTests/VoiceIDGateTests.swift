@@ -110,10 +110,11 @@ struct VoiceIDGateTests {
     /// A gate with its own collecting state (never the app's), a stored print, and a clock and deadline the test sets.
     static func gate(_ fixture: Fixture, enabled: Bool = true, enrolled: Bool = true,
                      embedder: (any VoiceEmbedder)?, now: @escaping @Sendable () -> Date = { Date() },
-                     wakeDeadline: Duration = .seconds(5)) -> VoiceIDGate {
+                     wakeDeadline: Duration = .seconds(5), approvalDeadline: Duration = .seconds(5)) -> VoiceIDGate {
         if enrolled { _ = fixture.vault.save(owner) }
         return VoiceIDGate(vault: fixture.vault, isEnabled: { enabled }, embedder: { embedder },
-                           collecting: VoiceIDCollecting(switchIsOn: { enabled }), now: now, wakeDeadline: wakeDeadline)
+                           collecting: VoiceIDCollecting(switchIsOn: { enabled }), now: now, wakeDeadline: wakeDeadline,
+                           approvalDeadline: approvalDeadline)
     }
 
     static let speech = VoiceIDTestAudio.tone(2)
@@ -609,9 +610,9 @@ struct VoiceIDGateTests {
     // MARK: The verdict reaches the card decision
 
     private func controller(_ gate: VoiceIDGate) -> VoiceTurnController {
-        let made = VoiceTurnController(buddy: BuddyController(), notch: NotchController(), brain: ClaudeCLIProvider(), speaker: SilentSpeaker())
+        let made = VoiceTurnController(buddy: BuddyController(), notch: NotchController(), brain: ClaudeCLIProvider(),
+                                       speaker: SilentSpeaker(), voiceID: gate)
         made.seams = .silent()
-        made.voiceID = gate
         return made
     }
 
@@ -620,6 +621,53 @@ struct VoiceIDGateTests {
         var engineDescription: String { "quiet" }
         func speak(_ text: String, onStart: (@MainActor () -> Void)?) { onStart?() }
         func stop() {}
+    }
+
+    @Test func buildingATurnControllerTouchesNoRealKeychainOrSupportFolder() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, embedder: nil)
+        let before = fixture.backend.reads
+        let turn = controller(gate)
+        #expect(turn.voiceID === gate)
+        #expect(fixture.backend.reads == before)
+        // The default is looked up on first use, never built with the controller.
+        let source = try Self.source("Sources/Zeus/App/VoiceTurnController.swift")
+        #expect(!source.contains("var voiceID: VoiceIDGate = .shared"))
+        #expect(!source.contains("= .shared\n") || !source.contains("voiceID: VoiceIDGate"))
+    }
+
+    @Test func theControllerPinsTheWiringOfTheVerdict() throws {
+        let source = try Self.source("Sources/Zeus/App/VoiceTurnController.swift")
+        let wake = try #require(source.range(of: "func wakeTurn(request: String, voice wake"))
+        let wakeEnd = try #require(source.range(of: "private func rearmWakeHandsFree", range: wake.upperBound..<source.endIndex))
+        #expect(source[wake.lowerBound..<wakeEnd.lowerBound].contains("approvalVerdict(forWake: wake)"))
+        let complete = try #require(source.range(of: "private func complete(transcript"))
+        #expect(source[complete.lowerBound...].contains("spokenApprovalMayResolve("))
+    }
+
+    @Test func theApprovalPathAlsoFailsOpenToUnjudgedAtItsDeadline() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        _ = fixture.vault.save(Self.owner)
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { true },
+                               embedder: { try? await Task.sleep(for: .seconds(3)); return FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 1) } },
+                               collecting: VoiceIDCollecting(switchIsOn: { true }), approvalDeadline: .milliseconds(100))
+        let started = ContinuousClock.now
+        let verdict = await gate.approvalVerdict(forAudio: Self.speech)
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(verdict == .unjudged)
+        #expect(!SpokenApprovalCapture.applies(capturedCardID: "a", displayedCardID: "a", voice: gate.approvalVoice(judged: verdict)))
+    }
+
+    @Test func aLegacyPlainFileIsDeletedOnLoadAndOnSave() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        try FileManager.default.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+        let legacy = fixture.directory.appendingPathComponent(VoicePrintVault.legacyFileName)
+        try JSONEncoder().encode(Self.owner).write(to: legacy)
+        #expect(fixture.vault.load() == .empty)
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        try JSONEncoder().encode(Self.owner).write(to: legacy)
+        #expect(fixture.vault.save(Self.owner))
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
     }
 
     @Test func theTurnControllerPassesTheVerdictToTheCardDecision() {
