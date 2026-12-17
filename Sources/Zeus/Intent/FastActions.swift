@@ -18,8 +18,15 @@ final class FastActions {
     /// A launch that fails after the ack has already been said.
     var onLateProblem: ((String) -> Void)?
     let apps: AppIndex
+    /// Timed reminders and timer notifications. Both ask the OS for access only when first used, and tests swap in fakes.
+    let reminders: any ReminderStoring
+    let timers: any TimerNotifying
 
-    init(apps: AppIndex = .shared) { self.apps = apps }
+    init(apps: AppIndex = .shared, reminders: any ReminderStoring = EventKitReminderStore(), timers: any TimerNotifying = UserNotificationTimer()) {
+        self.apps = apps
+        self.reminders = reminders
+        self.timers = timers
+    }
 
     struct Plan {
         let intent: FastIntent
@@ -86,6 +93,8 @@ final class FastActions {
             return .plan(volume(change, intent: intent))
         case .addTodos(let items):
             return .plan(addTodos(items, intent: intent))
+        case .timedReminder(let text):
+            return resolveReminder(text, intent: intent)
         case .addEvent(let text):
             return addEvent(text, intent: intent)
         case .openURL(let url):
@@ -122,11 +131,14 @@ final class FastActions {
             return .plan(Plan(intent: intent, summary: "Timer \(AckLines.spoken(seconds))", ack: acks.line(.timer(seconds: seconds))) { started in
                 topBar.focus.startTimer(seconds: TimeInterval(seconds))
                 started()
-                return nil
+                // Also a local notification, so the timer rings when the notch is closed or Zeus is in the background.
+                let ring = ReminderPlan(action: .timer(seconds: seconds), spoken: "", isFrench: false)
+                return await ReminderRunner.perform(ring, store: self.reminders, timers: self.timers)
             })
         case .cancelTimer:
             guard let topBar else { return .pass }
             return .plan(Plan(intent: intent, summary: "Cancel timer", ack: acks.line(.timerCancelled)) { started in
+                ReminderRunner.cancelTimer(self.timers)
                 guard topBar.focus.phase != .idle else {
                     started()
                     return AckLines.clamp("No timer is running.")
@@ -381,6 +393,28 @@ final class FastActions {
             let problem = await topBar.addEvent(from: text)
             started()
             if problem == nil { ZeusSound.play(.todo) }
+            return problem
+        })
+    }
+
+    // MARK: Timed reminders
+
+    /// "remind me to call Mom at 7": an Apple Reminder with an alarm. The words are read again here, at run time, against the real clock.
+    private func resolveReminder(_ text: String, intent: FastIntent) -> Resolution {
+        guard let plan = ReminderPlan.make(text, now: Date(), locale: .current, timeZone: .current),
+              case .timedReminder(let title, _) = plan.action else { return .pass }
+        // Ack up front only when Reminders access is already granted; otherwise the outcome (asked, refused, or saved) is
+        // reported after the attempt, never "Reminder set" and "I need access" together.
+        let granted = reminders.hasAccess
+        let topBar = self.topBar
+        return .plan(Plan(intent: intent, summary: "Reminder: \(title)", ack: granted ? AckLines.clamp(plan.spoken) : nil) { [reminders, timers] started in
+            let problem = await ReminderRunner.perform(plan, store: reminders, timers: timers)
+            started()
+            if problem == nil {
+                ZeusSound.play(.todo)
+            } else if !reminders.hasAccess {
+                topBar?.show(.permission("Zeus needs Reminders access to set reminders.", pane: "Privacy_Reminders"))
+            }
             return problem
         })
     }

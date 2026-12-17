@@ -11140,6 +11140,42 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
       }
+    },
+    {
+      "id": "REG-1570",
+      "failure": "\"remind me to call Mom at 7\" became an untimed to-do with the time left in its title, so nothing fired at 7 and the Reminders app never saw it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderPlanTests.swift",
+        "function": "aTimedRequestBecomesATimedReminder"
+      }
+    },
+    {
+      "id": "REG-1571",
+      "failure": "A reminder time already past today (\"at 9am\" at 10:00, \"at 7\" at 20:00) could resolve to a moment behind the clock, so the alarm fired at once or never.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderParseTests.swift",
+        "function": "aPastTimeTodayRollsToTheNextOccurrence"
+      }
+    },
+    {
+      "id": "REG-1572",
+      "failure": "Timed reminders asked for Reminders access too early or reported success after a denial; a refusal must save nothing and say how to turn access on, and a timer or to-do must never prompt for Reminders.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift",
+        "function": "aDeniedAnswerSavesNothingAndExplainsHowToTurnItOn"
+      }
     }
   ]
 }
