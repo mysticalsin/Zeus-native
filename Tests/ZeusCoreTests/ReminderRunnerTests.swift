@@ -152,7 +152,7 @@ struct ReminderRunnerTests {
 
     @Test func aTimerWithNotificationsOffSaysSoAndSchedulesNothing() async throws {
         let timers = FakeTimerNotifier(allowed: false)
-        let problem = await ReminderRunner.perform(try plan("minuteur 5 minutes"), store: FakeReminderStore(), timers: timers)
+        let problem = await ReminderRunner.perform(try plan("set a timer for 5 minutes"), store: FakeReminderStore(), timers: timers)
         #expect(timers.scheduled.isEmpty)
         #expect(try #require(problem).contains("Notifications"))
     }
