@@ -6735,6 +6735,10 @@
             },
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "realInputCannotAffectATestRun"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly"
             },
             {
@@ -6923,6 +6927,7 @@
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axPoint_pointsFromOneAccessibilityReadWithNoFrame"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_reviewedClick_readsThreeFramesDecodesNoneAndNeverSleeps"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_rawClick_keepsItsHoverWaitAndSaysSo"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_modelThreeStep_bufferedReplyCostsFourModelCallsAndOneCapturePerStepPlusFirst"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_stopMidRun_postsNothingAfterTheStop"},

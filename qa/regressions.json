@@ -11320,6 +11320,30 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne"
       }
+    },
+    {
+      "id": "REG-1590",
+      "failure": "Desktop tests read the developer's real pointer and last keystroke through the takeover check, so anyone using the Mac during a run threw tookControl, and a test that reached a review with no approval override waited forever on a real card. The takeover inputs now come from the host seam with fixed test values, and an unanswered review is declined at once.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "realInputCannotAffectATestRun"
+      }
+    },
+    {
+      "id": "REG-1591",
+      "failure": "The Desktop bench and Desktop Copilot suites swap the same shared agent, executor, overlay-marks controller and latency trace; a top-level suite beside the serialized parent ran in parallel with it and made review-card tests flaky. Every suite that swaps them must nest in the one serialized parent.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent"
+      }
     }
   ]
 }

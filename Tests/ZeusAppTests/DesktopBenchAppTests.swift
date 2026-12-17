@@ -500,6 +500,23 @@ struct DesktopBenchAppTests {
         #expect(Self.isInsideDebugBlock(agent, at: override), "the scripted model hook is compiled into release")
     }
 
+    /// The suites that swap the shared agent, executor, overlay-marks controller and latency trace must run one at a
+    /// time. Swift Testing runs separate top-level suites in parallel even when each is `.serialized`, so they all
+    /// nest in `DesktopCopilotAppTests`, the one serialized parent.
+    @Test func everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent() throws {
+        let directory = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent()
+        let singletons = ["DesktopCopilotAgent.shared", "DesktopCopilotExecutor.shared", "DesktopOverlayMarksController.shared", "VoiceLatency.shared"]
+        let parentFile = "DesktopCopilotAppTests.swift"
+        let parent = try String(contentsOf: directory.appendingPathComponent(parentFile), encoding: .utf8)
+        #expect(parent.contains("@Suite(\"Desktop Copilot native app integration\", .serialized)"), "the parent is not serialized")
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }
+        for file in files where file != parentFile && file != "SyntheticDesktop.swift" {
+            let text = try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
+            guard singletons.contains(where: text.contains), text.contains("@Suite") else { continue }
+            #expect(text.contains("extension DesktopCopilotAppTests {"), "\(file) swaps the desktop singletons in a suite that runs beside the Desktop Copilot suite")
+        }
+    }
+
     @Test func theGuardStateCanOnlyBeChangedByTheExecutorItself() throws {
         let executor = try sourceLines("Sources/Zeus/DesktopCopilot/DesktopCopilotExecutor.swift")
         let declaration = try #require(executor.first { $0.contains("var guardState = DesktopActionGuardState()") })

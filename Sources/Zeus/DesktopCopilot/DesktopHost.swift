@@ -194,6 +194,8 @@ final class SystemDesktopHost: DesktopHost {
     #if DEBUG
     /// Test seam, compiled out of release builds: where the pointer is, so a test never reads the real one.
     var testingPointerLocation: DesktopPoint?
+    /// Test seam: seconds since the last key-down, so a test never reads the developer's real typing.
+    var testingSecondsSinceLastKeyDown: TimeInterval?
     #endif
 
     func pointerLocation() -> DesktopPoint {
@@ -204,7 +206,10 @@ final class SystemDesktopHost: DesktopHost {
     }
 
     func secondsSinceLastKeyDown() -> TimeInterval {
-        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        #if DEBUG
+        if let testingSecondsSinceLastKeyDown { return testingSecondsSinceLastKeyDown }
+        #endif
+        return CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
     }
 
     func nowMs() -> Double {

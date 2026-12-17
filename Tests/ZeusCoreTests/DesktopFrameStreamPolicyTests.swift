@@ -173,6 +173,29 @@ struct DesktopFrameFreshnessTests {
 
 @Suite("Desktop frame stream rules")
 struct DesktopFrameStreamRulesTests {
+    @Test func theTargetOwnerIsTheTopmostNonZeusWindowUnderThePoint() {
+        let zeus: Int32 = 100
+        let windows = [
+            DesktopWindowInfo(ownerProcessID: zeus, bounds: DesktopRect(x: 0, y: 0, width: 500, height: 200)),
+            DesktopWindowInfo(ownerProcessID: 812, bounds: DesktopRect(x: 100, y: 100, width: 400, height: 300)),
+            DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)),
+        ]
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 150, y: 150), windows: windows, excludingProcessID: zeus) == 812,
+                "Zeus is on top at this point but is not in the frame: the window beneath it is the target")
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 50, y: 50), windows: windows, excludingProcessID: zeus) == 501)
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 2_000, y: 50), windows: windows, excludingProcessID: zeus) == nil)
+    }
+
+    @Test func invisibleAndDesktopWindowsAreNeverTheTarget() {
+        let windows = [
+            DesktopWindowInfo(ownerProcessID: 700, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900), alpha: 0),
+            DesktopWindowInfo(ownerProcessID: 701, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900), layer: -2_147_483_623),
+            DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)),
+        ]
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: windows, excludingProcessID: 100) == 501)
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: [], excludingProcessID: 100) == nil)
+    }
+
     // MARK: Hit test (re-review 6)
 
     @Test func aWindowOnAnotherLayerNeverOwnsThePoint() {

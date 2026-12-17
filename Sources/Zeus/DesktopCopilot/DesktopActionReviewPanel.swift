@@ -214,6 +214,9 @@ final class DesktopActionReviewController {
     /// Test seam: overrides UI approval deterministically without raising a floating window.
     #if DEBUG
     @ObservationIgnored var approvalOverride: (@MainActor (DesktopActionReviewRequest) async -> Bool)?
+    /// Test seam: with no override set, decline at once instead of raising a real card nobody will answer.
+    @ObservationIgnored var testingDeclinesWithoutOverride = false
+    private(set) var unansweredReviewsDeclinedForTests: UInt64 = 0
     #endif
 
     @ObservationIgnored private var panel: NSPanel?
@@ -269,6 +272,11 @@ final class DesktopActionReviewController {
         if let approvalOverride {
             reviewCount &+= 1
             return await approvalOverride(request)
+        }
+        if testingDeclinesWithoutOverride {
+            reviewCount &+= 1
+            unansweredReviewsDeclinedForTests &+= 1
+            return false
         }
         #endif
         guard !isReviewing else { return false }
