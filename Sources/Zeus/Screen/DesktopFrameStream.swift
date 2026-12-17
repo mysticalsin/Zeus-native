@@ -346,8 +346,6 @@ final class DesktopFrameStream {
         await store.latestFrame(maxAgeMs: maxAgeMs, nowMs: Self.nowMs())
     }
 
-    func changes(since mark: DesktopFrameMark) -> DesktopFrameChanges? { store.changes(since: mark) }
-
     func nextEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent? {
         await store.nextEvent(after: mark, deadlineMs: deadlineMs, nowMs: { Self.nowMs() })
     }
