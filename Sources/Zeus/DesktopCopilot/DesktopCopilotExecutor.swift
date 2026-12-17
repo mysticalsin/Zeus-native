@@ -89,10 +89,12 @@ final class DesktopCopilotExecutor {
     /// Frames, Accessibility, input, time and the model. `SystemDesktopHost` is the real machine, tests and
     /// the bench swap in `SyntheticDesktop`. The overrides above still win where a test sets them.
     private(set) var host: any DesktopHost = SystemDesktopHost()
+    private var frameSessionIsOpen = false
     #if DEBUG
     /// Test seam, compiled out of release builds: nothing shipped can swap the host.
     func testingInstallHost(_ newHost: any DesktopHost) {
         host = newHost
+        frameSessionIsOpen = false
         wireFrameStreamIdleStop()
     }
     #endif
@@ -108,7 +110,6 @@ final class DesktopCopilotExecutor {
         cachedObservation = nil
         freshFrameCache = nil
         observationIsStale = false
-        pendingSettle = nil
     }
     /// Frame reads, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
     /// `screenshots` counts every read of a frame from the host (a stream read or a one-shot capture), and
@@ -134,8 +135,6 @@ final class DesktopCopilotExecutor {
     /// it is not a baseline for the next step. Its display bounds and the step's own state stay useful.
     var observationIsStale = false
     var freshFrameCache: FrameSnapshot?
-    /// The quiet window of the last verified action that has not been served yet (see `finishPendingSettle`).
-    var pendingSettle: PendingSettle?
     private var takeoverTask: Task<Void, Never>?
     private var lastSyntheticKeyUptime: TimeInterval = 0
 
@@ -208,16 +207,17 @@ final class DesktopCopilotExecutor {
         guardState.reset()
         cachedObservation = nil
         freshFrameCache = nil
-        pendingSettle = nil
+        noteFrameStream(.sessionEnd)
     }
 
     /// Ends a run: the guard and the baseline frame never outlive it, so the next run cannot meet
     /// "Waiting for a new screen" or a stale crop. Unlike `cancel()` it leaves a review in flight alone.
+    /// It also ends the frame-stream session, so the stream stops 10 s later (it is held for the whole run).
     func finishRun() {
         guardState.reset()
         cachedObservation = nil
         freshFrameCache = nil
-        pendingSettle = nil
+        noteFrameStream(.sessionEnd)
     }
 
     #if DEBUG
@@ -269,6 +269,12 @@ final class DesktopCopilotExecutor {
     /// Tells the stream what the executor is doing. A test that supplies its own frames never touches a stream.
     func noteFrameStream(_ event: DesktopFrameStreamLifecycle.Event) {
         guard frameCaptureOverride == nil else { return }
+        // Only a session that was routed can end: a local command's end-of-run reset says nothing to the stream.
+        if event == .sessionStart { frameSessionIsOpen = true }
+        if event == .sessionEnd {
+            guard frameSessionIsOpen else { return }
+            frameSessionIsOpen = false
+        }
         host.frameStreamNote(event)
     }
 
@@ -332,11 +338,6 @@ final class DesktopCopilotExecutor {
         for (index, rawStep) in steps.enumerated() {
             var step = rawStep
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
-            // The previous action's screen settles before this step looks at the screen or sends an input.
-            if !localOnly {
-                await finishPendingSettle(token: token)
-                if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
-            }
             counters.steps += 1
             let screenshotsAtStepStart = counters.screenshots
             defer { if counters.screenshots == screenshotsAtStepStart { counters.screenlessSteps += 1 } }
@@ -548,8 +549,14 @@ final class DesktopCopilotExecutor {
                         if frames > 1 { await host.sleep(milliseconds: 12) }
                     }
                     if step.action.isClick {
+                        // Still a fixed wait: nothing fires when an app has no hover feedback to repaint.
                         await host.sleep(milliseconds: 15)
                         try checkTakeover()
+                        // The hover highlight the pointer just caused is part of how the target looks now: the
+                        // click-time recheck compares against the screen as it is with the pointer there.
+                        if !localOnly, let before = recheckBaseline {
+                            recheckBaseline = try await baselineAfterPointerMove(step: step, before: before, streamAvailable: streamAvailable, token: token)
+                        }
                     }
                 }
             }

@@ -8,45 +8,30 @@ import ZeusCore
 extension DesktopCopilotExecutor {
     // MARK: - Settle and Post-Action Verification
 
-    /// What waiting for the screen to settle saw: every frame change on the way (no pixels), and how it ended.
+    /// What waiting for the screen to settle saw: every frame change after the input (no pixels), and how it ended.
     struct SettleReport {
-        /// `nil` when the wait stopped early on a decisive change.
-        var outcome: DesktopSettle.Outcome?
+        var outcome: DesktopSettle.Outcome
         var events: [DesktopFrameEvent]
-        /// A change touched the click patch or covered a broad share of the frame: the action visibly worked.
-        var decisive: Bool
-        /// Where the wait stands, so the rest of the quiet window can be served later.
-        var pending: PendingSettle
-    }
-
-    /// The quiet window of an action whose verdict was already in. It is served before the next frame read or
-    /// the next input, never before the verdict.
-    struct PendingSettle {
-        var settle: DesktopSettle
-        var cursor: DesktopFrameMark
     }
 
     /// Waits for the screen after an input, driven by stream frame events on the host clock; never a fixed
     /// sleep. It starts counting at `startMs`, the moment the input went out (the change can land before this
-    /// function is even called), and stops at once on the first decisive change.
+    /// function is even called), and ends when the screen has been quiet for the profile's window. A change
+    /// is never taken as the answer by itself: what changed, and whether it stayed changed, is the pixels' call.
     func settleAfterAction(
         profile: DesktopSettleProfile,
         since mark: DesktopFrameMark,
         startedAtMs startMs: Double,
-        step: DesktopActionStep,
         token: UInt64
     ) async throws -> SettleReport {
         var settle = DesktopSettle(profile: profile, startMs: startMs)
         var cursor = mark
         var events: [DesktopFrameEvent] = []
-        /// Takes one change into the settle state. `true` when it is decisive.
-        func absorb(_ event: DesktopFrameEvent) -> Bool {
+        func absorb(_ event: DesktopFrameEvent) {
             cursor = event.mark
+            guard event.atMs >= startMs else { return }
             events.append(event)
             settle.recordChange(atMs: event.atMs)
-            let patch = Self.clickPatchRect(for: step, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight)
-            return event.atMs >= startMs
-                && DesktopDirtyRects.isDecisive(event.dirtyRects, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight, patch: patch)
         }
         while true {
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
@@ -55,48 +40,22 @@ extension DesktopCopilotExecutor {
                 // Changes that landed while the input was still going out are already in the stream's history
                 // and not yet in the settle state: take them before calling the screen settled.
                 if outcome != .timedOut, let late = await host.nextFrameEvent(after: cursor, deadlineMs: host.nowMs()) {
-                    if absorb(late) {
-                        return SettleReport(outcome: nil, events: events, decisive: true, pending: PendingSettle(settle: settle, cursor: cursor))
-                    }
+                    absorb(late)
                     continue
                 }
-                return SettleReport(outcome: outcome, events: events, decisive: false, pending: PendingSettle(settle: settle, cursor: cursor))
+                return SettleReport(outcome: outcome, events: events)
             case .waitUntil(let wakeMs):
-                if let event = await host.nextFrameEvent(after: cursor, deadlineMs: wakeMs), absorb(event) {
-                    return SettleReport(outcome: nil, events: events, decisive: true, pending: PendingSettle(settle: settle, cursor: cursor))
-                }
+                if let event = await host.nextFrameEvent(after: cursor, deadlineMs: wakeMs) { absorb(event) }
             }
         }
     }
 
-    /// Serves what is left of the previous action's quiet window. Returns early when the run is cancelled.
-    func finishPendingSettle(token: UInt64) async {
-        guard var pending = pendingSettle else { return }
-        pendingSettle = nil
-        while token == epoch, !Task.isCancelled {
-            switch pending.settle.decision(nowMs: host.nowMs()) {
-            case .settled(let outcome):
-                if outcome != .timedOut, let late = await host.nextFrameEvent(after: pending.cursor, deadlineMs: host.nowMs()) {
-                    pending.cursor = late.mark
-                    pending.settle.recordChange(atMs: late.atMs)
-                    continue
-                }
-                return
-            case .waitUntil(let wakeMs):
-                if let event = await host.nextFrameEvent(after: pending.cursor, deadlineMs: wakeMs) {
-                    pending.cursor = event.mark
-                    pending.settle.recordChange(atMs: event.atMs)
-                }
-            }
-        }
-    }
-
-    /// Settles, then decides whether the action changed the screen. With a stream the verdict comes from frame
-    /// metadata: the first decisive change (one that touches the click patch or covers a broad share of the
-    /// frame) ends it at once, leaving the quiet window for the next read or input. A small change waits for
-    /// quiet, and the pixels are read only when it was too small to trust (a caret, a clock): region hash first,
-    /// then a full-resolution compare over the changed region. Without a stream (a one-shot capture, a test
-    /// seam) it reads one frame and compares it with the baseline.
+    /// Settles, then decides whether the action changed the screen. With a stream, settling waits for quiet, and
+    /// a screen that changed is compared with the baseline over the changed region once it is still: a press flash
+    /// that went back, a caret or a video elsewhere do not make an action "done" on their own. The dirty
+    /// rectangles only say where to compare (everywhere, when the stream did not say or restarted). Silence from
+    /// a stream that stalled or died proves nothing: the pixels decide through one capture. Without a stream (a
+    /// one-shot capture, a test seam) it reads one frame and compares it with the baseline.
     func verifyAfterStep(
         step: DesktopActionStep,
         localOnly: Bool,
@@ -118,16 +77,12 @@ extension DesktopCopilotExecutor {
         var changed = false
         var verdictIsIn = false
         if host.frameStreamDeliversEvents {
-            let report = try await settleAfterAction(profile: profile, since: mark, startedAtMs: inputAtMs, step: step, token: token)
+            let report = try await settleAfterAction(profile: profile, since: mark, startedAtMs: inputAtMs, token: token)
             VoiceLatency.shared.mark(.settleDone)
-            if report.decisive {
-                changed = true
-                verdictIsIn = true
-                pendingSettle = report.pending
-            } else if report.outcome == .noChange, !host.frameStreamDeliversEvents {
-                // Silence from a stream that has since died proves nothing: the pixels decide below.
+            if report.outcome == .noChange, !host.frameStreamDeliversEvents {
+                // Silence from a stream that has since stalled or died proves nothing: the pixels decide below.
             } else {
-                changed = try await screenChanged(after: report, baseline: baseline, token: token)
+                changed = try await screenChanged(after: report, baseline: baseline, step: step, since: mark, token: token)
                 verdictIsIn = true
             }
             if verdictIsIn {
@@ -149,7 +104,7 @@ extension DesktopCopilotExecutor {
             // No stream to wait on. Only a real one-shot capture needs the pause for the screen to catch up.
             if frameCaptureOverride == nil { await host.sleep(milliseconds: Int(profile.minMs)) }
             VoiceLatency.shared.mark(.settleDone)
-            guard let nextFrame = await capturePrimaryFrame(actionPath: true) else {
+            guard let nextFrame = await capturePrimaryFrame(actionPath: true, near: Self.targetPoint(for: step, bounds: baseline.displayBounds)) else {
                 throw DesktopExecutorError.unsupported("No current screen. Paused.")
             }
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
@@ -163,17 +118,23 @@ extension DesktopCopilotExecutor {
         return feedback
     }
 
-    private func screenChanged(after report: SettleReport, baseline: FrameSnapshot?, token: UInt64) async throws -> Bool {
-        guard report.outcome?.sawChange == true, let last = report.events.last else { return false }
-        let dirtyRects = report.events.flatMap(\.dirtyRects)
-        let covered = DesktopDirtyRects.coveredFraction(dirtyRects, pixelWidth: last.pixelWidth, pixelHeight: last.pixelHeight)
-        if covered >= DesktopDirtyRects.decisiveFraction { return true }
-        // A change this small may be a blinking caret or a repaint of the same pixels. Let the pixels decide.
+    /// After a settle that saw a change: compare the baseline with the settled screen over the changed region.
+    private func screenChanged(
+        after report: SettleReport,
+        baseline: FrameSnapshot?,
+        step: DesktopActionStep,
+        since mark: DesktopFrameMark,
+        token: UInt64
+    ) async throws -> Bool {
+        guard report.outcome.sawChange else { return false }
+        // Nothing to compare with: the stream's report stands.
         guard let baseline,
-              let region = DesktopDirtyRects.bounds(dirtyRects, pixelWidth: last.pixelWidth, pixelHeight: last.pixelHeight),
-              let current = await capturePrimaryFrame(actionPath: true) else { return true }
+              let current = await capturePrimaryFrame(actionPath: true, near: Self.targetPoint(for: step, bounds: baseline.displayBounds)) else {
+            return DesktopChangeVerdict.screenChanged(sawChange: true, compare: nil)
+        }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-        return Self.frameCompare(old: baseline, new: current, region: region) == .different
+        let region = DesktopChangeVerdict.compareRegion(events: report.events, inputSession: mark.session)
+        return DesktopChangeVerdict.screenChanged(sawChange: true, compare: Self.frameCompare(old: baseline, new: current, region: region))
     }
 
     // MARK: - Click-Time Recheck (G5)
@@ -193,12 +154,12 @@ extension DesktopCopilotExecutor {
         streamAvailable: Bool,
         token: UInt64
     ) async throws {
-        guard let current = await capturePrimaryFrame(actionPath: true, useStream: streamAvailable) else {
+        guard let current = await capturePrimaryFrame(actionPath: true, useStream: streamAvailable, near: Self.targetPoint(for: step, bounds: baseline.displayBounds)) else {
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
             throw refuseTarget()
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-        let patch = DesktopClickRecheck.Patch.compared(Self.patchCompare(old: baseline, current: current, step: step))
+        let patch = Self.patchCompare(old: baseline, current: current, step: step)
         let currentIdentity = targetIdentity(for: step, bounds: baseline.displayBounds)
         if case .refuse = DesktopClickRecheck.evaluate(observed: observed, current: currentIdentity, patch: patch) {
             throw refuseTarget()
@@ -209,8 +170,24 @@ extension DesktopCopilotExecutor {
     private func refuseTarget() -> DesktopExecutorError {
         cachedObservation = nil
         freshFrameCache = nil
-        pendingSettle = nil
         return .targetChanged
+    }
+
+    /// The screen once the pointer has arrived at the target: the baseline of the recheck right before the click.
+    /// A hover highlight the pointer caused is then part of the baseline instead of a false "target changed".
+    /// The change window this leaves open (the pointer's arrival to this read, one fixed wait) is covered by the
+    /// app and focus identity compared at the recheck, and by the approval-time compare before the move.
+    func baselineAfterPointerMove(step: DesktopActionStep, before: FrameSnapshot, streamAvailable: Bool, token: UInt64) async throws -> FrameSnapshot {
+        let moved = await capturePrimaryFrame(actionPath: true, useStream: streamAvailable, near: Self.targetPoint(for: step, bounds: before.displayBounds))
+        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+        guard let moved else { throw refuseTarget() }
+        return moved
+    }
+
+    /// Where the step aims, in Quartz space, or `nil` for a step with no point.
+    static func targetPoint(for step: DesktopActionStep, bounds: DesktopRect) -> DesktopPoint? {
+        guard step.action.isClick || step.action == .move || step.action == .scroll, let nx = step.x, let ny = step.y else { return nil }
+        return DesktopCoordinateSpace.screenPoint(normalizedX: nx, normalizedY: ny, in: bounds)
     }
 
     /// The click patch in frame pixels, or `nil` for a step with no click target.

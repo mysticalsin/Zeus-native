@@ -31,13 +31,15 @@ enum DesktopInputEvent: Equatable, Sendable {
 /// they are not on the action path, and a fake sleep would turn them into a busy loop on the main actor.
 @MainActor
 protocol DesktopHost: AnyObject {
-    /// One capture of the primary display, encoded as JPEG. `nil` when nothing could be captured. Only the
-    /// fallback when no frame stream can be started; the action path reads the stream below.
+    /// One capture of the display under `point` (Quartz space, where the stream would be), encoded as JPEG.
+    /// `nil` when nothing could be captured. Only the fallback when no frame stream can be started or its frame
+    /// is stale; the action path reads the stream below.
     func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture?
 
     // MARK: Frame stream (L1)
 
-    /// True while a stream is running and delivering frames, so a caller can wait on change events.
+    /// True while a stream is running and delivering frames (a stalled one is not), so a caller can wait on
+    /// change events and trust their silence.
     var frameStreamDeliversEvents: Bool { get }
     /// Brings the stream up if something asked for it (a routed desktop run) and the lifecycle allows it (never
     /// while a review card is open), on the display under the pointer, and waits for its first frame. `false`
@@ -91,14 +93,10 @@ protocol DesktopHost: AnyObject {
 final class SystemDesktopHost: DesktopHost {
     func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture? {
         let shots = await ScreenCapture.captureAll()
-        let primaryFrame = NSScreen.screens.first?.frame
-        let shot = shots.first(where: { s in
-            guard let primaryFrame else { return true }
-            return abs(s.displayFrame.minX - primaryFrame.minX) < 2
-                && abs(s.displayFrame.minY - primaryFrame.minY) < 2
-                && abs(s.displayFrame.width - primaryFrame.width) < 2
-                && abs(s.displayFrame.height - primaryFrame.height) < 2
-        }) ?? shots.first
+        let displays = shots.map { DesktopCopilotExecutor.quartzBounds(for: $0.displayFrame) }
+        let chosen = DesktopDisplayChoice.index(containing: point, in: displays)
+        // A point on no display (it just moved off one) takes the primary, as before.
+        let shot = chosen.map { shots[$0] } ?? shots.first(where: { $0.displayFrame == NSScreen.screens.first?.frame }) ?? shots.first
         guard let shot, !shot.jpegData.isEmpty else { return nil }
         let bounds = shot.displayFrame.width > 0 && shot.displayFrame.height > 0
             ? DesktopCopilotExecutor.quartzBounds(for: shot.displayFrame)
@@ -150,7 +148,8 @@ final class SystemDesktopHost: DesktopHost {
                 alpha: entry[kCGWindowAlpha as String] as? Double ?? 1
             )
         }
-        return DesktopWindowHitTest.topmostOwner(at: point, windows: windows, excludingProcessID: ProcessInfo.processInfo.processIdentifier)
+        let displays = NSScreen.screens.map { DesktopCopilotExecutor.quartzBounds(for: $0.frame) }
+        return DesktopWindowHitTest.topmostOwner(at: point, windows: windows, excludingProcessID: ProcessInfo.processInfo.processIdentifier, displayBounds: displays)
     }
 
     func focusedElementIdentity() -> Int? {
@@ -198,7 +197,10 @@ final class SystemDesktopHost: DesktopHost {
     #endif
 
     func pointerLocation() -> DesktopPoint {
-        DesktopCopilotExecutor.currentQuartzPointer()
+        #if DEBUG
+        if let testingPointerLocation { return testingPointerLocation }
+        #endif
+        return DesktopCopilotExecutor.currentQuartzPointer()
     }
 
     func secondsSinceLastKeyDown() -> TimeInterval {

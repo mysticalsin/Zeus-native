@@ -332,12 +332,12 @@ struct DesktopBenchAppTests {
         #expect(result.stageMs["route_decided"] != nil)
     }
 
-    @Test func baseline_reviewedClick_readsTwoFramesDecodesNoneAndNeverSleeps() async throws {
+    @Test func baseline_reviewedClick_readsThreeFramesDecodesNoneAndNeverSleeps() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         #expect(result.steps == 1)
-        #expect(result.screenshots == 2, "observe, then the patch recheck after review; verification reads no frame")
-        #expect(result.capturesPerStep == 2)
-        #expect(result.actionPathFrameReads == 1, "only the recheck is inside the step")
+        #expect(result.screenshots == 3, "observe, the patch recheck after review, and the compare that confirms the change")
+        #expect(result.capturesPerStep == 3)
+        #expect(result.actionPathFrameReads == 2, "the recheck and the confirming compare are inside the step")
         #expect(result.jpegDecodes == 0, "stream frames stay images")
         #expect(result.jpegEncodes == 0, "no model upload, no JPEG")
         #expect(result.fixedSleepMs == 0, "settle waits on frame events, not a timer")
@@ -361,8 +361,8 @@ struct DesktopBenchAppTests {
 
     @Test func baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks() async throws {
         let result = try await DesktopBench.run(.typedText)
-        #expect(result.screenshots == 2)
-        #expect(result.actionPathFrameReads == 1)
+        #expect(result.screenshots == 3)
+        #expect(result.actionPathFrameReads == 2)
         #expect(result.fixedSleepMs == 12, "the 12 ms between text chunks stays until L3; review and settle no longer sleep")
         #expect(result.reviews == 1)
         #expect(result.hidPosts == 1)
@@ -373,8 +373,8 @@ struct DesktopBenchAppTests {
         #expect(result.steps == 3)
         #expect(result.modelCalls == 4, "three actions and one closing reply")
         #expect(result.m5ModelRoundTrips == 4)
-        #expect(result.screenshots == 4, "one observation per round; verification reads none")
-        #expect(result.actionPathFrameReads == 0)
+        #expect(result.screenshots == 7, "one observation per round, and one confirming compare per scroll")
+        #expect(result.actionPathFrameReads == 3)
         #expect(result.fixedSleepMs == 0, "was 165 ms: three 55 ms settles")
         #expect(result.rounds == 4)
         #expect(result.m2StepsWithoutScreenshotOrModelShare == 0)
@@ -562,10 +562,13 @@ struct DesktopBenchAppTests {
 
     // MARK: Targets. Expected to fail today. A lane that meets one removes its known-issue wrapper.
 
-    /// Met by L1: the only frame read inside a step is the recheck after review.
+    /// Was met before re-review 5: a change is now confirmed by one more frame read after the quiet window
+    /// (background video and a press flash that reverts must not read as "done"), so a reviewed click reads two.
     @Test func target_reviewedClick_oneActionPathFramePerStep() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
-        #expect(result.actionPathFramesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
+        withKnownIssue("The recheck and the pixel compare that confirms the change are two reads inside the step") {
+            #expect(result.actionPathFramesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
+        }
     }
 
     /// Observation plus the recheck is still two reads for the step. R1 (the world model) takes the observation
@@ -581,7 +584,9 @@ struct DesktopBenchAppTests {
     @Test func target_reviewedClick_verifiedWithin120ms() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         let verifyMs = try #require(result.verifyMs)
-        #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
+        withKnownIssue("Verification now waits out the 320 ms quiet window before the confirming compare (re-review 5)") {
+            #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
+        }
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {

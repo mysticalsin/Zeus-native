@@ -83,6 +83,7 @@ struct DesktopFrameStreamAppTests {
             let runNotes = desk.lifecycleNotes.filter { $0 == .runStarted || $0 == .runEnded }
             #expect(runNotes == [.runStarted, .runEnded])
             #expect(desk.streamRunning, "still up for the next round of the run")
+            executor.finishRun()
             desk.advanceClock(byMs: 9_999)
             desk.tickStream()
             #expect(desk.streamRunning)
@@ -116,6 +117,8 @@ struct DesktopFrameStreamAppTests {
             await observe(executor)
             _ = try await executor.execute(steps: [scroll])
             #expect(executor.hasObservationState, "kept for the next round of the run")
+            // The session ends at the host only: the executor's own end-of-run reset is not what forgets here.
+            desk.frameStreamNote(.sessionEnd)
             desk.advanceClock(byMs: 10_000)
             desk.tickStream()
             #expect(!desk.streamRunning)
@@ -323,7 +326,7 @@ struct DesktopFrameStreamAppTests {
             }
             _ = try await executor.execute(steps: [emptyAreaClick])
             #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
-            #expect(executor.counters.actionPathFrameReads == 2, "a read for the recheck and one right before the click, each compared")
+            #expect(executor.counters.actionPathFrameReads == 4, "the recheck, the baseline once the pointer arrived, the recheck right before the click, and the verification compare")
         }
     }
 
@@ -351,7 +354,7 @@ struct DesktopFrameStreamAppTests {
             await observe(executor)
             _ = try await executor.execute(steps: [emptyAreaClick])
             #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
-            #expect(executor.counters.actionPathFrameReads == 2, "after the observation: the recheck, then the one right before the click")
+            #expect(executor.counters.actionPathFrameReads == 4, "after the observation: the recheck, the baseline once the pointer arrived, the one right before the click, and the verification compare")
         }
     }
 
@@ -415,25 +418,13 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aDecisiveChangeEndsVerifyAtOnceWithoutWaitingOutTheQuietWindow() async throws {
+    @Test func aChangeIsVerifiedOnlyOnceTheScreenHasGoneQuietAndNeverBySleeping() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
             await observe(executor)
             var output: DesktopCopilotExecutor.ExecutionOutput?
             let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
             #expect(output?.unverified == false)
-            #expect(waited < 60, "the first change covers the frame: verified at \(waited) ms, not after the quiet window")
-            #expect(desk.fixedSleepMs == 0)
-        }
-    }
-
-    @Test func theQuietWindowHoldsBackTheNextFrameReadNotTheVerdict() async throws {
-        try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
-            await observe(executor)
-            let waited = try await elapsedMs(desk) {
-                _ = try await executor.execute(steps: [scroll])
-                _ = await executor.capturePrimaryFrame()
-            }
-            #expect(waited >= 570 && waited < 640, "second change at 250 ms, then 320 ms quiet, then the read: \(waited) ms")
+            #expect(waited >= 570 && waited < 640, "second change at 250 ms, then 320 ms quiet: \(waited) ms")
             #expect(desk.fixedSleepMs == 0)
         }
     }
@@ -450,16 +441,11 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aScreenThatNeverStopsChangingIsHeldToThePointerTimeoutBeforeTheNextRead() async throws {
+    @Test func aScreenThatNeverStopsChangingIsHeldToThePointerTimeout() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = Array(stride(from: 10, through: 3_500, by: 100)) }) { desk, executor in
             await observe(executor)
-            var stepMs = 0.0
-            let waited = try await elapsedMs(desk) {
-                stepMs = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
-                _ = await executor.capturePrimaryFrame()
-            }
-            #expect(stepMs < 100, "the step itself is verified on the first change")
-            #expect(waited >= 2_800 && waited < 2_900, "hard timeout before the next read: \(waited) ms")
+            let stepMs = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
+            #expect(stepMs >= 2_800 && stepMs < 2_900, "hard timeout: \(stepMs) ms")
             #expect(desk.fixedSleepMs == 0)
         }
     }
@@ -467,15 +453,10 @@ struct DesktopFrameStreamAppTests {
     @Test func aKeyboardStepUsesTheShorterQuietWindow() async throws {
         try await withDesk { desk, executor in
             await observe(executor)
-            var stepMs = 0.0
-            let waited = try await elapsedMs(desk) {
-                stepMs = try await elapsedMs(desk) {
-                    _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
-                }
-                _ = await executor.capturePrimaryFrame()
+            let stepMs = try await elapsedMs(desk) {
+                _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
             }
-            #expect(stepMs < 60, "verified on the change: \(stepMs) ms")
-            #expect(waited >= 160 && waited < 200, "change at 10 ms, then 160 ms quiet, then the read: \(waited) ms")
+            #expect(stepMs >= 160 && stepMs < 200, "change at 10 ms, then 160 ms quiet: \(stepMs) ms")
         }
     }
 
@@ -493,39 +474,39 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aChangeInsideTheClickPatchEndsVerifyAtOnce() async throws {
+    @Test func aChangeInsideTheClickPatchIsConfirmedAfterTheQuietWindowNotAtOnce() async throws {
         try await withDesk(configure: {
             $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
             $0.reactionDirtyRect = DesktopRect(x: 100, y: 60, width: 40, height: 20)
         }) { desk, executor in
             await observe(executor)
             let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
-            #expect(waited < 80, "the change touched the click patch: \(waited) ms")
+            #expect(waited >= 300, "touching the click patch is not enough to be done: \(waited) ms")
         }
     }
 
-    @Test func aSmallChangeAwayFromTheClickPatchDoesNotEndVerifyEarly() async throws {
+    @Test func aSmallChangeAwayFromTheClickPatchWaitsForQuietToo() async throws {
         try await withDesk(configure: {
             $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
             $0.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
         }) { desk, executor in
             await observe(executor)
             let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
-            #expect(waited >= 300, "neither touching the patch nor broad: it waits for quiet (\(waited) ms)")
+            #expect(waited >= 300, "it waits for quiet (\(waited) ms)")
         }
     }
 
     // MARK: Frame reads and JPEGs
 
-    @Test func aReviewedClickReadsOneFrameInsideTheStepAndANormalStepReadsNone() async throws {
+    @Test func aStepReadsOneFrameToConfirmAChangeAndAReviewedClickReadsAnotherForTheRecheck() async throws {
         try await withDesk { desk, executor in
             executor.noteFrameStream(.sessionStart)
             await observe(executor)
             _ = try await executor.execute(steps: [scroll])
-            #expect(executor.counters.actionPathFrameReads == 0)
+            #expect(executor.counters.actionPathFrameReads == 1, "the pixel compare that confirms the change")
             await observe(executor)
             _ = try await executor.execute(steps: [try saveButtonClick(desk)])
-            #expect(executor.counters.actionPathFrameReads == 1, "the recheck after review")
+            #expect(executor.counters.actionPathFrameReads == 3, "plus the recheck after review and the confirming compare")
             #expect(executor.counters.jpegDecodes == 0)
         }
     }

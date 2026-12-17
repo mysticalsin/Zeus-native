@@ -61,8 +61,9 @@ extension DesktopCopilotExecutor {
     /// The stream is the first choice. When it is not running, was not asked for, or its newest frame went stale,
     /// ONE capture through the host takes its place: a missing stream never leaves the agent blind and never
     /// lets a stale frame be acted on. `useStream: false` goes straight to that capture (the caller already knows
-    /// the stream could not come back).
-    func capturePrimaryFrame(allowCached: Bool = false, actionPath: Bool = false, useStream: Bool = true) async -> FrameSnapshot? {
+    /// the stream could not come back). The capture takes the display under `point` (the step's target), else the
+    /// one under the pointer: where the stream would be.
+    func capturePrimaryFrame(allowCached: Bool = false, actionPath: Bool = false, useStream: Bool = true, near point: DesktopPoint? = nil) async -> FrameSnapshot? {
         if allowCached, let cached = takeFreshFrame() {
             VoiceLatency.shared.mark(.frameReady)
             return cached
@@ -77,9 +78,6 @@ extension DesktopCopilotExecutor {
         let reviewBefore = DesktopActionReviewController.shared.reviewCount
         let token = epoch
         guard !DesktopActionReviewController.shared.isReviewing else { return nil }
-        // The previous action's screen is still moving: it settles before the next frame is read.
-        await finishPendingSettle(token: token)
-        guard token == epoch, !Task.isCancelled else { return nil }
         countFrameRead(actionPath: actionPath)
         var frame: FrameSnapshot?
         if useStream {
@@ -90,7 +88,7 @@ extension DesktopCopilotExecutor {
                 frame = FrameSnapshot(streamFrame: streamFrame, encodeTally: jpegEncodeTally)
             }
         }
-        if frame == nil { frame = await captureOneShotFrame() }
+        if frame == nil { frame = await captureOneShotFrame(near: point) }
         guard let frame,
               token == epoch,
               reviewBefore == DesktopActionReviewController.shared.reviewCount,
@@ -109,12 +107,7 @@ extension DesktopCopilotExecutor {
     /// Who owns the target right now: the app under the point the step aims at (Zeus's own windows do not count,
     /// they are not in a frame) and the focused element. A step with no point aims at the pointer.
     func targetIdentity(for step: DesktopActionStep, bounds: DesktopRect) -> DesktopTargetIdentity {
-        let point: DesktopPoint
-        if step.action.isClick || step.action == .move || step.action == .scroll, let nx = step.x, let ny = step.y {
-            point = DesktopCoordinateSpace.screenPoint(normalizedX: nx, normalizedY: ny, in: bounds)
-        } else {
-            point = host.pointerLocation()
-        }
+        let point = Self.targetPoint(for: step, bounds: bounds) ?? host.pointerLocation()
         return DesktopTargetIdentity(
             targetOwnerProcessID: host.targetOwnerProcessID(at: point),
             focusedElementIdentity: host.focusedElementIdentity()
@@ -122,8 +115,8 @@ extension DesktopCopilotExecutor {
     }
 
     /// The fallback when the stream cannot serve a frame: one display capture as JPEG, decoded back to an image.
-    private func captureOneShotFrame() async -> FrameSnapshot? {
-        let capture = await host.captureDisplayFrame(containing: DesktopPoint(x: 0, y: 0))
+    private func captureOneShotFrame(near point: DesktopPoint?) async -> FrameSnapshot? {
+        let capture = await host.captureDisplayFrame(containing: point ?? host.pointerLocation())
         counters.jpegEncodes += capture?.jpegEncodes ?? 0
         guard let capture,
               let source = CGImageSourceCreateWithData(capture.jpegData as CFData, nil),

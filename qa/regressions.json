@@ -11200,6 +11200,126 @@
         "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
         "function": "aDirtyRectangleThatMissesThePatchDoesNotExcuseAChangedPatch"
       }
+    },
+    {
+      "id": "REG-1580",
+      "failure": "The frame stream stopped 10 s after a step ended even while the agent waited on the model: the stop cleared the observation, the next step re-baselined, lost its mapped controls and fell back to the primary display's bounds, and changes during the model wait went undetected. The stream is now held for the whole routed session and stops 10 s after the session ends.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aModelWaitLongerThanTenSecondsKeepsTheStreamAndTheObservationForTheWholeRun"
+      }
+    },
+    {
+      "id": "REG-1581",
+      "failure": "The frame store accepted frames from a stream that was still stopping: a late frame was kept after the idle stop (privacy) and, after a display switch, could become the new session's first frame with the wrong bounds. Every stream output now carries its session id and the store drops any other.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aLateFrameFromTheOldSessionIsNeverTheNewSessionsFirstFrame"
+      }
+    },
+    {
+      "id": "REG-1582",
+      "failure": "A stream that started or restarted between the input and verification read as a decisive change: another session's first frame is full-frame dirty, so an action that did nothing looked done. A session mismatch is non-decisive and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStreamThatRestartsBetweenTheInputAndTheVerdictIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1583",
+      "failure": "A complete frame with no dirty rectangles was treated as the whole frame and so as a decisive change. Only a session's first frame is whole-frame; a later one with no rectangles is unknown and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "onlyTheFirstFrameOfASessionIsWholeFrame"
+      }
+    },
+    {
+      "id": "REG-1584",
+      "failure": "A change touching the click patch (or covering 5% of the frame) ended verification as \"changed\" at once, so background video or a press flash that reverts read as done. A change is now confirmed by a pixel compare over the changed region after the quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aFlashThatRevertsIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1585",
+      "failure": "The click-target hit test let a transparent full-screen overlay (or a menu bar, Dock or status window) from another app own the point. Only layer-0 windows that do not cover a whole display can own it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aWindowCoveringTheWholeDisplayIsNotTheTargetButAnOrdinaryWindowIs"
+      }
+    },
+    {
+      "id": "REG-1586",
+      "failure": "The click-time recheck right before a raw click compared against a baseline taken before the pointer moved, so the hover highlight the pointer itself caused broke the patch match and refused the click as a changed target. The baseline is now read after the pointer arrives.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aHoverHighlightFromTheMovingPointerDoesNotFailTheClickTimeRecheck"
+      }
+    },
+    {
+      "id": "REG-1587",
+      "failure": "The one-shot capture fallback always took the primary display while the stream follows the pointer, so a pointer on another display was observed through the wrong screen. It captures the display under the target point.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theOneShotFallbackCapturesTheDisplayUnderThePointer"
+      }
+    },
+    {
+      "id": "REG-1588",
+      "failure": "A stream that stalled without stopping read as \"no change\": frame freshness was not checked before trusting silence. A stream whose newest frame went unconfirmed past the limit no longer counts as delivering, and verification falls back to one capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFrameThatWentUnconfirmedPastTheLimitIsNotServedAndIsNotDelivering"
+      }
+    },
+    {
+      "id": "REG-1589",
+      "failure": "Two Desktop Copilot tests read the developer's real pointer, so a pointer on a second display failed them with \"Pointer outside the primary display\" instead of raising the review. The host reports a pointer a test fixes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne"
+      }
     }
   ]
 }

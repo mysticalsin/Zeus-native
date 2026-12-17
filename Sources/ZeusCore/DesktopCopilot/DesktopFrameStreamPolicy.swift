@@ -23,7 +23,8 @@ public struct DesktopFrameEvent: Equatable, Sendable {
     public var mark: DesktopFrameMark
     /// When the content changed, on the host's monotonic clock.
     public var atMs: Double
-    /// Regions that changed since the previous frame, in frame pixels. Never empty for a delivered frame.
+    /// Regions that changed since the previous frame, in frame pixels. The first frame of a session covers the
+    /// whole frame. Empty on a later frame means the stream did not say where: unknown, never "everything".
     public var dirtyRects: [DesktopRect]
     public var pixelWidth: Int
     public var pixelHeight: Int
@@ -32,24 +33,6 @@ public struct DesktopFrameEvent: Equatable, Sendable {
         self.mark = mark
         self.atMs = atMs
         self.dirtyRects = dirtyRects
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
-    }
-}
-
-/// Everything that changed since a mark. `continuous` is false when the stream restarted or the history ran
-/// out in between: then nothing can be inferred from the rectangles and the pixels must be compared.
-public struct DesktopFrameChanges: Equatable, Sendable {
-    public var latest: DesktopFrameMark
-    public var dirtyRects: [DesktopRect]
-    public var continuous: Bool
-    public var pixelWidth: Int
-    public var pixelHeight: Int
-
-    public init(latest: DesktopFrameMark, dirtyRects: [DesktopRect], continuous: Bool, pixelWidth: Int, pixelHeight: Int) {
-        self.latest = latest
-        self.dirtyRects = dirtyRects
-        self.continuous = continuous
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
     }
@@ -70,18 +53,6 @@ public enum DesktopFrameFreshness {
 
 /// What a set of dirty rectangles says about a change.
 public enum DesktopDirtyRects {
-    /// A change at least this share of the frame is a real screen change; no pixel compare needed. Below it the
-    /// change could be a caret blink or a clock, so the pixels decide. About 650 px on a 1440 x 900 display.
-    public static let decisiveFraction = 0.0005
-
-    /// Share of the frame the rectangles cover (rectangles added up, capped at 1).
-    public static func coveredFraction(_ rects: [DesktopRect], pixelWidth: Int, pixelHeight: Int) -> Double {
-        let total = Double(pixelWidth) * Double(pixelHeight)
-        guard total > 0 else { return 0 }
-        let covered = rects.reduce(0.0) { $0 + max(0, $1.width) * max(0, $1.height) }
-        return min(1, covered / total)
-    }
-
     public static func intersects(_ rects: [DesktopRect], _ region: DesktopRect) -> Bool {
         rects.contains { overlaps($0, region) }
     }
@@ -110,7 +81,8 @@ public enum DesktopDirtyRects {
 }
 
 /// When the frame stream runs. Starts only when the agent routes a desktop run (`sessionStart`) or a step runs
-/// (`runStarted`); keeps running while a run is active; stops 10 s after the run ends; stops at once when a
+/// (`runStarted`); keeps running for the whole routed session (the agent waiting on the model is not idle) and
+/// while a step runs; stops 10 s after the session and the step have ended; stops at once when a
 /// review card opens and stays off until it closes, which preserves the rule that nothing is captured while the
 /// user reviews an action. A key press or a wake from sleep never starts it.
 public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
@@ -130,13 +102,14 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case none, start, stop
     }
 
-    /// How long the stream outlives the end of a run (or a routed session that never ran a step).
+    /// How long the stream outlives the end of the session (and of its last step).
     public static let idleStopMs: Double = 10_000
 
     public private(set) var isRunning = false
     public private(set) var isReviewOpen = false
     public private(set) var isRunActive = false
-    /// When the stream stops if nothing else happens, or `nil` while a run is active (or nothing is wanted).
+    public private(set) var isSessionActive = false
+    /// When the stream stops if nothing else happens, or `nil` while a session or step is active (or nothing is wanted).
     public private(set) var stopAtMs: Double?
     private var isWanted = false
 
@@ -147,7 +120,8 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         switch event {
         case .sessionStart:
             isWanted = true
-            if !isRunActive { stopAtMs = nowMs + Self.idleStopMs }
+            isSessionActive = true
+            stopAtMs = nil
             return startIfAllowed()
         case .runStarted:
             isWanted = true
@@ -156,7 +130,7 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
             return startIfAllowed()
         case .runEnded:
             isRunActive = false
-            stopAtMs = isWanted ? nowMs + Self.idleStopMs : nil
+            armIdleStop(nowMs: nowMs)
             return .none
         case .reviewOpened:
             isReviewOpen = true
@@ -170,16 +144,23 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case .frameNeeded:
             return isWanted ? startIfAllowed() : .none
         case .sessionEnd:
+            isSessionActive = false
+            armIdleStop(nowMs: nowMs)
             return .none
         }
     }
 
     /// Call when the clock reaches `stopAtMs`, or any time. Stops an idle stream.
     public mutating func tick(nowMs: Double) -> Command {
-        guard let stopAtMs, nowMs >= stopAtMs, !isRunActive else { return .none }
+        guard let stopAtMs, nowMs >= stopAtMs, !isRunActive, !isSessionActive else { return .none }
         isWanted = false
         self.stopAtMs = nil
         return stopNow()
+    }
+
+    /// The idle clock runs only once nothing holds the stream: no routed session and no step in flight.
+    private mutating func armIdleStop(nowMs: Double) {
+        stopAtMs = isWanted && !isRunActive && !isSessionActive ? nowMs + Self.idleStopMs : nil
     }
 
     private mutating func startIfAllowed() -> Command {
@@ -212,7 +193,6 @@ public struct DesktopTargetIdentity: Equatable, Sendable {
 /// it was observed. Any difference refuses the step, and the agent re-observes instead of clicking blind.
 public enum DesktopClickRecheck {
     public enum Reason: Equatable, Sendable {
-        case noCurrentFrame
         case targetAppChanged
         case focusChanged
         case patchChanged
@@ -223,23 +203,15 @@ public enum DesktopClickRecheck {
         case refuse(Reason)
     }
 
-    /// How the pixel patch around the target compares with the observed frame.
-    public enum Patch: Equatable, Sendable {
-        /// The pixels were compared.
-        case compared(DesktopFrameCompare.Result)
-        /// No current frame could be had (stale, stopped or refused).
-        case noFrame
-    }
-
-    public static func evaluate(observed: DesktopTargetIdentity, current: DesktopTargetIdentity, patch: Patch) -> Verdict {
-        if patch == .noFrame { return .refuse(.noCurrentFrame) }
+    /// `patch` is how the pixel patch around the target compares with the observed frame.
+    public static func evaluate(observed: DesktopTargetIdentity, current: DesktopTargetIdentity, patch: DesktopFrameCompare.Result) -> Verdict {
         if let was = observed.targetOwnerProcessID, let now = current.targetOwnerProcessID, was != now {
             return .refuse(.targetAppChanged)
         }
         if let was = observed.focusedElementIdentity, let now = current.focusedElementIdentity, was != now {
             return .refuse(.focusChanged)
         }
-        if case .compared(let result) = patch, result == .different { return .refuse(.patchChanged) }
+        if patch == .different { return .refuse(.patchChanged) }
         return .proceed
     }
 }
@@ -297,19 +269,6 @@ public enum DesktopFrameCompare {
     }
 }
 
-extension DesktopDirtyRects {
-    /// A change this share of the frame is broad (a page, a window, a scroll), not a caret or a clock.
-    public static let broadFraction = 0.05
-
-    /// Whether a change is decisive enough to end verification at once: it touches the click patch, or it covers
-    /// a broad share of the frame. `patch` is `nil` for a step with no click target.
-    public static func isDecisive(_ rects: [DesktopRect], pixelWidth: Int, pixelHeight: Int, patch: DesktopRect?) -> Bool {
-        guard !rects.isEmpty else { return false }
-        if let patch, intersects(rects, patch) { return true }
-        return coveredFraction(rects, pixelWidth: pixelWidth, pixelHeight: pixelHeight) >= broadFraction
-    }
-}
-
 /// One on-screen window as the window server lists it.
 public struct DesktopWindowInfo: Equatable, Sendable {
     public var ownerProcessID: Int32
@@ -327,17 +286,30 @@ public struct DesktopWindowInfo: Equatable, Sendable {
 }
 
 /// Which app owns what is on screen at a point. Zeus's own windows are not in a stream frame, so they never
-/// count: the target is whoever is visible beneath them.
+/// count: the target is whoever is visible beneath them. Only ordinary windows (layer 0) can own a point: the
+/// menu bar, Dock, status items and other apps' overlays sit on other layers. A window that covers a whole
+/// display never owns a point either, since a transparent full-screen overlay looks exactly like one. The
+/// price is that a true full-screen app reads as "no owner", which is never compared (its pixels still are).
 public enum DesktopWindowHitTest {
-    /// `windows` is front to back, as the window server returns them.
+    /// `windows` is front to back, as the window server returns them. `displayBounds` are every display in
+    /// Quartz space; without them no window is treated as an overlay by size.
     public static func topmostOwner(at point: DesktopPoint, windows: [DesktopWindowInfo], excludingProcessID: Int32, displayBounds: [DesktopRect] = []) -> Int32? {
         windows.first { window in
             window.ownerProcessID != excludingProcessID
                 && window.alpha > 0
-                && window.layer >= 0
+                && window.layer == 0
+                && !coversAWholeDisplay(window.bounds, displays: displayBounds)
                 && point.x >= window.bounds.x && point.x < window.bounds.x + window.bounds.width
                 && point.y >= window.bounds.y && point.y < window.bounds.y + window.bounds.height
         }?.ownerProcessID
+    }
+
+    private static func coversAWholeDisplay(_ bounds: DesktopRect, displays: [DesktopRect]) -> Bool {
+        displays.contains { display in
+            bounds.x <= display.x && bounds.y <= display.y
+                && bounds.x + bounds.width >= display.x + display.width
+                && bounds.y + bounds.height >= display.y + display.height
+        }
     }
 }
 
@@ -365,19 +337,31 @@ public enum DesktopFrameStreamStartRule {
 }
 
 
-/// What the end of a settle says about the action. Stub for the red tests.
+/// What the end of a settle says about the action. Dirty rectangles say where to look, never whether the action
+/// worked: background video, a caret, or a press flash that goes back all dirty the stream. The pixels decide.
 public enum DesktopChangeVerdict {
-    public static func screenChanged(sawChange: Bool, compare: DesktopFrameCompare.Result?) -> Bool { sawChange }
+    /// `sawChange`: the settle saw the screen change after the input. `compare`: the baseline against the
+    /// settled screen over `compareRegion`, or `nil` when there was nothing to compare with (no baseline, no
+    /// frame), in which case the stream's report stands.
+    public static func screenChanged(sawChange: Bool, compare: DesktopFrameCompare.Result?) -> Bool {
+        guard sawChange else { return false }
+        guard let compare else { return true }
+        return compare == .different
+    }
+
+    /// The part of the frame to compare: everything the stream reported changed. `nil` means the whole frame:
+    /// a frame with no rectangles (unknown), or one from another session (a restart's first frame covers the
+    /// screen whether or not anything changed), proves nothing about where.
     public static func compareRegion(events: [DesktopFrameEvent], inputSession: Int) -> DesktopRect? {
-        guard let last = events.last else { return nil }
+        guard let last = events.last,
+              events.allSatisfy({ $0.mark.session == inputSession && !$0.dirtyRects.isEmpty }) else { return nil }
         return DesktopDirtyRects.bounds(events.flatMap(\.dirtyRects), pixelWidth: last.pixelWidth, pixelHeight: last.pixelHeight)
     }
 }
 
-
-/// Which display a point belongs to. Stub for the red tests.
+/// Which display a point belongs to, so a one-shot capture takes the display the stream would follow.
 public enum DesktopDisplayChoice {
     public static func index(containing point: DesktopPoint, in displays: [DesktopRect]) -> Int? {
-        displays.isEmpty ? nil : 0
+        displays.firstIndex { point.x >= $0.x && point.x < $0.x + $0.width && point.y >= $0.y && point.y < $0.y + $0.height }
     }
 }

@@ -40,8 +40,6 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var latestCapturedAtMs: Double = 0
     private var confirmedAtMs: Double = 0
     private var displayBounds = DesktopRect(x: 0, y: 0, width: 0, height: 0)
-    private var pixelWidth = 0
-    private var pixelHeight = 0
     private var history: [DesktopFrameEvent] = []
     private var waiters: [Waiter] = []
     /// The deadline timer of each registered waiter. A timer is cancelled the moment its waiter is answered.
@@ -67,11 +65,17 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
-    /// True while frames flow: a frame is held and the stream confirmed it recently.
-    func isDelivering(nowMs: Double) -> Bool { hasFrame }
+    /// True while frames flow: a frame is held and the stream confirmed it recently. A stalled stream that is
+    /// not stopped delivers nothing, so its silence proves nothing about the screen.
+    func isDelivering(nowMs: Double) -> Bool {
+        lock.withLock {
+            latestBuffer != nil && DesktopFrameFreshness.isFresh(confirmedAtMs: confirmedAtMs, nowMs: nowMs)
+        }
+    }
 
-    /// Starts a new session. The previous frame is dropped, so nothing captured before a stop (a review card
-    /// opening, the idle timeout) can be read after it.
+    /// Starts a new session and returns its id, which the stream's output carries on every frame it hands in. The
+    /// previous frame is dropped, so nothing captured before a stop (a review card opening, the idle timeout)
+    /// can be read after it.
     @discardableResult
     func beginSession(displayBounds: DesktopRect, nowMs: Double) -> Int {
         reset(displayBounds: displayBounds, nowMs: nowMs)
@@ -103,22 +107,23 @@ final class DesktopFrameStore: @unchecked Sendable {
         for waiter in released { waiter.continuation.resume(returning: nil) }
     }
 
-    /// A new image arrived. `dirtyRects` empty means the whole frame (the first frame, or no rectangles given).
+    /// A new image arrived from the stream of session `producedBy`. A frame from any other session (a stream
+    /// that is still stopping, or one a display switch replaced) is dropped: it must not be retained after a
+    /// stop, nor become the new session's first frame with the wrong bounds. The first frame of a session covers
+    /// the whole frame; a later one with no rectangles is unknown (empty), never "everything changed".
     func publish(buffer: CVPixelBuffer, dirtyRects: [DesktopRect], nowMs: Double, session producedBy: Int) {
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
-        let rects = dirtyRects.isEmpty
-            ? [DesktopRect(x: 0, y: 0, width: Double(width), height: Double(height))]
-            : dirtyRects
-        let (event, ready, stopped): (DesktopFrameEvent, [Waiter], [Task<Void, Never>]) = lock.withLock {
+        let whole = [DesktopRect(x: 0, y: 0, width: Double(width), height: Double(height))]
+        let published: (DesktopFrameEvent, [Waiter], [Task<Void, Never>])? = lock.withLock {
+            guard producedBy == session else { return nil }
             sequence += 1
+            let rects = sequence == 1 ? whole : dirtyRects
             latestBuffer = buffer
             materialized = nil
             latestDirtyRects = rects
             latestCapturedAtMs = nowMs
             confirmedAtMs = nowMs
-            pixelWidth = width
-            pixelHeight = height
             let event = DesktopFrameEvent(
                 mark: DesktopFrameMark(session: session, sequence: sequence),
                 atMs: nowMs, dirtyRects: rects, pixelWidth: width, pixelHeight: height
@@ -129,13 +134,14 @@ final class DesktopFrameStore: @unchecked Sendable {
             waiters.removeAll { waiter in satisfied.contains { $0.id == waiter.id } }
             return (event, satisfied, satisfied.compactMap { timers.removeValue(forKey: $0.id) })
         }
+        guard let (event, ready, stopped) = published else { return }
         stopped.forEach { $0.cancel() }
         for waiter in ready { waiter.continuation.resume(returning: event) }
     }
 
     /// The stream is alive and the screen did not change.
     func confirmUnchanged(nowMs: Double, session producedBy: Int) {
-        lock.withLock { confirmedAtMs = nowMs }
+        lock.withLock { if producedBy == session { confirmedAtMs = nowMs } }
     }
 
     /// The newest frame as an owned image, or `nil` when there is none or it went unconfirmed past `maxAgeMs`.
@@ -170,26 +176,6 @@ final class DesktopFrameStore: @unchecked Sendable {
     private struct UncheckedBuffer: @unchecked Sendable {
         let buffer: CVPixelBuffer
         init(_ buffer: CVPixelBuffer) { self.buffer = buffer }
-    }
-
-    /// Everything that changed after `mark`. `nil` unless a frame is live in this session and the stream confirmed
-    /// it within the freshness limit: a stopped or silent stream must never read as "nothing changed".
-    func changes(since mark: DesktopFrameMark, nowMs: Double = DesktopFrameStream.nowMs()) -> DesktopFrameChanges? {
-        lock.withLock {
-            guard sequence > 0, latestBuffer != nil,
-                  DesktopFrameFreshness.isFresh(confirmedAtMs: confirmedAtMs, nowMs: nowMs) else { return nil }
-            let latest = DesktopFrameMark(session: session, sequence: sequence)
-            guard mark.session == session else {
-                return DesktopFrameChanges(latest: latest, dirtyRects: [], continuous: false, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
-            }
-            let newer = history.filter { $0.mark.sequence > mark.sequence }
-            let oldestKept = history.first?.mark.sequence ?? sequence
-            let continuous = mark.sequence + 1 >= oldestKept
-            return DesktopFrameChanges(
-                latest: latest, dirtyRects: newer.flatMap(\.dirtyRects), continuous: continuous,
-                pixelWidth: pixelWidth, pixelHeight: pixelHeight
-            )
-        }
     }
 
     /// The next frame after `mark`, or `nil` at `deadlineMs` (or when the stream ends or the task is cancelled).
@@ -272,10 +258,13 @@ final class DesktopFrameStore: @unchecked Sendable {
 /// Receives ScreenCaptureKit frames on its own queue and forwards them to the store.
 private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let store: DesktopFrameStore
+    /// The store session this output was created for. Frames it hands in carry it, so a late one is dropped.
+    private let session: Int
     private let onStopped: @Sendable () -> Void
 
-    init(store: DesktopFrameStore, onStopped: @escaping @Sendable () -> Void) {
+    init(store: DesktopFrameStore, session: Int, onStopped: @escaping @Sendable () -> Void) {
         self.store = store
+        self.session = session
         self.onStopped = onStopped
     }
 
@@ -294,9 +283,9 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
                       let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary) else { return nil }
                 return DesktopRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
             } ?? []
-            store.publish(buffer: buffer, dirtyRects: dirty, nowMs: nowMs, session: 0)
+            store.publish(buffer: buffer, dirtyRects: dirty, nowMs: nowMs, session: session)
         case .idle:
-            store.confirmUnchanged(nowMs: nowMs, session: 0)
+            store.confirmUnchanged(nowMs: nowMs, session: session)
         default:
             break
         }
@@ -309,7 +298,7 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
 }
 
 /// The persistent single-display stream and its lifecycle. Starts only when the agent routes a desktop run (a
-/// key press or a wake never starts it), runs while a run is active, stops 10 s after it
+/// key press or a wake never starts it), runs for the whole routed session, stops 10 s after it ends
 /// (`DesktopFrameStreamLifecycle`), and stops the instant a review card opens. Covers the display under the
 /// pointer and leaves Zeus's own windows out of every frame. Needs Desktop Copilot switched on and Screen
 /// Recording permission, never asks for the permission, and does not start if Zeus's own windows could not be
@@ -344,7 +333,7 @@ final class DesktopFrameStream {
     nonisolated static func nowMs() -> Double { ProcessInfo.processInfo.systemUptime * 1000.0 }
 
     /// True while frames flow, so a caller can wait on change events instead of sleeping.
-    var deliversEvents: Bool { stream != nil && store.hasFrame }
+    var deliversEvents: Bool { stream != nil && store.isDelivering(nowMs: Self.nowMs()) }
     var currentMark: DesktopFrameMark { store.currentMark }
 
     func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {
@@ -443,8 +432,8 @@ final class DesktopFrameStream {
 
             // A lifecycle stop (a review opening) can land while ScreenCaptureKit is still answering.
             guard lifecycle.isRunning else { return false }
-            store.beginSession(displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs())
-            let newOutput = DesktopFrameStreamOutput(store: store) { [weak self] in
+            let session = store.beginSession(displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs())
+            let newOutput = DesktopFrameStreamOutput(store: store, session: session) { [weak self] in
                 Task { @MainActor in self?.streamEnded() }
             }
             let newStream = SCStream(filter: filter, configuration: configuration, delegate: newOutput)
