@@ -155,6 +155,78 @@ struct WorldSerializerTests {
         #expect(WorldSerializer.estimatedTokens(text) <= 150)
         #expect(text.contains("more"))
     }
+
+    // MARK: Review fixes
+
+    @Test func elementValuesAreNeverSerialized() async {
+        let world = model()
+        let field = WorldRawElement(
+            id: "search", role: "textfield", name: "Search", value: "weather in Lyon", isSecure: false, isActionable: true,
+            x: 400, y: 700, width: 200, height: 24
+        )
+        _ = await world.ingest(walk: worldWalk(controls: [worldControl("save", "Save")], extra: [field]))
+        #expect(await world.lookup(id: "search")?.value == "weather in Lyon", "the model keeps the filtered value")
+        let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
+        #expect(text.contains("Search"), "the field itself is listed")
+        #expect(!text.contains("weather"), "its value is not")
+        #expect(!text.contains("="), "no value marker at all")
+    }
+
+    @Test func aChangedFieldValueIsNotSerializedInADeltaEither() async {
+        let world = model()
+        let before = WorldRawElement(id: "q", role: "textfield", name: "Query", value: "alpha", isSecure: false, isActionable: true, x: 10, y: 10, width: 100, height: 20)
+        let after = WorldRawElement(id: "q", role: "textfield", name: "Query", value: "beta gamma", isSecure: false, isActionable: true, x: 10, y: 10, width: 100, height: 20)
+        _ = await world.ingest(walk: worldWalk(controls: [worldControl("a", "Save")], extra: [before]))
+        let start = await world.revision
+        _ = await world.ingest(walk: worldWalk(controls: [worldControl("a", "Save")], extra: [after]))
+        let delta = await world.delta(since: start)
+        let text = WorldSerializer.serialize(delta!, bounds: bounds)
+        #expect(!text.contains("beta") && !text.contains("alpha"))
+    }
+
+    @Test func theProcessIdentifierIsNotInThePrompt() async {
+        let world = model()
+        await world.setFrontmost(pid: 31_337)
+        _ = await world.ingest(walk: worldWalk(pid: 31_337, controls: [worldControl("a", "Save")]))
+        let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
+        #expect(!text.contains("31337"))
+        #expect(!text.contains("pid"))
+        #expect(text.hasPrefix("W r"))
+    }
+
+    @Test func theFrontmostAppsWindowIsLabelledFront() async {
+        let world = model()
+        await world.setFrontmost(pid: 100)
+        _ = await world.ingest(walk: worldWalk(pid: 100, window: "win-a", controls: [worldControl("a", "Save")]))
+        let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
+        #expect(text.contains("w1 front"))
+    }
+
+    @Test func anotherAppsWindowIsNeverLabelledFrontAndItsControlsAreNotListed() async {
+        let world = model()
+        _ = await world.ingest(walk: worldWalk(pid: 100, window: "win-a", controls: [worldControl("a", "Save")]))
+        await world.setFrontmost(pid: 200)
+        let text = WorldSerializer.serialize(await world.state(), bounds: bounds)
+        #expect(!text.contains("front"), "pid 100 is not the app in front")
+        #expect(!text.contains("Save"), "another app's controls are not offered as the front window's")
+        #expect(text.contains("bg"))
+    }
+
+    @Test func aFullyClippedDeltaStillSaysHowManyRowsWereDropped() async {
+        let world = model()
+        _ = await world.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
+        let start = await world.revision
+        let many = (0..<30).map { worldControl("n\($0)", "New control \($0)", x: Double($0 * 10)) }
+        _ = await world.ingest(walk: worldWalk(controls: many))
+        let delta = await world.delta(since: start)!
+        let text = WorldSerializer.serialize(delta, bounds: bounds, tokenBudget: 6)
+        let lines = text.components(separatedBy: "\n")
+        #expect(lines.first?.hasPrefix("D r") == true)
+        let more = lines.last ?? ""
+        #expect(more.hasSuffix("more") && more.hasPrefix("+"), "got \(lines)")
+        let count = Int(more.dropFirst().split(separator: " ").first ?? "") ?? 0
+        #expect(count == delta.added.count + delta.changed.count + delta.removedRefs.count + (delta.focus == nil ? 0 : 1))
+    }
 }
 
 @Suite("World prompt context")

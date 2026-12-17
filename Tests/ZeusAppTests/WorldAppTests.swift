@@ -32,13 +32,15 @@ struct WorldAppTests {
         #expect(desk.accessibilityWalkCount == 2, "the window notification forced a re-walk")
     }
 
-    @Test func valueAndFocusNotificationsKeepTheCacheWarm() async throws {
+    @Test func aFocusMoveKeepsTheCacheWarmButAValueChangeDoesNot() async throws {
         let desk = SyntheticDesktop()
         _ = await desk.accessibilitySnapshot()
-        desk.emit(.valueChanged("note-body"))
         desk.emit(.focusedElementChanged("note-body"))
         _ = await desk.accessibilitySnapshot()
         #expect(desk.accessibilityWalkCount == 1)
+        desk.emit(.valueChanged("note-body"))
+        _ = await desk.accessibilitySnapshot()
+        #expect(desk.accessibilityWalkCount == 2, "a scroll changes values and moves every rectangle")
     }
 
     @Test func anotherAppComingForwardInvalidatesTheCachedWindow() async throws {
@@ -62,16 +64,52 @@ struct WorldAppTests {
         #expect(desk.accessibilityWalkCount == 2)
     }
 
-    @Test func aHeldTargetStopsMatchingOnceTheWindowChangesAndMatchesAgainAfterAReWalk() async throws {
+    @Test func aWindowChangeDuringTheWalkReWalksOnceAndStillMatchesAnElementThatIsStillThere() async throws {
         let desk = SyntheticDesktop()
         let snapshot = try #require(await desk.accessibilitySnapshot())
         let save = try #require(snapshot.controls.first { $0.name == "Save" })
         let target = DesktopControlTarget(windowID: snapshot.windowID, control: save)
         #expect(await desk.accessibilityStillMatches(target))
+        let walksBefore = desk.accessibilityWalkCount
         desk.emit(.windowClosed("sheet"))
-        #expect(!(await desk.accessibilityStillMatches(target)), "a stale id is refused")
+        #expect(await desk.accessibilityStillMatches(target), "the gate re-walks once; the live check accepts the same element")
+        #expect(desk.accessibilityWalkCount == walksBefore + 1)
+    }
+
+    @Test func theReWalkStillRefusesAnElementThatIsGone() async throws {
+        let desk = SyntheticDesktop()
+        let snapshot = try #require(await desk.accessibilitySnapshot())
+        let save = try #require(snapshot.controls.first { $0.name == "Save" })
+        let target = DesktopControlTarget(windowID: snapshot.windowID, control: save)
+        desk.emit(.windowClosed("sheet"))
+        desk.controls.removeAll { $0.id == "save" }
+        #expect(!(await desk.accessibilityStillMatches(target)))
+    }
+
+    @Test func aFailedLiveIdentityCheckRefusesAndForcesTheNextReadToWalk() async throws {
+        let desk = SyntheticDesktop()
+        let snapshot = try #require(await desk.accessibilitySnapshot())
+        let target = DesktopControlTarget(windowID: snapshot.windowID, control: snapshot.controls[0])
+        desk.identityOverride = { _ in false }
+        #expect(!(await desk.accessibilityStillMatches(target)))
+        desk.identityOverride = nil
         _ = await desk.accessibilitySnapshot()
-        #expect(await desk.accessibilityStillMatches(target))
+        #expect(desk.accessibilityWalkCount == 2)
+    }
+
+    @Test func theFakesPressGoesThroughTheSameModelGateAsTheScanner() async throws {
+        let desk = SyntheticDesktop()
+        let snapshot = try #require(await desk.accessibilitySnapshot())
+        let target = DesktopControlTarget(windowID: snapshot.windowID, control: snapshot.controls[0])
+        await desk.world.invalidate(pid: nil)
+        #expect(!(await desk.accessibilityPress(target)), "authorizeDispatch refuses an invalidated window, so nothing is pressed")
+        #expect(desk.pressedControlIDs.isEmpty)
+        _ = await desk.accessibilitySnapshot()
+        desk.identityOverride = { _ in false }
+        #expect(!(await desk.accessibilityPress(target)), "a failed identity recheck presses nothing")
+        desk.identityOverride = nil
+        #expect(await desk.accessibilityPress(target))
+        #expect(desk.pressedControlIDs == [target.control.id])
     }
 
     @Test func anIdThatWasNeverWalkedIsRefused() async throws {
@@ -122,6 +160,12 @@ struct WorldAppTests {
             ("AXTitleChanged", .titleChanged),
             ("AXMenuOpened", .menuOpened),
             ("AXMenuClosed", .menuClosed),
+            ("AXLayoutChanged", .layoutChanged),
+            ("AXSheetCreated", .sheetCreated),
+            ("AXRowCountChanged", .rowCountChanged),
+            ("AXSelectedChildrenChanged", .selectedChildrenChanged),
+            ("AXMainWindowChanged", .mainWindowChanged),
+            ("AXApplicationHidden", .appHidden),
         ]
         for (name, kind) in expected {
             #expect(AXObserverHub.notificationKind(forAXName: name) == kind, "\(name)")
@@ -131,7 +175,11 @@ struct WorldAppTests {
 
     @Test func theHubWatchesFocusValueWindowTitleAndMenuNotifications() {
         let names = Set(AXObserverHub.observedAXNotificationNames)
-        for required in ["AXFocusedUIElementChanged", "AXValueChanged", "AXWindowCreated", "AXTitleChanged", "AXMenuOpened"] {
+        for required in [
+            "AXFocusedUIElementChanged", "AXValueChanged", "AXWindowCreated", "AXTitleChanged", "AXMenuOpened",
+            "AXLayoutChanged", "AXSheetCreated", "AXRowCountChanged", "AXSelectedChildrenChanged",
+            "AXMainWindowChanged", "AXApplicationHidden",
+        ] {
             #expect(names.contains(required), "\(required)")
         }
     }

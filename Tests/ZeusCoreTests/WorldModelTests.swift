@@ -11,6 +11,13 @@ final class WorldTestClock: @unchecked Sendable {
     func advance(byMs delta: Double) { lock.withLock { value += delta } }
 }
 
+final class ClockReadCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.withLock { value } }
+    func bump() { lock.withLock { value += 1 } }
+}
+
 func worldControl(_ id: String, _ name: String, role: DesktopControlRole = .button, x: Double = 100, y: Double = 100) -> DesktopRawControl {
     DesktopRawControl(id: id, role: role, name: name, x: x, y: y, width: 80, height: 30)
 }
@@ -171,7 +178,7 @@ struct WorldModelTests {
 
     // MARK: Invalidation
 
-    @Test func structuralNotificationsInvalidateButFocusAndValueDoNot() async {
+    @Test func structuralNotificationsInvalidateButAFocusMoveDoesNot() async {
         let model = makeModel(WorldTestClock())
         let counter = WorldWalkCounter()
         await model.setObserving(pid: 100, true)
@@ -181,15 +188,45 @@ struct WorldModelTests {
             return worldWalk(controls: [worldControl("a", "Save")])
         }
         _ = await model.read(frontmostPID: 100, walk: walker)
-        await model.ingest(notifications: [
-            WorldNotification(kind: .valueChanged, pid: 100),
-            WorldNotification(kind: .focusedElementChanged, pid: 100),
-        ])
-        #expect(await model.read(frontmostPID: 100, walk: walker).source == .cache)
-        for kind in [WorldNotification.Kind.windowCreated, .windowDestroyed, .focusedWindowChanged, .windowGeometryChanged, .titleChanged, .menuOpened] {
+        await model.ingest(notifications: [WorldNotification(kind: .focusedElementChanged, pid: 100)])
+        #expect(await model.read(frontmostPID: 100, walk: walker).source == .cache, "focus moves no rectangle")
+        // A value change is structural: a scroll changes values and moves every rect under the pointer.
+        let structural: [WorldNotification.Kind] = [
+            .valueChanged, .windowCreated, .windowDestroyed, .focusedWindowChanged, .windowGeometryChanged,
+            .titleChanged, .menuOpened, .menuClosed, .layoutChanged, .sheetCreated, .rowCountChanged,
+            .selectedChildrenChanged, .mainWindowChanged, .appHidden,
+        ]
+        for kind in structural {
             await model.ingest(notifications: [WorldNotification(kind: kind, pid: 100)])
             #expect(await model.read(frontmostPID: 100, walk: walker).source == .walk, "\(kind) must force a re-walk")
         }
+    }
+
+    @Test func onlyAFocusMoveLeavesTheWalkTrusted() {
+        for kind in WorldNotification.Kind.allCases {
+            #expect(WorldNotification(kind: kind, pid: 1).invalidatesWalk == (kind != .focusedElementChanged), "\(kind)")
+        }
+    }
+
+    @Test func notingSyntheticInputInvalidatesEveryAppAndCostsOneRevision() async {
+        let model = makeModel(WorldTestClock())
+        await model.setObserving(pid: 100, true)
+        await model.setObserving(pid: 200, true)
+        await model.setFrontmost(pid: 100)
+        _ = await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }
+        _ = await model.ingest(walk: worldWalk(pid: 200, window: "win-b", controls: [worldControl("b", "Open")]))
+        let before = await model.revision
+        await model.noteSyntheticInput()
+        #expect(await model.revision == before + 1)
+        #expect(await model.staleReason(forPID: 100) == .invalidated)
+        #expect(await model.state().windows.first { $0.id == "win-b" }?.isInvalidated == true)
+        let counter = WorldWalkCounter()
+        let read = await model.read(frontmostPID: 100) {
+            counter.bump()
+            return worldWalk(controls: [worldControl("a", "Save")])
+        }
+        #expect(read.source == .walk)
+        #expect(counter.walks == 1)
     }
 
     @Test func aNotificationForAnotherPidLeavesThisWindowAlone() async {
@@ -312,22 +349,33 @@ struct WorldModelTests {
         #expect(await model.lookup(id: "mail")?.value == nil)
     }
 
-    // MARK: Cached lookup speed
+    // MARK: Cached reads cost no walk
 
-    @Test func aCachedLookupCostsUnderAMillisecond() async {
-        let model = makeModel(WorldTestClock())
+    /// No wall clock here: a cached read is a dictionary lookup, so the proof is what it did not do. It never ran
+    /// a walk, and it read the injected clock once per read (the age check) and nothing else.
+    @Test func aCachedReadRunsNoWalkAndReadsTheInjectedClockOncePerRead() async {
+        let reads = ClockReadCounter()
+        let model = WorldModel(limits: .init(), nowMs: { reads.bump(); return 1_000 })
+        await model.setObserving(pid: 100, true)
+        await model.setFrontmost(pid: 100)
+        let walks = WorldWalkCounter()
         let controls = (0..<64).map { worldControl("c\($0)", "Control \($0)", x: Double($0 * 10)) }
-        _ = await model.ingest(walk: worldWalk(controls: controls))
-        let iterations = 2_000
-        let clock = ContinuousClock()
-        let started = clock.now
-        for index in 0..<iterations {
-            _ = await model.lookup(id: "c\(index % 64)")
+        let walker: @Sendable () async -> WorldWalk? = {
+            walks.bump()
+            return worldWalk(controls: controls)
         }
-        let elapsed = started.duration(to: clock.now)
-        let perLookupMs = Double(elapsed.components.attoseconds) / 1e15 / Double(iterations)
-            + Double(elapsed.components.seconds) * 1_000 / Double(iterations)
-        #expect(perLookupMs < 1.0, "\(perLookupMs) ms per cached lookup")
+        _ = await model.read(frontmostPID: 100, walk: walker)
+        let readsAfterWalk = reads.count
+        let iterations = 2_000
+        for _ in 0..<iterations {
+            let read = await model.read(frontmostPID: 100, walk: walker)
+            #expect(read.source == .cache)
+        }
+        #expect(walks.walks == 1, "2000 cached reads, one walk")
+        #expect(reads.count - readsAfterWalk == iterations, "one clock read (the age check) per cached read")
+        let before = reads.count
+        for index in 0..<iterations { _ = await model.lookup(id: "c\(index % 64)") }
+        #expect(reads.count == before, "a lookup is a dictionary read and never touches the clock")
     }
 
     // MARK: Identity at dispatch
@@ -390,6 +438,75 @@ struct WorldModelTests {
         _ = await model.ingest(walk: worldWalk(window: "win-a", controls: [worldControl("a", "Save")]))
         #expect(await model.authorizeDispatch(elementID: "a", windowID: "win-other") == .unknownElement)
         #expect(await model.authorizeDispatch(elementID: "a", windowID: "win-a") == nil)
+    }
+
+    // MARK: Re-walk and retry on a model refusal
+
+    @Test func aWindowChangeRefusalReWalksOnceAndRetriesBeforeGivingUp() async {
+        let model = makeModel(WorldTestClock())
+        _ = await model.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
+        await model.ingest(notifications: [WorldNotification(kind: .windowCreated, pid: 100)])
+        let walks = WorldWalkCounter()
+        let checks = WorldWalkCounter()
+        let decision = await model.resolveForDispatch(
+            elementID: "a", windowID: "win-a", checker: AlwaysSameChecker(answer: true, calls: checks),
+            rewalk: {
+                walks.bump()
+                return worldWalk(controls: [worldControl("a", "Save")])
+            }
+        )
+        guard case .allowed(let element) = decision else {
+            Issue.record("a notification that arrived during a walk must not refuse a target the live check accepts: \(decision)")
+            return
+        }
+        #expect(element.id == "a")
+        #expect(walks.walks == 1, "one re-walk, not a loop")
+        #expect(checks.walks == 1)
+    }
+
+    @Test func theRetryStillRefusesAnIdTheReWalkNoLongerFinds() async {
+        let model = makeModel(WorldTestClock())
+        _ = await model.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
+        await model.ingest(notifications: [WorldNotification(kind: .windowDestroyed, pid: 100)])
+        let checks = WorldWalkCounter()
+        let decision = await model.resolveForDispatch(
+            elementID: "a", windowID: "win-a", checker: AlwaysSameChecker(answer: true, calls: checks),
+            rewalk: { worldWalk(controls: [worldControl("other", "Share")]) }
+        )
+        #expect(decision == .refused(.unknownElement))
+        #expect(checks.walks == 0)
+    }
+
+    @Test func aLiveIdentityMismatchIsNotRetriedWithAReWalk() async {
+        let model = makeModel(WorldTestClock())
+        _ = await model.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
+        let walks = WorldWalkCounter()
+        let decision = await model.resolveForDispatch(
+            elementID: "a", windowID: "win-a", checker: AlwaysSameChecker(answer: false, calls: WorldWalkCounter()),
+            rewalk: {
+                walks.bump()
+                return worldWalk(controls: [worldControl("a", "Save")])
+            }
+        )
+        #expect(decision == .refused(.identityMismatch))
+        #expect(walks.walks == 0, "the live element said no; a new walk cannot change that")
+    }
+
+    @Test func aNotificationDuringTheRetryRefusesInsteadOfLooping() async {
+        let model = makeModel(WorldTestClock())
+        _ = await model.ingest(walk: worldWalk(controls: [worldControl("a", "Save")]))
+        await model.ingest(notifications: [WorldNotification(kind: .windowCreated, pid: 100)])
+        let walks = WorldWalkCounter()
+        let decision = await model.resolveForDispatch(
+            elementID: "a", windowID: "win-a", checker: AlwaysSameChecker(answer: true, calls: WorldWalkCounter()),
+            rewalk: {
+                walks.bump()
+                await model.ingest(notifications: [WorldNotification(kind: .windowCreated, pid: 100)])
+                return worldWalk(controls: [worldControl("a", "Save")])
+            }
+        )
+        #expect(decision == .refused(.windowChanged))
+        #expect(walks.walks == 1)
     }
 }
 
@@ -504,4 +621,54 @@ struct WorldNotificationTests {
         _ = await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }
         #expect(await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }.source == .walk)
     }
+
+    @Test func aClearThenAFreshWalkIsNeverMarkedInvalidated() async {
+        let clock = WorldTestClock()
+        let model = WorldModel(limits: .init(), nowMs: { clock.ms })
+        let source = FakeNotificationSource()
+        let feed = WorldFeed(source: source, model: model, schedule: ManualRunLoop().schedule)
+        feed.observe(pid: 100)
+        feed.setFrontmost(pid: 100)
+        await feed.drain()
+        _ = await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }
+        // The scanner's clear() goes through the ordered chain, then the next turn drains it before walking.
+        feed.invalidate(pid: nil)
+        await feed.drain()
+        _ = await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }
+        #expect(await model.staleReason(forPID: 100) == nil, "an invalidation must not land after the walk it preceded")
+    }
+
+    @Test func aSyntheticInputNoteGoesThroughTheSameOrderedChain() async {
+        let model = WorldModel(limits: .init(), nowMs: { 0 })
+        let feed = WorldFeed(source: FakeNotificationSource(), model: model, schedule: ManualRunLoop().schedule)
+        feed.observe(pid: 100)
+        feed.setFrontmost(pid: 100)
+        await feed.drain()
+        _ = await model.read(frontmostPID: 100) { worldWalk(controls: [worldControl("a", "Save")]) }
+        #expect(await model.staleReason(forPID: 100) == nil)
+        feed.noteSyntheticInput()
+        await feed.drain()
+        #expect(await model.staleReason(forPID: 100) == .invalidated)
+    }
+
+    @Test func anAppTerminatedNotificationReachesTheFeedsTerminationHandler() async {
+        let loop = ManualRunLoop()
+        let model = WorldModel(limits: .init(), nowMs: { 0 })
+        let source = FakeNotificationSource()
+        let feed = WorldFeed(source: source, model: model, schedule: loop.schedule)
+        let seen = PIDRecorder()
+        feed.setAppTerminatedHandler { seen.record($0) }
+        source.fire(WorldNotification(kind: .appTerminated, pid: 321))
+        source.fire(WorldNotification(kind: .windowCreated, pid: 654))
+        loop.turn()
+        await feed.drain()
+        #expect(seen.pids == [321])
+    }
+}
+
+final class PIDRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [Int32] = []
+    var pids: [Int32] { lock.withLock { all } }
+    func record(_ pid: Int32) { lock.withLock { all.append(pid) } }
 }

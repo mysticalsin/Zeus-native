@@ -79,6 +79,15 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var accessibilityWalkCount = 0
     private(set) var pressedControlIDs: [String] = []
     var focusedElementIsSecureValue = false
+    /// The live identity recheck. `nil` compares the world's element with the scripted tree, as the real scanner
+    /// compares it with the live one (same id, role, name and rectangle). A test sets it to fail the check.
+    var identityOverride: (@Sendable (WorldElement) -> Bool)?
+    /// Whether the fake app tells the world about changes the way a real one does. Real apps send nothing for an
+    /// input Zeus posted that moves a rect (a scroll), so a test turns this off to prove the executor notes it.
+    var appEmitsNotificationsOnInput = true
+    /// Times the executor noted a synthetic input, and times it cancelled in-flight Accessibility work.
+    private(set) var syntheticInputNotes = 0
+    private(set) var accessibilityCancelCount = 0
 
     // MARK: Menu bar, notifications, Apple Events
     var menuBar: [MenuItem] = [
@@ -145,6 +154,8 @@ final class SyntheticDesktop: DesktopHost {
         sentAppleEvents = []
         modelRequestCount = 0
         accessibilityWalkCount = 0
+        syntheticInputNotes = 0
+        accessibilityCancelCount = 0
         needsWorldReset = true
     }
 
@@ -171,7 +182,7 @@ final class SyntheticDesktop: DesktopHost {
 
     private func appReacts() {
         if frameIndex < frameFillSequence.count - 1 { frameIndex += 1 }
-        emit(.valueChanged("note-body"))
+        if appEmitsNotificationsOnInput { emit(.valueChanged("note-body")) }
     }
 
     func captureDisplayFrame() async -> DesktopRawCapture? {
@@ -206,25 +217,42 @@ final class SyntheticDesktop: DesktopHost {
         )
     }
 
-    /// The dispatch gate the real scanner uses: the world must still hold this id, and the identity recheck runs.
+    /// The dispatch gate the real scanner uses: the world must still hold this id, the identity recheck runs, and a
+    /// refusal that came from a change during the walk re-walks once and retries.
     func accessibilityStillMatches(_ target: DesktopControlTarget) async -> Bool {
         await runLoopTurn()
         await applyPendingWorldReset()
         let decision = await world.resolveForDispatch(
-            elementID: target.control.id, windowID: target.windowID, checker: SyntheticIdentityChecker()
+            elementID: target.control.id, windowID: target.windowID, checker: identityChecker,
+            rewalk: { [self] in await self.walkScriptedTree() }
         )
         if case .allowed = decision { return true }
         return false
     }
 
+    /// The real scanner's press: the model's gate first (`authorizeDispatch`), then the identity recheck, then one
+    /// press, then the world is invalidated through the ordered feed.
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
+        if await world.authorizeDispatch(elementID: target.control.id, windowID: target.windowID) != nil { return false }
+        let element = await world.lookup(id: target.control.id)
+        guard let element, await identityChecker.isSameElement(element, windowID: target.windowID) else { return false }
         pressedControlIDs.append(target.control.id)
         appReacts()
-        // No suspension here: the executor's takeover poll must not get a turn before the press returns. The next
-        // read of the world applies the reset.
-        needsWorldReset = true
+        // The next read of the world applies the reset; the feed keeps it in order with every notification.
+        worldFeed.invalidate(pid: nil)
         return true
     }
+
+    private var identityChecker: SyntheticIdentityChecker {
+        SyntheticIdentityChecker(override: identityOverride, live: controls)
+    }
+
+    func noteSyntheticInput() {
+        syntheticInputNotes += 1
+        worldFeed.noteSyntheticInput()
+    }
+
+    func accessibilityCancelInFlight() { accessibilityCancelCount += 1 }
 
     func focusedElementIsSecure() -> Bool { focusedElementIsSecureValue }
 
@@ -368,7 +396,17 @@ final class SyntheticWorldNotificationSource: WorldNotificationSource, @unchecke
     }
 }
 
-/// The synthetic tree has no live elements to compare, so identity holds as long as the world still lists the id.
+/// The fake's live recheck. By default it compares the world's element with the scripted tree the way the real
+/// scanner compares it with the live element; `override` lets a test fail it.
 struct SyntheticIdentityChecker: WorldIdentityChecker {
-    func isSameElement(_ element: WorldElement, windowID: String) async -> Bool { true }
+    var override: (@Sendable (WorldElement) -> Bool)?
+    var live: [DesktopRawControl] = []
+
+    func isSameElement(_ element: WorldElement, windowID: String) async -> Bool {
+        if let override { return override(element) }
+        guard let current = live.first(where: { $0.id == element.id }) else { return false }
+        return current.name == element.name && current.role.rawValue == element.role
+            && current.x == element.x && current.y == element.y
+            && current.width == element.width && current.height == element.height
+    }
 }
