@@ -444,7 +444,8 @@ GROUPS = {
     "decision": (
         core("Decision/SystemOne.swift", "Decision/JevBudget.swift", "Decision/DecisionProvider.swift",
              "Decision/OllamaDecision.swift", "Decision/KevDecision.swift",
-             "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift"),
+             "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift",
+             "Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/EgressLedger.swift"),
         tests("DecisionTests", "KevDecisionTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.

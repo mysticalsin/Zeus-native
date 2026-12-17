@@ -64,13 +64,16 @@ public enum SecretPatterns {
 
     private static let quoted = #"(["'])(?!\[hidden secret\]|\[redacted\])((?:(?!\1)[^\\\n]|\\.){1,200})\1"#
     private static let unquoted = #"([^\s"',;&})\]]+)"#
-    private static let assignSeparator = #"["']?[ \t]*[:=][ \t]*(?:(?:Bearer|Basic)[ \t]+)?"#
+    private static let assignSeparator = #"(?:\\?["'])?[ \t]*[:=][ \t]*(?:(?:Bearer|Basic)[ \t]+)?"#
+    /// A value in a JSON string that was serialised a second time: \"password\":\"x\".
+    private static let escapedQuoted = #"\\"(?!\[hidden secret\]|\[redacted\])((?:[^"\\\n]|\\[^"\n]){1,200})\\""#
 
     /// Quoted and unquoted forms of "name = value" for one kind of name. A quoted value is hidden inside its quotes,
     /// so `{"password":"x"}` stays valid JSON. An unquoted value must look like a secret, not like code.
     private static func assignmentRules(name: String) -> [Rule] {
         [
             rule(.labelledSecret, name + assignSeparator + quoted, group: 2, insensitive: true),
+            rule(.labelledSecret, name + assignSeparator + escapedQuoted, group: 1, insensitive: true),
             rule(.labelledSecret, name + assignSeparator + notAMarker + unquoted, group: 1, insensitive: true, accepts: looksLikeSecretValue),
         ]
     }

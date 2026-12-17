@@ -25,6 +25,11 @@ extension EgressGuard {
 }
 
 extension EgressGuard {
-    /// Scrubs one outgoing text. STUB for the red run: returns the text unchanged.
-    static func cleanText(_ text: String, engine: String) -> String { text }
+    /// Scrubs one outgoing text (a CLI's stdin, an explanation prompt). The count goes to the ledger and the log, never a value.
+    static func cleanText(_ text: String, engine: String) -> String {
+        let (scrubbed, hidden) = EgressScrubber.scrub(text)
+        EgressLedger.shared.record(hidden: hidden)
+        if hidden > 0 { VoiceLog.log("egress", "engine=\(engine) hidden=\(hidden)") }
+        return scrubbed
+    }
 }

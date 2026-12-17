@@ -142,7 +142,7 @@ enum ClaudeRewriter {
                                 if process.isRunning { process.terminate() }
                                 throw CancellationError()
                             }
-                            input.fileHandleForWriting.write(Data(prompt.utf8))
+                            input.fileHandleForWriting.write(Data(EgressGuard.cleanText(prompt, engine: "claude-rewrite").utf8))
                             try? input.fileHandleForWriting.close()
                             do {
                                 try RewriterStream.waitUntilStopped(isRunning: { process.isRunning }, timeout: timeout) {

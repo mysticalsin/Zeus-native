@@ -34,7 +34,7 @@ struct EgressCoverageTests {
         })
         let body = SystemOneRequest(
             model: "m", state: ["screen": "Mail. password: hunter2 and \(key)", "ok": "fine"],
-            questions: ["q": SystemOneQuestion(type: .choice, instructions: "Is code 482913 a verification code is 482913?", choices: ["a": "x"], levels: nil)])
+            questions: ["q": SystemOneQuestion(type: .choice, instructions: "Ask about this: your verification code is 482913.", choices: ["a": "x"], levels: nil)])
         _ = try? await client.decide(body)
         let sent = try #require(capture.all.first)
         let text = String(decoding: sent, as: UTF8.self)

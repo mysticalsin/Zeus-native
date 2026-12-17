@@ -11262,7 +11262,7 @@
       }
     },
     {
-      "id": "REG-1569",
+      "id": "REG-1610",
       "failure": "The browser agent sent page text and the goal to a CLI or endpoint brain with keys, codes and passwords in it, because its prompt was never scrubbed.",
       "features": [
         "F13"
@@ -11274,7 +11274,7 @@
       }
     },
     {
-      "id": "REG-1570",
+      "id": "REG-1611",
       "failure": "A dictation rewrite went to the Claude CLI on stdin with the dictated secret still in it.",
       "features": [
         "F13"
@@ -11286,7 +11286,7 @@
       }
     },
     {
-      "id": "REG-1571",
+      "id": "REG-1612",
       "failure": "The explanation and pointing cloud requests carried the scene, the history and the screen context unscrubbed.",
       "features": [
         "F13"
@@ -11298,7 +11298,7 @@
       }
     },
     {
-      "id": "REG-1572",
+      "id": "REG-1613",
       "failure": "The Jev decision request sent screen state and questions to api.typesafe.ai unscrubbed.",
       "features": [
         "F13"
@@ -11310,7 +11310,7 @@
       }
     },
     {
-      "id": "REG-1573",
+      "id": "REG-1614",
       "failure": "JSON that was serialised twice (a scene or tool argument inside a JSON string) kept its password, because the scrubber only knew unescaped quotes.",
       "features": [
         "F13"
