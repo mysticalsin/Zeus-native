@@ -258,13 +258,16 @@ final class SyntheticDesktop: DesktopHost {
 
     func post(_ event: DesktopInputEvent) throws {
         postedEvents.append(event)
+        if case .mouseMove(let point) = event { fakePointer = point }
         appReacts()
         onPost?(event)
     }
 
     /// The press path now suspends on the model's gate, which lets the executor's AXPress takeover poll run once.
     /// That poll reads the real pointer, so the fake reports the real pointer too: no phantom takeover.
-    func pointerLocation() -> DesktopPoint { DesktopCopilotExecutor.currentQuartzPointer() }
+    /// It follows the moves the executor posts, as a real pointer would.
+    private lazy var fakePointer = DesktopCopilotExecutor.currentQuartzPointer()
+    func pointerLocation() -> DesktopPoint { fakePointer }
     func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
     func nowMs() -> Double { clockMs }
 
