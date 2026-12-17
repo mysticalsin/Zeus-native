@@ -81,7 +81,9 @@ public enum FastIntent: Equatable, Sendable {
 
     /// Strict local rules. nil means "not sure": let the next stage decide. `now` and `timeZone` only matter to reminders
     /// that carry a time; the intent keeps the words, not the date.
-    public static func parse(_ text: String, now: Date = Date(), timeZone: TimeZone = .current) -> FastIntent? {
+    public static func parse(_ text: String) -> FastIntent? { parse(text, now: Date(), timeZone: .current) }
+
+    public static func parse(_ text: String, now: Date, timeZone: TimeZone) -> FastIntent? {
         if let intent = spokenTodoAdd(text) { return intent }
         var utterance = Utterance(text)
         utterance.stripFiller()
