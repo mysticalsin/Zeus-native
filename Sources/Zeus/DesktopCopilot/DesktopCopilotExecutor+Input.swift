@@ -24,23 +24,31 @@ extension DesktopCopilotExecutor {
         "8": 28, "9": 25,
     ]
 
+    /// Why the AXPress watch ended early.
+    private enum AXPressInterruption {
+        case cancelled
+        case tookControl(DesktopTakeoverReason)
+    }
+
     func performHeadlessAXPress(
         target: DesktopControlTarget,
         expectedPointer: DesktopPoint,
         mode: DesktopPointerTolerance,
         token: UInt64
     ) async throws -> Bool {
-        let poll = Task<DesktopExecutorError?, Never> { @MainActor [weak self] in
+        let poll = Task<AXPressInterruption?, Never> { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self, self.epoch == token else {
                     DesktopAXScanner.shared.clear()
                     return .cancelled
                 }
-                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer())
-                    || (self.isBarFocused?() ?? false)
-                    || self.userRecentlyTyped() {
+                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer()) {
                     DesktopAXScanner.shared.clear()
-                    return .tookControl
+                    return .tookControl(.pointerMoved)
+                }
+                if (self.isBarFocused?() ?? false) || self.userRecentlyTyped() {
+                    DesktopAXScanner.shared.clear()
+                    return .tookControl(.key)
                 }
                 try? await Task.sleep(for: .milliseconds(35))
             }
@@ -48,8 +56,12 @@ extension DesktopCopilotExecutor {
         }
         let ok = await host.accessibilityPress(target)
         poll.cancel()
-        if let pollError = await poll.value {
-            throw pollError
+        switch await poll.value {
+        case .cancelled?: throw DesktopExecutorError.cancelled
+        case .tookControl(let reason)?:
+            handleTakeover(reason: reason)
+            throw DesktopExecutorError.tookControl
+        case nil: break
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         return ok
@@ -70,7 +82,6 @@ extension DesktopCopilotExecutor {
         }
         counters.hidPosts += posted.hidPosts
         counters.pointerMoves += posted.pointerMoves
-        counters.pidPosts += posted.pidPosts
     }
 
     static func executorError(for refusal: DesktopInputRefusal) -> DesktopExecutorError {
@@ -98,27 +109,46 @@ extension DesktopCopilotExecutor {
         onTakeoverStateChange?(state)
     }
 
+    /// Sets the kill flag and writes both stop marks from one place, so a stop and a takeover share one
+    /// definition of "requested" and "acknowledged". `detectedAtMs` is when the triggering event happened (the
+    /// key press, the pointer move) on the host clock; without one it is now. `acknowledgedAtMs` is given when
+    /// another thread already set the flag (the Escape tap does, with no main-actor hop), and is then the
+    /// moment that happened; the flag is only set again, which is harmless.
+    private func tripKillFlag(detectedAtMs: Double?, acknowledgedAtMs: Double?, desktopRunActive: Bool) {
+        let detected = detectedAtMs ?? host.nowMs()
+        host.inputPoster.gate.killFlag.trip()
+        let acknowledged = acknowledgedAtMs ?? host.nowMs()
+        let now = host.nowMs()
+        VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunActive, msAgo: now - detected)
+        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: desktopRunActive, msAgo: now - acknowledged)
+    }
+
     /// Stop. The kill flag is set first, so no event is posted after this line, and that is the acknowledgement
     /// (`stop_ack`). Held buttons are released and the run is cancelled after it.
     /// `desktopRunActive` keeps a stop with nothing running from turning a plain voice turn into a desktop line.
-    func requestStop(source: DesktopStopSource, desktopRunActive: Bool = true) {
-        VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunActive)
-        host.inputPoster.gate.killFlag.trip()
-        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: desktopRunActive)
+    /// Asking again while already stopped changes nothing, so one press that reaches this from two callers
+    /// (the stop control and the agent) is still one stop with one set of marks.
+    func requestStop(
+        source: DesktopStopSource,
+        detectedAtMs: Double? = nil,
+        acknowledgedAtMs: Double? = nil,
+        desktopRunActive: Bool = true
+    ) {
+        if takeoverState == .stopped, host.inputPoster.gate.killFlag.isTripped { return }
+        tripKillFlag(detectedAtMs: detectedAtMs, acknowledgedAtMs: acknowledgedAtMs, desktopRunActive: desktopRunActive)
         releaseHeldButtons()
         cancel()
         setTakeoverState(.stopped)
     }
 
-    /// The person took control (the takeover monitor saw a real move, click or key). Same order as a stop: mark
-    /// the detection, set the kill flag, acknowledge, release. The run pauses; only `resumeAfterTakeover` or a
-    /// new request lets it post again.
-    func handleTakeover(reason: DesktopTakeoverReason) {
-        VoiceLatency.shared.markStopRequested(desktopRunActive: true)
-        host.inputPoster.gate.killFlag.trip()
-        VoiceLatency.shared.markStopAcknowledged(desktopRunActive: true)
+    /// The person took control (the takeover monitor, the pointer poll or a check inside a step saw a real
+    /// move, click or key). Same order as a stop: mark the detection, set the kill flag, acknowledge, release.
+    /// The run pauses; only `resumeAfterTakeover` or a new request lets it post again. A stop is final, so a
+    /// takeover that arrives after one leaves the state as `.stopped`.
+    func handleTakeover(reason: DesktopTakeoverReason, detectedAtMs: Double? = nil) {
+        tripKillFlag(detectedAtMs: detectedAtMs, acknowledgedAtMs: nil, desktopRunActive: true)
         releaseHeldButtons()
-        setTakeoverState(.tookControl(reason))
+        if takeoverState != .stopped { setTakeoverState(.tookControl(reason)) }
         cancel()
         onTakeover?()
     }
@@ -132,11 +162,15 @@ extension DesktopCopilotExecutor {
         return true
     }
 
-    /// A new request from the person starts clean: no latched takeover, no stale kill flag.
+    /// A new request from the person starts clean: no latched takeover, no stale kill flag. This is the only
+    /// place (besides `resumeAfterTakeover` for a takeover) that clears a stop; a tool call never does.
     func beginUserRun() {
         host.inputPoster.gate.killFlag.reset()
         setTakeoverState(.none)
     }
+
+    /// Where takeover is read from now: the event tap, the pointer poll, or `nil` while nothing is armed.
+    var takeoverSource: DesktopTakeoverSource? { takeoverMonitor?.source }
 
     func armTakeoverMonitor(mode: DesktopPointerTolerance? = nil) {
         disarmTakeoverMonitor()
@@ -147,10 +181,27 @@ extension DesktopCopilotExecutor {
             onTakeover: { [weak self] reason in self?.handleTakeover(reason: reason) }
         )
         takeoverMonitor = monitor
-        monitor.start()
+        // No tap (no permission granted, or the system refused one): fall back to the pointer poll, so a
+        // takeover while Zeus waits for a model is never silently lost.
+        if monitor.start() == .pointerPoll { startTakeoverPoll(monitor, token: epoch) }
+    }
+
+    private func startTakeoverPoll(_ monitor: DesktopTakeoverMonitor, token: UInt64) {
+        takeoverPollTask = Task { @MainActor [weak self, weak monitor] in
+            while !Task.isCancelled {
+                guard let self, let monitor, monitor.isRunning, self.epoch == token else { return }
+                monitor.ingest(.mouseMoved(to: self.host.pointerLocation(), userData: nil))
+                if monitor.isRunning, self.userRecentlyTyped() {
+                    monitor.ingest(.key(code: -1, aimedAtZeusPanel: false, userData: nil))
+                }
+                try? await Task.sleep(for: .milliseconds(45))
+            }
+        }
     }
 
     func disarmTakeoverMonitor() {
+        takeoverPollTask?.cancel()
+        takeoverPollTask = nil
         takeoverMonitor?.stop()
         takeoverMonitor = nil
     }
@@ -176,7 +227,8 @@ extension DesktopCopilotExecutor {
 
     /// Presses at the start, drags to the end in even steps, releases at the end. The button is released on every
     /// way out: the `defer` covers errors and a cancel, and `cancel()`, `requestStop` and `handleTakeover` release
-    /// at once, without waiting for this task to resume. `checkTakeover` gets the point Zeus last put the pointer.
+    /// at once, without waiting for this task to resume. A release that finds the drag unfinished sends a
+    /// tagged Escape first (see `releaseHeldButton`), so the drag is cancelled and not dropped. `checkTakeover` gets the point Zeus last put the pointer.
     func performDrag(
         step: DesktopActionStep,
         bounds: DesktopRect,
@@ -212,55 +264,6 @@ extension DesktopCopilotExecutor {
         try checkTakeover(last)
         try postInput(.mouseUp(at: end))
         return end
-    }
-
-    // MARK: - Background tiers
-
-    enum DesktopBackgroundTier: Equatable {
-        case accessibilityPress
-        case postToPid
-    }
-
-    /// A click on a control of a background app, without moving the pointer. Tier 1 is `AXPress`. Only when it
-    /// does not work, tier 2 posts the click to the process with `postToPid`, and the settle must then confirm
-    /// that the screen changed. If it cannot be confirmed the call fails with `unconfirmedBackgroundInput`:
-    /// Zeus never retries a background click through the HID tap, which would move the pointer and click the
-    /// wrong thing in the front app.
-    func performBackgroundClick(
-        target: DesktopControlTarget,
-        pid: Int32,
-        at point: DesktopPoint,
-        token: UInt64
-    ) async throws -> DesktopBackgroundTier {
-        let baseline: FrameSnapshot?
-        if let existing = cachedObservation?.frame {
-            baseline = existing
-        } else {
-            baseline = await capturePrimaryFrame()
-        }
-        let pressed = try await performHeadlessAXPress(
-            target: target,
-            expectedPointer: host.pointerLocation(),
-            mode: DesktopCopilotSettings.shared.pointerTolerance,
-            token: token
-        )
-        if pressed { return .accessibilityPress }
-
-        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-        try postInput(.backgroundClick(pid: pid, at: point, rightButton: false, clickCount: 1))
-        await host.sleep(milliseconds: 55)
-        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-        guard let baseline, var after = await capturePrimaryFrame() else {
-            throw DesktopExecutorError.unconfirmedBackgroundInput
-        }
-        if after.jpegData == baseline.jpegData {
-            await host.sleep(milliseconds: 120)
-            if let second = await capturePrimaryFrame() { after = second }
-        }
-        guard after.jpegData != baseline.jpegData else { throw DesktopExecutorError.unconfirmedBackgroundInput }
-        freshFrameCache = after
-        cachedObservation = (after, nil)
-        return .postToPid
     }
 
     // MARK: - Open App / Folder

@@ -131,6 +131,7 @@ final class DesktopCopilotBarController {
             answerPreview = DesktopCopilotAgent.offMessage
             return
         }
+        DesktopCopilotAgent.shared.beginUserLiveSession()
         let pref = DesktopCopilotSettings.shared.connection
         let useOpenAI: Bool
         switch pref {

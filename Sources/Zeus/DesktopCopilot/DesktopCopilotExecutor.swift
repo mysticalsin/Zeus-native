@@ -17,7 +17,6 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
     case noEffectRepeat
     case waitingForNewScreen
     case unconfirmedNativeButton
-    case unconfirmedBackgroundInput
     case pointerOutsideDisplay
     case accessibilityMissing
     case physicalPointerDisabled
@@ -34,7 +33,6 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
         case .noEffectRepeat: "Paused · That action had no visible effect."
         case .waitingForNewScreen: "Paused · Waiting for a new screen."
         case .unconfirmedNativeButton: "Paused · Could not confirm this button. No second click was sent."
-        case .unconfirmedBackgroundInput: "Paused · Could not confirm the background click. No second click was sent."
         case .pointerOutsideDisplay: "Pointer outside the primary display."
         case .accessibilityMissing: "Allow Accessibility in Settings to control apps."
         case .physicalPointerDisabled: "Move the system pointer is off in Settings > Privacy, so Zeus cannot warp or click with CGEvent."
@@ -111,6 +109,8 @@ final class DesktopCopilotExecutor {
     var freshFrameCache: FrameSnapshot?
     /// The listen-only takeover monitor while it is armed (waiting for a model, between steps).
     var takeoverMonitor: DesktopTakeoverMonitor?
+    /// The pointer poll that stands in for the event tap when the tap cannot start.
+    var takeoverPollTask: Task<Void, Never>?
     var lastSyntheticKeyUptime: TimeInterval = 0
     /// Whether the person took control, or stopped the run. A takeover latches until `resumeAfterTakeover()` or a
     /// new request, so a live tool call right after it cannot quietly carry on.
@@ -227,12 +227,10 @@ final class DesktopCopilotExecutor {
         guard !isExecuting, !DesktopActionReviewController.shared.isReviewing else {
             throw DesktopExecutorError.busy
         }
-        // A takeover stays until the person resumes or asks again. A cancelled task never clears a stop.
+        // A takeover stays until the person resumes or asks again, and a stop stays until the person asks
+        // again: a tool call that arrives late never clears either (`beginUserRun` is the only reset).
         if case .tookControl = takeoverState { throw DesktopExecutorError.tookControl }
-        if !Task.isCancelled {
-            host.inputPoster.gate.killFlag.reset()
-            if takeoverState == .stopped { setTakeoverState(.none) }
-        }
+        if takeoverState == .stopped { throw DesktopExecutorError.cancelled }
         isExecuting = true
         disarmTakeoverMonitor()
         if !localOnly { localSession.reset() }
@@ -252,10 +250,16 @@ final class DesktopCopilotExecutor {
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
             let current = host.pointerLocation()
             if rebaselineAfterReview { lastPointer = current }
-            if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: lastPointer, current: current)
-                || (isBarFocused?() ?? false)
-                || userRecentlyTyped() {
-                VoiceLatency.shared.mark(.stopRequested)
+            let reason: DesktopTakeoverReason? = if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: lastPointer, current: current) {
+                .pointerMoved
+            } else if (isBarFocused?() ?? false) || userRecentlyTyped() {
+                .key
+            } else {
+                nil
+            }
+            if let reason {
+                // Same path as the monitor: kill flag, state, stop_ack and the callback, then the throw.
+                handleTakeover(reason: reason)
                 throw DesktopExecutorError.tookControl
             }
         }

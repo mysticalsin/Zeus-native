@@ -79,6 +79,14 @@ final class DesktopCopilotAgent {
             || DesktopControlMap.pointTarget(transcript, language: settings.language) != nil
     }
 
+    /// The person starts a live voice session themselves (the bar's live button). A new request from them clears
+    /// a takeover or a stop the last run left, so the live tool path is not stuck on it. Nothing auto-resumes:
+    /// a tool call alone never clears either, and this is skipped while a run is still in flight.
+    func beginUserLiveSession() {
+        guard !isRunning, !executor.isExecuting else { return }
+        executor.beginUserRun()
+    }
+
     func stop() {
         // The kill flag first: that is the acknowledgement. The run is torn down after it.
         executor.requestStop(source: .user, desktopRunActive: isRunning || executor.isExecuting)

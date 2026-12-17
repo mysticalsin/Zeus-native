@@ -15,11 +15,6 @@ enum DesktopInputEvent: Equatable, Sendable {
     case scroll(dy: Int)
     case chord(String)
     case unicodeText(String)
-    /// Background tiers: delivered to one process with `postToPid`. They never go through the HID tap and
-    /// never move the pointer.
-    case backgroundChord(pid: Int32, chord: String)
-    case backgroundText(pid: Int32, text: String)
-    case backgroundClick(pid: Int32, at: DesktopPoint, rightButton: Bool, clickCount: Int)
 
     var inputClass: DesktopInputClass {
         switch self {
@@ -31,16 +26,6 @@ enum DesktopInputEvent: Equatable, Sendable {
         case .scroll: .scroll
         case .chord: .key
         case .unicodeText: .text
-        case .backgroundChord: .backgroundKey
-        case .backgroundText: .backgroundText
-        case .backgroundClick: .backgroundClick
-        }
-    }
-
-    var isBackground: Bool {
-        switch self {
-        case .backgroundChord, .backgroundText, .backgroundClick: true
-        default: false
         }
     }
 
@@ -78,19 +63,18 @@ protocol DesktopInputPoster: AnyObject {
 extension DesktopInputPoster {
     /// Applies the policy, delivers the event tagged with `DriveInputAttribution.eventTag`, tracks a held
     /// button and counts the post into `counters`. Throws `DesktopInputRefusal` when the policy says no.
-    func post(_ event: DesktopInputEvent, counters: inout DesktopRunCounters) throws {
-        let inputClass = event.inputClass
+    func post(_ event: DesktopInputEvent, counters: inout DesktopRunCounters, abortingDrag: Bool = false) throws {
+        let inputClass: DesktopInputClass = abortingDrag ? .abortKey : event.inputClass
         if let refusal = DesktopInputPolicy.refusal(
             for: inputClass,
             killed: gate.killFlag.isTripped,
             secureInput: inputClass.types && gate.isSecureInputEnabled(),
-            driveRunning: inputClass == .pointerUp ? false : gate.isDriveRunning(),
+            driveRunning: (inputClass == .pointerUp || inputClass == .abortKey) ? false : gate.isDriveRunning(),
             buttonHeld: gate.heldButton != nil
         ) {
             throw refusal
         }
         if case .unicodeText(let text) = event, text.utf16.count > DesktopTextChunker.maxUnits { throw DesktopInputRefusal.oversizedText }
-        if case .backgroundText(_, let text) = event, text.utf16.count > DesktopTextChunker.maxUnits { throw DesktopInputRefusal.oversizedText }
         try deliver(event, tag: DriveInputAttribution.eventTag)
         switch event {
         case .mouseDown(let point): gate.heldButton = point
@@ -98,18 +82,18 @@ extension DesktopInputPoster {
         case .mouseUp: gate.heldButton = nil
         default: break
         }
-        if event.isBackground {
-            counters.pidPosts += 1
-        } else {
-            counters.hidPosts += 1
-            if event.movesPointer { counters.pointerMoves += 1 }
-        }
+        counters.hidPosts += 1
+        if event.movesPointer { counters.pointerMoves += 1 }
     }
 
     /// Lets go of a held mouse button, if there is one. Allowed whatever the kill flag says: a stop must never
-    /// leave a button down.
+    /// leave a button down. A button still held here means the drag did not finish, and letting go at the last
+    /// point would drop what it carries, so a tagged Escape goes first: the app cancels the drag, then the
+    /// release lands on nothing.
     func releaseHeldButton(counters: inout DesktopRunCounters) {
         guard let point = gate.heldButton else { return }
+        // Best effort: an Escape that cannot be built or sent must not keep the button down.
+        try? post(.chord("escape"), counters: &counters, abortingDrag: true)
         do {
             try post(.mouseUp(at: point), counters: &counters)
         } catch {
@@ -119,8 +103,7 @@ extension DesktopInputPoster {
     }
 }
 
-/// The real poster: builds CGEvents, tags each with the Zeus marker and posts them. HID events go to the HID
-/// tap; background events go to one process with `postToPid`.
+/// The real poster: builds CGEvents, tags each with the Zeus marker and posts them through the HID tap.
 @MainActor
 final class SystemInputPoster: DesktopInputPoster {
     let gate = DesktopInputGate()
@@ -132,12 +115,7 @@ final class SystemInputPoster: DesktopInputPoster {
             // listener (and our own takeover monitor) that Zeus did it.
             CGWarpMouseCursorPosition(CGPoint(x: point.x, y: point.y))
         }
-        switch event {
-        case .backgroundChord(let pid, _), .backgroundText(let pid, _), .backgroundClick(let pid, _, _, _):
-            for cgEvent in events { cgEvent.postToPid(pid_t(pid)) }
-        default:
-            for cgEvent in events { cgEvent.post(tap: .cghidEventTap) }
-        }
+        for cgEvent in events { cgEvent.post(tap: .cghidEventTap) }
     }
 
     /// Builds the CGEvents for `event`, every one tagged with `tag`, and posts nothing. Tests read the tag back.
@@ -210,9 +188,8 @@ final class SystemInputPoster: DesktopInputPoster {
         case .scroll(let dy):
             let amount = Int32(clamping: -dy)
             built = [try tagged(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0))]
-        case .chord(let chord), .backgroundChord(_, let chord): built = try keys(chord)
-        case .unicodeText(let text), .backgroundText(_, let text): built = try unicode(text)
-        case .backgroundClick(_, let point, let rightButton, let clickCount): built = try clicks(at: point, rightButton: rightButton, clickCount: clickCount)
+        case .chord(let chord): built = try keys(chord)
+        case .unicodeText(let text): built = try unicode(text)
         }
         return built
     }

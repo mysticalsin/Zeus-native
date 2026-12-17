@@ -23,12 +23,19 @@ protocol DesktopStopControl: AnyObject {
 @MainActor
 @Observable
 final class DesktopStopController: DesktopStopControl {
-    static let shared = DesktopStopController(
-        executor: .shared,
-        stopRun: { DesktopCopilotBarController.shared.stopAll() },
-        cancelReview: { DesktopActionReviewController.shared.cancelActive() },
-        isReviewOpen: { DesktopActionReviewController.shared.isReviewing }
-    )
+    static let shared: DesktopStopController = {
+        let controller = DesktopStopController(
+            executor: .shared,
+            stopRun: { DesktopCopilotBarController.shared.stopAll() },
+            cancelReview: { DesktopActionReviewController.shared.cancelActive() },
+            isReviewOpen: { DesktopActionReviewController.shared.isReviewing }
+        )
+        // The Escape tap reads "a review card is open" from its own thread, so the card tells the controller.
+        DesktopActionReviewController.shared.onReviewingChanged = { [weak controller] open in
+            controller?.reviewOpenChanged(open)
+        }
+        return controller
+    }()
 
     private(set) var isRunActive = false
     private(set) var takeoverState: DesktopTakeoverState = .none
@@ -42,6 +49,8 @@ final class DesktopStopController: DesktopStopControl {
     @ObservationIgnored private let isReviewOpen: @MainActor () -> Bool
     @ObservationIgnored private var tracker = DesktopEscapeTracker()
     @ObservationIgnored private var interceptor: (any DesktopEscapeInterceptor)?
+    /// What the Escape tap reads from its own thread.
+    @ObservationIgnored private let escapeState = DesktopEscapeState()
 
     init(
         executor: DesktopCopilotExecutor,
@@ -62,8 +71,10 @@ final class DesktopStopController: DesktopStopControl {
     }
 
     func stop(source: DesktopStopSource) {
-        // The executor sets the kill flag first (that is the acknowledgement), then the agent tears the run down.
-        executor.requestStop(source: source)
+        // One `requestStop`, with the real run flag: the kill flag is the acknowledgement, and a stop with no
+        // desktop run behind it (a voice turn) writes no desktop marks. `stopRun` tears the run down; the agent
+        // asks `requestStop` again from there, and a second request while stopped does nothing.
+        executor.requestStop(source: source, desktopRunActive: isRunActive || executor.isExecuting)
         stopRun()
     }
 
@@ -76,29 +87,59 @@ final class DesktopStopController: DesktopStopControl {
         guard active != isRunActive else { return }
         isRunActive = active
         tracker.reset()
+        escapeState.runActive = active
         if active {
+            escapeState.reviewOpen = isReviewOpen()
             let escape = executor.host.makeEscapeInterceptor()
-            if escape.start({ [weak self] timestampMs in
-                self?.handleEscape(atMs: timestampMs).consumed ?? false
-            }) {
-                interceptor = escape
-            }
+            let started = escape.start(
+                state: escapeState,
+                killFlag: executor.host.inputPoster.gate.killFlag
+            ) { [weak self] report in self?.handleEscapeReport(report) }
+            if started { interceptor = escape }
         } else {
             interceptor?.stop()
             interceptor = nil
         }
     }
 
-    /// One Escape press. Applies the stop and the review cancel itself; the caller applies what only it can
-    /// (hiding the bar, a hint). `runActive` lets the bar pass in "live voice is running" too.
+    func reviewOpenChanged(_ open: Bool) {
+        escapeState.reviewOpen = open
+    }
+
+    /// What the tap's thread reported, on the main actor. The tap already decided to consume the key and, for
+    /// a stop, already set the kill flag; this applies the rest and tells the bar.
+    private func handleEscapeReport(_ report: DesktopEscapeReport) {
+        switch report.outcome {
+        case .stop:
+            executor.requestStop(
+                source: .escape,
+                detectedAtMs: report.eventMs,
+                acknowledgedAtMs: report.acknowledgedAtMs,
+                desktopRunActive: true
+            )
+            stopRun()
+        case .cancelReview: cancelReview()
+        case .passThrough, .armStop, .showHideHint, .hideBar: break
+        }
+        if report.outcome.consumed { onEscapeOutcome?(report.outcome) }
+    }
+
+    /// One Escape press that reached the Copilot bar's local monitor, which is where Escape arrives when the
+    /// global tap is not running (no Accessibility, or only live voice is active). With the tap, a busy run
+    /// needs two presses. Without it a single press stops a busy run, as it did before the tap existed: there
+    /// is no tap to hold the first press for the second. Applies the stop and the review cancel itself; the
+    /// caller applies what only it can (hiding the bar, a hint). `runActive` lets the bar pass in "live voice
+    /// is running" too.
     @discardableResult
     func handleEscape(atMs timestampMs: Double, runActive: Bool? = nil, barIsKey: Bool = false) -> DesktopEscapeTracker.Outcome {
-        let outcome = tracker.press(
-            atMs: timestampMs,
-            runActive: runActive ?? isRunActive,
-            reviewOpen: isReviewOpen(),
-            barIsKey: barIsKey
-        )
+        let busy = runActive ?? isRunActive
+        let outcome: DesktopEscapeTracker.Outcome
+        if busy, interceptor == nil, !isReviewOpen() {
+            tracker.reset()
+            outcome = .stop
+        } else {
+            outcome = tracker.press(atMs: timestampMs, runActive: busy, reviewOpen: isReviewOpen(), barIsKey: barIsKey)
+        }
         switch outcome {
         case .stop: stop(source: .escape)
         case .cancelReview: cancelReview()

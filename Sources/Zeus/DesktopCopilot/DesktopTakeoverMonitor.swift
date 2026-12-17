@@ -9,52 +9,67 @@ import ZeusCore
 /// synthetic desktop swaps in a scripted one, so no test installs a tap or asks for a permission.
 @MainActor
 protocol DesktopInputObserver: AnyObject {
-    /// Starts reporting. Returns false when the system would not give a tap (no Input Monitoring or Accessibility).
+    /// Starts reporting. Returns false when the system would not give a tap: no permission already granted
+    /// (the observer never asks), or the system refused. The caller then falls back to the pointer poll.
     func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool
     func stop()
 }
 
-/// The active Escape tap: it can consume the key, so it exists only while a run is active. The handler gets the
-/// event time in milliseconds and returns whether to consume it.
+/// The active Escape tap: it can consume the key, so it exists only while a run is active. It decides
+/// consume-or-pass on its own thread from thread-safe state (`DesktopEscapeState`, `DesktopKillFlag`), so a
+/// stalled main actor never delays anyone's typing, and reports what it saw to the main actor for the UI.
 @MainActor
 protocol DesktopEscapeInterceptor: AnyObject {
-    func start(_ handler: @escaping @MainActor (Double) -> Bool) -> Bool
+    /// Returns false when the system would not give the tap (no Accessibility).
+    func start(state: DesktopEscapeState, killFlag: DesktopKillFlag, onEscape: @escaping @MainActor (DesktopEscapeReport) -> Void) -> Bool
     func stop()
 }
 
-/// The event-based takeover monitor (G6). Replaces the 45 ms pointer poll: the person's first real mouse move,
-/// click or key is reported the moment it happens, and Zeus's own events (they carry the Zeus tag) never are.
+/// The event-based takeover monitor (G6). The person's first real mouse move, click or key is reported the
+/// moment it happens, and Zeus's own events (they carry the Zeus tag) never are.
 @MainActor
 final class DesktopTakeoverMonitor {
     private var classifier: DesktopTakeoverClassifier
     private let observer: any DesktopInputObserver
     private let onTakeover: @MainActor (DesktopTakeoverReason) -> Void
+    private let clock: @MainActor () -> Double
     private(set) var isRunning = false
+    /// Where input comes from while running. `.pointerPoll` means the tap did not start and the caller feeds
+    /// `ingest` from a poll.
+    private(set) var source: DesktopTakeoverSource?
 
     init(
         mode: DesktopPointerTolerance,
         initialPointer: DesktopPoint,
         observer: any DesktopInputObserver,
+        clock: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime * 1000.0 },
         onTakeover: @escaping @MainActor (DesktopTakeoverReason) -> Void
     ) {
-        classifier = DesktopTakeoverClassifier(mode: mode, initialPointer: initialPointer)
+        classifier = DesktopTakeoverClassifier(mode: mode, initialPointer: initialPointer, atMs: clock())
         self.observer = observer
+        self.clock = clock
         self.onTakeover = onTakeover
     }
 
-    /// Starts listening. When the system gives no tap the run is not unprotected: every action still checks the
-    /// pointer and the keyboard before it posts.
-    func start() {
-        isRunning = observer.start { [weak self] input in self?.ingest(input) }
+    /// Starts listening and says where input comes from. Every action also checks the pointer and the keyboard
+    /// before it posts, whatever this returns.
+    @discardableResult
+    func start() -> DesktopTakeoverSource {
+        let started = observer.start { [weak self] input in self?.ingest(input) }
+        let chosen = DesktopTakeoverSource.select(tapStarted: started)
+        source = chosen
+        isRunning = true
+        return chosen
     }
 
     func stop() {
         observer.stop()
         isRunning = false
+        source = nil
     }
 
-    private func ingest(_ input: DesktopObservedInput) {
-        guard isRunning, let reason = classifier.observe(input) else { return }
+    func ingest(_ input: DesktopObservedInput, atMs: Double? = nil) {
+        guard isRunning, let reason = classifier.observe(input, atMs: atMs ?? clock()) else { return }
         // One report per arming: the executor re-arms for the next run.
         stop()
         onTakeover(reason)
@@ -64,15 +79,29 @@ final class DesktopTakeoverMonitor {
 // MARK: - Real taps
 
 /// Listen-only tap for mouse moves, button presses and key-downs. Runs on the main run loop, so the callback is
-/// already on the main thread.
+/// already on the main thread. It never asks for a permission: the tap is only tried when Input Monitoring or
+/// Accessibility is already granted (`DesktopTakeoverSource.canTryTap`).
 @MainActor
 final class SystemInputObserver: DesktopInputObserver {
     private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private var lifecycle: DesktopTapLifecycle?
     private var handler: (@MainActor (DesktopObservedInput) -> Void)?
+    private let listenEventAccess: () -> Bool
+    private let accessibilityTrusted: () -> Bool
+
+    init(
+        listenEventAccess: @escaping () -> Bool = { CGPreflightListenEventAccess() },
+        accessibilityTrusted: @escaping () -> Bool = { AXIsProcessTrusted() }
+    ) {
+        self.listenEventAccess = listenEventAccess
+        self.accessibilityTrusted = accessibilityTrusted
+    }
 
     func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool {
         stop()
+        guard DesktopTakeoverSource.canTryTap(listenEventAccess: listenEventAccess(), accessibilityTrusted: accessibilityTrusted()) else {
+            return false
+        }
         let types: [CGEventType] = [
             .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
             .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown,
@@ -88,20 +117,33 @@ final class SystemInputObserver: DesktopInputObserver {
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
             eventsOfInterest: mask, callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else { return false }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0),
+              let runLoop = CFRunLoopGetMain() else {
+            CFMachPortInvalidate(tap)
+            return false
+        }
+        CFRunLoopAddSource(runLoop, source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        let parts = DesktopTapParts(tap: tap, source: source, runLoop: runLoop)
+        lifecycle = DesktopTapLifecycle(
+            teardown: { parts.tearDown() },
+            schedule: { block in
+                CFRunLoopPerformBlock(parts.runLoop, CFRunLoopMode.commonModes.rawValue, block)
+                CFRunLoopWakeUp(parts.runLoop)
+            }
+        )
         self.tap = tap
-        self.source = source
         self.handler = handler
         return true
     }
 
+    /// Stops reporting at once and invalidates the port one run-loop turn later: `stop` runs inside this very
+    /// tap's callback when the first takeover is reported, and a port must not be torn down from its own callback.
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        lifecycle?.invalidateDeferred()
+        lifecycle = nil
         tap = nil
-        source = nil
         handler = nil
     }
 
@@ -110,21 +152,29 @@ final class SystemInputObserver: DesktopInputObserver {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
+        let aimedAtZeus = type == .keyDown ? Self.keyIsAimedAtAZeusPanel() : false
+        guard let input = Self.observedInput(type: type, event: event, keyAimedAtZeusPanel: aimedAtZeus) else { return }
+        handler?(input)
+    }
+
+    /// The pure part of the tap callback: a CGEvent in, the value the classifier reads out. Nothing here posts
+    /// or touches the system, so a test builds a CGEvent and checks the result.
+    nonisolated static func observedInput(type: CGEventType, event: CGEvent, keyAimedAtZeusPanel: Bool) -> DesktopObservedInput? {
         let userData = event.getIntegerValueField(.eventSourceUserData)
         let location = DesktopPoint(x: Double(event.location.x), y: Double(event.location.y))
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            handler?(.mouseMoved(to: location, userData: userData))
+            return .mouseMoved(to: location, userData: userData)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            handler?(.mouseButton(at: location, userData: userData))
+            return .mouseButton(at: location, userData: userData)
         case .keyDown:
-            handler?(.key(
+            return .key(
                 code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
-                aimedAtZeusPanel: Self.keyIsAimedAtAZeusPanel(),
+                aimedAtZeusPanel: keyAimedAtZeusPanel,
                 userData: userData
-            ))
+            )
         default:
-            break
+            return nil
         }
     }
 
@@ -132,62 +182,5 @@ final class SystemInputObserver: DesktopInputObserver {
     /// a review card, Settings). Typing there is the person using Zeus, not taking the Mac back from it.
     static func keyIsAimedAtAZeusPanel() -> Bool {
         NSApp?.isActive == true && NSApp.keyWindow != nil
-    }
-}
-
-/// Active tap on Escape. Consumes the key (the handler says when) so an app behind Zeus never sees the press
-/// that stops a run. Without Accessibility the tap cannot be created and the bar's local monitor stays the
-/// fallback. Ignores Escape that Zeus posted itself.
-@MainActor
-final class SystemEscapeInterceptor: DesktopEscapeInterceptor {
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    private var handler: (@MainActor (Double) -> Bool)?
-    /// Whether the last Escape press was consumed, so its key repeats are too instead of leaking to the app.
-    private var lastPressWasConsumed = false
-
-    func start(_ handler: @escaping @MainActor (Double) -> Bool) -> Bool {
-        stop()
-        let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
-        let callback: CGEventTapCallBack = { _, type, event, refcon in
-            guard let refcon else { return Unmanaged.passUnretained(event) }
-            let interceptor = Unmanaged<SystemEscapeInterceptor>.fromOpaque(refcon).takeUnretainedValue()
-            let consumed = MainActor.assumeIsolated { interceptor.shouldConsume(type: type, event: event) }
-            return consumed ? nil : Unmanaged.passUnretained(event)
-        }
-        guard AXIsProcessTrusted(),
-              let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                eventsOfInterest: mask, callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque()
-              ) else { return false }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        self.source = source
-        self.handler = handler
-        return true
-    }
-
-    func stop() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil
-        source = nil
-        handler = nil
-    }
-
-    private func shouldConsume(type: CGEventType, event: CGEvent) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return false
-        }
-        guard type == .keyDown,
-              event.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_Escape),
-              event.flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]).isEmpty,
-              !DriveInputAttribution.isOwnEvent(userData: event.getIntegerValueField(.eventSourceUserData)) else { return false }
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return lastPressWasConsumed }
-        lastPressWasConsumed = handler?(ProcessInfo.processInfo.systemUptime * 1000.0) ?? false
-        return lastPressWasConsumed
     }
 }
