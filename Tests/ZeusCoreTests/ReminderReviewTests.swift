@@ -133,6 +133,8 @@ struct ReminderReviewTests {
         #expect(local(parse("rappelle-moi ce soir à 8h de fermer")) == "2026-12-16 20:00:00")
         #expect(local(parse("rappelle-moi demain à 8h de courir")) == "2026-12-17 08:00:00")
         noTime("rappelle-moi demain soir à 3h de dormir")
+        noTime("rappelle-moi ce soir à 12h de fermer")
+        noTime("rappelle-moi demain soir à 12h de fermer")
     }
 
     // Re-review 2: "pour" marks only a 12-23 h-form or one with minutes.
@@ -141,6 +143,8 @@ struct ReminderReviewTests {
         noTime("rappelle-moi de réserver une table pour 4 personnes")
         noTime("rappelle-moi de mettre le plat au four pour 2h")
         noTime("rappelle-moi de sortir pour 7h")
+        noTime("rappelle-moi de sortir le plat du four pour 1h30", now: "2026-12-16 00:10")
+        noTime("rappelle-moi de sortir le plat du four pour 4h30", now: "2026-12-16 00:10")
         #expect(local(parse("rappelle-moi pour 7h30 d'appeler maman", now: "2026-12-16 06:00")) == "2026-12-16 07:30:00")
         #expect(local(parse("rappelle-moi pour 19h d'appeler maman")) == "2026-12-16 19:00:00")
     }

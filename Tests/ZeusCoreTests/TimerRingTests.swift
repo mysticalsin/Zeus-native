@@ -121,4 +121,17 @@ struct TimerRingTests {
         #expect(notifier.cancelled == [ReminderRunner.timerNotificationID])
         #expect(notifier.scheduled.isEmpty)
     }
+
+    // Final check: after the launch cancel nothing is pending, so the same running timer is scheduled again.
+    @Test func clearingStaleForgetsWhatWasScheduled() async {
+        let notifier = FakeTimerNotifier()
+        let ring = TimerRingController(notifier: notifier)
+        let running = timer(600)
+        ring.apply(running, now: t0)
+        ring.clearStale()
+        ring.apply(running, now: t0.addingTimeInterval(1))
+        await ring.idle()
+        #expect(notifier.scheduled.count == 2)
+        #expect(notifier.cancelled == [ReminderRunner.timerNotificationID])
+    }
 }
