@@ -10623,6 +10623,7 @@
             {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "rupayTroyUatpAndDinersCardsAreHidden"},
             {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "onlyARealBase64DataUrlSkipsTheScan"},
             {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "valuesOfUnknownTypesAreScrubbedAsTextNotPassedThrough"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "jsonInsideJSONStaysValidAfterTheScrub"},
             {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "envelopeWrapsAsDelimitedUntrustedDataAndScrubsFirst"},
             {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "theDataBlockDoesNotCarryItsOwnRuleSoTextInsideCannotEditIt"},
             {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "everyWrapGetsItsOwnUnguessableNonce"},
@@ -10634,7 +10635,7 @@
         {
           "id": "F13.egress-request-choke-point",
           "check": "native-ZeusCoreTests",
-          "acceptance": "Every text field of a brain request, the chat-message JSON, the log paths and every payload a Gemini Live or OpenAI Realtime session builds (instructions, text turns, tool results, screen labels) lose their secrets before a cloud model or a log sees them, and the hidden count is exposed without any value.",
+          "acceptance": "Every text field of a brain request, the chat-message JSON, the log paths every payload a Gemini Live or OpenAI Realtime session builds (instructions, text turns, tool results, screen labels), the browser agent's prompt and the Jev decision request lose their secrets before a cloud model or a log sees them, and the hidden count is exposed without any value.",
           "cases": [
             {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "everyTextFieldLosesItsSecretsAndTheCountAddsUp"},
             {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "nonTextFieldsSurviveTheScrub"},
@@ -10646,7 +10647,9 @@
             {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "geminiSystemInstructionAndTextTurnsAreScrubbed"},
             {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "openAIToolOutputsHideSecretsAndStayValidJSON"},
             {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "openAIInstructionsTextTurnsAndScreenLabelsAreScrubbed"},
-            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "ordinaryTextPassesThroughUnchanged"}
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "ordinaryTextPassesThroughUnchanged"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theBrowserAgentPromptLosesItsSecretsAndKeepsItsText"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theJevDecisionRequestLosesItsSecretsAndStaysValidJSON"}
           ]
         },
         {

@@ -23,3 +23,8 @@ extension EgressGuard {
         return cleaned
     }
 }
+
+extension EgressGuard {
+    /// Scrubs one outgoing text. STUB for the red run: returns the text unchanged.
+    static func cleanText(_ text: String, engine: String) -> String { text }
+}

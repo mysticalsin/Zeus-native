@@ -14,6 +14,11 @@ ROUTER = BRAIN / "Router.swift"
 PROVIDERS = BRAIN / "Providers"
 COPILOT = ROOT / "Sources/Zeus/DesktopCopilot/DesktopCopilotAgent.swift"
 DIAGNOSTICS = ROOT / "Sources/ZeusCore/Diagnostics/FlightRecorder.swift"
+BROWSER_AGENT = ROOT / "Sources/Zeus/BrowserAgent/BrowserAgentRunner.swift"
+REWRITER = ROOT / "Sources/Zeus/Dictation/ClaudeRewriter.swift"
+EXPLANATION = ROOT / "Sources/Zeus/Explanation/ExplanationProvider.swift"
+POINTING = ROOT / "Sources/Zeus/Pointing/PointingProviders.swift"
+DECISION = ROOT / "Sources/ZeusCore/Decision/DecisionProvider.swift"
 
 
 def code(path):
@@ -77,6 +82,28 @@ class EgressCallSiteLint(unittest.TestCase):
         text = DIAGNOSTICS.read_text(encoding="utf-8")
         self.assertIn("SecretPatterns.", text, "the redactor must build its key and hex rules from SecretPatterns")
         self.assertNotIn("access[_-]?token|refresh[_-]?token", text, "a private copy of the key-name rule is back")
+
+    def test_the_browser_agent_scrubs_one_prompt_for_every_brain(self):
+        think = body(code(BROWSER_AGENT), r"func think\(_ \w+: BrowserAgentPrompt\)[^{]*\{")
+        self.assertIn(".egressScrubbed()", think, "page text reaches a CLI or endpoint brain unscrubbed")
+        self.assertLess(think.index(".egressScrubbed()"), think.index("brain.call("))
+
+    def test_the_claude_rewriter_cli_scrubs_what_it_writes_to_stdin(self):
+        text = code(REWRITER)
+        cli = body(text, r"func rewriteWithCLI\([^{]*\{")
+        self.assertRegex(cli, r"Data\(EgressGuard\.cleanText\(prompt")
+        self.assertNotRegex(cli, r"Data\(prompt\.utf8\)")
+
+    def test_explanation_and_pointing_requests_share_one_scrubbed_prompt_builder(self):
+        builder = body(code(EXPLANATION), r"static func prompt\(for \w+: ExplanationModelRequest\)[^{]*\{")
+        self.assertIn("EgressGuard.cleanText(", builder)
+        pointing = body(code(POINTING), r"static func request\(_ input: ExplanationModelRequest, key: String, model: String\)[^{]*\{")
+        self.assertIn("ExplanationHTTPProvider.prompt(for:", pointing, "the pointing request must use the scrubbed builder")
+
+    def test_the_jev_request_body_is_scrubbed_before_it_is_sent(self):
+        decide = body(code(DECISION), r"public func decide\(_ body: SystemOneRequest\)[^{]*\{")
+        self.assertIn("EgressScrubber.scrubJSON", decide)
+        self.assertLess(decide.index("EgressScrubber.scrubJSON"), decide.index("transport(request)"))
 
 
 if __name__ == "__main__":

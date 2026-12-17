@@ -11260,6 +11260,66 @@
         "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
         "function": "onlyARealBase64DataUrlSkipsTheScan"
       }
+    },
+    {
+      "id": "REG-1569",
+      "failure": "The browser agent sent page text and the goal to a CLI or endpoint brain with keys, codes and passwords in it, because its prompt was never scrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_browser_agent_scrubs_one_prompt_for_every_brain"
+      }
+    },
+    {
+      "id": "REG-1570",
+      "failure": "A dictation rewrite went to the Claude CLI on stdin with the dictated secret still in it.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_claude_rewriter_cli_scrubs_what_it_writes_to_stdin"
+      }
+    },
+    {
+      "id": "REG-1571",
+      "failure": "The explanation and pointing cloud requests carried the scene, the history and the screen context unscrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_explanation_and_pointing_requests_share_one_scrubbed_prompt_builder"
+      }
+    },
+    {
+      "id": "REG-1572",
+      "failure": "The Jev decision request sent screen state and questions to api.typesafe.ai unscrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressCoverageTests.swift",
+        "function": "theJevDecisionRequestLosesItsSecretsAndStaysValidJSON"
+      }
+    },
+    {
+      "id": "REG-1573",
+      "failure": "JSON that was serialised twice (a scene or tool argument inside a JSON string) kept its password, because the scrubber only knew unescaped quotes.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "jsonInsideJSONStaysValidAfterTheScrub"
+      }
     }
   ]
 }

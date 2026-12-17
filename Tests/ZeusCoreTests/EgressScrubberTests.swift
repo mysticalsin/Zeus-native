@@ -350,4 +350,20 @@ struct EgressScrubberTests {
         let dictionary = r.value as? [String: Any]
         #expect(dictionary?["n"] as? Int == 3 && dictionary?["ok"] as? Bool == true && dictionary?["none"] is NSNull)
     }
+
+    // MARK: Double-serialised JSON
+
+    @Test func jsonInsideJSONStaysValidAfterTheScrub() throws {
+        let inner = #"{"password":"hunter2","note":"hi","apiKey":"sk-ant-"# + pad("k", 30) + #""}"#
+        let outerData = try JSONSerialization.data(withJSONObject: ["scene": inner, "n": 1])
+        let outer = String(decoding: outerData, as: UTF8.self)
+        #expect(outer.contains(#"\"password\""#), "the fixture really is double-serialised")
+        let r = EgressScrubber.scrub(outer)
+        #expect(r.hiddenCount >= 2)
+        #expect(!r.text.contains("hunter2") && !r.text.contains(pad("k", 30)))
+        let parsedOuter = try #require(try JSONSerialization.jsonObject(with: Data(r.text.utf8)) as? [String: Any])
+        let parsedInner = try #require(try JSONSerialization.jsonObject(with: Data((parsedOuter["scene"] as? String ?? "").utf8)) as? [String: Any])
+        #expect(parsedInner["note"] as? String == "hi")
+        #expect(EgressScrubber.scrub(r.text).text == r.text, "idempotent")
+    }
 }
