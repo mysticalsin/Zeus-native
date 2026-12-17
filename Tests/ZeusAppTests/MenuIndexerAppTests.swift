@@ -261,7 +261,7 @@ struct MenuIndexerAppTests {
     }
 
     @Test func theIndexIsCachedPerBundleIDAndVersion() async {
-        let walks = Counter()
+        let walks = WalkCounter()
         let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
         let first = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
         let second = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
@@ -274,7 +274,7 @@ struct MenuIndexerAppTests {
     }
 
     @Test func aRelaunchedAppGetsAFreshWalkBecauseItsElementsAreNewProcessHandles() async {
-        let walks = Counter()
+        let walks = WalkCounter()
         let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
         _ = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
         _ = await indexer.index(pid: 11, bundleID: "com.example.notes", version: "1.0")
@@ -282,7 +282,7 @@ struct MenuIndexerAppTests {
     }
 
     @Test func forceWalksAgain() async {
-        let walks = Counter()
+        let walks = WalkCounter()
         let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1", force: true)
@@ -290,7 +290,7 @@ struct MenuIndexerAppTests {
     }
 
     @Test func aFailedWalkIsNotCached() async {
-        let walks = Counter()
+        let walks = WalkCounter()
         let indexer = MenuIndexer(walker: { _ in walks.increment(); return nil })
         #expect(await indexer.index(pid: 10, bundleID: "a", version: "1") == nil)
         #expect(await indexer.index(pid: 10, bundleID: "a", version: "1") == nil)
@@ -342,7 +342,7 @@ struct MenuIndexerAppTests {
     }
 }
 
-final class Counter: @unchecked Sendable {
+final class WalkCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var stored = 0
     func increment() { lock.lock(); stored += 1; lock.unlock() }
