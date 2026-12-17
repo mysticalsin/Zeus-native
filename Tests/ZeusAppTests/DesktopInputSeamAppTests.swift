@@ -25,6 +25,7 @@ private struct InputSeamHarness {
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
         executor.counters = DesktopRunCounters()
+        executor.lastSyntheticKeyUptime = 0
         let counter = reviews
         DesktopActionReviewController.shared.approvalOverride = { _ in
             counter.count += 1
@@ -448,7 +449,7 @@ struct DesktopInputSeamAppTests {
         #expect(Double(span) <= DesktopLatencyBudget.stopAck.p50Ms)
     }
 
-    @Test func theRealStopPathMeetsTheAckBudgetMidRunOnTheWallClock() async throws {
+    @Test func requestStopCostMeetsTheAckBudgetMidRunOnTheWallClock() async throws {
         let harness = InputSeamHarness()
         defer { harness.tearDown() }
         harness.desk.useWallClock = true
@@ -468,7 +469,7 @@ struct DesktopInputSeamAppTests {
         samplesMs.sort()
         let p50 = samplesMs[samplesMs.count / 2]
         let p95 = samplesMs[Int(Double(samplesMs.count) * 0.95)]
-        print("[L3-STOP-ACK] p50_ms=\(p50) p95_ms=\(p95) n=\(samplesMs.count) (event time to kill flag, executor mid-run)")
+        print("[L3-REQUEST-STOP-COST] p50_ms=\(p50) p95_ms=\(p95) n=\(samplesMs.count) (cost of one synchronous requestStop, detectedAtMs set at the call; not event-to-ack latency)")
         #expect(p50 <= DesktopLatencyBudget.stopAck.p50Ms, "p50 \(p50) ms")
         #expect(p95 <= DesktopLatencyBudget.stopAck.p95Ms, "p95 \(p95) ms")
     }
@@ -628,7 +629,7 @@ struct DesktopInputSeamAppTests {
 
     @Test func theSystemObserverNeverTouchesTheTapWithoutAPermissionAlreadyGranted() {
         let observer = SystemInputObserver(listenEventAccess: { false }, accessibilityTrusted: { false })
-        #expect(observer.start { _ in } == false, "no preflight, no tapCreate, so no system prompt")
+        #expect(observer.start { _, _ in } == false, "no preflight, no tapCreate, so no system prompt")
         observer.stop()
     }
 
@@ -822,6 +823,321 @@ struct DesktopInputSeamAppTests {
         await harness.observe()
         _ = try await harness.executor.execute(steps: [InputSeamHarness.dragStep], localOnly: false)
         #expect(!harness.desk.postedEvents.contains(.chord("escape")), "a finished drag is a drop, on purpose")
+    }
+
+    // MARK: Re-review round (findings 1 to 9)
+
+    // Finding 1: the drag-abort Escape goes only to the app the drag started in.
+
+    @Test func thePosterRecordsTheFrontmostAppAtMouseDownAndClearsItAtMouseUp() throws {
+        let poster = RecordingInputPoster()
+        var counters = DesktopRunCounters()
+        poster.frontmostPID = 7
+        try poster.post(.mouseDown(at: DesktopPoint(x: 1, y: 1)), counters: &counters)
+        #expect(poster.gate.heldButtonFrontmostPID == 7)
+        poster.frontmostPID = 8
+        try poster.post(.mouseDragged(to: DesktopPoint(x: 2, y: 2)), counters: &counters)
+        #expect(poster.gate.heldButtonFrontmostPID == 7, "the app the press landed in, not the one in front now")
+        try poster.post(.mouseUp(at: DesktopPoint(x: 2, y: 2)), counters: &counters)
+        #expect(poster.gate.heldButtonFrontmostPID == nil)
+    }
+
+    @Test func releasingADragSendsTheAbortEscapeOnlyWhileTheSameAppIsInFrontAndZeusIsNot() throws {
+        struct Case { let name: String; let frontmostNow: pid_t?; let pidAtDown: pid_t?; let zeusActive: Bool; let escape: Bool }
+        let cases = [
+            Case(name: "same app in front", frontmostNow: 7, pidAtDown: 7, zeusActive: false, escape: true),
+            Case(name: "the person switched app", frontmostNow: 9, pidAtDown: 7, zeusActive: false, escape: false),
+            Case(name: "Zeus is active", frontmostNow: 7, pidAtDown: 7, zeusActive: true, escape: false),
+            Case(name: "no frontmost app at mouse down", frontmostNow: 7, pidAtDown: nil, zeusActive: false, escape: false),
+            Case(name: "no frontmost app now", frontmostNow: nil, pidAtDown: 7, zeusActive: false, escape: false),
+        ]
+        for c in cases {
+            let poster = RecordingInputPoster()
+            var counters = DesktopRunCounters()
+            poster.frontmostPID = c.pidAtDown
+            try poster.post(.mouseDown(at: DesktopPoint(x: 1, y: 1)), counters: &counters)
+            poster.frontmostPID = c.frontmostNow
+            poster.zeusActive = c.zeusActive
+            let sentAbort = poster.releaseHeldButton(counters: &counters)
+            let events = poster.recorded.map(\.event)
+            #expect(sentAbort == c.escape, "\(c.name)")
+            #expect(events.contains(.chord("escape")) == c.escape, "\(c.name)")
+            guard case .mouseUp = events.last else { Issue.record("\(c.name): the button must always be released"); continue }
+            #expect(poster.gate.heldButton == nil && poster.gate.heldButtonFrontmostPID == nil, "\(c.name)")
+        }
+    }
+
+    @Test func anInterruptedDragReleasesWithoutAnEscapeWhenThePersonMovedToAnotherApp() async throws {
+        let harness = try await dragInterrupted {
+            $0.desk.poster.frontmostPID = 9999
+            $0.executor.handleTakeover(reason: .click)
+        }
+        defer { harness.tearDown() }
+        expectReleasedAtTheEnd(harness)
+        #expect(!harness.desk.postedEvents.contains(.chord("escape")), "the person's app never gets Zeus's Escape")
+        #expect(harness.executor.lastSyntheticKeyUptime == 0, "no key was posted, so nothing to discount")
+    }
+
+    // Finding 3: the abort Escape is Zeus's key, not the person's.
+
+    @Test func theAbortEscapeIsRecordedAsAZeusKeySoItIsNotReadAsAPersonTyping() async throws {
+        let harness = try await dragInterrupted { $0.executor.requestStop(source: .user) }
+        defer { harness.tearDown() }
+        #expect(harness.desk.postedEvents.contains(.chord("escape")))
+        let recordedAt = harness.executor.lastSyntheticKeyUptime
+        let nowSeconds = harness.desk.nowMs() / 1000.0
+        #expect(recordedAt > 0 && nowSeconds - recordedAt < 0.5, "the abort Escape stamped the Zeus key time")
+        // The system's last key-down is that very Escape.
+        harness.desk.secondsSinceKeyDown = nowSeconds - recordedAt
+        #expect(harness.desk.secondsSinceKeyDown < 0.032)
+        #expect(!harness.executor.userRecentlyTyped(), "the key the system just saw is the abort Escape")
+        // A key that came well after Zeus's own is a person's.
+        harness.desk.advanceClock(byMs: 500)
+        harness.desk.secondsSinceKeyDown = 0.002
+        #expect(harness.executor.userRecentlyTyped())
+    }
+
+    // Finding 2: the bar's local Escape monitor ignores Zeus's own Escape.
+
+    private static func escapeNSEvent(tag: Int64?, code: CGKeyCode = 53, flags: CGEventFlags = []) throws -> NSEvent {
+        try #require(NSEvent(cgEvent: try keyEvent(code, tag: tag, flags: flags)))
+    }
+
+    @Test func theBarsLocalEscapeMonitorLeavesZeusTaggedEscapeAlone() throws {
+        let asked = Counter()
+        let handler = DesktopCopilotBarController.escapeHandler(shouldConsumeEscape: { asked.bump(); return true })
+        let own = try Self.escapeNSEvent(tag: DriveInputAttribution.eventTag)
+        #expect(handler(own) === own, "Zeus's own Escape passes through")
+        #expect(asked.count == 0, "and never reaches the stop logic")
+        let person = try Self.escapeNSEvent(tag: nil)
+        #expect(handler(person) == nil, "a person's Escape is consumed when the bar wants it")
+        #expect(asked.count == 1)
+        let other = try Self.escapeNSEvent(tag: nil, code: 0)
+        #expect(handler(other) === other)
+        let modified = try Self.escapeNSEvent(tag: nil, flags: .maskCommand)
+        #expect(handler(modified) === modified)
+        #expect(asked.count == 1)
+    }
+
+    // Finding 4: a start that times out leaves no tap behind.
+
+    private final class TapLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ports: [CFMachPort] = []
+        private var disables = 0
+        func makePort() -> CFMachPort? {
+            let port = CFMachPortCreate(kCFAllocatorDefault, { _, _, _, _ in }, nil, nil)
+            if let port { lock.withLock { ports.append(port) } }
+            return port
+        }
+        func setEnabled(_ on: Bool) { if !on { lock.withLock { disables += 1 } } }
+        var created: Int { lock.withLock { ports.count } }
+        var disabled: Int { lock.withLock { disables } }
+        var allInvalid: Bool { lock.withLock { !ports.isEmpty && ports.allSatisfy { !CFMachPortIsValid($0) } } }
+    }
+
+    private func waitUntil(_ what: String, timeout: Duration = .seconds(3), _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while !condition() {
+            guard ContinuousClock.now < deadline else { Issue.record("timed out waiting for \(what)"); return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func environment(_ log: TapLog, creationDelay: TimeInterval) -> DesktopEscapeTapEnvironment {
+        DesktopEscapeTapEnvironment(
+            isTrusted: { true },
+            createTap: { _, _, _ in
+                if creationDelay > 0 { Thread.sleep(forTimeInterval: creationDelay) }
+                return log.makePort()
+            },
+            setEnabled: { _, on in log.setEnabled(on) }
+        )
+    }
+
+    @Test func aStartThatTimesOutDoesNotLeaveATapRunningWithNoOwner() async throws {
+        let log = TapLog()
+        let interceptor = SystemEscapeInterceptor(environment: environment(log, creationDelay: 0.4), startTimeout: 0.05)
+        let started = interceptor.start(state: DesktopEscapeState(), killFlag: DesktopKillFlag()) { _ in }
+        #expect(started == false, "the wait ran out")
+        try await waitUntil("the late tap to be torn down") { log.allInvalid }
+        #expect(log.created == 1)
+        #expect(log.disabled >= 1, "disabled before it was invalidated")
+    }
+
+    @Test func aStartThatSucceedsKeepsTheTapUntilItIsStopped() async throws {
+        let log = TapLog()
+        let interceptor = SystemEscapeInterceptor(environment: environment(log, creationDelay: 0), startTimeout: 2)
+        #expect(interceptor.start(state: DesktopEscapeState(), killFlag: DesktopKillFlag()) { _ in } == true)
+        #expect(log.created == 1 && !log.allInvalid, "owned and live")
+        interceptor.stop()
+        try await waitUntil("the stopped tap to be invalidated") { log.allInvalid }
+    }
+
+    @Test func noTapIsCreatedWithoutAccessibility() {
+        let log = TapLog()
+        let env = DesktopEscapeTapEnvironment(isTrusted: { false }, createTap: { _, _, _ in log.makePort() }, setEnabled: { _, _ in })
+        let interceptor = SystemEscapeInterceptor(environment: env, startTimeout: 0.05)
+        #expect(interceptor.start(state: DesktopEscapeState(), killFlag: DesktopKillFlag()) { _ in } == false)
+        #expect(log.created == 0)
+    }
+
+    // Finding 5: the event clock conversion is a pure function and a fallback is counted.
+
+    private static let nowMs = 5_000_000.0
+    private static let intel = DesktopEventClock.Timebase(numer: 1, denom: 1)
+    private static let appleSilicon = DesktopEventClock.Timebase(numer: 125, denom: 3)
+
+    @Test func eventTimestampsMapToUptimeMsOnBothTimebases() throws {
+        let eventMs = Self.nowMs - 12
+        let nanoseconds = UInt64(eventMs * 1_000_000)
+        let ticks = UInt64(eventMs * 1_000_000 * 3 / 125)
+        let intel = try #require(DesktopEventClock.convert(timestamp: nanoseconds, timebase: Self.intel, nowMs: Self.nowMs))
+        #expect(abs(intel - eventMs) < 0.001, "1/1 timebase: ticks are nanoseconds")
+        let silicon = try #require(DesktopEventClock.convert(timestamp: ticks, timebase: Self.appleSilicon, nowMs: Self.nowMs))
+        #expect(abs(silicon - eventMs) < 0.001, "125/3 timebase: mach ticks times 125/3 is nanoseconds")
+        let rawNs = try #require(DesktopEventClock.convert(timestamp: nanoseconds, timebase: Self.appleSilicon, nowMs: Self.nowMs))
+        #expect(abs(rawNs - eventMs) < 0.001, "a timestamp already in nanoseconds is still read as uptime")
+    }
+
+    @Test func anUntrustworthyEventTimestampIsRejectedByTheConversion() {
+        let future = UInt64((Self.nowMs + 50) * 1_000_000)
+        let ancient = UInt64((Self.nowMs - 2_500) * 1_000_000)
+        #expect(DesktopEventClock.convert(timestamp: future, timebase: Self.intel, nowMs: Self.nowMs) == nil)
+        #expect(DesktopEventClock.convert(timestamp: ancient, timebase: Self.intel, nowMs: Self.nowMs) == nil)
+        #expect(DesktopEventClock.convert(timestamp: 0, timebase: Self.intel, nowMs: Self.nowMs) == nil)
+        #expect(DesktopEventClock.convert(timestamp: 12_345, timebase: Self.appleSilicon, nowMs: Self.nowMs) == nil, "boot-relative garbage")
+    }
+
+    @Test func aFallbackToNowIsCountedAndAGoodTimestampIsNot() throws {
+        let before = DesktopEventClock.fallbackCount
+        let good = UInt64((Self.nowMs - 5) * 1_000_000)
+        let resolved = DesktopEventClock.resolve(timestamp: good, timebase: Self.intel, nowMs: Self.nowMs)
+        #expect(abs(resolved - (Self.nowMs - 5)) < 0.001)
+        #expect(DesktopEventClock.fallbackCount == before)
+        #expect(DesktopEventClock.resolve(timestamp: 0, timebase: Self.intel, nowMs: Self.nowMs) == Self.nowMs)
+        #expect(DesktopEventClock.fallbackCount == before + 1)
+    }
+
+    @Test func theStopReportCarriesTheFallbackCount() {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        _ = DesktopEventClock.resolve(timestamp: 0, timebase: Self.intel, nowMs: Self.nowMs)
+        harness.executor.requestStop(source: .escape)
+        #expect(harness.executor.counters.eventTimeFallbacks == DesktopEventClock.fallbackCount)
+        #expect(harness.executor.counters.eventTimeFallbacks >= 1)
+    }
+
+    // Finding 7: a takeover is timed from the event the observer saw.
+
+    @Test func aTakeoverCarriesTheObservedEventTimeIntoTheStopMarks() throws {
+        let inputs: [(String, DesktopObservedInput)] = [
+            ("key", .key(code: 0, aimedAtZeusPanel: false, userData: nil)),
+            ("click", .mouseButton(at: DesktopPoint(x: 1, y: 1), userData: nil)),
+            ("move", .mouseMoved(to: DesktopPoint(x: 5_000, y: 5_000), userData: nil)),
+        ]
+        for (name, input) in inputs {
+            let harness = InputSeamHarness()
+            defer { harness.tearDown() }
+            harness.executor.armTakeoverMonitor(mode: .sensitive)
+            harness.desk.advanceClock(byMs: 100)
+            let eventAtMs = harness.desk.nowMs()
+            harness.desk.advanceClock(byMs: 30)
+            harness.desk.observer.emit(input, atMs: eventAtMs)
+            guard case .tookControl = harness.executor.takeoverState else { Issue.record("\(name): no takeover"); continue }
+            let trace = try #require(harness.finishedTrace())
+            let requested = try #require(trace.ms(.stopRequested))
+            let ack = try #require(trace.ms(.stopAck))
+            #expect(ack - requested == 30, "\(name): detected at the event, acknowledged 30 ms later")
+        }
+    }
+
+    @Test func aTakeoverWithoutAnEventTimeIsTimedFromNow() throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        harness.executor.armTakeoverMonitor(mode: .sensitive)
+        harness.desk.observer.emit(.key(code: 0, aimedAtZeusPanel: false, userData: nil))
+        let trace = try #require(harness.finishedTrace())
+        #expect(try #require(trace.ms(.stopAck)) - (try #require(trace.ms(.stopRequested))) == 0)
+    }
+
+    // Finding 8: beginUserLiveSession.
+
+    @Test func aNewLiveSessionClearsALatchedTakeoverAndAStop() {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        let agent = DesktopCopilotAgent.shared
+        harness.executor.handleTakeover(reason: .click)
+        #expect(harness.executor.takeoverState == .tookControl(.click) && harness.desk.poster.gate.killFlag.isTripped)
+        agent.beginUserLiveSession()
+        #expect(harness.executor.takeoverState == .none)
+        #expect(!harness.desk.poster.gate.killFlag.isTripped)
+        harness.executor.requestStop(source: .button)
+        #expect(harness.executor.takeoverState == .stopped)
+        agent.beginUserLiveSession()
+        #expect(harness.executor.takeoverState == .none, "a new request from the person is the one thing that clears a stop")
+        #expect(!harness.desk.poster.gate.killFlag.isTripped)
+    }
+
+    @Test func aNewLiveSessionDoesNothingWhileARunIsInFlight() {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        let agent = DesktopCopilotAgent.shared
+        agent.testingSetRunning(true)
+        defer { agent.testingSetRunning(false) }
+        harness.executor.requestStop(source: .button)
+        agent.beginUserLiveSession()
+        #expect(harness.executor.takeoverState == .stopped)
+        #expect(harness.desk.poster.gate.killFlag.isTripped)
+    }
+
+    @Test func aNewLiveSessionDoesNothingWhileTheExecutorIsExecuting() async throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        await harness.observe()
+        var inside: (DesktopTakeoverState, Bool, Bool)?
+        harness.desk.onPost = { [harness] _ in
+            harness.desk.onPost = nil
+            harness.executor.setTakeoverState(.tookControl(.key))
+            harness.desk.poster.gate.killFlag.trip()
+            DesktopCopilotAgent.shared.beginUserLiveSession()
+            inside = (harness.executor.takeoverState, harness.desk.poster.gate.killFlag.isTripped, harness.executor.isExecuting)
+        }
+        _ = try? await harness.executor.execute(steps: [DesktopActionStep(action: .scroll, dy: 300)], localOnly: false)
+        #expect(inside?.2 == true, "the call landed mid-execution")
+        #expect(inside?.0 == .tookControl(.key))
+        #expect(inside?.1 == true)
+    }
+
+    // Finding 9: the fallback poll's key window covers its sampling interval.
+
+    @Test func everyPollsKeyWindowIsWiderThanItsSamplingInterval() {
+        for intervalMs in [DesktopCopilotExecutor.takeoverPollIntervalMs, DesktopCopilotExecutor.axPressPollIntervalMs] {
+            let window = DesktopCopilotExecutor.keyWindow(forPollIntervalMs: intervalMs)
+            #expect(window >= Double(intervalMs) / 1000.0 + 0.020, "\(intervalMs) ms poll: a key pressed just after a sample must still be fresh at the next one")
+        }
+    }
+
+    @Test func theFallbackPollTreatsAKeyFromBetweenTwoSamplesAsATakeover() async throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        harness.desk.observer.available = false
+        harness.desk.secondsSinceKeyDown = 0.050
+        harness.executor.armTakeoverMonitor(mode: .sensitive)
+        #expect(harness.executor.takeoverSource == .pointerPoll)
+        #expect(!harness.executor.userRecentlyTyped(), "older than the old 32 ms window")
+        try await waitUntil("the poll to see the key") { harness.executor.takeoverState == .tookControl(.key) }
+        #expect(harness.desk.poster.gate.killFlag.isTripped)
+    }
+
+    @Test func theFallbackPollIgnoresAKeyOlderThanItsWindow() async throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        harness.desk.observer.available = false
+        harness.desk.secondsSinceKeyDown = 0.5
+        harness.executor.armTakeoverMonitor(mode: .sensitive)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(harness.executor.takeoverState == .none)
     }
 
 }

@@ -203,7 +203,9 @@ final class SyntheticDesktop: DesktopHost {
     func makeEscapeInterceptor() -> any DesktopEscapeInterceptor { escapeInterceptor }
 
     func pointerLocation() -> DesktopPoint { pointer }
-    func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
+    /// What the host reports as the age of the last key-down from any source. Long ago unless a case sets it.
+    var secondsSinceKeyDown: TimeInterval = 1_000
+    func secondsSinceLastKeyDown() -> TimeInterval { secondsSinceKeyDown }
     func nowMs() -> Double { useWallClock ? ProcessInfo.processInfo.systemUptime * 1000.0 : clockMs }
 
     func sleep(milliseconds: Int) async {
@@ -304,7 +306,13 @@ final class RecordingInputPoster: DesktopInputPoster {
     init() {
         gate.isSecureInputEnabled = { [unowned self] in secureInput }
         gate.isDriveRunning = { [unowned self] in driveRunning }
+        gate.frontmostPID = { [unowned self] in frontmostPID }
+        gate.isZeusActive = { [unowned self] in zeusActive }
     }
+
+    /// The scripted frontmost app (a person's app, not Zeus) and whether Zeus is the active app.
+    var frontmostPID: pid_t? = 4242
+    var zeusActive = false
 
     func deliver(_ event: DesktopInputEvent, tag: Int64) throws {
         recorded.append(Recorded(event: event, tag: tag))
@@ -317,19 +325,21 @@ final class RecordingInputPoster: DesktopInputPoster {
         gate.heldButton = nil
         secureInput = false
         driveRunning = false
+        frontmostPID = 4242
+        zeusActive = false
     }
 }
 
 /// Stands in for the listen-only event tap. `emit` is what the system would call for a real event.
 @MainActor
 final class ScriptedInputObserver: DesktopInputObserver {
-    private var handler: (@MainActor (DesktopObservedInput) -> Void)?
+    private var handler: (@MainActor (DesktopObservedInput, Double?) -> Void)?
     private(set) var startCount = 0
     /// False models "the system would not give a tap" (no Input Monitoring or Accessibility).
     var available = true
     var isRunning: Bool { handler != nil }
 
-    func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool {
+    func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool {
         startCount += 1
         guard available else { return false }
         self.handler = handler
@@ -338,7 +348,8 @@ final class ScriptedInputObserver: DesktopInputObserver {
 
     func stop() { handler = nil }
 
-    func emit(_ input: DesktopObservedInput) { handler?(input) }
+    /// `atMs` is the event's own time on the host clock, as the real tap reads it from the event.
+    func emit(_ input: DesktopObservedInput, atMs: Double? = nil) { handler?(input, atMs) }
 }
 
 /// Stands in for the active Escape tap. `press` runs the same pure decision the real tap runs on its own

@@ -6819,7 +6819,7 @@
         {
           "id": "F09.desktop-input-seam",
           "check": "native-DesktopInputSeamAppTests",
-          "acceptance": "Every synthetic desktop event goes through one DesktopInputPoster: each event carries the Zeus tag, the kill flag is checked before every post, nothing posts while Drive runs, HID posts and pointer moves are counted, and typing and key presses are refused under secure input (G4) while scroll still works. Typing posts grapheme-safe chunks of at most 20 UTF-16 units and never touches the clipboard. A click that AXPress cannot confirm is reported and never retried silently through HID or postToPid. A succeeded AXPress never gets a second click. Drag is always reviewed and releases the button on cancel, stop, error and takeover, with a tagged Escape first so an aborted drag is cancelled, not dropped. The event-based takeover monitor ignores Zeus-tagged events and fires on a move over 6 points, a click or a key not aimed at a Zeus panel (G6); it needs a permission preflight and falls back to the pointer poll when the tap cannot start. The active Escape tap decides consume or pass on its own thread from the kill flag and an atomic run-active flag: Escape is consumed only while a run is active, twice stops, once cancels the review card. A stop is one requestStop call; stop_requested comes from the triggering event time and stop_ack from the kill flag, mid-run, inside the 4 ms p50 and 10 ms p95 budget. A stop stays final against a late tool call until a new user run. Synthetic events only; no real input posting, event tap, secure-input state or OS prompt.",
+          "acceptance": "Every synthetic desktop event goes through one DesktopInputPoster: each event carries the Zeus tag, the kill flag is checked before every post, nothing posts while Drive runs, HID posts and pointer moves are counted, and typing and key presses are refused under secure input (G4) while scroll still works. Typing posts grapheme-safe chunks of at most 20 UTF-16 units and never touches the clipboard. A click that AXPress cannot confirm is reported and never retried silently through HID or postToPid. A succeeded AXPress never gets a second click. Drag is always reviewed and releases the button on cancel, stop, error and takeover, with a tagged Escape first so an aborted drag is cancelled, not dropped. The event-based takeover monitor ignores Zeus-tagged events and fires on a move over 6 points, a click or a key not aimed at a Zeus panel (G6); it needs a permission preflight and falls back to the pointer poll when the tap cannot start. The active Escape tap decides consume or pass on its own thread from the kill flag and an atomic run-active flag: Escape is consumed only while a run is active, twice stops, once cancels the review card. A stop is one requestStop call; stop_requested comes from the triggering event time and stop_ack from the kill flag. The wall-clock case measures the cost of one synchronous requestStop call mid-run (detectedAtMs set at the call, so it is requestStop cost, not event-to-ack latency) against the 4 ms p50 and 10 ms p95 budget. The drag-abort Escape is sent only while the app the drag started in is still frontmost and Zeus is not active, and is recorded as a Zeus key. The bar's local Escape monitor ignores Zeus-tagged Escape. A tap start that times out leaves no tap behind. Event timestamps are converted by a pure, tested mach or nanosecond mapping and a fallback to now is counted. A takeover is timed from the observed event. The fallback poll's key window covers its sampling interval. A stop stays final against a late tool call until a new user run. Synthetic events only; no real input posting, event tap, secure-input state or OS prompt.",
           "cases": [
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "everyEventThroughThePosterCarriesZeusTagAndIsCounted"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theRealPosterBuildsEveryEventTaggedWithoutPostingAnything"},
@@ -6844,7 +6844,7 @@
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "stopRequestedIsTheEventTimeAndAckIsAfterTheKillFlagOnDistinctFakeClockTimes"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStopThatAnotherThreadAlreadyAcknowledgedKeepsThatAckTime"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStopDuringARunAcknowledgesWithinTheBudgetAndNothingPostsAfterIt"},
-            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theRealStopPathMeetsTheAckBudgetMidRunOnTheWallClock"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "requestStopCostMeetsTheAckBudgetMidRunOnTheWallClock"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aLateToolCallAfterAStopRefusesAndTheStopStaysFinal"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverIsNeverAutoResumedByAToolCallAndANewUserRunClearsIt"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverCaughtInsideExecuteSetsTheKillFlagTheStateAndTheStopAck"},
@@ -6866,7 +6866,27 @@
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDeferredTeardownWaitsForTheNextRunLoopTurnAndRunsOnce"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "droppingATapWithoutStoppingItStillInvalidatesIt"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anAbortedDragSendsATaggedEscapeBeforeTheReleaseSoItIsNotADrop"},
-            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aCompletedDragSendsNoEscape"}
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aCompletedDragSendsNoEscape"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "thePosterRecordsTheFrontmostAppAtMouseDownAndClearsItAtMouseUp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "releasingADragSendsTheAbortEscapeOnlyWhileTheSameAppIsInFrontAndZeusIsNot"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anInterruptedDragReleasesWithoutAnEscapeWhenThePersonMovedToAnotherApp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theAbortEscapeIsRecordedAsAZeusKeySoItIsNotReadAsAPersonTyping"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theBarsLocalEscapeMonitorLeavesZeusTaggedEscapeAlone"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStartThatTimesOutDoesNotLeaveATapRunningWithNoOwner"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStartThatSucceedsKeepsTheTapUntilItIsStopped"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "noTapIsCreatedWithoutAccessibility"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventTimestampsMapToUptimeMsOnBothTimebases"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anUntrustworthyEventTimestampIsRejectedByTheConversion"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aFallbackToNowIsCountedAndAGoodTimestampIsNot"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theStopReportCarriesTheFallbackCount"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverCarriesTheObservedEventTimeIntoTheStopMarks"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverWithoutAnEventTimeIsTimedFromNow"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionClearsALatchedTakeoverAndAStop"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionDoesNothingWhileARunIsInFlight"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionDoesNothingWhileTheExecutorIsExecuting"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "everyPollsKeyWindowIsWiderThanItsSamplingInterval"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollTreatsAKeyFromBetweenTwoSamplesAsATakeover"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollIgnoresAKeyOlderThanItsWindow"}
           ]
         },
         {
