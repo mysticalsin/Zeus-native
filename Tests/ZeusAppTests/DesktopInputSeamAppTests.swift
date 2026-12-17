@@ -812,7 +812,7 @@ struct DesktopInputSeamAppTests {
             guard case .mouseUp = lastTwo[1] else { Issue.record("\(name): the last event must be the release, got \(lastTwo)"); continue }
             #expect(lastTwo[0] == .chord("escape"), "\(name): Escape goes first")
             #expect(recorded.allSatisfy { $0.tag == DriveInputAttribution.eventTag }, "\(name): every event is Zeus-tagged")
-            #expect(harness.desk.poster.gate.heldButton == nil, name)
+            #expect(harness.desk.poster.gate.heldButton == nil, "\(name)")
         }
     }
 
