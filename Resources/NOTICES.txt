@@ -12,6 +12,16 @@ never in the product UI.
   TypeSafe code or weights are included. Not used: openjev, typesafe-inc/JEV-27B-Desktop,
   TypeSafeAI/Open-Jev.
 
+## OpenUltron (translated logic, Apache License 2.0)
+- Source: https://github.com/codeWithNitish01/OpenUltron, Apache License 2.0, Copyright 2026 Nitish and
+  The OpenJarvis Authors. Only pure logic is translated into Swift (Voice ID: the speech-seconds gate and
+  the threshold policy). Each translated file carries a one-line header naming its source. No Python,
+  weights or assets are included.
+- Voice ID speaker model: WeSpeaker ResNet34 trained on VoxCeleb, CC BY 4.0
+  (https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM; attribution: the WeSpeaker authors
+  and the VoxCeleb dataset). Run on this Mac through FluidAudio's Core ML conversion and downloaded only
+  when the person starts enrolment, never at launch.
+
 ## Brand marks (Settings › Integrations, Chat agent rows)
 Shown only to identify each AI engine or product Zeus connects to. Each mark belongs to its owner
 and is used for nominative identification only (to show which engine a session uses), not as an

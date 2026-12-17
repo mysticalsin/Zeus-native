@@ -488,7 +488,8 @@ final class VoiceTurnController {
         if seams.warmsOnPress {
             dictationController?.warmVoiceEngine(turnEngine)
         }
-        speech.recordsSamples = turnEngine != nil
+        // Voice ID (off by default) listens to this same turn only to judge a spoken approval: no second microphone.
+        speech.recordsSamples = turnEngine != nil || (notch.model.approval != nil && VoiceIDGate.shared.isActive)
         if let engine = turnEngine, let stream = dictationController?.openVoiceStream(for: engine) {
             voiceStream = stream
             speech.onSamples = { chunk in stream.send(chunk) }
@@ -742,7 +743,8 @@ final class VoiceTurnController {
         let generation = speechGeneration
         let run = turnRun.begin()
         turnTask = Task {
-            let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation)
+            let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation,
+                                        approvalVoice: VoiceIDGate.shared.consumeWakeVerdict())
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 rearmWakeHandsFree()
@@ -867,8 +869,12 @@ final class VoiceTurnController {
             return dropFinishedTurn(generation: generation)
         }
         var transcript = live
+        var approvalVoice: VoiceIDVerdict?
         if let engine, let session, let dictation = DictationHub.shared.controller {
             let samples = speech.takeSamples(owning: session)
+            if spokenApprovalCardID != nil, VoiceIDGate.shared.isActive {
+                approvalVoice = await VoiceIDGate.shared.verdict(forAudio: samples)
+            }
             guard stillCurrent(generation: generation, run: run) else {
                 stream?.cancel()
                 return dropFinishedTurn(generation: generation)
@@ -881,6 +887,9 @@ final class VoiceTurnController {
             }
         } else {
             stream?.cancel()
+            if let session, spokenApprovalCardID != nil, VoiceIDGate.shared.isActive {
+                approvalVoice = await VoiceIDGate.shared.verdict(forAudio: speech.takeSamples(owning: session))
+            }
         }
         guard stillCurrent(generation: generation, run: run) else {
             return dropFinishedTurn(generation: generation)
@@ -895,7 +904,7 @@ final class VoiceTurnController {
         lastRawMicLevel = 0
         publishMicLevel(nil)
         speech.noteDelivered(generation: generation)
-        return await complete(transcript: transcript, finalAt: .now, run: run, speechGenerationAtRelease: generation)
+        return await complete(transcript: transcript, finalAt: .now, run: run, speechGenerationAtRelease: generation, approvalVoice: approvalVoice)
     }
 
     private func stillCurrent(generation: Int, run: UInt64) -> Bool {
@@ -918,7 +927,8 @@ final class VoiceTurnController {
 
     /// A finished transcript: approval answers, walkthrough steering, the fast path, then the LLM.
     private func complete(transcript rawTranscript: String, finalAt: ContinuousClock.Instant,
-                          run: UInt64? = nil, speechGenerationAtRelease: Int? = nil) async -> TurnResult {
+                          run: UInt64? = nil, speechGenerationAtRelease: Int? = nil,
+                          approvalVoice: VoiceIDVerdict? = nil) async -> TurnResult {
         guard !Task.isCancelled else {
             spokenApprovalCardID = nil
             return TurnResult(cancelled: true)
@@ -959,7 +969,10 @@ final class VoiceTurnController {
         if let approval = notch.model.approval, options.bool("voice.answers"),
            let verdict = ApprovalPhrases.verdict(for: transcript, approve: options.words("voice.approveWords"),
                                                  deny: options.words("voice.denyWords"), open: options.words("voice.openWords")) {
-            guard SpokenApprovalCapture.applies(capturedCardID: capturedCardID, displayedCardID: approval.id) else {
+            // Voice ID (off by default) never authorises: once it is in play only a matched voice may answer a card.
+            // A missing verdict (a wake turn, a failed model, too little speech) is unjudged, and the card stays.
+            let voice = VoiceIDGate.shared.approvalVoice(judged: approvalVoice)
+            guard SpokenApprovalCapture.applies(capturedCardID: capturedCardID, displayedCardID: approval.id, voice: voice) else {
                 buddy.idle()
                 buddy.hideCaptionNow()
                 return TurnResult(spoken: "")

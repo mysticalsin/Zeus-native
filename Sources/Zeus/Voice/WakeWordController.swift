@@ -246,8 +246,17 @@ final class WakeWordController {
     }
 
     private func handleWakeFromListener(_ request: String) {
-        guard listener != nil else { return }
-        woke(request)
+        guard let listener else { return }
+        // Voice ID (off by default): only a clear mismatch is ignored. Off, unjudged or a broken model all wake.
+        VoiceIDGate.shared.filterWake(audio: listener.voiceIDTap.snapshot(), proceed: { [weak self] in
+            guard let self, self.listener === listener else { return }
+            self.woke(request)
+        }, rejected: { [weak self] in
+            guard let self, self.listener === listener else { return }
+            VoiceLog.log("wake", "voice id: not the owner's voice, ignored")
+            self.stopListener()
+            self.evaluate()
+        })
     }
 
     private func woke(_ request: String) {

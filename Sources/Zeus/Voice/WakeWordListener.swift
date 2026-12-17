@@ -17,6 +17,9 @@ final class WakeWordListener: @unchecked Sendable {
     /// Called if the underlying audio engine stops due to an audio route/configuration change.
     var onInterrupted: (@Sendable () -> Void)?
 
+    /// The last few seconds of this same microphone stream for Voice ID, kept only while Voice ID is on and a voice is
+    /// enrolled. It opens nothing; when Voice ID is off `append` returns before it copies a sample.
+    let voiceIDTap = VoiceIDAudioTap()
     private let engine = AVAudioEngine()
     private let recognizer: SFSpeechRecognizer?
     private let lock = NSLock()
@@ -69,6 +72,7 @@ final class WakeWordListener: @unchecked Sendable {
                 return
             }
             self.lock.withLock { self.fired = false; self.vad = VoiceActivity(); self.preroll = []; self.prerollSeconds = 0 }
+            self.voiceIDTap.reset()
             input.removeTap(onBus: 0)
             // ~85 ms per buffer at 48 kHz: few wake-ups, still quick to react.
             let directException = ZeusCatchObjCException {
@@ -150,6 +154,7 @@ final class WakeWordListener: @unchecked Sendable {
     /// One buffer of microphone audio (or of a WAV file, for the offline self-test).
     func feed(_ buffer: AVAudioPCMBuffer) {
         guard let channelData = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+        voiceIDTap.append(buffer)
         let frames = vDSP_Length(buffer.frameLength)
         let channels = max(1, Int(buffer.format.channelCount))
         var rms: Float = 0
