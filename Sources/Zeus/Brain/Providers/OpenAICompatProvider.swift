@@ -57,8 +57,10 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
         }
     }
 
-    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        AsyncThrowingStream { continuation in
+    func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        // A local Ollama model never leaves the Mac, so only a cloud endpoint gets the scrub.
+        let request = id == .ollama ? original : EgressGuard.clean(original, engine: "openai-compat")
+        return AsyncThrowingStream { continuation in
             guard ModelCap.gatedHTTPModel(model) != nil else {
                 continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed("That model is over the cap."))
                 return

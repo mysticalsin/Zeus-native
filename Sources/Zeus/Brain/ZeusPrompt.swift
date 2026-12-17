@@ -161,6 +161,11 @@ enum ZeusPrompt {
         """
     }
 
+    /// Text that a page, an app or another person wrote: scrubbed of secrets, then fenced as data, not instructions.
+    private static func untrusted(_ text: String, source: String) -> String {
+        UntrustedEnvelope.wrap(text, source: source).text
+    }
+
     /// The text block sent alongside the screenshots.
     static func userText(for request: BrainRequest, includeHistory: Bool = true) -> String {
         var lines: [String] = []
@@ -172,18 +177,18 @@ enum ZeusPrompt {
             }
             lines.append("")
         }
-        if let app = request.axSummary { lines.append("Frontmost app: \(app)") }
+        if let app = request.axSummary { lines.append("Frontmost app and its screen text:\n" + untrusted(app, source: "screen accessibility text")) }
         if let tab = request.activeTab {
             lines.append("Active Chrome tab: \(tab.title) <\(tab.url)>")
-            if let selection = tab.selection { lines.append("Selected text: \(selection)") }
+            if let selection = tab.selection { lines.append("Selected text:\n" + untrusted(selection, source: "selected text on a web page")) }
             if let elements = tab.elements, !elements.isEmpty {
                 lines.append("Page elements by number (state \(tab.elementsState ?? "unknown")):")
                 lines += elements.map(\.promptLine)
             } else if let controls = tab.controls, !controls.isEmpty {
                 lines.append("Links and buttons: " + controls.joined(separator: " | "))
             }
-            if let text = tab.text, !text.isEmpty { lines.append("Page text: \(text)") }
-            if let extract = tab.extract, !extract.isEmpty { lines.append("Main text you asked to read: \(extract)") }
+            if let text = tab.text, !text.isEmpty { lines.append("Page text:\n" + untrusted(text, source: "web page text")) }
+            if let extract = tab.extract, !extract.isEmpty { lines.append("Main text you asked to read:\n" + untrusted(extract, source: "web page main text")) }
         }
         lines.append(ScreenSightNote.line(labels: request.screenshots.map(\.label), reason: request.screenReason))
         lines.append("")

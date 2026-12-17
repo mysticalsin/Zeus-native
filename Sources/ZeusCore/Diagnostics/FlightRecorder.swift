@@ -12,7 +12,7 @@ public struct RecordedEvent: Equatable, Codable, Sendable {
 }
 
 /// Takes secrets out of text before it is kept or exported: API keys, bearer tokens, `token=...` pairs, JWTs,
-/// long hex strings, and the home folder name.
+/// long hex strings, one-time codes, card numbers and labelled passwords (the egress scrubber), and the home folder name.
 public enum DiagnosticsRedactor {
     public static let mask = "[redacted]"
 
@@ -36,6 +36,7 @@ public enum DiagnosticsRedactor {
         for (regex, template) in patterns {
             out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: template)
         }
+        out = EgressScrubber.scrubbed(out)
         if home.count > 1 { out = out.replacingOccurrences(of: home, with: "~") }
         return out
     }

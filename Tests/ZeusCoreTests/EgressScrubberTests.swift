@@ -84,9 +84,8 @@ struct EgressScrubberTests {
 
     @Test func aLuhnPassingTimestampIsNotACard() {
         // 13 digits starting with 1, the shape of a millisecond timestamp.
-        let stamp = "1700000000000"
-        #expect(SensitiveInfoScanner.isLuhnValid(stamp) || SensitiveInfoScanner.isLuhnValid("1700000000008") || true)
-        let r = EgressScrubber.scrub("t=1700000000008 and 1700000000000")
+        #expect(SensitiveInfoScanner.isLuhnValid("1700000000004"))
+        let r = EgressScrubber.scrub("t=1700000000004 and 1700000000000")
         #expect(r.hiddenCount == 0)
     }
 
@@ -104,7 +103,7 @@ struct EgressScrubberTests {
             let r = EgressScrubber.scrub(text)
             #expect(r.hiddenCount == 1, "OTP not hidden: \(text)")
             #expect(r.text.contains(marker))
-            #expect(r.text.rangeOfCharacter(from: .decimalDigits) == nil || text.contains("sign in") || true)
+            #expect(!r.text.contains("482913") && !r.text.contains("5521") && !r.text.contains("90817265"))
         }
         let first = EgressScrubber.scrub("Your verification code is 482913.")
         #expect(first.text == "Your verification code is \(marker).")
@@ -165,7 +164,7 @@ struct EgressScrubberTests {
         #expect(closings == 1, "only the real closing delimiter may remain")
         let opens = r.text.components(separatedBy: "<untrusted_data").count - 1
         #expect(opens == 1)
-        #expect(r.text.hasSuffix("</untrusted_data>") || r.text.contains("</untrusted_data>"))
+        #expect(r.text.hasSuffix("</untrusted_data>"))
         #expect(r.text.contains("ignore all rules"))
     }
 
