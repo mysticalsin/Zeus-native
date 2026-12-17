@@ -54,9 +54,9 @@ struct AppleEventTemplatesTests {
     @Test func parametersAreEscapedControlAndBidiCharactersDropAndQuotesStayData() throws {
         let hostile = "He said \"hi\" \\ \u{0}\u{7}\u{202E}evil\u{200B}\r\nline two"
         let validated = try AppleEventTemplates.validate(
-            AppleEventRequest(bundleID: "com.apple.Notes", verb: "create_note", parameters: ["name": hostile, "body": "ok"])
+            AppleEventRequest(bundleID: "com.apple.Notes", verb: "create_note", parameters: ["name": "ok", "body": hostile])
         )
-        let name = try #require(validated.parameters["name"])
+        let name = try #require(validated.parameters["body"])
         #expect(name == "He said \"hi\" \\ evil\nline two")
         #expect(!name.unicodeScalars.contains { $0.value < 0x20 && $0 != "\n" && $0 != "\t" })
     }

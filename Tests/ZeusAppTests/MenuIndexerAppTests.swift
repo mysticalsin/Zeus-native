@@ -340,6 +340,28 @@ struct MenuIndexerAppTests {
         #expect(count == 800)
         #expect(ms < 250)
     }
+
+    @Test func lookingUpAnItemInAnEightHundredItemGraphCostsMicrosecondsNotMilliseconds() {
+        let source = FakeMenuSource()
+        for menu in 0..<10 {
+            source.menuBarItem("Menu \(menu)", (0..<80).map { source.item("Command \(menu)-\($0)", char: "A") })
+        }
+        let result = MenuWalker.walk(source: source, options: .full, now: { ProcessInfo.processInfo.systemUptime }, settle: { _ in })
+        let graph = AffordanceGraph(bundleID: "com.example.notes", version: "1.0", snapshot: MenuWalker.snapshot(from: result), userShortcutNames: [])
+        let intent = AffordanceIntent(name: "Command 9-79")
+        let target = AffordanceTarget(bundleID: "com.example.notes", pid: 4242)
+        let iterations = 500
+        var resolved = 0
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            for _ in 0..<iterations where AffordanceResolver.resolve(intent: intent, target: target, graph: graph).steps.count > 0 { resolved += 1 }
+        }
+        let microseconds = (Double(elapsed.components.attoseconds) / 1e12 + Double(elapsed.components.seconds) * 1e6) / Double(iterations)
+        print("menu index timing: resolving one title against \(graph.menuItems.count) items = \(microseconds) us each (synthetic graph, CPU only)")
+        #expect(graph.menuItems.count == 800)
+        #expect(resolved == iterations)
+        #expect(microseconds < 5000)
+    }
 }
 
 final class WalkCounter: @unchecked Sendable {
