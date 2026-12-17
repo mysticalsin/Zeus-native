@@ -133,11 +133,14 @@ enum DesktopBench {
             _ = await agent.tryLocalOrPoint("point to the Save button", fromVoice: true)
 
         case .reviewedClick:
+            // What the agent does when it routes a desktop run: the only thing that asks for the stream.
+            executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: Double(save.x), y: Double(save.y))], localOnly: false)
 
         case .typedText:
+            executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .type, text: "synthetic note text")], localOnly: false)

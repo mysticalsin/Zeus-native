@@ -39,21 +39,31 @@ extension DesktopCopilotExecutor {
         var settle = DesktopSettle(profile: profile, startMs: startMs)
         var cursor = mark
         var events: [DesktopFrameEvent] = []
+        /// Takes one change into the settle state. `true` when it is decisive.
+        func absorb(_ event: DesktopFrameEvent) -> Bool {
+            cursor = event.mark
+            events.append(event)
+            settle.recordChange(atMs: event.atMs)
+            let patch = Self.clickPatchRect(for: step, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight)
+            return event.atMs >= startMs
+                && DesktopDirtyRects.isDecisive(event.dirtyRects, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight, patch: patch)
+        }
         while true {
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
             switch settle.decision(nowMs: host.nowMs()) {
             case .settled(let outcome):
-                return SettleReport(outcome: outcome, events: events, decisive: false, pending: PendingSettle(settle: settle, cursor: cursor))
-            case .waitUntil(let wakeMs):
-                if let event = await host.nextFrameEvent(after: cursor, deadlineMs: wakeMs) {
-                    cursor = event.mark
-                    events.append(event)
-                    settle.recordChange(atMs: event.atMs)
-                    let patch = Self.clickPatchRect(for: step, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight)
-                    if event.atMs >= startMs,
-                       DesktopDirtyRects.isDecisive(event.dirtyRects, pixelWidth: event.pixelWidth, pixelHeight: event.pixelHeight, patch: patch) {
+                // Changes that landed while the input was still going out are already in the stream's history
+                // and not yet in the settle state: take them before calling the screen settled.
+                if outcome != .timedOut, let late = await host.nextFrameEvent(after: cursor, deadlineMs: host.nowMs()) {
+                    if absorb(late) {
                         return SettleReport(outcome: nil, events: events, decisive: true, pending: PendingSettle(settle: settle, cursor: cursor))
                     }
+                    continue
+                }
+                return SettleReport(outcome: outcome, events: events, decisive: false, pending: PendingSettle(settle: settle, cursor: cursor))
+            case .waitUntil(let wakeMs):
+                if let event = await host.nextFrameEvent(after: cursor, deadlineMs: wakeMs), absorb(event) {
+                    return SettleReport(outcome: nil, events: events, decisive: true, pending: PendingSettle(settle: settle, cursor: cursor))
                 }
             }
         }
@@ -65,7 +75,12 @@ extension DesktopCopilotExecutor {
         pendingSettle = nil
         while token == epoch, !Task.isCancelled {
             switch pending.settle.decision(nowMs: host.nowMs()) {
-            case .settled:
+            case .settled(let outcome):
+                if outcome != .timedOut, let late = await host.nextFrameEvent(after: pending.cursor, deadlineMs: host.nowMs()) {
+                    pending.cursor = late.mark
+                    pending.settle.recordChange(atMs: late.atMs)
+                    continue
+                }
                 return
             case .waitUntil(let wakeMs):
                 if let event = await host.nextFrameEvent(after: pending.cursor, deadlineMs: wakeMs) {

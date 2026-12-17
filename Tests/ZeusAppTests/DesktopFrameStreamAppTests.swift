@@ -175,14 +175,17 @@ struct DesktopFrameStreamAppTests {
         try await withDesk { desk, executor in
             executor.noteFrameStream(.sessionStart)
             await observe(executor)
+            var streamReadsWhenItDied = 0
             DesktopActionReviewController.shared.approvalOverride = { _ in
+                streamReadsWhenItDied = desk.latestFrameReads
                 desk.streamUnavailable = true
                 return true
             }
             _ = try await executor.execute(steps: [try saveButtonClick(desk)])
             #expect(desk.pressedControlIDs == ["save"])
-            #expect(executor.counters.actionPathFrameReads == 1)
-            #expect(desk.captureCount == 1, "the recheck compared a one-shot frame")
+            #expect(desk.latestFrameReads == streamReadsWhenItDied, "nothing waited on a stream that was gone")
+            #expect(desk.captureCount == 2, "the recheck, then the verification, each read one frame through the host")
+            #expect(executor.counters.actionPathFrameReads == 2)
             #expect(desk.lifecycleNotes.filter { $0 == .sessionStart }.count == 1, "the recheck did not ask for a stream again")
         }
     }
@@ -516,6 +519,7 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aReviewedClickReadsOneFrameInsideTheStepAndANormalStepReadsNone() async throws {
         try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
             await observe(executor)
             _ = try await executor.execute(steps: [scroll])
             #expect(executor.counters.actionPathFrameReads == 0)
@@ -528,6 +532,7 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aJPEGIsEncodedOnlyWhenAModelUploadAsksForOne() async throws {
         try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
             let frame = try #require(await executor.capturePrimaryFrame())
             _ = await executor.observe(frame: frame, shareHints: false)
             _ = try await executor.execute(steps: [try saveButtonClick(desk)])
