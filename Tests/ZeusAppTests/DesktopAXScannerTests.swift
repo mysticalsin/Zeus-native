@@ -351,7 +351,7 @@ struct DesktopAXScannerFakeSourceTests {
         let snapshot = await rig.scanner.snapshot()
         #expect(snapshot != nil, "the walk ran")
         #expect(released.count == 0, "snapshot() returned while registration was still hung: it does not wait for it")
-        for _ in 0..<12 { gate.signal() }
+        for _ in 0..<AXObserverHub.observedAXNotificationNames.count { gate.signal() }
         await rig.scanner.settleObservation()
     }
 
