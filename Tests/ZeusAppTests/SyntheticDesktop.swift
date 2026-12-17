@@ -76,6 +76,10 @@ final class SyntheticDesktop: DesktopHost {
     var reactionReportsNoRects = false
     /// Where the app paints a hover highlight when the pointer arrives (5 ms later), in frame pixels. `nil`: none.
     var hoverHighlightRect: DesktopRect?
+    /// When the hover highlight repaints after the pointer arrives, one entry per repaint (a fade has several).
+    var hoverHighlightDelaysMs: [Int] = [5]
+    /// Runs when the executor asks for the Accessibility snapshot, before anything is charged to the clock.
+    var onAccessibilitySnapshot: (@MainActor () -> Void)?
     /// On: the fake clock also runs the idle-stop timer, so a long wait (a slow model) can stop the stream.
     var autoTickStream = false
     private(set) var streamStarts = 0
@@ -247,6 +251,7 @@ final class SyntheticDesktop: DesktopHost {
 
     func accessibilitySnapshot() async -> DesktopControlSnapshot? {
         accessibilitySnapshotCount += 1
+        onAccessibilitySnapshot?()
         advanceClock(byMs: delays.accessibilitySnapshotMs)
         return DesktopControlSnapshot(windowID: windowID, controls: controls)
     }
@@ -266,7 +271,9 @@ final class SyntheticDesktop: DesktopHost {
         if case .mouseMove(let point) = event {
             // A move shows nothing new in a note app, and the pointer really is where it was sent.
             pointer = point
-            if let hoverHighlightRect { pendingRepaints.append((clockMs + 5, hoverHighlightRect, hoverHighlightRect)) }
+            if let hoverHighlightRect {
+                for delay in hoverHighlightDelaysMs { pendingRepaints.append((clockMs + Double(delay), hoverHighlightRect, hoverHighlightRect)) }
+            }
         } else {
             appReacts()
         }

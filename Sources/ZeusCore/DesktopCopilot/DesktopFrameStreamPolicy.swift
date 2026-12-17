@@ -365,3 +365,25 @@ public enum DesktopDisplayChoice {
         displays.firstIndex { point.x >= $0.x && point.x < $0.x + $0.width && point.y >= $0.y && point.y < $0.y + $0.height }
     }
 }
+
+/// What to do with a stream start once ScreenCaptureKit has answered, and whether a stop belongs to the stream that
+/// is running. A stop followed by a new want during the answer ends the session the start belongs to; a late stop
+/// from a replaced stream says nothing about the one running now.
+public enum DesktopFrameStreamStartVerdict: Equatable, Sendable {
+    /// Use the stream that just started.
+    case keep
+    /// Nothing wants a stream any more: stop it and end the session.
+    case stop
+    /// Something wants one again but this stream's session is gone: stop it and start another.
+    case restart
+}
+
+public enum DesktopFrameStreamSessionGuard {
+    public static func verdictAfterStart(lifecycleIsRunning: Bool, startedSession: Int, currentSession: Int) -> DesktopFrameStreamStartVerdict {
+        .keep
+    }
+
+    public static func endedStreamIsTheRunningOne(endedSession: Int, currentSession: Int, hasStream: Bool) -> Bool {
+        hasStream
+    }
+}

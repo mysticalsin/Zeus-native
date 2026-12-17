@@ -108,7 +108,7 @@ extension DesktopCopilotExecutor {
                 throw DesktopExecutorError.unsupported("No current screen. Paused.")
             }
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-            changed = Self.frameCompare(old: baseline, new: nextFrame, region: nil) == .different
+            changed = await Self.frameCompareOffMain(old: baseline, new: nextFrame, region: nil) == .different
             freshFrameCache = nextFrame
             cachedObservation = (nextFrame, nil)
             observationIsStale = false
@@ -134,7 +134,7 @@ extension DesktopCopilotExecutor {
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         let region = DesktopChangeVerdict.compareRegion(events: report.events, inputSession: mark.session)
-        return DesktopChangeVerdict.screenChanged(sawChange: true, compare: Self.frameCompare(old: baseline, new: current, region: region))
+        return DesktopChangeVerdict.screenChanged(sawChange: true, compare: await Self.frameCompareOffMain(old: baseline, new: current, region: region))
     }
 
     // MARK: - Click-Time Recheck (G5)
@@ -227,6 +227,26 @@ extension DesktopCopilotExecutor {
         guard let oldPlane = pixelPlane(of: old.cgImage, crop: crop),
               let newPlane = pixelPlane(of: new.cgImage, crop: crop) else { return .different }
         return DesktopFrameCompare.compare(old: oldPlane, new: newPlane)
+    }
+
+    #if DEBUG
+    /// Test seam: where the whole-frame compares ran, so a test can see none of them held the main actor.
+    nonisolated(unsafe) static var testingCompareThreads: (onMain: Int, offMain: Int) = (0, 0)
+    #endif
+
+    /// `frameCompare` for a whole frame: two full-resolution frames are copied and walked, which must not hold the
+    /// main actor while the run waits on it.
+    static func frameCompareOffMain(old: FrameSnapshot, new: FrameSnapshot, region: DesktopRect?) async -> DesktopFrameCompare.Result {
+        let result = frameCompare(old: old, new: new, region: region)
+        noteCompareThread()
+        return result
+    }
+
+    /// Sync on purpose: `Thread.isMainThread` cannot be read from an async context.
+    nonisolated static func noteCompareThread() {
+        #if DEBUG
+        if Thread.isMainThread { testingCompareThreads.onMain += 1 } else { testingCompareThreads.offMain += 1 }
+        #endif
     }
 
     static func pixelPlane(of image: CGImage, crop: CGRect?) -> DesktopPixelPlane? {

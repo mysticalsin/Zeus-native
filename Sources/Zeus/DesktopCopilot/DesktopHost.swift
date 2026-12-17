@@ -91,7 +91,11 @@ protocol DesktopHost: AnyObject {
 /// The real machine. Each method is the code the executor ran inline before the seam existed.
 @MainActor
 final class SystemDesktopHost: DesktopHost {
+    /// How many times this host went to the real screen. A hermetic test host must stay at zero.
+    private(set) var realCaptureCount = 0
+
     func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture? {
+        realCaptureCount += 1
         let shots = await ScreenCapture.captureAll()
         let displays = shots.map { DesktopCopilotExecutor.quartzBounds(for: $0.displayFrame) }
         let chosen = DesktopDisplayChoice.index(containing: point, in: displays)

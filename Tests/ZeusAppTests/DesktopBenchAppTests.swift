@@ -500,21 +500,47 @@ struct DesktopBenchAppTests {
         #expect(Self.isInsideDebugBlock(agent, at: override), "the scripted model hook is compiled into release")
     }
 
-    /// The suites that swap the shared agent, executor, overlay-marks controller and latency trace must run one at a
-    /// time. Swift Testing runs separate top-level suites in parallel even when each is `.serialized`, so they all
-    /// nest in `DesktopCopilotAppTests`, the one serialized parent.
+    /// The suites that swap the shared agent, executor, review controller, overlay-marks controller and latency
+    /// trace must run one at a time. Swift Testing runs separate top-level suites in parallel even when each is
+    /// `.serialized`, so they all nest in `DesktopCopilotAppTests`, the one serialized parent. A file counts when
+    /// it names one of the singletons, suite attribute or not.
     @Test func everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent() throws {
         let directory = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent()
-        let singletons = ["DesktopCopilotAgent.shared", "DesktopCopilotExecutor.shared", "DesktopOverlayMarksController.shared", "VoiceLatency.shared"]
+        let singletons = ["DesktopCopilotAgent.shared", "DesktopCopilotExecutor.shared", "DesktopOverlayMarksController.shared", "DesktopActionReviewController.shared", "VoiceLatency.shared"]
         let parentFile = "DesktopCopilotAppTests.swift"
         let parent = try String(contentsOf: directory.appendingPathComponent(parentFile), encoding: .utf8)
         #expect(parent.contains("@Suite(\"Desktop Copilot native app integration\", .serialized)"), "the parent is not serialized")
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }
+        var checked = 0
         for file in files where file != parentFile && file != "SyntheticDesktop.swift" {
             let text = try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
-            guard singletons.contains(where: text.contains), text.contains("@Suite") else { continue }
-            #expect(text.contains("extension DesktopCopilotAppTests {"), "\(file) swaps the desktop singletons in a suite that runs beside the Desktop Copilot suite")
+            guard singletons.contains(where: text.contains) else { continue }
+            checked += 1
+            #expect(text.contains("extension DesktopCopilotAppTests {"), "\(file) swaps the desktop singletons outside the Desktop Copilot suite")
         }
+        #expect(checked >= 2, "the guard found no suite to check")
+    }
+
+    /// Every rig that installs a host for the executor must also decline a review nobody answers, or a test that
+    /// reaches one raises a real card and reads the real pointer to place it.
+    @Test func everyRigThatInstallsAHostDeclinesUnansweredReviews() throws {
+        let directory = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent()
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix("AppTests.swift") }
+        var checked = 0
+        for file in files {
+            let text = try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
+            guard text.contains("testingInstallHost(") else { continue }
+            checked += 1
+            #expect(text.contains("testingDeclinesWithoutOverride = true") || text.contains("enterHermeticDesktop()"), "\(file) installs a host and never sets the decline flag")
+        }
+        #expect(checked >= 3)
+    }
+
+    @Test func aHermeticHostNeverGoesToTheRealScreen() async {
+        let host = DesktopCopilotAppTests.hermeticHost()
+        let capture = await host.captureDisplayFrame(containing: DesktopPoint(x: 10, y: 10))
+        #expect(capture == nil, "a test host captured the developer's real screen")
+        #expect(host.realCaptureCount == 0)
     }
 
     @Test func theGuardStateCanOnlyBeChangedByTheExecutorItself() throws {
@@ -601,6 +627,7 @@ struct DesktopBenchAppTests {
     @Test func target_reviewedClick_verifiedWithin120ms() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         let verifyMs = try #require(result.verifyMs)
+        #expect(verifyMs <= 400, "verify took \(verifyMs) ms (simulated): well past the quiet window plus one compare")
         withKnownIssue("Verification now waits out the 320 ms quiet window before the confirming compare (re-review 5)") {
             #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
         }

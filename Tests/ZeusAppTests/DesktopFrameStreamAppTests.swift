@@ -672,6 +672,70 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
+    // MARK: Re-review 2
+
+    @Test func aStopWhileTheRunWaitsInTheLocalRouteOpensNoSessionAfterwards() async throws {
+        try await DesktopBench.withScopedDesk { desk, _ in
+            let agent = DesktopCopilotAgent.shared
+            desk.modelReplies = DesktopBench.threeScrollsThenDone
+            // "point to ..." asks Accessibility and finds nothing, so the run goes on to the model after this read.
+            desk.onAccessibilitySnapshot = {
+                desk.onAccessibilitySnapshot = nil
+                agent.stop()
+            }
+            _ = await agent.run("point to the Nonexistent button", fromVoice: false)
+            #expect(!desk.lifecycleNotes.contains(.sessionStart), "the dead task opened a session nothing will end")
+            #expect(!desk.streamRunning)
+        }
+    }
+
+    @Test func aChainedStepWithNoObservationComparesAgainstTheFrameAtTheInput() async throws {
+        try await withDesk(configure: {
+            $0.frameFillSequence = [40, 90, 140, 90, 90]
+            $0.reactionDelaysMs = [10]
+        }) { desk, executor in
+            await observe(executor)
+            var posts = 0
+            desk.onPost = { _ in
+                posts += 1
+                // The second scroll flashes and goes back to how it was at the input.
+                if posts == 1 { desk.reactionDelaysMs = [10, 60] }
+            }
+            let output = try await executor.execute(steps: [scroll, scroll])
+            #expect(posts == 2)
+            #expect(output.unverified == true, "the second step's flash went back, but with no baseline it read as a change")
+        }
+    }
+
+    @Test func theBaselineAfterThePointerMovesWaitsForAFadingHoverToGoQuiet() async throws {
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.hoverHighlightRect = DesktopRect(x: 110, y: 60, width: 60, height: 30)
+            $0.hoverHighlightDelaysMs = [5, 40, 60]
+        }) { desk, executor in
+            await observe(executor)
+            // The bar parks 35 ms after the baseline, long enough for the rest of the fade to land.
+            executor.onParkWindowIfCovering = { _ in true }
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } }, "a hover caught mid-fade read as a changed target")
+        }
+    }
+
+    @Test func aWholeFrameCompareNeverRunsOnTheMainActor() async throws {
+        try await withDesk { desk, executor in
+            #if DEBUG
+            DesktopCopilotExecutor.testingCompareThreads = (0, 0)
+            #endif
+            await observe(executor)
+            _ = try await executor.execute(steps: [scroll])
+            #if DEBUG
+            let threads = DesktopCopilotExecutor.testingCompareThreads
+            #expect(threads.offMain >= 1, "the verification compare never ran")
+            #expect(threads.onMain == 0, "two full-resolution frames were copied and walked on the main actor")
+            #endif
+        }
+    }
+
     @Test func aStalledStreamIsNotTrustedToSayNothingChanged() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10] }) { desk, executor in
             await observe(executor)

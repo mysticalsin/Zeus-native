@@ -362,3 +362,25 @@ struct DesktopDisplayChoiceTests {
         #expect(DesktopDisplayChoice.index(containing: DesktopPoint(x: 10, y: 10), in: []) == nil)
     }
 }
+
+@Suite("Desktop frame stream session guard")
+struct DesktopFrameStreamSessionGuardTests {
+    @Test func aStartWhoseSessionWasEndedDuringTheAnswerIsRestartedWhileAStreamIsWanted() {
+        #expect(DesktopFrameStreamSessionGuard.verdictAfterStart(lifecycleIsRunning: true, startedSession: 3, currentSession: 4) == .restart)
+    }
+
+    @Test func aStartIsStoppedWhenNothingWantsAStreamAnyMore() {
+        #expect(DesktopFrameStreamSessionGuard.verdictAfterStart(lifecycleIsRunning: false, startedSession: 3, currentSession: 3) == .stop)
+        #expect(DesktopFrameStreamSessionGuard.verdictAfterStart(lifecycleIsRunning: false, startedSession: 3, currentSession: 4) == .stop)
+    }
+
+    @Test func aStartInTheCurrentSessionIsKept() {
+        #expect(DesktopFrameStreamSessionGuard.verdictAfterStart(lifecycleIsRunning: true, startedSession: 3, currentSession: 3) == .keep)
+    }
+
+    @Test func aLateStopFromAReplacedStreamIsIgnoredAndTheRunningOnesStopCounts() {
+        #expect(!DesktopFrameStreamSessionGuard.endedStreamIsTheRunningOne(endedSession: 3, currentSession: 4, hasStream: true))
+        #expect(DesktopFrameStreamSessionGuard.endedStreamIsTheRunningOne(endedSession: 4, currentSession: 4, hasStream: true))
+        #expect(!DesktopFrameStreamSessionGuard.endedStreamIsTheRunningOne(endedSession: 4, currentSession: 4, hasStream: false))
+    }
+}
