@@ -48,6 +48,17 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var materialized: (sequence: UInt64, image: CGImage)?
     private static let historyLimit = 128
 
+    #if DEBUG
+    /// Test seams, compiled out of release builds. The hook runs where a caller could lose a wake-up; the
+    /// counter is how many deadline timers are still sleeping.
+    var testingBeforeWaiterRegistration: (@Sendable () -> Void)?
+    private let timerLock = NSLock()
+    private var activeTimers = 0
+    var testingActiveTimers: Int { timerLock.withLock { activeTimers } }
+    fileprivate func timerStarted() { timerLock.withLock { activeTimers += 1 } }
+    fileprivate func timerEnded() { timerLock.withLock { activeTimers -= 1 } }
+    #endif
+
     var currentMark: DesktopFrameMark {
         lock.withLock { DesktopFrameMark(session: session, sequence: sequence) }
     }
@@ -164,14 +175,23 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// It always waits for the deadline: it never returns early without an event, so a caller can loop on it.
     func nextEvent(after mark: DesktopFrameMark, deadlineMs: Double, nowMs: @escaping @Sendable () -> Double) async -> DesktopFrameEvent? {
         if let ready = lock.withLock({ history.first { Self.isAfter($0.mark, mark) } }) { return ready }
+        #if DEBUG
+        testingBeforeWaiterRegistration?()
+        #endif
         let waiterID: UInt64 = lock.withLock { nextWaiterID += 1; return nextWaiterID }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<DesktopFrameEvent?, Never>) in
                 lock.withLock { waiters.append(Waiter(id: waiterID, after: mark, continuation: continuation)) }
                 let wait = max(0, deadlineMs - nowMs())
+                #if DEBUG
+                timerStarted()
+                #endif
                 Task.detached { [weak self] in
                     try? await Task.sleep(for: .milliseconds(wait))
                     self?.expireWaiter(waiterID)
+                    #if DEBUG
+                    self?.timerEnded()
+                    #endif
                 }
             }
         } onCancel: { [weak self] in

@@ -537,10 +537,26 @@ struct DesktopBenchAppTests {
 
     // MARK: Targets. Expected to fail today. A lane that meets one removes its known-issue wrapper.
 
-    /// Met by L1. The frame reads inside a step are the recheck after review; observation is the round's own read.
-    @Test func target_reviewedClick_oneCapturePerStep() async throws {
+    /// Met by L1: the only frame read inside a step is the recheck after review.
+    @Test func target_reviewedClick_oneActionPathFramePerStep() async throws {
         let result = try await DesktopBench.run(.reviewedClick)
         #expect(result.actionPathFramesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
+    }
+
+    /// Observation plus the recheck is still two reads for the step. R1 (the world model) takes the observation
+    /// read away; until then the full per-step count stays above the budget.
+    @Test func target_reviewedClick_oneCapturePerStep() async throws {
+        let result = try await DesktopBench.run(.reviewedClick)
+        withKnownIssue("Observation and the post-review recheck each read a frame: two per step until R1") {
+            #expect(result.capturesPerStep <= Double(DesktopLatencyBudget.capturesPerStep))
+        }
+    }
+
+    /// Input posted to verification done, on the simulated clock, against the pointer verify target.
+    @Test func target_reviewedClick_verifiedWithin120ms() async throws {
+        let result = try await DesktopBench.run(.reviewedClick)
+        let verifyMs = try #require(result.verifyMs)
+        #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {

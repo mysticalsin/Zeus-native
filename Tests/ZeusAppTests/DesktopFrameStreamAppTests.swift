@@ -126,19 +126,31 @@ struct DesktopFrameStreamAppTests {
 
     // MARK: Stale frames
 
-    @Test func aStaleFrameIsRefusedAndNeverActedOn() async throws {
+    @Test func aStaleStreamFrameFallsBackToAOneShotCaptureAndTheStepProceeds() async throws {
         try await withDesk { desk, executor in
             desk.streamStalled = true
-            let frame = await executor.capturePrimaryFrame()
-            #expect(frame == nil)
-            #expect(desk.captureCount == 0, "a stale stream is not papered over with a one-shot capture")
+            await observe(executor)
+            #expect(desk.captureCount == 1, "a stale stream does not leave the agent blind: one capture through the host")
+            #expect(executor.cachedObservation?.frame.mark == DesktopFrameMark.none)
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(desk.pressedControlIDs == ["save"], "the recheck compared a fresh one-shot frame and found the target unchanged")
+            #expect(desk.captureCount >= 2)
+        }
+    }
+
+    @Test func aStaleStreamStillRefusesAChangedPatchThroughTheOneShotCapture() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.streamStalled = true
+                desk.injectRepaint()
+                return true
+            }
             await #expect(throws: DesktopExecutorError.targetChanged) {
                 _ = try await executor.execute(steps: [try saveButtonClick(desk)])
             }
-            #expect(desk.postedEvents.isEmpty)
             #expect(desk.pressedControlIDs.isEmpty)
-            desk.streamStalled = false
-            #expect(await executor.capturePrimaryFrame() != nil)
+            #expect(executor.cachedObservation == nil)
         }
     }
 
@@ -233,8 +245,8 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aChangeOutsideThePatchIsProvenIrrelevantWithoutReadingAnotherFrame() async throws {
-        try await withDesk(configure: { $0.frameWidth = 1280; $0.frameHeight = 720 }) { desk, executor in
+    @Test func aChangeOutsideThePatchStillComparesThePatchAtClickTimeAndProceeds() async throws {
+        try await withDesk(configure: { $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true }) { desk, executor in
             await observe(executor)
             executor.onParkWindowIfCovering = { _ in
                 // Bottom-right corner: far from a click near the top-left.
@@ -243,16 +255,35 @@ struct DesktopFrameStreamAppTests {
             }
             _ = try await executor.execute(steps: [emptyAreaClick])
             #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
-            #expect(executor.counters.actionPathFrameReads == 1, "only the post-review read; the click-time recheck read nothing")
+            #expect(executor.counters.actionPathFrameReads == 2, "a read for the recheck and one right before the click, each compared")
         }
     }
 
-    @Test func aRawClickWithNothingChangingReadsOneFrameInTheStep() async throws {
+    @Test func aDirtyRectangleThatMissesThePatchDoesNotExcuseAChangedPatch() async throws {
+        try await withDesk(configure: { $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true }) { desk, executor in
+            await observe(executor)
+            executor.onParkWindowIfCovering = { _ in
+                // The stream says the corner changed; the pixels in the click patch changed too. Pixels decide.
+                desk.injectRepaint(
+                    dirtyRect: DesktopRect(x: 1_000, y: 600, width: 50, height: 50),
+                    paintedRect: DesktopRect(x: 100, y: 60, width: 100, height: 50)
+                )
+                return false
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [emptyAreaClick])
+            }
+            #expect(!desk.postedEvents.contains { if case .click = $0 { true } else { false } }, "no click went out")
+            #expect(executor.cachedObservation == nil)
+        }
+    }
+
+    @Test func aRawClickWithNothingChangingComparesAFrameAtEachRecheck() async throws {
         try await withDesk { desk, executor in
             await observe(executor)
             _ = try await executor.execute(steps: [emptyAreaClick])
             #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } })
-            #expect(executor.counters.actionPathFrameReads == 1)
+            #expect(executor.counters.actionPathFrameReads == 2, "after the observation: the recheck, then the one right before the click")
         }
     }
 
@@ -316,33 +347,103 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aLateChangeRestartsTheQuietWindowBeforeTheStepIsVerified() async throws {
+    @Test func aDecisiveChangeEndsVerifyAtOnceWithoutWaitingOutTheQuietWindow() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
             await observe(executor)
             var output: DesktopCopilotExecutor.ExecutionOutput?
             let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
             #expect(output?.unverified == false)
-            #expect(waited >= 570 && waited < 640, "second change at 250 ms, then 320 ms quiet: \(waited) ms")
+            #expect(waited < 60, "the first change covers the frame: verified at \(waited) ms, not after the quiet window")
             #expect(desk.fixedSleepMs == 0)
         }
     }
 
-    @Test func aScreenThatNeverStopsChangingTimesOutAtThePointerLimit() async throws {
-        try await withDesk(configure: { $0.reactionDelaysMs = Array(stride(from: 10, through: 3_500, by: 100)) }) { desk, executor in
-            await observe(executor)
-            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
-            #expect(waited >= 2_800 && waited < 2_900, "hard timeout: \(waited) ms")
-            #expect(desk.fixedSleepMs == 0)
-        }
-    }
-
-    @Test func aKeyboardStepSettlesOnTheShorterKeyboardWindow() async throws {
-        try await withDesk { desk, executor in
+    @Test func theQuietWindowHoldsBackTheNextFrameReadNotTheVerdict() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
             await observe(executor)
             let waited = try await elapsedMs(desk) {
-                _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
+                _ = try await executor.execute(steps: [scroll])
+                _ = await executor.capturePrimaryFrame()
             }
-            #expect(waited >= 160 && waited < 200, "change at 10 ms, then 160 ms quiet: \(waited) ms")
+            #expect(waited >= 570 && waited < 640, "second change at 250 ms, then 320 ms quiet, then the read: \(waited) ms")
+            #expect(desk.fixedSleepMs == 0)
+        }
+    }
+
+    @Test func theQuietWindowHoldsBackTheNextInput() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
+            await observe(executor)
+            var postTimes: [Double] = []
+            desk.onPost = { _ in postTimes.append(desk.nowMs()) }
+            _ = try await executor.execute(steps: [scroll, scroll])
+            #expect(postTimes.count == 2)
+            let gap = (postTimes.last ?? 0) - (postTimes.first ?? 0)
+            #expect(gap >= 570 && gap < 640, "the second input waited for the first one's screen to go quiet: \(gap) ms")
+        }
+    }
+
+    @Test func aScreenThatNeverStopsChangingIsHeldToThePointerTimeoutBeforeTheNextRead() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = Array(stride(from: 10, through: 3_500, by: 100)) }) { desk, executor in
+            await observe(executor)
+            var stepMs = 0.0
+            let waited = try await elapsedMs(desk) {
+                stepMs = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
+                _ = await executor.capturePrimaryFrame()
+            }
+            #expect(stepMs < 100, "the step itself is verified on the first change")
+            #expect(waited >= 2_800 && waited < 2_900, "hard timeout before the next read: \(waited) ms")
+            #expect(desk.fixedSleepMs == 0)
+        }
+    }
+
+    @Test func aKeyboardStepUsesTheShorterQuietWindow() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            var stepMs = 0.0
+            let waited = try await elapsedMs(desk) {
+                stepMs = try await elapsedMs(desk) {
+                    _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
+                }
+                _ = await executor.capturePrimaryFrame()
+            }
+            #expect(stepMs < 60, "verified on the change: \(stepMs) ms")
+            #expect(waited >= 160 && waited < 200, "change at 10 ms, then 160 ms quiet, then the read: \(waited) ms")
+        }
+    }
+
+    @Test func aChangeThatLandsDuringTheInputItselfIsStillCounted() async throws {
+        try await withDesk { desk, executor in
+            await observe(executor)
+            // Posting the input takes a while (a slow Accessibility call): the app repaints 10 ms after the input
+            // went out, long before verification starts. Settling from the verify time would never see it.
+            desk.onPost = { _ in
+                desk.onPost = nil
+                desk.advanceClock(byMs: 400)
+            }
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == false, "the screen did change after the input")
+        }
+    }
+
+    @Test func aChangeInsideTheClickPatchEndsVerifyAtOnce() async throws {
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.reactionDirtyRect = DesktopRect(x: 100, y: 60, width: 40, height: 20)
+        }) { desk, executor in
+            await observe(executor)
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited < 80, "the change touched the click patch: \(waited) ms")
+        }
+    }
+
+    @Test func aSmallChangeAwayFromTheClickPatchDoesNotEndVerifyEarly() async throws {
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
+        }) { desk, executor in
+            await observe(executor)
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited >= 300, "neither touching the patch nor broad: it waits for quiet (\(waited) ms)")
         }
     }
 

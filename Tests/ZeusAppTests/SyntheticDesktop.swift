@@ -66,6 +66,13 @@ final class SyntheticDesktop: DesktopHost {
     var reactionDelaysMs: [Int] = [10]
     /// Where a repaint dirties the frame, in frame pixels. `nil`: the whole frame.
     var reactionDirtyRect: DesktopRect?
+    /// With `regionPainting`: where the repaint really changes pixels, when that differs from what the stream
+    /// reports as dirty (`nil`: the dirty rectangle). A dirty rectangle that lies is what the click-time recheck
+    /// must not trust.
+    var reactionPaintedRect: DesktopRect?
+    /// Off (default): every repaint changes the whole image. On: a repaint changes only its painted region, so
+    /// a change outside a click patch leaves the patch's pixels as they were.
+    var regionPainting = false
     /// Frame size in pixels. Set before the first read.
     var frameWidth = 160
     var frameHeight = 90
@@ -85,7 +92,8 @@ final class SyntheticDesktop: DesktopHost {
     private var frameSequence: UInt64 = 0
     private var lastChangeMs: Double = 0
     private var eventLog: [DesktopFrameEvent] = []
-    private var pendingRepaints: [(atMs: Double, rect: DesktopRect?)] = []
+    private var pendingRepaints: [(atMs: Double, rect: DesktopRect?, painted: DesktopRect?)] = []
+    private var paintedRegions: [(rect: DesktopRect?, fill: UInt8)] = []
     private var lifecycle = DesktopFrameStreamLifecycle()
     private var imageCache: [Int: CGImage] = [:]
     private var pointer = DesktopPoint(x: 700, y: 450)
@@ -129,6 +137,8 @@ final class SyntheticDesktop: DesktopHost {
         sleepRequestsMs = []
         frameIndex = 0
         pendingRepaints = []
+        paintedRegions = []
+        imageCache = [:]
         eventLog = []
         lifecycleNotes = []
         latestFrameReads = 0
@@ -168,13 +178,13 @@ final class SyntheticDesktop: DesktopHost {
 
     /// The note app repaints after each configured delay. Frames are delivered when the fake clock gets there.
     private func appReacts() {
-        for delay in reactionDelaysMs { pendingRepaints.append((clockMs + Double(delay), reactionDirtyRect)) }
+        for delay in reactionDelaysMs { pendingRepaints.append((clockMs + Double(delay), reactionDirtyRect, reactionPaintedRect ?? reactionDirtyRect)) }
         emit(.valueChanged("note-body"))
     }
 
     /// A repaint that lands now (the clock does not move). Test scripts call it from a hook mid-step.
-    func injectRepaint(dirtyRect: DesktopRect? = nil) {
-        pendingRepaints.append((clockMs, dirtyRect))
+    func injectRepaint(dirtyRect: DesktopRect? = nil, paintedRect: DesktopRect? = nil) {
+        pendingRepaints.append((clockMs, dirtyRect, paintedRect ?? dirtyRect))
         applyDueRepaints()
     }
 
@@ -183,6 +193,7 @@ final class SyntheticDesktop: DesktopHost {
         while let next = pendingRepaints.first, next.atMs <= clockMs {
             pendingRepaints.removeFirst()
             frameIndex += 1
+            paintedRegions.append((next.painted, frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]))
             lastChangeMs = next.atMs
             guard streamRunning else { continue }
             frameSequence += 1
@@ -199,8 +210,7 @@ final class SyntheticDesktop: DesktopHost {
         captureCount += 1
         advanceClock(byMs: delays.captureMs)
         applyDueRepaints()
-        let fill = frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]
-        guard let jpeg = Self.encodeJPEG(fill: fill) else { return nil }
+        guard let jpeg = currentJPEG() else { return nil }
         jpegEncodeCount += 1
         return DesktopRawCapture(jpegData: jpeg, displayBounds: displayBounds, jpegEncodes: 1)
     }
@@ -302,8 +312,7 @@ final class SyntheticDesktop: DesktopHost {
         if let cached = imageCache[frameIndex] {
             image = cached
         } else {
-            let fill = frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]
-            guard let made = Self.makeImage(fill: fill, width: frameWidth, height: frameHeight) else { return nil }
+            guard let made = currentImage() else { return nil }
             imageCache[frameIndex] = made
             image = made
         }
@@ -349,6 +358,44 @@ final class SyntheticDesktop: DesktopHost {
     func frontmostProcessID() -> Int32? { frontmostPID }
     func focusedElementIdentity() -> Int? { focusedIdentity }
 
+    // MARK: Images
+
+    private func currentImage() -> CGImage? {
+        if regionPainting {
+            return Self.makeImage(base: frameFillSequence[0], regions: paintedRegions, width: frameWidth, height: frameHeight)
+        }
+        return Self.makeImage(fill: frameFillSequence[min(frameIndex, frameFillSequence.count - 1)], width: frameWidth, height: frameHeight)
+    }
+
+    private func currentJPEG() -> Data? {
+        guard let image = currentImage() else { return nil }
+        return Self.encodeJPEG(image)
+    }
+
+    /// A base gray with each repainted region painted in its own gray. A `nil` region is the whole frame.
+    static func makeImage(base: UInt8, regions: [(rect: DesktopRect?, fill: UInt8)], width: Int, height: Int) -> CGImage? {
+        var pixels = [UInt8](repeating: base, count: width * height * 4)
+        for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
+        for region in regions {
+            let rect = region.rect ?? DesktopRect(x: 0, y: 0, width: Double(width), height: Double(height))
+            let x0 = max(0, Int(rect.x)), x1 = min(width, Int(rect.x + rect.width))
+            let y0 = max(0, Int(rect.y)), y1 = min(height, Int(rect.y + rect.height))
+            guard x1 > x0, y1 > y0 else { continue }
+            for row in y0..<y1 {
+                for column in x0..<x1 {
+                    let offset = (row * width + column) * 4
+                    pixels[offset] = region.fill; pixels[offset + 1] = region.fill; pixels[offset + 2] = region.fill
+                }
+            }
+        }
+        return pixels.withUnsafeMutableBytes { raw in
+            CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )?.makeImage()
+        }
+    }
+
     // MARK: JPEG
 
     static func makeImage(fill: UInt8, width: Int = 160, height: Int = 90) -> CGImage? {
@@ -364,6 +411,10 @@ final class SyntheticDesktop: DesktopHost {
 
     static func encodeJPEG(fill: UInt8, width: Int = 160, height: Int = 90) -> Data? {
         guard let image = makeImage(fill: fill, width: width, height: height) else { return nil }
+        return encodeJPEG(image)
+    }
+
+    static func encodeJPEG(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
