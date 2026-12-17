@@ -13,6 +13,18 @@ public struct WorldNotification: Equatable, Sendable {
         case titleChanged
         case menuOpened
         case menuClosed
+        /// A container laid its children out again.
+        case layoutChanged
+        /// A sheet appeared over a window.
+        case sheetCreated
+        /// A table or list gained or lost rows.
+        case rowCountChanged
+        /// The selection inside a container changed, which can reveal or hide controls.
+        case selectedChildrenChanged
+        /// The app's main window changed.
+        case mainWindowChanged
+        /// The app was hidden: its windows are gone from the screen.
+        case appHidden
         /// The app came to the front. Also the pid-change signal.
         case appActivated
         case appTerminated
@@ -26,11 +38,12 @@ public struct WorldNotification: Equatable, Sendable {
         self.pid = pid
     }
 
-    /// Whether a cached walk of this app can no longer be trusted. A value or focus change leaves every control's
-    /// role, name and rectangle alone; the rest can move, add or remove controls.
+    /// Whether a cached walk of this app can no longer be trusted. Only a focus move leaves every control's role,
+    /// name and rectangle alone. A value change is structural: a scroll changes values and moves every rectangle
+    /// under the pointer, so it must not be served from the cache.
     public var invalidatesWalk: Bool {
         switch kind {
-        case .focusedElementChanged, .valueChanged: return false
+        case .focusedElementChanged: return false
         default: return true
         }
     }
@@ -104,6 +117,7 @@ public final class WorldFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var tail: Task<Void, Never>?
     private var coalescer: WorldNotificationCoalescer!
+    private var appTerminatedHandler: (@Sendable (Int32) -> Void)?
 
     public init(
         source: WorldNotificationSource,
@@ -113,7 +127,12 @@ public final class WorldFeed: @unchecked Sendable {
         self.source = source
         self.model = model
         coalescer = WorldNotificationCoalescer(schedule: schedule, deliver: { [weak self] batch in
-            self?.enqueue { model in await model.ingest(notifications: batch) }
+            guard let self else { return }
+            let terminated = lock.withLock { appTerminatedHandler }
+            if let terminated {
+                for notification in batch where notification.kind == .appTerminated { terminated(notification.pid) }
+            }
+            enqueue { model in await model.ingest(notifications: batch) }
         })
         let coalescer = coalescer!
         source.setHandler { coalescer.submit($0) }
@@ -141,6 +160,25 @@ public final class WorldFeed: @unchecked Sendable {
     /// Frontmost app changes seen outside the observer (NSWorkspace), applied in order with the notifications.
     public func frontmostChanged(to pid: Int32) {
         coalescer.submit(WorldNotification(kind: .appActivated, pid: pid))
+    }
+
+    /// Calls `handler` with the pid of every app that terminated, in the turn its notification is delivered, so
+    /// whoever keeps a per-pid list can drop the dead pid.
+    public func setAppTerminatedHandler(_ handler: (@Sendable (Int32) -> Void)?) {
+        lock.withLock { appTerminatedHandler = handler }
+    }
+
+    /// Marks the walked windows of `pid` (all apps for `nil`) untrustworthy, in order with every notification batch
+    /// and observation request. A caller that invalidates and then walks can never have the invalidation land
+    /// after its own fresh walk.
+    public func invalidate(pid: Int32?) {
+        enqueue { model in await model.invalidate(pid: pid) }
+    }
+
+    /// Zeus posted an input of its own (a click, a scroll, a key): the app changed and said nothing. Ordered like
+    /// every other feed request. See `WorldModel.noteSyntheticInput()`.
+    public func noteSyntheticInput() {
+        enqueue { model in await model.noteSyntheticInput() }
     }
 
     /// Waits until everything delivered so far has been applied to the model.

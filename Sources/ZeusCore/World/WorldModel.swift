@@ -349,6 +349,15 @@ public actor WorldModel {
         bump([WorldChange(revision: 0, kind: .invalidated, ref: nil, windowID: nil)])
     }
 
+    /// Zeus posted an input of its own (a click, a scroll, a key chord, typed text). Apps announce nothing for a
+    /// scroll and little for a click, yet the controls move, so every walked window is untrustworthy now. The
+    /// executor calls this through the host right after each executed input step, and the input poster can call it
+    /// directly. One revision.
+    public func noteSyntheticInput() {
+        markInvalidated(pid: nil)
+        bump([WorldChange(revision: 0, kind: .invalidated, ref: nil, windowID: nil)])
+    }
+
     /// Applies one coalesced batch: one revision, however many notifications it holds.
     public func ingest(notifications: [WorldNotification]) {
         guard !notifications.isEmpty else { return }
@@ -359,6 +368,8 @@ public actor WorldModel {
                 focus = nil
                 changes.append(WorldChange(revision: 0, kind: .focusChanged, ref: nil, windowID: nil))
             case .valueChanged:
+                // Structural: a scroll changes values and moves every rectangle under the pointer.
+                markInvalidated(pid: notification.pid)
                 changes.append(WorldChange(revision: 0, kind: .valueChanged, ref: nil, windowID: nil))
             case .appActivated:
                 frontmostPID = notification.pid
@@ -453,8 +464,26 @@ public actor WorldModel {
 
     /// Allows an action on `elementID` only if the model still holds it AND the live identity recheck passes.
     /// The recheck is never skipped, a cache hit included.
-    public func resolveForDispatch(elementID: String, windowID: String, checker: any WorldIdentityChecker) async -> WorldDispatchDecision {
-        if let refusal = authorizeDispatch(elementID: elementID, windowID: windowID) { return .refused(refusal) }
+    ///
+    /// A refusal from the model itself (a notification landed during the walk, so the window reads as changed) is
+    /// not final when the caller supplies `rewalk`: the model walks once, stores it and asks again. A change that
+    /// the live check would have accepted then no longer refuses a target. A live identity mismatch is never
+    /// retried: the live element said no, and a new walk cannot change that.
+    public func resolveForDispatch(
+        elementID: String, windowID: String, checker: any WorldIdentityChecker,
+        rewalk: (@Sendable () async -> WorldWalk?)? = nil
+    ) async -> WorldDispatchDecision {
+        var refusal = authorizeDispatch(elementID: elementID, windowID: windowID)
+        if refusal != nil, let rewalk {
+            let counterBefore = invalidationCounter
+            if let walk = await rewalk() {
+                ingest(walk: walk)
+                // Something changed while the walk ran: the retry may still use what it saw, but nobody reuses it.
+                if invalidationCounter != counterBefore { markInvalidated(pid: walk.pid) }
+            }
+            refusal = authorizeDispatch(elementID: elementID, windowID: windowID)
+        }
+        if let refusal { return .refused(refusal) }
         guard let element = lookup(id: elementID) else { return .refused(.unknownElement) }
         let pid = windows[windowID]?.pid
         let same = await checker.isSameElement(element, windowID: windowID)

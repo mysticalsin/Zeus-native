@@ -7,8 +7,10 @@ import Foundation
 /// errs high rather than low. The serializer shrinks names, then drops the least useful elements, until the text
 /// fits, and says how many it dropped.
 ///
-/// Privacy: names and values are filtered again here, so a state built by hand cannot leak. Secure fields are
-/// never in a state (the model drops them on ingest); a secure focus is reported as the word "secure" only.
+/// Privacy: names are filtered again here, so a state built by hand cannot leak. Element values are never
+/// serialized at all, not even filtered: a field's contents are the user's text, and a name and a position are
+/// enough to pick it. Secure fields are never in a state (the model drops them on ingest); a secure focus is
+/// reported as the word "secure" only. The prompt carries no process identifier either.
 public enum WorldSerializer {
     public static let stateTokenBudget = 600
     public static let deltaTokenBudget = 150
@@ -23,8 +25,17 @@ public enum WorldSerializer {
     public static func serialize(
         _ state: WorldState, bounds: DesktopRect, tokenBudget: Int = stateTokenBudget, maxElements: Int = maxElements
     ) -> String {
-        let front = state.windows.first { $0.id == state.focusedWindowID } ?? state.windows.first
-        var header = ["W r\(state.revision) pid \(state.frontmostPID.map(String.init) ?? "0")"]
+        // Only a window of the app in front is "front". Another app's window is background, and its controls are
+        // not offered as the front window's. With no known front app the window is only "win".
+        let frontPID = state.frontmostPID
+        let front: WorldWindow? = {
+            if let frontPID {
+                return state.windows.first { $0.id == state.focusedWindowID && $0.pid == frontPID }
+                    ?? state.windows.first { $0.pid == frontPID }
+            }
+            return state.windows.first { $0.id == state.focusedWindowID } ?? state.windows.first
+        }()
+        var header = ["W r\(state.revision)"]
         if let focus = state.focus {
             if focus.isSecure {
                 header.append("focus secure")
@@ -33,10 +44,10 @@ public enum WorldSerializer {
             }
         }
         if let front {
-            header.append("\(front.ref) front")
-            for window in state.windows where window.id != front.id {
-                header.append("\(window.ref) bg n=\(window.elements.count)")
-            }
+            header.append("\(front.ref) \(frontPID == nil ? "win" : "front")")
+        }
+        for window in state.windows where window.id != front?.id {
+            header.append("\(window.ref) bg n=\(window.elements.count)")
         }
 
         let ordered = prioritized(front?.elements ?? [], focusID: state.focus?.elementID)
@@ -92,7 +103,8 @@ public enum WorldSerializer {
             let text = ([header] + rows + ["+\(dropped) more"]).joined(separator: "\n")
             if estimatedTokens(text) <= tokenBudget { return text }
         }
-        return header
+        // Everything was clipped: still say how many rows were left out.
+        return dropped > 0 ? [header, "+\(dropped) more"].joined(separator: "\n") : header
     }
 
     // MARK: Pieces
@@ -142,11 +154,7 @@ public enum WorldSerializer {
     private static func elementLine(_ element: WorldElement, bounds: DesktopRect, nameLimit: Int) -> String {
         let name = DesktopControlNameFilter.clean(element.name)
         let nameText = name.isEmpty ? "#" : "\"\(clipped(name, to: nameLimit))\""
-        var line = "\(element.ref) \(abbreviation(for: element.role)) \(nameText) \(position(element, bounds: bounds))"
-        if let value = element.value.map(DesktopControlNameFilter.clean), !value.isEmpty {
-            line += " =\"\(clipped(value, to: min(nameLimit, 16)))\""
-        }
-        return line
+        "\(element.ref) \(abbreviation(for: element.role)) \(nameText) \(position(element, bounds: bounds))"
     }
 
     /// Centre on the 0...1000 scale `DesktopControlMap` uses, so a pick maps straight to a click.

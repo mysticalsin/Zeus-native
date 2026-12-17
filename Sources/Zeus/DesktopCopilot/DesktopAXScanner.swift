@@ -16,7 +16,11 @@ import ZeusCore
 /// World model (R2): every walk is stored in `world`, and `snapshot()` reads through it. While the frontmost app is
 /// observed by `AXObserverHub` and nothing structural has changed (and the walk is under the age limit), the
 /// per-turn walk is served from the model without touching Accessibility. Dispatch is gated by the model (a stale id
-/// is refused) AND still ends in the live `CFEqual` recheck below, which is never skipped.
+/// is refused, after one re-walk and retry) AND still ends in the live `CFEqual` recheck below, which is never
+/// skipped.
+///
+/// Observer registration is a series of IPCs to the watched app, so it never runs inline in `snapshot()`: it runs on
+/// its own serial queue, and until it finishes the app is simply walked every time.
 final class DesktopAXScanner: @unchecked Sendable {
     static let shared = DesktopAXScanner()
 
@@ -41,7 +45,7 @@ final class DesktopAXScanner: @unchecked Sendable {
     private static let maxCollectedControls = 64
     /// Nameless actionable controls kept for numbered navigation. Capped so a toolbar of icons cannot slow the walk.
     private static let maxCollectedUnnamedControls = 16
-    private static let maxObservedPIDs = 6
+    static let maxObservedPIDs = 6
     private static let elementTimeoutSeconds: Float = 0.04
 
     private struct SavedEntry {
@@ -57,45 +61,92 @@ final class DesktopAXScanner: @unchecked Sendable {
         var used: Bool
     }
 
+    /// What the scanner asks the machine. The live values are the real system; a test passes scripted ones.
+    struct Environment: Sendable {
+        var isTrusted: @Sendable () -> Bool
+        var frontmostPID: @Sendable () -> pid_t?
+        var ownPID: pid_t
+        var nowMs: @Sendable () -> Double
+
+        static let live = Environment(
+            isTrusted: { AXIsProcessTrusted() },
+            frontmostPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+            ownPID: ProcessInfo.processInfo.processIdentifier,
+            nowMs: { ProcessInfo.processInfo.systemUptime * 1000.0 }
+        )
+    }
+
     private let queue = DispatchQueue(label: "app.zeus.desktop-ax-scanner", qos: .userInitiated)
+    /// Observer registration only. Never the walk queue (a hung app must not hold a walk behind it) and never
+    /// the caller of `snapshot()`.
+    private let registrationQueue = DispatchQueue(label: "app.zeus.desktop-ax-observer-registration", qos: .utility)
     private let lock = NSLock()
     private var saved: SavedSnapshot?
     private var cancelledToken: UInt64 = 0
+    private let environment: Environment
 
     /// The revisioned picture of the desktop this scanner reads through and feeds.
     let world: WorldModel
-    private let hub: AXObserverHub
     private let feed: WorldFeed
     /// Pids the hub watches, oldest first. Guarded by `lock`.
     private var observedPIDs: [pid_t] = []
 
-    init() {
-        let model = WorldModel(limits: WorldModel.Limits(), nowMs: { ProcessInfo.processInfo.systemUptime * 1000.0 })
-        let hub = AXObserverHub()
+    init(
+        source: WorldNotificationSource = AXObserverHub(),
+        environment: Environment = .live,
+        schedule: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in
+            RunLoop.main.perform(inModes: [.common], block: work)
+        }
+    ) {
+        self.environment = environment
+        let model = WorldModel(limits: WorldModel.Limits(), nowMs: environment.nowMs)
         world = model
-        self.hub = hub
         // One flush per main run-loop turn: the observer callbacks of a turn become one batch.
-        feed = WorldFeed(source: hub, model: model, schedule: { work in RunLoop.main.perform(inModes: [.common], block: work) })
+        feed = WorldFeed(source: source, model: model, schedule: schedule)
+        feed.setAppTerminatedHandler { [weak self] pid in self?.forget(pid: pid) }
     }
 
     /// True once a walk has started an observer. Nothing is observed (and nothing prompts) before that.
     var hubIsObserving: Bool { lock.withLock { !observedPIDs.isEmpty } }
 
+    /// The pids with an observer, oldest first.
+    var observedPIDList: [pid_t] { lock.withLock { observedPIDs } }
+
+    /// A full reset: cancels in-flight work, drops the saved element handles, and invalidates the world through the
+    /// ordered feed. Used when something unsafe happened (the user took over during a press).
     func clear() {
         lock.withLock {
             cancelledToken &+= 1
             saved = nil
         }
-        let world = world
-        Task { await world.invalidate(pid: nil) }
+        feed.invalidate(pid: nil)
+    }
+
+    /// A run starts or ends: in-flight walks and verifies of the earlier run can no longer finish, but the world
+    /// and the saved handles stay. The next run's first read is served warm only if the observer says nothing
+    /// changed, the walk is under the age limit and the saved handles still hold; the live recheck at dispatch is
+    /// untouched. A structural change or an input Zeus posted makes that read cold.
+    func cancelInFlight() {
+        lock.withLock { cancelledToken &+= 1 }
+    }
+
+    /// Zeus posted an input of its own: the app changed and said nothing. Ordered like every notification.
+    func noteSyntheticInput() {
+        feed.noteSyntheticInput()
+    }
+
+    /// Waits until every observer registration started so far has finished and its result is in the model.
+    func settleObservation() async {
+        await withCheckedContinuation { continuation in registrationQueue.async { continuation.resume() } }
+        await feed.drain()
     }
 
     /// The per-turn control map. Served from the world model while it is fresh, otherwise one Accessibility walk.
     func snapshot() async -> DesktopControlSnapshot? {
         let token = lock.withLock { cancelledToken }
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if AXIsProcessTrusted(), let frontmostPID, frontmostPID != ownPID {
+        let ownPID = environment.ownPID
+        let frontmostPID = environment.frontmostPID()
+        if environment.isTrusted(), let frontmostPID, frontmostPID != ownPID {
             observe(pid: frontmostPID)
             feed.setFrontmost(pid: frontmostPID)
         }
@@ -116,7 +167,9 @@ final class DesktopAXScanner: @unchecked Sendable {
         let token = lock.withLock { cancelledToken }
         let decision = await world.resolveForDispatch(
             elementID: target.control.id, windowID: target.windowID,
-            checker: LiveElementChecker(scanner: self, target: target, token: token)
+            checker: LiveElementChecker(scanner: self, target: target, token: token),
+            // A notification that landed during the walk must not refuse a target the live check accepts.
+            rewalk: { [self] in await self.walkOnQueue(token: token) }
         )
         if case .allowed = decision { return true }
         return false
@@ -152,17 +205,25 @@ final class DesktopAXScanner: @unchecked Sendable {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { continuation.resume(returning: nil); return }
-                continuation.resume(returning: self.runSnapshot(token: token))
+                continuation.resume(returning: self.runWalk(token: token))
             }
         }
     }
 
-    private func savedHolds(windowID: String?) -> Bool {
+    private func runWalk(token: UInt64) -> WorldWalk? {
+        #if DEBUG
+        if let scripted = lock.withLock({ scriptedWalk }) { return runScriptedWalk(scripted, token: token) }
+        #endif
+        return runSnapshot(token: token)
+    }
+
+    func savedHolds(windowID: String?) -> Bool {
         guard let windowID else { return false }
         return lock.withLock { saved.map { $0.windowID == windowID && !$0.used } ?? false }
     }
 
-    /// Starts watching `pid` (most recent last) and stops the oldest beyond the limit.
+    /// Starts watching `pid` (most recent last) and stops the oldest beyond the limit. Both run on the registration
+    /// queue, in order, so a stop can never overtake the start it follows and `snapshot()` never waits on them.
     private func observe(pid: pid_t) {
         let (needsStart, evicted): (Bool, pid_t?) = lock.withLock {
             if let index = observedPIDs.firstIndex(of: pid) {
@@ -173,12 +234,22 @@ final class DesktopAXScanner: @unchecked Sendable {
             observedPIDs.append(pid)
             return (true, observedPIDs.count > Self.maxObservedPIDs ? observedPIDs.removeFirst() : nil)
         }
-        if needsStart, !feed.observe(pid: pid) {
-            // The hub refuses without permission or for an app that rejects observers: forget it so it retries,
-            // and the model keeps walking that app instead of trusting a cache nobody can invalidate.
-            lock.withLock { observedPIDs.removeAll { $0 == pid } }
+        guard needsStart else { return }
+        let feed = feed
+        registrationQueue.async { [weak self] in
+            if !feed.observe(pid: pid) {
+                // The hub refuses without permission or for an app that rejects the structural set: forget it so it
+                // retries, and the model keeps walking that app instead of trusting a cache nobody can invalidate.
+                self?.forget(pid: pid)
+            }
+            if let evicted { feed.stopObserving(pid: evicted) }
         }
-        if let evicted { feed.stopObserving(pid: evicted) }
+    }
+
+    /// A pid that is gone, or was refused, leaves the list so it neither counts toward the limit nor blocks a
+    /// recycled pid from being observed.
+    private func forget(pid: pid_t) {
+        lock.withLock { observedPIDs.removeAll { $0 == pid } }
     }
 
     // MARK: - Synchronous AX implementation (runs strictly on private `queue`)
@@ -522,6 +593,34 @@ final class DesktopAXScanner: @unchecked Sendable {
         }
         return true
     }
+
+    #if DEBUG
+    /// Test seams, compiled out of release builds: a scripted walk in place of the Accessibility one, and the
+    /// saved-handle state a press leaves behind.
+    private var scriptedWalk: (@Sendable (UInt64) -> WorldWalk?)?
+    var testingWalk: (@Sendable (UInt64) -> WorldWalk?)? {
+        get { lock.withLock { scriptedWalk } }
+        set { lock.withLock { scriptedWalk = newValue } }
+    }
+
+    func testingMarkSavedUsed() {
+        lock.withLock { saved?.used = true }
+    }
+
+    /// What `runSnapshot` does after a walk: keep handles for the window. The handles are inert placeholders.
+    private func runScriptedWalk(_ scripted: (UInt64) -> WorldWalk?, token: UInt64) -> WorldWalk? {
+        guard environment.isTrusted(), !isCancelled(token, deadline: .greatestFiniteMagnitude),
+              let walk = scripted(token) else { return nil }
+        let placeholder = AXUIElementCreateApplication(walk.pid)
+        let entries = (walk.snapshot.controls + walk.snapshot.unnamedControls).map { SavedEntry(element: placeholder, control: $0) }
+        lock.withLock {
+            if cancelledToken == token {
+                saved = SavedSnapshot(ownerPID: walk.pid, windowID: walk.windowID, windowElement: placeholder, entries: entries, used: false)
+            }
+        }
+        return walk
+    }
+    #endif
 
     // MARK: - CF Helpers
 
