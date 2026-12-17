@@ -203,7 +203,11 @@ struct AffordanceActuatorAppTests {
         )
         #expect(file.tier == .fileOperation)
         #expect(rig.files.operations == [.reveal(path: "/tmp/synthetic.txt")])
-        let url = await rig.actuator.dispatch(plan: plan(AffordanceIntent(name: "Open", url: "https://example.com/x", urlSource: .screenLink), desk: rig.desk))
+        let linkPlan = AffordanceResolver.resolve(
+            intent: AffordanceIntent(name: "Open", url: "https://example.com/x", urlSource: .screenLink), target: Self.target,
+            graph: rig.desk.affordanceGraph(lazy: []).withScreenLinks(["https://example.com/x"])
+        )
+        let url = await rig.actuator.dispatch(plan: linkPlan)
         #expect(url.tier == .urlScheme)
         #expect(rig.urls.opened.map(\.absoluteString) == ["https://example.com/x"])
         let ax = await rig.approvedDispatch(

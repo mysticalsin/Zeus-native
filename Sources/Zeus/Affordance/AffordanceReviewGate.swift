@@ -15,23 +15,21 @@ protocol AffordanceReviewPresenting: AnyObject {
 /// this file the only caller.
 @MainActor
 final class AffordanceReviewGate {
-    private let mintApprovals: AffordanceApprovalAuthority
-    private let mintScripts: ScriptApprovalAuthority
+    /// The one pair of authorities in the app. The actuator and the script runner redeem against these, so a
+    /// token minted here is the only kind either will accept.
+    let approvals: AffordanceApprovalAuthority
+    let scripts: ScriptApprovalAuthority
     private let presenter: any AffordanceReviewPresenting
 
     init(approvals: AffordanceApprovalAuthority, scripts: ScriptApprovalAuthority, presenter: any AffordanceReviewPresenting) {
-        mintApprovals = approvals
-        mintScripts = scripts
+        self.approvals = approvals
+        self.scripts = scripts
         self.presenter = presenter
     }
 
     convenience init(presenter: any AffordanceReviewPresenting) {
         self.init(approvals: AffordanceApprovalAuthority(), scripts: ScriptApprovalAuthority(), presenter: presenter)
     }
-
-    /// Placeholder until the gate owns the authorities the actuator and the runner redeem against.
-    var approvals: AffordanceApprovalAuthority { AffordanceApprovalAuthority() }
-    var scripts: ScriptApprovalAuthority { ScriptApprovalAuthority() }
 
     /// nil when the plan needs no review (nothing to approve) or the user declined.
     func requestApproval(for plan: AffordancePlan) async -> AffordanceApprovalToken? {
@@ -40,7 +38,7 @@ final class AffordanceReviewGate {
         guard await presenter.present(title: "Allow this?", fullText: plan.reviewLines.joined(separator: "\n"), cannotUndo: cannotUndo) else {
             return nil
         }
-        return mintApprovals.issue(for: plan)
+        return approvals.issue(for: plan)
     }
 
     /// nil when the script is blocked, has a computed target, or the user declined.
@@ -48,13 +46,17 @@ final class AffordanceReviewGate {
         guard request.blockedCapabilities.isEmpty, !request.hasNonLiteralTarget else { return nil }
         let text = request.plainWordsSummary + "\n\n" + request.source
         guard await presenter.present(title: "Run this script?", fullText: text, cannotUndo: request.cannotUndo) else { return nil }
-        return try? mintScripts.issue(for: request)
+        return try? scripts.issue(for: request)
     }
 }
 
 /// Adapts the Desktop Copilot review card. That card shows a step's text on two lines at most, so this adapter
 /// fails closed: text it cannot show in full is refused without a card, never shown shortened. Until the card
 /// lane renders full text, long or multi-line reviews are refused here.
+///
+/// WIRING PRECONDITION: do not route plans or scripts through this presenter in production until
+/// `DesktopActionReviewPanel` renders `fullText` unabridged (all lines, scrollable). Until then script review
+/// is effectively unavailable, which is the safe direction: no card, no token, nothing runs.
 @MainActor
 final class DesktopCardReviewPresenter: AffordanceReviewPresenting {
     static let maxFullTextCharacters = 80

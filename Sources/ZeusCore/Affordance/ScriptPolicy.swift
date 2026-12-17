@@ -19,7 +19,7 @@ public enum ScriptCapability: String, CaseIterable, Codable, Sendable {
     public var plainWords: String {
         switch self {
         case .shellScript: "runs shell commands on your Mac"
-        case .systemEventsKeystroke: "types keys into whatever app has focus"
+        case .systemEventsKeystroke: "types keys, clicks or sets values in whatever app it drives"
         case .credentialAccess: "touches passwords, keys or the keychain"
         case .scriptIndirection: "runs other code that cannot be checked here"
         case .opensWebAddress: "opens web addresses, and an address can carry your data out"
@@ -63,17 +63,20 @@ public enum ScriptPolicy {
             phrases.contains { text.contains($0) || (squeezed.contains($0.replacingOccurrences(of: " ", with: ""))) }
         }
 
-        if contains(["do shell script", "sysoexec", "do script"]) { found.insert(.shellScript) }
+        if contains(["do shell script", "sysoexec", "do script", "write text"]) { found.insert(.shellScript) }
         if contains(["keystroke", "key code", "key down", "key up"]) { found.insert(.systemEventsKeystroke) }
+        // System Events can also drive another app's controls without typing: a click, or setting a field's value.
+        if contains(["system events"]), contains(["click", "set value"]) { found.insert(.systemEventsKeystroke) }
         if contains([
             "keychain", "security find", "find-generic-password", "find-internet-password", "credential", "1password",
             "bitwarden", "lastpass", "secitem", "ksecclass", "com.apple.passwords", "application \"passwords\"",
             "axsecuretextfield", "secure text field", "id_rsa", ".ssh/", ".aws/", ".netrc",
         ]) { found.insert(.credentialAccess) }
         if contains([
-            "run script", "load script", "store script", "use framework", "current application's", "do javascript",
-            "osascript", "\u{00AB}event", "\u{00AB} event", "perform selector",
+            "run script", "load script", "store script", "use framework", "current application", "javascript",
+            "osascript", "\u{00AB}event", "\u{00AB} event", "<<event", "perform selector",
         ]) { found.insert(.scriptIndirection) }
+        if contains(["open location"]) { found.insert(.opensWebAddress) }
         return found
     }
 
@@ -149,7 +152,12 @@ public enum ScriptPolicy {
             } else if character == "|" {
                 var value = ""
                 index += 1
-                while index < characters.count, characters[index] != "|", characters[index] != "\n" { value.append(characters[index]); index += 1 }
+                while index < characters.count, characters[index] != "|", characters[index] != "\n" {
+                    if characters[index] == "\\", index + 1 < characters.count, characters[index + 1] != "\n" {
+                        value.append(characters[index + 1]); index += 2; continue
+                    }
+                    value.append(characters[index]); index += 1
+                }
                 if index < characters.count, characters[index] == "|" { index += 1 }
                 result.append(.pipe(value))
             } else if character.isLetter || character == "_" {
@@ -230,9 +238,9 @@ public enum ScriptPolicy {
     /// removed, look-alikes folded, whitespace collapsed to single spaces.
     static func normalised(_ text: String) -> String {
         var text = text.precomposedStringWithCompatibilityMapping
-        text = text.replacingOccurrences(of: "\u{00AC}\r\n", with: " ")
-            .replacingOccurrences(of: "\u{00AC}\n", with: " ")
-            .replacingOccurrences(of: "\u{00AC}\r", with: " ")
+        // The continuation mark is deleted wherever it is, not only before a line break: `do \u{00AC} -- x` is
+        // still `do` followed by what comes next.
+        text = text.replacingOccurrences(of: "\u{00AC}", with: " ")
         text = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
         let folded = String(text.lowercased().map { lookAlikes[$0] ?? $0 })
         return folded.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -269,6 +277,8 @@ public enum ScriptPolicy {
             }
             if inPipe {
                 out.append(current)
+                // A backslash escapes the next character, so `|a\|"|` is one identifier.
+                if current == "\\", let next, next != "\n", next != "\r" { out.append(next); index += 2; continue }
                 if current == "|" || current == "\n" || current == "\r" { inPipe = false }
                 index += 1
                 continue

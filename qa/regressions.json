@@ -11214,7 +11214,7 @@
       }
     },
     {
-      "id": "REG-1590",
+      "id": "REG-1595",
       "failure": "A typed Apple Event verb ran free-form command text in Terminal with no review of its full text.",
       "features": [
         "F09"
@@ -11226,7 +11226,7 @@
       }
     },
     {
-      "id": "REG-1591",
+      "id": "REG-1596",
       "failure": "A pipe-quoted identifier hid a comment opener from the script policy so a shell phrase went undetected.",
       "features": [
         "F09"
@@ -11238,7 +11238,7 @@
       }
     },
     {
-      "id": "REG-1592",
+      "id": "REG-1597",
       "failure": "Typed text posted with a navigation chord was rated by the chord alone and skipped review.",
       "features": [
         "F09"
@@ -11250,7 +11250,7 @@
       }
     },
     {
-      "id": "REG-1593",
+      "id": "REG-1598",
       "failure": "The actuator pressed a menu item whose title had become a destructive command after it was approved.",
       "features": [
         "F09"
@@ -11262,15 +11262,39 @@
       }
     },
     {
-      "id": "REG-1594",
+      "id": "REG-1599",
       "failure": "A bare approved flag let any caller run a review-needing plan without the card.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AffordanceActuatorReviewFindingsAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift",
+        "function": "aReviewPlanWithNoTokenRunsNothing"
+      }
+    },
+    {
+      "id": "REG-1600",
+      "failure": "A caller-set \"screen link\" source let a model-written web address skip review although it was not a link on the screen.",
       "features": [
         "F09"
       ],
       "check": "portable-affordance",
       "guard": {
-        "file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift",
-        "function": "noTokenIsRefused"
+        "file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift",
+        "function": "aScreenLinkClaimIsHonouredOnlyForTheExactAddressOnTheScreen"
+      }
+    },
+    {
+      "id": "REG-1601",
+      "failure": "A timed-out osascript child left the processes it started running, and ran with Zeus own environment.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift",
+        "function": "aChildThatIgnoresTermInItsOwnGroupIsStillKilledWithItsDescendants"
       }
     }
   ]

@@ -8,6 +8,9 @@ import Glibc
 /// Runs a local helper without a shell. The caller supplies a worker thread: this API is synchronous.
 /// All three pipes share one monotonic deadline and an output budget. A stalled helper cannot retain
 /// unbounded output or leave a caller waiting for stdin, SIGTERM, or an inherited output descriptor.
+///
+/// `ownProcessGroup` starts the helper as the leader of a new process group and, on a timeout or failure,
+/// signals the whole group, so helpers the child started (an `osascript` that ran `do shell script`) die with it.
 public enum BoundedSubprocess {
     private static let launchLock = NSLock()
     public struct Result: Sendable {
@@ -23,10 +26,6 @@ public enum BoundedSubprocess {
             return Result(status: 125, output: "", error: "Invalid helper limits.")
         }
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        if let environment { process.environment = environment }
         launchLock.lock()
         var launching = true
         defer { if launching { launchLock.unlock() } }
@@ -42,11 +41,14 @@ public enum BoundedSubprocess {
                 return Result(status: 125, output: "", error: "Could not configure helper pipes.")
             }
         }
-        process.standardOutput = out
-        process.standardError = err
-        process.standardInput = incoming
-        do { try process.run() } catch {
-            return Result(status: 126, output: "", error: error.localizedDescription)
+        let process: Child
+        do {
+            process = try Child.spawn(executable, arguments, environment: environment, ownProcessGroup: ownProcessGroup,
+                                      stdin: incoming.fileHandleForReading.fileDescriptor,
+                                      stdout: out.fileHandleForWriting.fileDescriptor,
+                                      stderr: err.fileHandleForWriting.fileDescriptor)
+        } catch {
+            return Result(status: 126, output: "", error: "Could not start the helper.")
         }
         try? out.fileHandleForWriting.close()
         try? err.fileHandleForWriting.close()
@@ -156,7 +158,7 @@ public enum BoundedSubprocess {
                 }
             }
             if failure == nil, !process.isRunning, outputFD < 0, errorFD < 0 {
-                return Result(status: process.terminationStatus,
+                return Result(status: process.terminationStatus ?? 0,
                               output: String(decoding: stdout, as: UTF8.self),
                               error: String(decoding: stderr, as: UTF8.self))
             }
@@ -168,17 +170,83 @@ public enum BoundedSubprocess {
                       error: failure ?? "Helper failed.")
     }
 
-    private static func stop(_ process: Process) {
-        guard process.isRunning else { return }
-        process.terminate()
+    private static func stop(_ process: Child) {
+        // With its own group the signals go to every member; the group leader may already be gone while a
+        // descendant is not, so the group is always sent the kill.
+        guard process.ownsGroup || process.isRunning else { return }
+        process.signal(SIGTERM)
         let gracefulEnd = ProcessInfo.processInfo.systemUptime + 0.25
         while process.isRunning, ProcessInfo.processInfo.systemUptime < gracefulEnd {
             Thread.sleep(forTimeInterval: 0.005)
         }
-        if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
+        if process.ownsGroup || process.isRunning { process.signal(SIGKILL) }
         let reapEnd = ProcessInfo.processInfo.systemUptime + 1
         while process.isRunning, ProcessInfo.processInfo.systemUptime < reapEnd {
             Thread.sleep(forTimeInterval: 0.005)
+        }
+    }
+
+    /// A spawned child, polled with `waitpid`. Spawned with `posix_spawn` because Foundation's `Process`
+    /// cannot start a child in its own process group.
+    private final class Child {
+        let pid: pid_t
+        let ownsGroup: Bool
+        private var status: Int32?
+
+        private init(pid: pid_t, ownsGroup: Bool) {
+            self.pid = pid
+            self.ownsGroup = ownsGroup
+        }
+
+        struct SpawnError: Error {}
+
+        static func spawn(_ executable: String, _ arguments: [String], environment: [String: String]?, ownProcessGroup: Bool,
+                          stdin: Int32, stdout: Int32, stderr: Int32) throws -> Child {
+            #if canImport(Darwin)
+            var actions: posix_spawn_file_actions_t?
+            var attributes: posix_spawnattr_t?
+            #else
+            var actions = posix_spawn_file_actions_t()
+            var attributes = posix_spawnattr_t()
+            #endif
+            posix_spawn_file_actions_init(&actions)
+            defer { posix_spawn_file_actions_destroy(&actions) }
+            posix_spawn_file_actions_adddup2(&actions, stdin, 0)
+            posix_spawn_file_actions_adddup2(&actions, stdout, 1)
+            posix_spawn_file_actions_adddup2(&actions, stderr, 2)
+            posix_spawnattr_init(&attributes)
+            defer { posix_spawnattr_destroy(&attributes) }
+            if ownProcessGroup {
+                posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+                posix_spawnattr_setpgroup(&attributes, 0)
+            }
+            let argv: [UnsafeMutablePointer<CChar>?] = ([executable] + arguments).map { strdup($0) } + [nil]
+            defer { for pointer in argv { free(pointer) } }
+            let variables = environment.map { $0.map { "\($0.key)=\($0.value)" } } ?? ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }
+            let envp: [UnsafeMutablePointer<CChar>?] = variables.map { strdup($0) } + [nil]
+            defer { for pointer in envp { free(pointer) } }
+            var pid: pid_t = 0
+            guard posix_spawn(&pid, executable, &actions, &attributes, argv, envp) == 0 else { throw SpawnError() }
+            return Child(pid: pid, ownsGroup: ownProcessGroup)
+        }
+
+        private func reap() {
+            guard status == nil else { return }
+            var raw: Int32 = 0
+            let result = waitpid(pid, &raw, WNOHANG)
+            if result == pid {
+                status = (raw & 0x7f) == 0 ? (raw >> 8) & 0xff : raw & 0x7f
+            } else if result < 0, errno != EINTR {
+                status = -1
+            }
+        }
+
+        var isRunning: Bool { reap(); return status == nil }
+        var terminationStatus: Int32? { reap(); return status }
+
+        func signal(_ signal: Int32) {
+            if ownsGroup { _ = killpg(pid, signal) }
+            if isRunning || !ownsGroup { _ = kill(pid, signal) }
         }
     }
 }

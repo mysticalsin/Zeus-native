@@ -43,7 +43,14 @@ struct AffordanceResolverReviewFindingsTests {
     }
 
     @Test func aLinkReadVerbatimFromTheScreenMayOpenWithoutReview() {
-        let plan = plan(AffordanceIntent(name: "Open", url: "https://example.com/docs", urlSource: .screenLink))
+        let url = "https://example.com/docs"
+        let graph = AffordanceGraph(
+            bundleID: "com.example.notes", version: "1", menuItems: [], lazySubmenus: [], userShortcutNames: [], urlSchemes: [],
+            screenLinks: [url]
+        )
+        let plan = AffordanceResolver.resolve(
+            intent: AffordanceIntent(name: "Open", url: url, urlSource: .screenLink), target: Self.target, graph: graph
+        )
         #expect(!plan.requiresReview)
     }
 

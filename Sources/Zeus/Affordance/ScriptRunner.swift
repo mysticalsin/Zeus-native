@@ -34,11 +34,16 @@ struct SystemScriptProcessRunner: ScriptProcessRunning {
 struct OsascriptProcessExecutor: ScriptExecuting {
     var runner: any ScriptProcessRunning = SystemScriptProcessRunner()
     static let executable = "/usr/bin/osascript"
+    /// What the child sees: a fixed PATH, the home folder and a locale. Zeus's own environment (tokens, proxy
+    /// settings, anything a launcher exported) is never handed to a script the model wrote.
+    static var minimalEnvironment: [String: String] {
+        ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "LANG": "en_US.UTF-8"]
+    }
 
     /// The child is killed at the deadline (SIGTERM, then SIGKILL), so a script that times out is no longer
     /// running. In-process `NSAppleScript` could not offer that: it is main-thread-only and cannot be stopped.
     func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome {
-        let result = await runner.run(executable: Self.executable, arguments: ["-"], input: Data(source.utf8), environment: nil, timeout: timeout)
+        let result = await runner.run(executable: Self.executable, arguments: ["-"], input: Data(source.utf8), environment: Self.minimalEnvironment, timeout: timeout)
         if result.timedOut || result.status == 124 { return .timedOut }
         if result.status == 0 { return .finished(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)

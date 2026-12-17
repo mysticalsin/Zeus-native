@@ -170,7 +170,12 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 /// The rule that keeps token minting in one place: any source that reaches `issue` outside the gate and the two
 /// authorities is a bypass of the review card.
 package enum ApprovalMintPolicy {
+    /// True when the text reaches `issue` in any spelling: a call, a method reference (`let f = authority.issue`),
+    /// or a call split across lines. Comment lines are ignored.
     package static func mintsTokens(in text: String) -> Bool {
-        text.contains(".issue(for")
+        let code = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        return code.range(of: #"\.\s*issue\b"#, options: .regularExpression) != nil
     }
 }

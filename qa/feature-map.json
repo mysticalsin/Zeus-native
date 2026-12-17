@@ -7073,7 +7073,7 @@
         },
         {
           "id": "F09.affordance-review-approval",
-          "check": "portable-affordance",
+          "check": "native-ZeusCoreTests",
           "acceptance": "An affordance approval token is bound to the plan digest and target process, expires, and works once; the review lines carry every byte of typed text; the script token also signs the resolved target bundle ids.",
           "cases": [
             {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForTheExactPlanAndProcessRedeemsOnce"},
@@ -7165,6 +7165,39 @@
             {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "declineMeansNoScriptToken"},
             {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "theDesktopCardPresenterPassesShortTextVerbatimAndRefusesTextItCouldNotShowInFull"},
             {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists"}
+          ]
+        },
+        {
+          "id": "F09.affordance-re-review",
+          "check": "portable-affordance",
+          "acceptance": "A web address claimed as a screen link skips review only when it is exactly one of the links read from the screen; the script policy deletes every continuation mark, honours escaped pipes and names more ways to run, drive or send; and the mint scan catches every spelling of issue.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimIsHonouredOnlyForTheExactAddressOnTheScreen"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimWithNoGraphOrNoLinksIsTreatedAsModelWritten"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aModelAddressIsReviewedEvenWhenItsTextIsOnTheScreen"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aContinuationMarkBeforeACommentCannotSplitAPhrase"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anEscapedPipeDoesNotEndAnIdentifierSoNoCodeIsHiddenAsAComment"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "clickingOutsideSystemEventsIsNotFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanCatchesEveryWayToReachIssue"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanIgnoresWordsThatMerelyStartWithIssue"}
+          ]
+        },
+        {
+          "id": "F09.bounded-process-group",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A helper started in its own process group is killed with every descendant at its deadline, even when it ignores SIGTERM, and a normal run keeps its output and status.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "pipesDrainConcurrentlyAndPreserveTheRealExitStatus"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "timeoutIncludesAChildThatNeverReadsStdin"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "ignoresTermIsKilledAndNeverReportedAsSuccess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "outputBudgetStopsANoisyChildWithoutRetainingTheExcess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "earlyInputCloseCannotSignalTheParentOrClaimACompletedRequest"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "inheritedOutputDescriptorCannotKeepCallerWaitingForEOF"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "emptyInputDeliversEOFAndConcurrentHelpersDoNotRetainEachOthersPipes"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "invalidLimitsAndMissingExecutableFailBeforeAnySuccess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aTimeoutInItsOwnProcessGroupKillsTheGrandchildToo"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aChildThatIgnoresTermInItsOwnGroupIsStillKilledWithItsDescendants"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aNormalRunInItsOwnGroupStillReturnsItsOutputAndStatus"}
           ]
         },
         {

@@ -150,7 +150,10 @@ public enum AffordanceResolver {
 
         // 2. URL scheme (web links only: javascript:, data: and file: never become a step)
         if let url = intent.url, isPlainWebURL(url) {
-            steps.append(AffordanceStep(tier: .urlScheme, action: .openURL(url), risk: AffordanceRiskPolicy.classifyURL(url, source: intent.urlSource)))
+            // `urlSource` is the caller's claim. It counts only when this exact address is a link the world
+            // model read from the screen (`graph.screenLinks`); any other claim is treated as model-written.
+            let effectiveSource: AffordanceURLSource = intent.urlSource == .screenLink && graph?.screenLinks.contains(url) == true ? .screenLink : .model
+            steps.append(AffordanceStep(tier: .urlScheme, action: .openURL(url), risk: AffordanceRiskPolicy.classifyURL(url, source: effectiveSource)))
         }
 
         // 3. the user's own Shortcut, by the exact name in their list

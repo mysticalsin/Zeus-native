@@ -141,3 +141,13 @@ final class ApprovalClock: @unchecked Sendable {
     var value: Date { lock.lock(); defer { lock.unlock() }; return date }
     func advance(_ seconds: TimeInterval) { lock.lock(); date = date.addingTimeInterval(seconds); lock.unlock() }
 }
+
+extension AffordanceGraph {
+    /// The same graph with a set of links the world model read from the screen.
+    func withScreenLinks(_ links: Set<String>) -> AffordanceGraph {
+        AffordanceGraph(
+            bundleID: bundleID, version: version, menuItems: menuItems, lazySubmenus: lazySubmenus,
+            userShortcutNames: userShortcutNames, urlSchemes: urlSchemes, screenLinks: links
+        )
+    }
+}

@@ -226,7 +226,14 @@ struct AffordanceActuatorReviewFindingsAppTests {
         #expect(await rig.actuator.dispatch(plan: model).outcome == .needsReview)
         #expect(rig.urls.opened.isEmpty)
         #expect(await rig.approvedDispatch(model).outcome == .done)
-        let link = plan(AffordanceIntent(name: "Open", url: "https://example.com/docs", urlSource: .screenLink), desk: rig.desk)
+        let linkIntent = AffordanceIntent(name: "Open", url: "https://example.com/docs", urlSource: .screenLink)
+        // The claim counts only for an address the world model read from the screen.
+        let unproven = plan(linkIntent, desk: rig.desk)
+        #expect(await rig.actuator.dispatch(plan: unproven).outcome == .needsReview)
+        let link = AffordanceResolver.resolve(
+            intent: linkIntent, target: AffordanceActuatorAppTests.target,
+            graph: rig.desk.affordanceGraph(lazy: []).withScreenLinks(["https://example.com/docs"])
+        )
         #expect(await rig.actuator.dispatch(plan: link).outcome == .done)
     }
 }
