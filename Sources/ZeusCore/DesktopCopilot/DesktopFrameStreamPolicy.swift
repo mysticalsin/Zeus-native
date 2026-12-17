@@ -109,12 +109,13 @@ public enum DesktopDirtyRects {
     }
 }
 
-/// When the frame stream runs. Starts at key-down, wake or session start; keeps running while a run is active;
-/// stops 10 s after the run ends; stops at once when a review card opens and stays off until it closes, which
-/// preserves the rule that nothing is captured while the user reviews an action.
+/// When the frame stream runs. Starts only when the agent routes a desktop run (`sessionStart`) or a step runs
+/// (`runStarted`); keeps running while a run is active; stops 10 s after the run ends; stops at once when a
+/// review card opens and stays off until it closes, which preserves the rule that nothing is captured while the
+/// user reviews an action. A key press or a wake from sleep never starts it.
 public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
     public enum Event: Equatable, Sendable {
-        case keyDown, wake, sessionStart
+        case sessionStart
         case runStarted, runEnded
         case reviewOpened, reviewClosed
         /// ScreenCaptureKit ended the stream by itself (a display change, a system stop).
@@ -127,7 +128,7 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case none, start, stop
     }
 
-    /// How long the stream outlives the end of a run (or a key-down that never became a run).
+    /// How long the stream outlives the end of a run (or a routed session that never ran a step).
     public static let idleStopMs: Double = 10_000
 
     public private(set) var isRunning = false
@@ -142,7 +143,7 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
     /// Applies an event and returns what the owner must do. `isRunning` already reflects the command.
     public mutating func handle(_ event: Event, nowMs: Double) -> Command {
         switch event {
-        case .keyDown, .wake, .sessionStart:
+        case .sessionStart:
             isWanted = true
             if !isRunActive { stopAtMs = nowMs + Self.idleStopMs }
             return startIfAllowed()
@@ -161,8 +162,11 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case .reviewClosed:
             isReviewOpen = false
             return isWanted ? startIfAllowed() : .none
-        case .systemStopped, .frameNeeded:
+        case .systemStopped:
+            isRunning = false
             return .none
+        case .frameNeeded:
+            return isWanted ? startIfAllowed() : .none
         }
     }
 
@@ -187,14 +191,15 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
     }
 }
 
-/// Who the target belonged to when it was observed, to compare at click time. A `nil` part was not known, and
-/// an unknown part is never compared (the Zeus bar can be frontmost, and that is not the target app).
+/// Who the target belonged to when it was observed, to compare at click time. `targetOwnerProcessID` is the app
+/// that owns the topmost window under the target point, Zeus's own windows excluded. A `nil` part was not known,
+/// and an unknown part is never compared.
 public struct DesktopTargetIdentity: Equatable, Sendable {
-    public var frontmostProcessID: Int32?
+    public var targetOwnerProcessID: Int32?
     public var focusedElementIdentity: Int?
 
-    public init(frontmostProcessID: Int32? = nil, focusedElementIdentity: Int? = nil) {
-        self.frontmostProcessID = frontmostProcessID
+    public init(targetOwnerProcessID: Int32? = nil, focusedElementIdentity: Int? = nil) {
+        self.targetOwnerProcessID = targetOwnerProcessID
         self.focusedElementIdentity = focusedElementIdentity
     }
 }
@@ -204,7 +209,7 @@ public struct DesktopTargetIdentity: Equatable, Sendable {
 public enum DesktopClickRecheck {
     public enum Reason: Equatable, Sendable {
         case noCurrentFrame
-        case frontmostAppChanged
+        case targetAppChanged
         case focusChanged
         case patchChanged
     }
@@ -216,8 +221,6 @@ public enum DesktopClickRecheck {
 
     /// How the pixel patch around the target compares with the observed frame.
     public enum Patch: Equatable, Sendable {
-        /// The stream proves nothing changed in the patch (same frame, or no dirty rectangle touches it).
-        case unchanged
         /// The pixels were compared.
         case compared(DesktopFrameCompare.Result)
         /// No current frame could be had (stale, stopped or refused).
@@ -226,22 +229,14 @@ public enum DesktopClickRecheck {
 
     public static func evaluate(observed: DesktopTargetIdentity, current: DesktopTargetIdentity, patch: Patch) -> Verdict {
         if patch == .noFrame { return .refuse(.noCurrentFrame) }
-        if let was = observed.frontmostProcessID, let now = current.frontmostProcessID, was != now {
-            return .refuse(.frontmostAppChanged)
+        if let was = observed.targetOwnerProcessID, let now = current.targetOwnerProcessID, was != now {
+            return .refuse(.targetAppChanged)
         }
         if let was = observed.focusedElementIdentity, let now = current.focusedElementIdentity, was != now {
             return .refuse(.focusChanged)
         }
         if case .compared(let result) = patch, result == .different { return .refuse(.patchChanged) }
         return .proceed
-    }
-
-    /// Whether the patch needs a pixel compare at all. It does not when the stream is continuous since the
-    /// observed frame and no dirty rectangle in between touches the patch.
-    public static func needsPixelCompare(since observed: DesktopFrameMark, changes: DesktopFrameChanges, patch: DesktopRect) -> Bool {
-        guard changes.continuous, changes.latest.session == observed.session else { return true }
-        if changes.latest.sequence == observed.sequence { return false }
-        return DesktopDirtyRects.intersects(changes.dirtyRects, patch)
     }
 }
 
@@ -305,7 +300,9 @@ extension DesktopDirtyRects {
     /// Whether a change is decisive enough to end verification at once: it touches the click patch, or it covers
     /// a broad share of the frame. `patch` is `nil` for a step with no click target.
     public static func isDecisive(_ rects: [DesktopRect], pixelWidth: Int, pixelHeight: Int, patch: DesktopRect?) -> Bool {
-        false
+        guard !rects.isEmpty else { return false }
+        if let patch, intersects(rects, patch) { return true }
+        return coveredFraction(rects, pixelWidth: pixelWidth, pixelHeight: pixelHeight) >= broadFraction
     }
 }
 
@@ -330,7 +327,13 @@ public struct DesktopWindowInfo: Equatable, Sendable {
 public enum DesktopWindowHitTest {
     /// `windows` is front to back, as the window server returns them.
     public static func topmostOwner(at point: DesktopPoint, windows: [DesktopWindowInfo], excludingProcessID: Int32) -> Int32? {
-        nil
+        windows.first { window in
+            window.ownerProcessID != excludingProcessID
+                && window.alpha > 0
+                && window.layer >= 0
+                && point.x >= window.bounds.x && point.x < window.bounds.x + window.bounds.width
+                && point.y >= window.bounds.y && point.y < window.bounds.y + window.bounds.height
+        }?.ownerProcessID
     }
 }
 
@@ -350,6 +353,9 @@ public enum DesktopFrameStreamStartRule {
         ownProcessID: Int32,
         shareableProcessIDs: [Int32]?
     ) -> Refusal? {
-        nil
+        if !copilotEnabled { return .copilotOff }
+        if !hasScreenPermission { return .noScreenPermission }
+        if let shareableProcessIDs, !shareableProcessIDs.contains(ownProcessID) { return .zeusNotShareable }
+        return nil
     }
 }

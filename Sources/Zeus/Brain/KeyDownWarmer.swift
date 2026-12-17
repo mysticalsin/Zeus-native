@@ -30,8 +30,6 @@ enum KeyDownWarmer {
     }
 
     static func talkKeyDown() {
-        // Desktop Copilot's frame stream starts at key-down so the first frame is ready when the turn needs it.
-        Task { @MainActor in DesktopFrameStream.noteKeyDownIfCopilotEnabled() }
         Task.detached(priority: .userInitiated) {
             let keys = currentKeys()
             if keys.claudeCLI {

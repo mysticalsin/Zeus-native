@@ -44,6 +44,8 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var pixelHeight = 0
     private var history: [DesktopFrameEvent] = []
     private var waiters: [Waiter] = []
+    /// The deadline timer of each registered waiter. A timer is cancelled the moment its waiter is answered.
+    private var timers: [UInt64: Task<Void, Never>] = [:]
     private var nextWaiterID: UInt64 = 0
     private var materialized: (sequence: UInt64, image: CGImage)?
     private static let historyLimit = 128
@@ -68,30 +70,31 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// Starts a new session. The previous frame is dropped, so nothing captured before a stop (a review card
     /// opening, the idle timeout) can be read after it.
     func beginSession(displayBounds: DesktopRect, nowMs: Double) {
-        let released: [Waiter] = lock.withLock {
+        reset(displayBounds: displayBounds, nowMs: nowMs)
+    }
+
+    /// The stream is gone. A dead stream proves nothing: the session moves on, so no mark taken before can match
+    /// again, and the frame, its sequence and the change history are dropped with it.
+    func endSession() {
+        reset(displayBounds: nil, nowMs: 0)
+    }
+
+    private func reset(displayBounds: DesktopRect?, nowMs: Double) {
+        let (released, stopped): ([Waiter], [Task<Void, Never>]) = lock.withLock {
             session += 1
             sequence = 0
             latestBuffer = nil
             materialized = nil
             latestDirtyRects = []
             history = []
-            self.displayBounds = displayBounds
+            if let displayBounds { self.displayBounds = displayBounds }
             confirmedAtMs = nowMs
             let pending = waiters
+            let pendingTimers = pending.compactMap { timers.removeValue(forKey: $0.id) }
             waiters = []
-            return pending
+            return (pending, pendingTimers)
         }
-        for waiter in released { waiter.continuation.resume(returning: nil) }
-    }
-
-    func endSession() {
-        let released: [Waiter] = lock.withLock {
-            latestBuffer = nil
-            materialized = nil
-            let pending = waiters
-            waiters = []
-            return pending
-        }
+        stopped.forEach { $0.cancel() }
         for waiter in released { waiter.continuation.resume(returning: nil) }
     }
 
@@ -102,7 +105,7 @@ final class DesktopFrameStore: @unchecked Sendable {
         let rects = dirtyRects.isEmpty
             ? [DesktopRect(x: 0, y: 0, width: Double(width), height: Double(height))]
             : dirtyRects
-        let (event, ready): (DesktopFrameEvent, [Waiter]) = lock.withLock {
+        let (event, ready, stopped): (DesktopFrameEvent, [Waiter], [Task<Void, Never>]) = lock.withLock {
             sequence += 1
             latestBuffer = buffer
             materialized = nil
@@ -119,8 +122,9 @@ final class DesktopFrameStore: @unchecked Sendable {
             if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
             let satisfied = waiters.filter { Self.isAfter(event.mark, $0.after) }
             waiters.removeAll { waiter in satisfied.contains { $0.id == waiter.id } }
-            return (event, satisfied)
+            return (event, satisfied, satisfied.compactMap { timers.removeValue(forKey: $0.id) })
         }
+        stopped.forEach { $0.cancel() }
         for waiter in ready { waiter.continuation.resume(returning: event) }
     }
 
@@ -130,7 +134,8 @@ final class DesktopFrameStore: @unchecked Sendable {
     }
 
     /// The newest frame as an owned image, or `nil` when there is none or it went unconfirmed past `maxAgeMs`.
-    func latestFrame(maxAgeMs: Double, nowMs: Double) -> DesktopStreamFrame? {
+    /// The pixel copy runs off the calling actor: the main actor only waits for it.
+    func latestFrame(maxAgeMs: Double, nowMs: Double) async -> DesktopStreamFrame? {
         let snapshot: (CVPixelBuffer, DesktopFrameMark, [DesktopRect], Double, Double, DesktopRect, CGImage?)? = lock.withLock {
             guard let latestBuffer,
                   DesktopFrameFreshness.isFresh(confirmedAtMs: confirmedAtMs, nowMs: nowMs, maxAgeMs: maxAgeMs) else { return nil }
@@ -143,20 +148,31 @@ final class DesktopFrameStore: @unchecked Sendable {
         if let cached {
             image = cached
         } else {
-            guard let owned = Self.ownedImage(from: buffer) else { return nil }
+            let source = UncheckedBuffer(buffer)
+            guard let owned = await Task.detached(priority: .userInitiated, operation: { Self.ownedImage(from: source.buffer) }).value else { return nil }
             image = owned
-            lock.withLock { if sequence == mark.sequence { materialized = (mark.sequence, owned) } }
+            lock.withLock { if session == mark.session, sequence == mark.sequence { materialized = (mark.sequence, owned) } }
         }
+        // The stream may have ended while the copy ran: a frame from a dead session is never served.
+        guard lock.withLock({ session == mark.session && latestBuffer != nil }) else { return nil }
         return DesktopStreamFrame(
             image: image, mark: mark, capturedAtMs: capturedAtMs, confirmedAtMs: confirmed,
             dirtyRects: rects, displayBounds: bounds
         )
     }
 
-    /// Everything that changed after `mark`. `nil` when no frame has been delivered in this session.
-    func changes(since mark: DesktopFrameMark) -> DesktopFrameChanges? {
+    /// A pixel buffer handed to a background copy. The store never writes to a buffer it holds.
+    private struct UncheckedBuffer: @unchecked Sendable {
+        let buffer: CVPixelBuffer
+        init(_ buffer: CVPixelBuffer) { self.buffer = buffer }
+    }
+
+    /// Everything that changed after `mark`. `nil` unless a frame is live in this session and the stream confirmed
+    /// it within the freshness limit: a stopped or silent stream must never read as "nothing changed".
+    func changes(since mark: DesktopFrameMark, nowMs: Double = DesktopFrameStream.nowMs()) -> DesktopFrameChanges? {
         lock.withLock {
-            guard sequence > 0 else { return nil }
+            guard sequence > 0, latestBuffer != nil,
+                  DesktopFrameFreshness.isFresh(confirmedAtMs: confirmedAtMs, nowMs: nowMs) else { return nil }
             let latest = DesktopFrameMark(session: session, sequence: sequence)
             guard mark.session == session else {
                 return DesktopFrameChanges(latest: latest, dirtyRects: [], continuous: false, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
@@ -173,37 +189,59 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     /// The next frame after `mark`, or `nil` at `deadlineMs` (or when the stream ends or the task is cancelled).
     /// It always waits for the deadline: it never returns early without an event, so a caller can loop on it.
+    /// Looking at the history and registering the waiter happen in one lock section, so a frame cannot slip in
+    /// between and be missed.
     func nextEvent(after mark: DesktopFrameMark, deadlineMs: Double, nowMs: @escaping @Sendable () -> Double) async -> DesktopFrameEvent? {
-        if let ready = lock.withLock({ history.first { Self.isAfter($0.mark, mark) } }) { return ready }
         #if DEBUG
         testingBeforeWaiterRegistration?()
         #endif
         let waiterID: UInt64 = lock.withLock { nextWaiterID += 1; return nextWaiterID }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<DesktopFrameEvent?, Never>) in
-                lock.withLock { waiters.append(Waiter(id: waiterID, after: mark, continuation: continuation)) }
-                let wait = max(0, deadlineMs - nowMs())
-                #if DEBUG
-                timerStarted()
-                #endif
-                Task.detached { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(wait))
-                    self?.expireWaiter(waiterID)
-                    #if DEBUG
-                    self?.timerEnded()
-                    #endif
+                let ready: DesktopFrameEvent?? = lock.withLock {
+                    if let event = history.first(where: { Self.isAfter($0.mark, mark) }) { return .some(event) }
+                    // Cancelled before it could register: the cancellation handler already ran and found nothing.
+                    if Task.isCancelled { return .some(nil) }
+                    waiters.append(Waiter(id: waiterID, after: mark, continuation: continuation))
+                    return nil
                 }
+                if let ready {
+                    continuation.resume(returning: ready)
+                    return
+                }
+                startTimer(for: waiterID, waitMs: max(0, deadlineMs - nowMs()))
             }
         } onCancel: { [weak self] in
             self?.expireWaiter(waiterID)
         }
     }
 
-    private func expireWaiter(_ id: UInt64) {
-        let found: Waiter? = lock.withLock {
-            guard let index = waiters.firstIndex(where: { $0.id == id }) else { return nil }
-            return waiters.remove(at: index)
+    private func startTimer(for id: UInt64, waitMs: Double) {
+        #if DEBUG
+        timerStarted()
+        #endif
+        let timer = Task.detached { [weak self] in
+            #if DEBUG
+            defer { self?.timerEnded() }
+            #endif
+            try? await Task.sleep(for: .milliseconds(waitMs))
+            guard !Task.isCancelled else { return }
+            self?.expireWaiter(id)
         }
+        let alreadyAnswered: Bool = lock.withLock {
+            guard waiters.contains(where: { $0.id == id }) else { return true }
+            timers[id] = timer
+            return false
+        }
+        if alreadyAnswered { timer.cancel() }
+    }
+
+    private func expireWaiter(_ id: UInt64) {
+        let (found, timer): (Waiter?, Task<Void, Never>?) = lock.withLock {
+            guard let index = waiters.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+            return (waiters.remove(at: index), timers.removeValue(forKey: id))
+        }
+        timer?.cancel()
         found?.continuation.resume(returning: nil)
     }
 
@@ -265,10 +303,12 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
     }
 }
 
-/// The persistent single-display stream and its lifecycle. Starts at key-down, wake or session start, runs
-/// while a run is active, stops 10 s after it (`DesktopFrameStreamLifecycle`), and stops the instant a review
-/// card opens. Covers the display under the pointer and leaves Zeus's own windows out of every frame.
-/// Needs Screen Recording permission and never asks for it: without it, it simply does not start.
+/// The persistent single-display stream and its lifecycle. Starts only when the agent routes a desktop run (a
+/// key press or a wake never starts it), runs while a run is active, stops 10 s after it
+/// (`DesktopFrameStreamLifecycle`), and stops the instant a review card opens. Covers the display under the
+/// pointer and leaves Zeus's own windows out of every frame. Needs Desktop Copilot switched on and Screen
+/// Recording permission, never asks for the permission, and does not start if Zeus's own windows could not be
+/// left out (`DesktopFrameStreamStartRule`).
 @MainActor
 final class DesktopFrameStream {
     static let shared = DesktopFrameStream()
@@ -280,9 +320,10 @@ final class DesktopFrameStream {
     private var streamedDisplayID: CGDirectDisplayID?
     private var startTask: Task<Bool, Never>?
     private var idleStopTask: Task<Void, Never>?
-    private var wakeObserver: NSObjectProtocol?
     private var lastFailedStartMs: Double = -.infinity
     private(set) var startFailed = false
+    /// Called when the idle timeout stops the stream: what was seen before it must not outlive it.
+    var onIdleStop: (@MainActor () -> Void)?
 
     /// Wait for the first frame after a start, at most this long.
     private static let firstFrameTimeoutMs: Double = 800
@@ -293,23 +334,7 @@ final class DesktopFrameStream {
     nonisolated static let isRunningUnderTests = NSClassFromString("XCTestCase") != nil
         || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
-    private init() {
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard DesktopCopilotSettings.shared.enabled, !Self.isRunningUnderTests else { return }
-                self?.note(.wake)
-            }
-        }
-    }
-
-    /// The push-to-talk key went down. Starts the stream only when Desktop Copilot is on, so a Mac that never
-    /// turned it on never opens a capture session.
-    static func noteKeyDownIfCopilotEnabled() {
-        guard DesktopCopilotSettings.shared.enabled else { return }
-        DesktopCopilotExecutor.shared.host.frameStreamNote(.keyDown)
-    }
+    private init() {}
 
     nonisolated static func nowMs() -> Double { ProcessInfo.processInfo.systemUptime * 1000.0 }
 
@@ -317,8 +342,8 @@ final class DesktopFrameStream {
     var deliversEvents: Bool { stream != nil && store.hasFrame }
     var currentMark: DesktopFrameMark { store.currentMark }
 
-    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame? {
-        store.latestFrame(maxAgeMs: maxAgeMs, nowMs: Self.nowMs())
+    func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {
+        await store.latestFrame(maxAgeMs: maxAgeMs, nowMs: Self.nowMs())
     }
 
     func changes(since mark: DesktopFrameMark) -> DesktopFrameChanges? { store.changes(since: mark) }
@@ -334,10 +359,11 @@ final class DesktopFrameStream {
     }
 
     /// Makes sure a stream is running on the display under the pointer and has delivered a frame. `false` when
-    /// it cannot be had (a review is open, no permission, ScreenCaptureKit failed).
+    /// it cannot be had: nothing routed a run that wants it, a review is open, no permission, or ScreenCaptureKit
+    /// failed. It never starts a stream nothing asked for.
     func ensureRunning() async -> Bool {
-        note(.sessionStart)
-        guard !lifecycle.isReviewOpen else { return false }
+        note(.frameNeeded)
+        guard lifecycle.isRunning else { return false }
         if stream != nil, let wanted = Self.displayIDUnderPointer(), wanted != streamedDisplayID {
             // The pointer moved to another display: follow it. The lifecycle still wants a stream, so start again.
             stopCapture()
@@ -374,32 +400,34 @@ final class DesktopFrameStream {
     }
 
     private func startCapture() async -> Bool {
-        guard CGPreflightScreenCaptureAccess() else { return fail("Screen Recording is not allowed") }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        func refusal(shareable: [Int32]?) -> DesktopFrameStreamStartRule.Refusal? {
+            DesktopFrameStreamStartRule.refusal(
+                copilotEnabled: DesktopCopilotSettings.shared.enabled,
+                hasScreenPermission: CGPreflightScreenCaptureAccess(),
+                ownProcessID: ownPID,
+                shareableProcessIDs: shareable
+            )
+        }
+        if let refused = refusal(shareable: nil) { return fail("not started: \(refused)") }
         guard let screen = Self.screenUnderPointer(), let displayID = screen.displayID,
               let size = ScreenCaptureSizing.pixelSize(
                   displayWidth: Double(screen.frame.width), displayHeight: Double(screen.frame.height),
                   backingScale: Double(screen.backingScaleFactor)
               ) else { return fail("no display under the pointer") }
-        let ownPID = ProcessInfo.processInfo.processIdentifier
         let overlayIDs = GuidanceOverlayRegistry.shared.windowIDs
-        let ownWindowIDs = Set((NSApp?.windows ?? []).map(\.windowNumber)).union(overlayIDs)
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
                 return fail("display \(displayID) is not shareable")
             }
+            // Zeus's windows must stay out of every frame. Without Zeus among the shareable applications they could
+            // not be left out, so no stream starts and the one-shot capture is used instead.
+            if let refused = refusal(shareable: content.applications.map { $0.processID }) { return fail("not started: \(refused)") }
             let ownApps = content.applications.filter { $0.processID == ownPID }
-            let filter: SCContentFilter
-            if !ownApps.isEmpty {
-                let exceptedIDs = GuidanceCaptureFilter.exceptedContentWindows(candidates: Array(overlayIDs), overlayIDs: overlayIDs)
-                let excepted = content.windows.filter { exceptedIDs.contains(Int($0.windowID)) }
-                filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: excepted)
-            } else {
-                let ownWindows = content.windows.filter {
-                    $0.owningApplication?.processID == ownPID || ownWindowIDs.contains(Int($0.windowID))
-                }
-                filter = SCContentFilter(display: display, excludingWindows: ownWindows)
-            }
+            let exceptedIDs = GuidanceCaptureFilter.exceptedContentWindows(candidates: Array(overlayIDs), overlayIDs: overlayIDs)
+            let excepted = content.windows.filter { exceptedIDs.contains(Int($0.windowID)) }
+            let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: excepted)
             let configuration = SCStreamConfiguration()
             configuration.width = size.width
             configuration.height = size.height
@@ -450,12 +478,14 @@ final class DesktopFrameStream {
         if let stopping { Task { try? await stopping.stopCapture() } }
     }
 
+    /// ScreenCaptureKit ended the stream by itself. It is not running any more, and a later read may start it again.
     private func streamEnded() {
         guard stream != nil else { return }
         stream = nil
         output = nil
         streamedDisplayID = nil
         store.endSession()
+        note(.systemStopped)
     }
 
     private func armIdleStop() {
@@ -465,7 +495,9 @@ final class DesktopFrameStream {
         idleStopTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(wait))
             guard !Task.isCancelled, let self else { return }
-            self.apply(self.lifecycle.tick(nowMs: Self.nowMs()))
+            let command = self.lifecycle.tick(nowMs: Self.nowMs())
+            self.apply(command)
+            if command == .stop { self.onIdleStop?() }
         }
     }
 

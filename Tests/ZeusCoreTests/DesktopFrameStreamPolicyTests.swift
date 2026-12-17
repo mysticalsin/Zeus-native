@@ -16,9 +16,9 @@ private func plane(width: Int = 64, height: Int = 36, fill: UInt8 = 40, block: (
 
 @Suite("Desktop frame stream lifecycle")
 struct DesktopFrameStreamLifecycleTests {
-    @Test func keyDownStartsTheStreamAndAnIdleStreamStopsTenSecondsLater() {
+    @Test func aRoutedSessionStartsTheStreamAndAnIdleStreamStopsTenSecondsLater() {
         var lifecycle = DesktopFrameStreamLifecycle()
-        #expect(lifecycle.handle(.keyDown, nowMs: 1_000) == .start)
+        #expect(lifecycle.handle(.sessionStart, nowMs: 1_000) == .start)
         #expect(lifecycle.isRunning)
         #expect(lifecycle.tick(nowMs: 10_999) == .none)
         #expect(lifecycle.tick(nowMs: 11_000) == .stop)
@@ -26,17 +26,16 @@ struct DesktopFrameStreamLifecycleTests {
         #expect(lifecycle.tick(nowMs: 99_000) == .none, "nothing left to stop")
     }
 
-    @Test func wakeAndSessionStartAlsoStartIt() {
-        var wake = DesktopFrameStreamLifecycle()
-        #expect(wake.handle(.wake, nowMs: 0) == .start)
+    @Test func aSessionStartWhileTheStreamIsRunningChangesNothingButTheIdleClock() {
         var session = DesktopFrameStreamLifecycle()
         #expect(session.handle(.sessionStart, nowMs: 0) == .start)
-        #expect(session.handle(.keyDown, nowMs: 50) == .none, "already running")
+        #expect(session.handle(.sessionStart, nowMs: 50) == .none, "already running")
+        #expect(session.stopAtMs == 10_050)
     }
 
     @Test func itKeepsRunningDuringARunAndStopsTenSecondsAfterTheRunEnds() {
         var lifecycle = DesktopFrameStreamLifecycle()
-        _ = lifecycle.handle(.keyDown, nowMs: 0)
+        _ = lifecycle.handle(.sessionStart, nowMs: 0)
         #expect(lifecycle.handle(.runStarted, nowMs: 500) == .none)
         #expect(lifecycle.tick(nowMs: 60_000) == .none, "a run in progress is never idle")
         #expect(lifecycle.handle(.runEnded, nowMs: 61_000) == .none)
@@ -60,8 +59,8 @@ struct DesktopFrameStreamLifecycleTests {
         _ = lifecycle.handle(.runStarted, nowMs: 0)
         #expect(lifecycle.handle(.reviewOpened, nowMs: 100) == .stop)
         #expect(!lifecycle.isRunning)
-        #expect(lifecycle.handle(.keyDown, nowMs: 200) == .none, "no capture while a review card is open")
-        #expect(lifecycle.handle(.wake, nowMs: 300) == .none)
+        #expect(lifecycle.handle(.sessionStart, nowMs: 200) == .none, "no capture while a review card is open")
+        #expect(lifecycle.handle(.frameNeeded, nowMs: 300) == .none)
         #expect(!lifecycle.isRunning)
         #expect(lifecycle.handle(.reviewClosed, nowMs: 400) == .start)
         #expect(lifecycle.isRunning)
@@ -183,54 +182,35 @@ struct DesktopFrameStreamRulesTests {
 
 @Suite("Desktop click-time recheck")
 struct DesktopClickRecheckTests {
-    private let patchRect = DesktopRect(x: 100, y: 100, width: 240, height: 108)
-    private let observed = DesktopFrameMark(session: 3, sequence: 40)
-
-    private func changes(sequence: UInt64, session: Int = 3, rects: [DesktopRect], continuous: Bool = true) -> DesktopFrameChanges {
-        DesktopFrameChanges(latest: DesktopFrameMark(session: session, sequence: sequence), dirtyRects: rects,
-                            continuous: continuous, pixelWidth: 1920, pixelHeight: 1080)
-    }
-
     @Test func aTargetThatStillLooksAndBelongsTheSameProceeds() {
-        let identity = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 77)
-        #expect(DesktopClickRecheck.evaluate(observed: identity, current: identity, patch: .unchanged) == .proceed)
+        let identity = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 77)
         #expect(DesktopClickRecheck.evaluate(observed: identity, current: identity, patch: .compared(.identical)) == .proceed)
         #expect(DesktopClickRecheck.evaluate(observed: identity, current: identity, patch: .compared(.similar)) == .proceed)
     }
 
     @Test func aChangedPatchRefusesTheStep() {
-        let identity = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 77)
+        let identity = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 77)
         #expect(DesktopClickRecheck.evaluate(observed: identity, current: identity, patch: .compared(.different)) == .refuse(.patchChanged))
     }
 
-    @Test func aDifferentFrontmostAppRefusesEvenWhenThePixelsMatch() {
-        let before = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 77)
-        let after = DesktopTargetIdentity(frontmostProcessID: 812, focusedElementIdentity: 77)
-        #expect(DesktopClickRecheck.evaluate(observed: before, current: after, patch: .unchanged) == .refuse(.frontmostAppChanged))
+    @Test func aDifferentTargetAppRefusesEvenWhenThePixelsMatch() {
+        let before = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 77)
+        let after = DesktopTargetIdentity(targetOwnerProcessID: 812, focusedElementIdentity: 77)
+        #expect(DesktopClickRecheck.evaluate(observed: before, current: after, patch: .compared(.identical)) == .refuse(.targetAppChanged))
     }
 
     @Test func aDifferentFocusedElementRefuses() {
-        let before = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 77)
-        let after = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 78)
-        #expect(DesktopClickRecheck.evaluate(observed: before, current: after, patch: .unchanged) == .refuse(.focusChanged))
+        let before = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 77)
+        let after = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 78)
+        #expect(DesktopClickRecheck.evaluate(observed: before, current: after, patch: .compared(.identical)) == .refuse(.focusChanged))
     }
 
     @Test func anUnknownIdentityPartIsNotComparedAndNoFrameRefuses() {
-        let known = DesktopTargetIdentity(frontmostProcessID: 501, focusedElementIdentity: 77)
+        let known = DesktopTargetIdentity(targetOwnerProcessID: 501, focusedElementIdentity: 77)
         let unknown = DesktopTargetIdentity()
-        #expect(DesktopClickRecheck.evaluate(observed: unknown, current: known, patch: .unchanged) == .proceed)
-        #expect(DesktopClickRecheck.evaluate(observed: known, current: unknown, patch: .unchanged) == .proceed)
+        #expect(DesktopClickRecheck.evaluate(observed: unknown, current: known, patch: .compared(.identical)) == .proceed)
+        #expect(DesktopClickRecheck.evaluate(observed: known, current: unknown, patch: .compared(.identical)) == .proceed)
         #expect(DesktopClickRecheck.evaluate(observed: known, current: known, patch: .noFrame) == .refuse(.noCurrentFrame))
-    }
-
-    @Test func theStreamSkipsThePixelCompareOnlyWhenItProvesThePatchUntouched() {
-        let outside = DesktopRect(x: 900, y: 600, width: 50, height: 50)
-        let inside = DesktopRect(x: 150, y: 120, width: 10, height: 10)
-        #expect(!DesktopClickRecheck.needsPixelCompare(since: observed, changes: changes(sequence: 40, rects: []), patch: patchRect), "same frame")
-        #expect(!DesktopClickRecheck.needsPixelCompare(since: observed, changes: changes(sequence: 44, rects: [outside]), patch: patchRect))
-        #expect(DesktopClickRecheck.needsPixelCompare(since: observed, changes: changes(sequence: 44, rects: [outside, inside]), patch: patchRect))
-        #expect(DesktopClickRecheck.needsPixelCompare(since: observed, changes: changes(sequence: 44, rects: [outside], continuous: false), patch: patchRect), "history has a gap")
-        #expect(DesktopClickRecheck.needsPixelCompare(since: observed, changes: changes(sequence: 2, session: 4, rects: []), patch: patchRect), "the stream restarted")
     }
 }
 
