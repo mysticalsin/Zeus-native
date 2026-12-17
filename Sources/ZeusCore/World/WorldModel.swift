@@ -556,10 +556,16 @@ public actor WorldModel {
             stamped.revision = revision
             log.append(stamped)
         }
-        let overflow = log.count - limits.changeLogCapacity
-        if overflow > 0 {
-            logFloor = max(logFloor, log[overflow - 1].revision)
-            log.removeFirst(overflow)
+        // Drop whole revisions, oldest first, but never the newest one: a delta from the revision before it must
+        // still be answerable (the serializer clips it), not reported as a gap.
+        var dropped = 0
+        while log.count - dropped > limits.changeLogCapacity, log[dropped].revision < revision {
+            dropped += 1
+        }
+        if dropped > 0 {
+            while dropped < log.count, log[dropped].revision == log[dropped - 1].revision { dropped += 1 }
+            logFloor = max(logFloor, log[dropped - 1].revision)
+            log.removeFirst(dropped)
         }
     }
 }

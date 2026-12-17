@@ -120,6 +120,12 @@ final class SyntheticDesktop: DesktopHost {
         worldFeed.setFrontmost(pid: Self.syntheticPID)
     }
 
+    private func applyPendingWorldReset() async {
+        guard needsWorldReset else { return }
+        needsWorldReset = false
+        await world.invalidate(pid: nil)
+    }
+
     /// One run-loop turn passes: the coalescer flushes, and the model has applied every batch when this returns.
     func runLoopTurn() async {
         runLoop.turn()
@@ -180,10 +186,7 @@ final class SyntheticDesktop: DesktopHost {
     func accessibilitySnapshot() async -> DesktopControlSnapshot? {
         accessibilitySnapshotCount += 1
         await runLoopTurn()
-        if needsWorldReset {
-            needsWorldReset = false
-            await world.invalidate(pid: nil)
-        }
+        await applyPendingWorldReset()
         let read = await world.read(frontmostPID: Self.syntheticPID) { [self] in await self.walkScriptedTree() }
         if read.source == .cache { advanceClock(byMs: delays.cachedAccessibilitySnapshotMs) }
         return read.snapshot
@@ -206,6 +209,7 @@ final class SyntheticDesktop: DesktopHost {
     /// The dispatch gate the real scanner uses: the world must still hold this id, and the identity recheck runs.
     func accessibilityStillMatches(_ target: DesktopControlTarget) async -> Bool {
         await runLoopTurn()
+        await applyPendingWorldReset()
         let decision = await world.resolveForDispatch(
             elementID: target.control.id, windowID: target.windowID, checker: SyntheticIdentityChecker()
         )
@@ -216,7 +220,9 @@ final class SyntheticDesktop: DesktopHost {
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
         pressedControlIDs.append(target.control.id)
         appReacts()
-        await world.invalidate(pid: Self.syntheticPID)
+        // No suspension here: the executor's takeover poll must not get a turn before the press returns. The next
+        // read of the world applies the reset.
+        needsWorldReset = true
         return true
     }
 

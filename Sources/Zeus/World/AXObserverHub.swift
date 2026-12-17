@@ -63,7 +63,7 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
 
     private let lock = NSLock()
     private var handler: (@Sendable (WorldNotification) -> Void)?
-    /// Main thread only.
+    /// Guarded by `lock`.
     private var entries: [pid_t: Entry] = [:]
     private var workspaceTokens: [NSObjectProtocol] = []
 
@@ -76,41 +76,49 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
         }
     }
 
+    /// Callable from any thread: creating an observer and adding its source to the main run loop are both thread
+    /// safe, and the callback then fires on the main thread. Nothing here waits on the main thread.
     @discardableResult
     func startObserving(pid: Int32) -> Bool {
         guard AXIsProcessTrusted(), pid > 0 else { return false }
-        return runOnMainSync { [self] in
+        if lock.withLock({ entries[pid] != nil }) { return true }
+        var created: AXObserver?
+        let callback: AXObserverCallback = { _, _, notification, refcon in
+            guard let refcon else { return }
+            let context = Unmanaged<ObserverContext>.fromOpaque(refcon).takeUnretainedValue()
+            context.hub?.receive(axName: notification as String, pid: context.pid)
+        }
+        guard AXObserverCreate(pid, callback, &created) == .success, let observer = created else { return false }
+        let context = ObserverContext(hub: self, pid: pid)
+        let refcon = Unmanaged.passUnretained(context).toOpaque()
+        let application = AXUIElementCreateApplication(pid)
+        var registered = 0
+        for name in Self.observedAXNotificationNames {
+            if AXObserverAddNotification(observer, application, name as CFString, refcon) == .success { registered += 1 }
+        }
+        // An app that accepted none of them cannot tell us when it changes, so it must not be cached.
+        guard registered > 0 else { return false }
+        let source = AXObserverGetRunLoopSource(observer)
+        let entry = Entry(observer: observer, runLoopSource: source, applicationElement: application, context: context)
+        let raced = lock.withLock { () -> Bool in
             if entries[pid] != nil { return true }
-            var created: AXObserver?
-            let callback: AXObserverCallback = { _, _, notification, refcon in
-                guard let refcon else { return }
-                let context = Unmanaged<ObserverContext>.fromOpaque(refcon).takeUnretainedValue()
-                context.hub?.receive(axName: notification as String, pid: context.pid)
-            }
-            guard AXObserverCreate(pid, callback, &created) == .success, let observer = created else { return false }
-            let context = ObserverContext(hub: self, pid: pid)
-            let refcon = Unmanaged.passUnretained(context).toOpaque()
-            let application = AXUIElementCreateApplication(pid)
-            var registered = 0
-            for name in Self.observedAXNotificationNames {
-                if AXObserverAddNotification(observer, application, name as CFString, refcon) == .success { registered += 1 }
-            }
-            // An app that accepted none of them cannot tell us when it changes, so it must not be cached.
-            guard registered > 0 else { return false }
-            let source = AXObserverGetRunLoopSource(observer)
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            entries[pid] = Entry(observer: observer, runLoopSource: source, applicationElement: application, context: context)
+            entries[pid] = entry
+            return false
+        }
+        if raced {
+            for name in Self.observedAXNotificationNames { AXObserverRemoveNotification(observer, application, name as CFString) }
             return true
         }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+        return true
     }
 
     func stopObserving(pid: Int32) {
-        runOnMain { [self] in
-            guard let entry = entries.removeValue(forKey: pid) else { return }
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), entry.runLoopSource, .commonModes)
-            for name in Self.observedAXNotificationNames {
-                AXObserverRemoveNotification(entry.observer, entry.applicationElement, name as CFString)
-            }
+        guard let entry = lock.withLock({ entries.removeValue(forKey: pid) }) else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), entry.runLoopSource, .commonModes)
+        for name in Self.observedAXNotificationNames {
+            AXObserverRemoveNotification(entry.observer, entry.applicationElement, name as CFString)
         }
     }
 
@@ -153,10 +161,5 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
 
     private func runOnMain(_ work: @escaping @Sendable () -> Void) {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
-    }
-
-    private func runOnMainSync(_ work: @Sendable () -> Bool) -> Bool {
-        if Thread.isMainThread { return work() }
-        return DispatchQueue.main.sync(execute: work)
     }
 }
