@@ -11190,7 +11190,7 @@
       }
     },
     {
-      "id": "REG-1543",
+      "id": "REG-1546",
       "failure": "Model-written AppleScript could run after its review card was approved even though its source had changed since the card was shown.",
       "features": [
         "F09"
@@ -11202,7 +11202,7 @@
       }
     },
     {
-      "id": "REG-1544",
+      "id": "REG-1547",
       "failure": "A file moved to the Trash by a desktop step gave no restore URL, so the step could not be undone.",
       "features": [
         "F09"
