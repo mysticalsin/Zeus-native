@@ -106,6 +106,9 @@ final class VoiceTurnController {
     /// The speech session of the turn that is listening, so a late capture failure never ends a newer turn.
     private var talkSession: Int?
 
+    /// Voice ID's gate. The app's own; a test passes another.
+    var voiceID: VoiceIDGate = .shared
+
     /// Card on screen when this listen started. A spoken yes uses this id, not whichever card is up at the transcript.
     private var spokenApprovalCardID: String?
 
@@ -489,7 +492,7 @@ final class VoiceTurnController {
             dictationController?.warmVoiceEngine(turnEngine)
         }
         // Voice ID (off by default) listens to this same turn only to judge a spoken approval: no second microphone.
-        speech.recordsSamples = turnEngine != nil || (notch.model.approval != nil && VoiceIDGate.shared.isActive)
+        speech.recordsSamples = turnEngine != nil || (notch.model.approval != nil && voiceID.isActive)
         if let engine = turnEngine, let stream = dictationController?.openVoiceStream(for: engine) {
             voiceStream = stream
             speech.onSamples = { chunk in stream.send(chunk) }
@@ -711,7 +714,7 @@ final class VoiceTurnController {
 
     /// "Hey Zeus, open Spotify": the request already heard by the wake-word listener runs as a
     /// voice turn at once. "Hey Zeus" alone opens a hands-free turn that ends when you stop talking.
-    func wakeTurn(request: String) {
+    func wakeTurn(request: String, voice wake: VoiceIDGate.WakeVerdict? = nil) {
         guard !listening else { return }
         clearDrawingForNewTurn(preserveWhiteboard: true)
         wakeConversationActive = true
@@ -744,7 +747,7 @@ final class VoiceTurnController {
         let run = turnRun.begin()
         turnTask = Task {
             let result = await complete(transcript: request, finalAt: heardAt, run: run, speechGenerationAtRelease: generation,
-                                        approvalVoice: VoiceIDGate.shared.consumeWakeVerdict())
+                                        approvalVoice: approvalVerdict(forWake: wake))
             let live = turnRun.finish(run)
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 rearmWakeHandsFree()
@@ -872,8 +875,8 @@ final class VoiceTurnController {
         var approvalVoice: VoiceIDVerdict?
         if let engine, let session, let dictation = DictationHub.shared.controller {
             let samples = speech.takeSamples(owning: session)
-            if spokenApprovalCardID != nil, VoiceIDGate.shared.isActive {
-                approvalVoice = await VoiceIDGate.shared.verdict(forAudio: samples)
+            if spokenApprovalCardID != nil, voiceID.isActive {
+                approvalVoice = await voiceID.verdict(forAudio: samples)
             }
             guard stillCurrent(generation: generation, run: run) else {
                 stream?.cancel()
@@ -887,8 +890,8 @@ final class VoiceTurnController {
             }
         } else {
             stream?.cancel()
-            if let session, spokenApprovalCardID != nil, VoiceIDGate.shared.isActive {
-                approvalVoice = await VoiceIDGate.shared.verdict(forAudio: speech.takeSamples(owning: session))
+            if let session, spokenApprovalCardID != nil, voiceID.isActive {
+                approvalVoice = await voiceID.verdict(forAudio: speech.takeSamples(owning: session))
             }
         }
         guard stillCurrent(generation: generation, run: run) else {
@@ -923,6 +926,18 @@ final class VoiceTurnController {
             spokenApprovalCardID = nil
         }
         return TurnResult(cancelled: true)
+    }
+
+    /// Whether a spoken yes may resolve the card. The one place the verdict meets `SpokenApprovalCapture`: Voice ID off
+    /// leaves the old rule; on, only a match passes.
+    func spokenApprovalMayResolve(capturedCardID: String?, displayedCardID: String?, judged: VoiceIDVerdict?) -> Bool {
+        SpokenApprovalCapture.applies(capturedCardID: capturedCardID, displayedCardID: displayedCardID,
+                                      voice: voiceID.approvalVoice(judged: judged))
+    }
+
+    /// The verdict a wake turn brings to the card decision: its own wake's, never another's.
+    func approvalVerdict(forWake wake: VoiceIDGate.WakeVerdict?) -> VoiceIDVerdict? {
+        voiceID.approvalVoice(wake: wake)
     }
 
     /// A finished transcript: approval answers, walkthrough steering, the fast path, then the LLM.
@@ -971,8 +986,7 @@ final class VoiceTurnController {
                                                  deny: options.words("voice.denyWords"), open: options.words("voice.openWords")) {
             // Voice ID (off by default) never authorises: once it is in play only a matched voice may answer a card.
             // A missing verdict (a wake turn, a failed model, too little speech) is unjudged, and the card stays.
-            let voice = VoiceIDGate.shared.approvalVoice(judged: approvalVoice)
-            guard SpokenApprovalCapture.applies(capturedCardID: capturedCardID, displayedCardID: approval.id, voice: voice) else {
+            guard spokenApprovalMayResolve(capturedCardID: capturedCardID, displayedCardID: approval.id, judged: approvalVoice) else {
                 buddy.idle()
                 buddy.hideCaptionNow()
                 return TurnResult(spoken: "")

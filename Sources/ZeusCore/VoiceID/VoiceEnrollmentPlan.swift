@@ -46,8 +46,39 @@ public struct VoiceEnrollmentPlan: Equatable, Sendable {
         return .accepted
     }
 
-    /// The voiceprint, once all clips are in.
+    public enum Outcome: Equatable, Sendable {
+        case incomplete
+        /// A clip did not sound like the other two (it scored under 0.5 against them): not one voice, or a bad read.
+        case inconsistent
+        case enrolled(VoicePrint)
+    }
+
+    /// How alike each clip is to the other clips: its cosine against the unit-length mean of the rest. Nil until all
+    /// clips are in, or when a score cannot be computed.
+    public func selfScores() -> [Float]? {
+        guard embeddings.count == Self.clipCount else { return nil }
+        var scores: [Float] = []
+        for index in embeddings.indices {
+            let others = embeddings.enumerated().filter { $0.offset != index }.map(\.element)
+            guard let mean = VoicePrint.enrolled(from: others), let score = mean.cosine(to: embeddings[index]) else { return nil }
+            scores.append(score)
+        }
+        return scores
+    }
+
+    /// The result once all clips are in: the print with this owner's own threshold, or a refusal when the clips
+    /// disagree.
+    public var outcome: Outcome {
+        guard embeddings.count == Self.clipCount else { return .incomplete }
+        guard let scores = selfScores(), scores.allSatisfy({ $0 >= VoiceIDPolicy.enrolmentFloor }),
+              let print = VoicePrint.enrolled(from: embeddings, threshold: VoiceIDPolicy.calibratedThreshold(selfScores: scores))
+        else { return .inconsistent }
+        return .enrolled(print)
+    }
+
+    /// The voiceprint, once all clips are in and agree.
     public func finish() -> VoicePrint? {
-        embeddings.count == Self.clipCount ? VoicePrint.enrolled(from: embeddings) : nil
+        if case .enrolled(let print) = outcome { return print }
+        return nil
     }
 }

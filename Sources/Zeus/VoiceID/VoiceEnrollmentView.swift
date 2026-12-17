@@ -41,6 +41,9 @@ final class VoiceEnrollmentController {
     @ObservationIgnored private var plan = VoiceEnrollmentPlan()
     @ObservationIgnored private var limitTask: Task<Void, Never>?
     @ObservationIgnored private var model: (any VoiceEmbedder)?
+    /// Bumped by every start and every cancel. An await that comes back to a different number belongs to a run the
+    /// owner already left, and must not touch the card.
+    @ObservationIgnored private var generation = 0
 
     init(gate: VoiceIDGate, recorder: any VoiceClipRecorder = MicClipRecorder(),
          embedder: @escaping VoiceIDGate.EmbedderProvider = { await VoiceEmbedderLoader.loadIfDownloaded() },
@@ -54,18 +57,24 @@ final class VoiceEnrollmentController {
     /// The owner pressed Enroll. Downloads the model if it is not on disk, then asks for the first line.
     func start() async {
         guard !phase.isActive else { return }
+        generation += 1
+        let run = generation
         plan = VoiceEnrollmentPlan()
         hint = nil
         phase = .preparing
         model = await embedder()
+        guard run == generation else { return }
         if model == nil {
             do {
                 try await ensureModel()
             } catch {
+                guard run == generation else { return }
                 phase = .failed("The voice model did not download. Try again when you are online.")
                 return
             }
+            guard run == generation else { return }
             model = await embedder()
+            guard run == generation else { return }
         }
         guard model != nil else {
             phase = .failed("The voice model could not be loaded.")
@@ -108,18 +117,24 @@ final class VoiceEnrollmentController {
         limitTask?.cancel()
         limitTask = nil
         let clip = recorder.stop()
+        let run = generation
         phase = .judging
         guard let model else { phase = .failed("The voice model could not be loaded."); return }
         let embedding: [Float]? = await Task.detached(priority: .userInitiated) {
             guard SpeechSeconds.seconds(samples: clip) >= SpeechSeconds.minimum else { return nil }
             return try? model.embedding(samples: clip)
         }.value
+        guard run == generation else { return }
         switch plan.offer(samples: clip, embedding: embedding) {
         case .accepted:
             hint = nil
-            if let print = plan.finish() {
-                if gate.enrolled(print) { phase = .done } else { phase = .failed("The voiceprint could not be saved on this Mac.") }
-            } else {
+            switch plan.outcome {
+            case .enrolled(let print):
+                if gate.enrolled(print, embedder: model) { phase = .done } else { phase = .failed("The voiceprint could not be saved on this Mac.") }
+            case .inconsistent:
+                plan = VoiceEnrollmentPlan()
+                phase = .failed("Those three clips did not sound like the same voice. Try again in a quiet room, reading each line the same way.")
+            case .incomplete:
                 showStep()
             }
         case .tooShort:
@@ -135,6 +150,7 @@ final class VoiceEnrollmentController {
 
     /// Stops an enrolment in progress. A print saved earlier stays.
     func cancel() {
+        generation += 1
         limitTask?.cancel()
         limitTask = nil
         _ = recorder.stop()

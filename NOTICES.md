@@ -13,14 +13,41 @@ never in the product UI.
   TypeSafeAI/Open-Jev.
 
 ## OpenUltron (translated logic, Apache License 2.0)
-- Source: https://github.com/codeWithNitish01/OpenUltron, Apache License 2.0, Copyright 2026 Nitish and
-  The OpenJarvis Authors. Only pure logic is translated into Swift (Voice ID: the speech-seconds gate and
-  the threshold policy). Each translated file carries a one-line header naming its source. No Python,
-  weights or assets are included.
+- Source: https://github.com/codeWithNitish01/OpenUltron at commit 997ff412572217bbee62c4a698f50a8ea821abe8 (file
+  src/ultron/voice_id.py), Apache License 2.0. Only pure logic is translated into Swift (Voice ID: the
+  speech-seconds gate, the threshold and let-through policy, the voiceprint mean and cosine score). Each
+  translated file carries a one-line header naming its source (VoicePrint.swift, VoiceIDPolicy.swift,
+  SpeechSeconds.swift). No Python, weights or assets are included.
+- OpenUltron's NOTICE file, reproduced as the license requires (section 4(d)), and its LICENSE, which carries
+  "Copyright 2025 The OpenJarvis Authors":
+
+  > Ultron (Open Ultron)
+  > Copyright 2026 Nitish (https://github.com/codeWithNitish01)
+  >
+  > This software is a derivative work based on OpenJarvis
+  > (https://github.com/open-jarvis/OpenJarvis), used under the Apache License,
+  > Version 2.0. The Apache License and the original copyright notices are retained
+  > in the LICENSE file, as required.
+  >
+  > OpenJarvis
+  > Copyright The OpenJarvis Authors and contributors.
+  > Developed at Hazy Research and the Scaling Intelligence Lab, Stanford University.
+  > Authors: Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal,
+  > Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart,
+  > Caia Costello, Chuan Li, Christopher Re and Azalia Mirhoseini.
+  > Paper: "OpenJarvis: Personal AI, On Personal Devices", arXiv:2605.17172.
+  >
+  > Open Ultron is an independent project and is not affiliated with or endorsed
+  > by the OpenJarvis authors or Stanford University.
+
+  Copyright 2025 The OpenJarvis Authors, licensed under the Apache License, Version 2.0
+  (http://www.apache.org/licenses/LICENSE-2.0). The translation is Zeus's own and was changed from the
+  original (Swift, a different speaker model and threshold); it is not endorsed by OpenUltron or OpenJarvis.
 - Voice ID speaker model: WeSpeaker ResNet34 trained on VoxCeleb, CC BY 4.0
   (https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM; attribution: the WeSpeaker authors
-  and the VoxCeleb dataset). Run on this Mac through FluidAudio's Core ML conversion and downloaded only
-  when the person starts enrolment, never at launch.
+  and the VoxCeleb dataset). Run on this Mac through FluidAudio's Core ML conversion. It is downloaded only
+  when the person clicks a download: Voice ID enrolment, or the Download button under Settings › Speaker
+  recognition, which fetches the same model. Never at launch.
 
 ## Speech to text (Murmure dictation and voice turns)
 Every engine below is optional. Local models are downloaded only when the person clicks Download

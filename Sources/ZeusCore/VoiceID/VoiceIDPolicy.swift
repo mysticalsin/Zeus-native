@@ -21,9 +21,26 @@ public enum VoiceIDVerdict: Equatable, Sendable {
 /// the wake word fails open (only a clear mismatch is ignored, so a broken model never makes Zeus deaf) and a spoken
 /// approval fails closed (only a clear match may resolve a card, so anything else leaves it for a click).
 public struct VoiceIDPolicy: Equatable, Sendable {
-    /// OpenUltron measured the owner at 0.36 to 0.54 and other voices near 0.1 on its own filterbank pipeline. Zeus
-    /// feeds FluidAudio's Core ML WeSpeaker instead, so this is a starting value to confirm with a real voice.
-    public static let defaultThreshold: Float = 0.3
+    /// What Scribe uses for the same WeSpeaker model. OpenUltron measured its own filterbank pipeline lower, so each
+    /// owner's enrolment sets a threshold of their own (`calibratedThreshold`); this is the value when none is stored.
+    public static let defaultThreshold: Float = 0.5
+    /// An enrolment where any clip scores under this against the other two is refused: it was not one voice.
+    public static let enrolmentFloor: Float = 0.5
+    /// How far under the owner's weakest self-score the threshold sits.
+    public static let thresholdMargin: Float = 0.1
+    /// A per-owner threshold never leaves this range, so a lucky or a poor enrolment cannot match everyone or no one.
+    public static let thresholdRange: ClosedRange<Float> = 0.35...0.6
+
+    /// The weakest self-score minus the margin, kept inside `thresholdRange`. No usable score gives the default.
+    public static func calibratedThreshold(selfScores: [Float]) -> Float {
+        guard let lowest = selfScores.min(), selfScores.allSatisfy(\.isFinite) else { return defaultThreshold }
+        return min(max(lowest - thresholdMargin, thresholdRange.lowerBound), thresholdRange.upperBound)
+    }
+
+    /// The policy for one owner: their stored threshold, or the default when they have none.
+    public init(for print: VoicePrint?) {
+        self.init(threshold: print?.threshold ?? Self.defaultThreshold)
+    }
 
     public let threshold: Float
 

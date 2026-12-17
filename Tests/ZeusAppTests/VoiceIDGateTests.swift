@@ -93,11 +93,12 @@ struct VoiceIDGateTests {
     struct Fixture {
         let directory: URL
         let backend: MemoryKeychain
+        let keychain: KeychainStore
         let vault: VoicePrintVault
         init() {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("voice-id-\(UUID().uuidString)", isDirectory: true)
             backend = MemoryKeychain()
-            let keychain = KeychainStore(backend: backend, defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.voiceid.tests.\(UUID().uuidString)")!)
+            keychain = KeychainStore(backend: backend, defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.voiceid.tests.\(UUID().uuidString)")!)
             vault = VoicePrintVault(directory: directory, keychain: keychain)
         }
         var keyItem: String? { backend.items["\(KeychainStore.service)|\(VoicePrintVault.keyAccount)"] }
@@ -108,7 +109,7 @@ struct VoiceIDGateTests {
 
     /// A gate with its own collecting state (never the app's), a stored print, and a clock and deadline the test sets.
     static func gate(_ fixture: Fixture, enabled: Bool = true, enrolled: Bool = true,
-                     embedder: (any VoiceEmbedder)?, now: @escaping () -> Date = { Date() },
+                     embedder: (any VoiceEmbedder)?, now: @escaping @Sendable () -> Date = { Date() },
                      wakeDeadline: Duration = .seconds(5)) -> VoiceIDGate {
         if enrolled { _ = fixture.vault.save(owner) }
         return VoiceIDGate(vault: fixture.vault, isEnabled: { enabled }, embedder: { embedder },
@@ -198,13 +199,13 @@ struct VoiceIDGateTests {
     @Test func aFileWithoutItsKeyOrWithAnotherKeyIsUnreadable() throws {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         #expect(fixture.vault.save(Self.owner))
-        let keyKey = "\(KeychainStore.service)|\(VoicePrintVault.keyAccount)"
-        let original = try #require(fixture.backend.items[keyKey])
-        fixture.backend.items[keyKey] = nil
+        let account = VoicePrintVault.keyAccount
+        let original = try #require(fixture.keychain.get(account))
+        _ = fixture.keychain.remove(account)
         #expect(fixture.vault.load() == .unreadable)
-        fixture.backend.items[keyKey] = Data(repeating: 7, count: 32).base64EncodedString()
+        _ = fixture.keychain.set(Data(repeating: 7, count: 32).base64EncodedString(), for: account)
         #expect(fixture.vault.load() == .unreadable)
-        fixture.backend.items[keyKey] = original
+        _ = fixture.keychain.set(original, for: account)
         #expect(fixture.vault.load() == .print(Self.owner))
     }
 

@@ -874,7 +874,7 @@
       "tier": "native-integration",
       "suite": "VoiceIDGateTests",
       "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-      "scope": "Voice ID in the app with a fake embedder and a fake recorder: the vault file is mode 0600 in a 0700 folder and forget wipes it, a broken embedder or a missing model never blocks the wake word, an enrolled stranger is ignored, a mismatched, unjudged or failed spoken approval keeps the review card, Voice ID off proceeds at once and never asks the model, and enrolment fetches the model and opens the microphone only after the user starts it. No real model, microphone, audio capture, Keychain or support folder."
+      "scope": "Voice ID in the app with a fake embedder and a fake recorder: the vault file is mode 0600 in a 0700 folder and forget wipes it, a broken embedder or a missing model never blocks the wake word, an enrolled stranger is ignored, a mismatched, unjudged or failed spoken approval keeps the review card, Voice ID off proceeds at once and never asks the model, and enrolment fetches the model and opens the microphone only after the user starts it. No real model, microphone, audio capture, Keychain (an in-memory one stands in) or support folder."
     },
     {
       "id": "missing-voice-id-device",
@@ -9779,7 +9779,7 @@
         {
           "id": "F11.voice-id-policy",
           "check": "portable-voice-id",
-          "acceptance": "Voice ID judges a voice only on enough speech and only against a unit-length voiceprint. The threshold of 0.3 is inclusive: the score at the threshold matches and the next value below it does not. Under 0.8 s of speech in a generated tone and silence clip is unjudged and the model is never asked. The enrolment mean of three clips is unit length and each clip counts equally. Three read-aloud clips finish an enrolment and a too-short or unreadable clip does not advance it. A broken embedder, no embedding or no print is unjudged, never a match.",
+          "acceptance": "Voice ID judges a voice only on enough speech and only against a unit-length voiceprint. The default threshold of 0.5 is inclusive: the score at the threshold matches and the next value below it does not. Under 0.8 s of speech in a generated tone and silence clip is unjudged and the model is never asked. The enrolment mean of three clips is unit length and each clip counts equally. Three read-aloud clips finish an enrolment and a too-short or unreadable clip does not advance it. A broken embedder, no embedding or no print is unjudged, never a match. An enrolment whose clips do not agree (any clip under 0.5 against the other two) is refused, and each owner's threshold is their weakest self-score minus 0.1 inside 0.35 to 0.6. The wake buffer is trimmed to the recognition window plus a pad.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
@@ -9852,6 +9852,46 @@
             {
               "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
               "function": "theSettingIsOffByDefaultAndNamedVoiceID"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theThresholdIsTheWeakestSelfScoreMinusTheMarginInsideTheRange"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "eachClipIsScoredAgainstTheMeanOfTheOtherTwo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "clipsThatDoNotSoundAlikeRefuseTheEnrolment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "oneOddClipOutOfThreeRefusesTheEnrolment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "anIncompletePlanHasNoOutcomeYet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aStoredThresholdIsUsedAndAMissingOrBrokenOneFallsBackToTheDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "trimmingDropsRoomAudioBeforeTheWindowAndSilenceAfterIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "withoutAWindowTheTrimStillCutsLeadingAndTrailingSilence"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aWindowStartOutsideTheClipIsClampedAndSilenceTrimsToNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theVoicedRangeSpansFirstToLastVoicedFrame"
             }
           ]
         },
@@ -9968,7 +10008,71 @@
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-              "function": "theWakeVerdictCarriesToTheSameBreathApprovalOnceAndThenExpires"
+              "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeVerdictExpiresOnAnInjectedClock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeWithTheSwitchOffCarriesNoVerdictAndTheOldRuleStands"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theInjectedWakeAndTheListenerBothGoThroughTheFilterAndTheListenerArmsTheGateFirst"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "armingStartsCollectingOnlyWhenVoiceIDIsOnAndAVoiceIsEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "armingWithVoiceIDOffNeverAsksForTheModel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCollectingFlagReadsTheSwitchSoTurningItOffByAnyPathStopsBuffering"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theTapTrimsToTheMarkedWakeWindowPlusAPad"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSlowEmbeddingAlsoFailsOpenAtTheDeadline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theModelLoadIsSharedAcrossCallersAndAfterEnrolment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "afterEnrolmentTheGateReusesTheEnrolmentsEmbedder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anUnreadableVaultWithTheSwitchOnKeepsApprovalsOnAClickAndTheWakeOpen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anUnreadableVaultWithTheSwitchOffChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "withVoiceIDOffTheTurnControllerDecidesAsBefore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeTurnCarriesItsOwnVerdictToTheCardDecision"
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
@@ -10003,7 +10107,27 @@
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-              "function": "theFileNeverCarriesAudio"
+              "function": "theFileIsSealedNotPlainJSONAndNeverCarriesAudio"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aFileWithoutItsKeyOrWithAnotherKeyIsUnreadable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aPlainJSONFileFromAnEarlierBuildIsUnreadableAndASaveReplacesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theFileIsExcludedFromBackupsAndForgetRemovesTheKeyToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aThresholdSurvivesTheSealedFile"
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
@@ -10035,7 +10159,27 @@
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "clipsThatDoNotSoundLikeOneVoiceRefuseTheEnrolmentAndSaveNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aCancelDuringTheModelDownloadIsNotOverwrittenWhenTheDownloadFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aCancelWhileJudgingAClipIsNotOverwritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "enrolmentHandsItsModelToTheGateSoTheGateNeverLoadsASecondCopy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
               "function": "theCardIsOffByDefaultAndShowsNotEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCardSaysShortSpokenApprovalsNeedAClickWhileVoiceIDIsOn"
             },
             {
               "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",

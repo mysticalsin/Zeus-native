@@ -16,7 +16,8 @@ struct VoiceIDCardModel: Equatable {
     let explanation: String
 
     static let explanationText = "Voice ID is a filter, not a lock. Hey Zeus and a spoken yes then answer only to your voice. "
-        + "When Zeus is not sure, a spoken yes waits for a click, and Hey Zeus still works. The voiceprint never leaves this Mac."
+        + "When Zeus is not sure, a spoken yes waits for a click, and Hey Zeus still works. "
+        + "While Voice ID is on, short spoken approvals need a click: a bare yes is too brief to judge. The voiceprint never leaves this Mac."
 
     static func make(isOn: Bool, enrolled: Bool, phase: VoiceEnrollmentController.Phase, modelReady: Bool) -> VoiceIDCardModel {
         let word: String

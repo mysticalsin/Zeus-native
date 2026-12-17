@@ -11155,14 +11155,14 @@
     },
     {
       "id": "REG-1561",
-      "failure": "A spoken yes from another voice, or one Voice ID could not judge, resolved the review card instead of leaving it for a click.",
+      "failure": "A spoken yes from another voice, or one Voice ID could not judge, resolved the review card instead of leaving it for a click, or the verdict never reached the card decision in the turn controller (the wiring, not just the policy).",
       "features": [
         "F11"
       ],
       "check": "native-VoiceIDGateTests",
       "guard": {
         "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aMismatchedYesKeepsTheCardAndAMatchedYesResolvesIt"
+        "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
       }
     },
     {
@@ -11211,6 +11211,42 @@
       "guard": {
         "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
         "function": "withTheSwitchOffTheWakeWordProceedsAtOnceAndTheModelIsNeverAsked"
+      }
+    },
+    {
+      "id": "REG-1566",
+      "failure": "A wake verdict was kept as ambient state, so a stale match from one wake could approve a review card in a later turn, and an injected wake skipped the filter.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
+      }
+    },
+    {
+      "id": "REG-1567",
+      "failure": "A cold or hung speaker model on the wake path had no deadline and made Hey Zeus deaf.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
+      }
+    },
+    {
+      "id": "REG-1568",
+      "failure": "The voiceprint was stored as plain JSON with no integrity, so an edited file was accepted and the template landed in backups.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
       }
     }
   ]

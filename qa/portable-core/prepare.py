@@ -429,7 +429,7 @@ GROUPS = {
     # verdict reaches a spoken approval. Foundation only. Synthetic vectors and generated tones: no model, no microphone.
     "voice-id": (
         core("VoiceID/VoicePrint.swift", "VoiceID/VoiceIDPolicy.swift", "VoiceID/SpeechSeconds.swift",
-             "VoiceID/VoiceEnrollmentPlan.swift", "Approval/SpokenApprovalCapture.swift",
+             "VoiceID/VoiceEnrollmentPlan.swift", "VoiceID/VoiceIDTrim.swift", "Approval/SpokenApprovalCapture.swift",
              "Approval/SpokenApprovalCaptureBox.swift"),
         tests("VoiceIDTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
     ),

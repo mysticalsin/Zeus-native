@@ -86,10 +86,10 @@ struct VoiceIDTests {
     @Test func syntheticEmbeddingsAtTheBoundaryScoreOnTheRightSide() throws {
         let print = try #require(VoicePrint(embedding: Self.axis(0)))
         let policy = VoiceIDPolicy()
-        let above = try #require(print.cosine(to: Self.embedding(cosine: 0.31)))
-        let below = try #require(print.cosine(to: Self.embedding(cosine: 0.29)))
-        #expect(abs(above - 0.31) < 1e-5)
-        #expect(abs(below - 0.29) < 1e-5)
+        let above = try #require(print.cosine(to: Self.embedding(cosine: 0.51)))
+        let below = try #require(print.cosine(to: Self.embedding(cosine: 0.49)))
+        #expect(abs(above - 0.51) < 1e-5)
+        #expect(abs(below - 0.49) < 1e-5)
         #expect(policy.verdict(score: above) == .match)
         #expect(policy.verdict(score: below) == .mismatch)
     }

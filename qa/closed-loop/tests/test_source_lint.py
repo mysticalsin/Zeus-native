@@ -689,7 +689,7 @@ class Pass3VoiceTurnWiring(unittest.TestCase):
         self.assertIn("turnRun.invalidate()", body)
 
     def test_wake_turn_stops_the_previous_answer_and_its_deep_follow_up(self):
-        body = pass3_function_body(self.TEXT, "func wakeTurn(request: String)")
+        body = pass3_function_body(self.TEXT, "func wakeTurn(request: String, voice wake")
         self.assertIn("fastRace?.cancel()", body)
         self.assertIn("ahead.cancel()", body)
 

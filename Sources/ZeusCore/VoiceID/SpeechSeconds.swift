@@ -17,8 +17,20 @@ public enum SpeechSeconds {
 
     public static func seconds(samples: [Float], sampleRate: Int = 16_000) -> Double {
         let frameLength = max(1, Int((Double(sampleRate) * frameSeconds).rounded()))
+        return Double(voicedFrames(samples: samples, frameLength: frameLength).filter { $0 }.count) * frameSeconds
+    }
+
+    /// The sample range from the first voiced frame to the end of the last one, or nil when nothing is voiced.
+    public static func voicedRange(samples: [Float], sampleRate: Int = 16_000) -> Range<Int>? {
+        let frameLength = max(1, Int((Double(sampleRate) * frameSeconds).rounded()))
+        let voiced = voicedFrames(samples: samples, frameLength: frameLength)
+        guard let first = voiced.firstIndex(of: true), let last = voiced.lastIndex(of: true) else { return nil }
+        return (first * frameLength)..<((last + 1) * frameLength)
+    }
+
+    private static func voicedFrames(samples: [Float], frameLength: Int) -> [Bool] {
         let frames = samples.count / frameLength
-        guard frames > 0 else { return 0 }
+        guard frames > 0 else { return [] }
         var loudness = [Double](repeating: 0, count: frames)
         var loudest = 0.0
         for frame in 0..<frames {
@@ -32,8 +44,8 @@ public enum SpeechSeconds {
             loudness[frame] = rms.isFinite ? rms : 0
             loudest = max(loudest, loudness[frame])
         }
-        guard loudest > absoluteFloor else { return 0 }
+        guard loudest > absoluteFloor else { return [Bool](repeating: false, count: frames) }
         let threshold = max(relativeFloor * loudest, absoluteFloor)
-        return Double(loudness.filter { $0 > threshold }.count) * frameSeconds
+        return loudness.map { $0 > threshold }
     }
 }

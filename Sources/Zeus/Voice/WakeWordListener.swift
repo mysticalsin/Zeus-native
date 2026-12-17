@@ -249,6 +249,7 @@ final class WakeWordListener: @unchecked Sendable {
         request.taskHint = .search
         request.contextualStrings = ["Hey Zeus", "Zeus", "Hey, Zeus", "heyzeus"]
         for buffer in preroll { request.append(buffer) }
+        voiceIDTap.markWindowStart(prerollSeconds: prerollSeconds)
         preroll = []
         prerollSeconds = 0
         generation += 1
