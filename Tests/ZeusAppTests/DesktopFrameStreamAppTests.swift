@@ -141,7 +141,7 @@ struct DesktopFrameStreamAppTests {
             DesktopActionReviewController.shared.approvalOverride = { _ in
                 runningWhileOpen.append(desk.streamRunning)
                 readsWhileOpen.append(desk.latestFrameReads)
-                frameWhileOpen.append(desk.latestFrame(maxAgeMs: 250) != nil)
+                frameWhileOpen.append(await desk.latestFrame(maxAgeMs: 250) != nil)
                 return true
             }
             let readsBefore = desk.latestFrameReads
@@ -245,11 +245,11 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aDifferentFrontmostAppAtApprovalTimeRefusesEvenWithMatchingPixels() async throws {
+    @Test func aDifferentTargetAppAtApprovalTimeRefusesEvenWithMatchingPixels() async throws {
         try await withDesk { desk, executor in
             await observe(executor)
             DesktopActionReviewController.shared.approvalOverride = { _ in
-                desk.frontmostPID = 812
+                desk.targetOwnerPID = 812
                 return true
             }
             await #expect(throws: DesktopExecutorError.targetChanged) {
@@ -296,11 +296,11 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func theRawClickRefusesWhenTheFrontmostAppChangedAfterTheApprovalCheck() async throws {
+    @Test func theRawClickRefusesWhenTheTargetAppChangedAfterTheApprovalCheck() async throws {
         try await withDesk { desk, executor in
             await observe(executor)
             executor.onParkWindowIfCovering = { _ in
-                desk.frontmostPID = 812
+                desk.targetOwnerPID = 812
                 return false
             }
             await #expect(throws: DesktopExecutorError.targetChanged) {

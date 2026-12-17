@@ -78,12 +78,13 @@ final class SyntheticDesktop: DesktopHost {
     var frameHeight = 90
     /// Frames older than the limit are refused when set: the stream stopped confirming them.
     var streamStalled = false
-    /// No stream can be started (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
+    /// No stream can be had (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
     var streamUnavailable = false
     /// Simulated cost of starting the stream, charged to the fake clock.
     var streamStartMs = 25
-    /// Who is frontmost and which element has focus, for the click-time recheck. Scripts change them mid-step.
-    var frontmostPID: Int32? = 501
+    /// Who owns the topmost non-Zeus window under the target and which element has focus, for the click-time
+    /// recheck. Scripts change them mid-step.
+    var targetOwnerPID: Int32? = 501
     var focusedIdentity: Int? = 77
     private(set) var lifecycleNotes: [DesktopFrameStreamLifecycle.Event] = []
     private(set) var latestFrameReads = 0
@@ -96,6 +97,7 @@ final class SyntheticDesktop: DesktopHost {
     private var paintedRegions: [(rect: DesktopRect?, fill: UInt8)] = []
     private var lifecycle = DesktopFrameStreamLifecycle()
     private var imageCache: [Int: CGImage] = [:]
+    private var idleStopHandler: (@MainActor () -> Void)?
     private var pointer = DesktopPoint(x: 700, y: 450)
 
     // MARK: AX
@@ -265,7 +267,6 @@ final class SyntheticDesktop: DesktopHost {
     // MARK: Frame stream
 
     var frameStreamDeliversEvents: Bool { streamRunning && !streamUnavailable && frameSequence > 0 }
-    var frameStreamIsUnavailable: Bool { streamUnavailable }
 
     func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event) {
         lifecycleNotes.append(event)
@@ -276,9 +277,14 @@ final class SyntheticDesktop: DesktopHost {
         }
     }
 
-    /// Lets the idle-stop clock run: stops the stream when its 10 s are up.
+    func setFrameStreamIdleStopHandler(_ handler: (@MainActor () -> Void)?) { idleStopHandler = handler }
+
+    /// Lets the idle-stop clock run: stops the stream when its 10 s are up, as the real stream does.
     func tickStream() {
-        if lifecycle.tick(nowMs: clockMs) == .stop { streamRunning = false }
+        if lifecycle.tick(nowMs: clockMs) == .stop {
+            streamRunning = false
+            idleStopHandler?()
+        }
     }
 
     private func beginStream() {
@@ -294,8 +300,9 @@ final class SyntheticDesktop: DesktopHost {
         streamRunning = true
     }
 
+    /// A read asks for the stream; it comes up only if something routed a run that wants it.
     func ensureFrameStream() async -> Bool {
-        frameStreamNote(.sessionStart)
+        if lifecycle.handle(.frameNeeded, nowMs: clockMs) == .start, !streamUnavailable { beginStream() }
         return streamRunning && !streamUnavailable && !lifecycle.isReviewOpen
     }
 
@@ -304,7 +311,7 @@ final class SyntheticDesktop: DesktopHost {
         return DesktopFrameMark(session: streamSession, sequence: frameSequence)
     }
 
-    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame? {
+    func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {
         applyDueRepaints()
         guard streamRunning, !streamUnavailable, !streamStalled, frameSequence > 0 else { return nil }
         latestFrameReads += 1
@@ -320,20 +327,6 @@ final class SyntheticDesktop: DesktopHost {
             image: image, mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
             capturedAtMs: lastChangeMs, confirmedAtMs: clockMs,
             dirtyRects: eventLog.last?.dirtyRects ?? [], displayBounds: displayBounds
-        )
-    }
-
-    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges? {
-        applyDueRepaints()
-        guard streamRunning, frameSequence > 0 else { return nil }
-        let latest = DesktopFrameMark(session: streamSession, sequence: frameSequence)
-        guard mark.session == streamSession else {
-            return DesktopFrameChanges(latest: latest, dirtyRects: [], continuous: false, pixelWidth: frameWidth, pixelHeight: frameHeight)
-        }
-        let newer = eventLog.filter { $0.mark.sequence > mark.sequence }
-        return DesktopFrameChanges(
-            latest: latest, dirtyRects: newer.flatMap(\.dirtyRects), continuous: true,
-            pixelWidth: frameWidth, pixelHeight: frameHeight
         )
     }
 
@@ -355,7 +348,7 @@ final class SyntheticDesktop: DesktopHost {
         }
     }
 
-    func frontmostProcessID() -> Int32? { frontmostPID }
+    func targetOwnerProcessID(at point: DesktopPoint) -> Int32? { targetOwnerPID }
     func focusedElementIdentity() -> Int? { focusedIdentity }
 
     // MARK: Images

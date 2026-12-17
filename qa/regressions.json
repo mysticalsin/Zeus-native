@@ -11164,6 +11164,42 @@
         "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
         "function": "theCompareRunsAtFullResolutionSoASmallBlockOnAWideFrameIsSeen"
       }
+    },
+    {
+      "id": "REG-1543",
+      "failure": "The click-time recheck passed on a dead frame stream: ending a stream session kept its frame sequence and change history, so a recheck after a review found no dirty rectangle since the observed frame and skipped the pixel compare of the target patch.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "afterTheSessionEndsNoFrameIsServedAndNoChangeIsReported"
+      }
+    },
+    {
+      "id": "REG-1544",
+      "failure": "The frame store's wait for the next frame looked at the history and registered its waiter in two separate steps, so a frame delivered between them was lost and the wait slept to its deadline, adding that delay to settle and verification.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFramePublishedWhileTheWaiterIsBeingSetUpIsNotMissed"
+      }
+    },
+    {
+      "id": "REG-1545",
+      "failure": "The click-time recheck trusted the stream's dirty rectangles: a rectangle elsewhere on the screen excused skipping the pixel compare, so a click patch that changed without being reported was clicked anyway. The patch is always compared at click time and dirty rectangles only hint at settling.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aDirtyRectangleThatMissesThePatchDoesNotExcuseAChangedPatch"
+      }
     }
   ]
 }

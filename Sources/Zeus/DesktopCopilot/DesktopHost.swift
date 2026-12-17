@@ -39,24 +39,25 @@ protocol DesktopHost: AnyObject {
 
     /// True while a stream is running and delivering frames, so a caller can wait on change events.
     var frameStreamDeliversEvents: Bool { get }
-    /// True when no stream could be started (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
-    var frameStreamIsUnavailable: Bool { get }
-    /// Starts the stream if the lifecycle allows it (never while a review card is open), on the display under
-    /// the pointer, and waits for its first frame. `false` when no frame can be had.
+    /// Brings the stream up if something asked for it (a routed desktop run) and the lifecycle allows it (never
+    /// while a review card is open), on the display under the pointer, and waits for its first frame. `false`
+    /// when no stream can be had: the caller reads one frame through `captureDisplayFrame` instead. It never
+    /// starts a stream nothing asked for.
     func ensureFrameStream() async -> Bool
-    /// Starts, keeps or stops the stream: key-down, wake, session start, a run starting or ending, a review.
+    /// Starts, keeps or stops the stream: a routed run, a run starting or ending, a review.
     func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event)
+    /// Runs when the idle timeout stops the stream, so anything observed through it can be forgotten.
+    func setFrameStreamIdleStopHandler(_ handler: (@MainActor () -> Void)?)
     /// Where the stream is now. Frame changes after a mark are the ones that happened after it.
     func frameStreamMark() -> DesktopFrameMark
     /// The newest frame, or `nil` when there is none or it went unconfirmed longer than `maxAgeMs` (a stale
-    /// frame is refused, never acted on). One read; no pixels are copied until someone asks for the JPEG.
-    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame?
-    /// Dirty rectangles since `mark`, or `nil` when the stream has delivered nothing.
-    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges?
+    /// frame is never acted on). The pixel copy runs off the main actor.
+    func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame?
     /// The next frame change after `mark`, or `nil` at `deadlineMs` on the host clock. Metadata only.
     func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent?
-    /// The frontmost app's process, or `nil` when it is unknown or is Zeus itself.
-    func frontmostProcessID() -> Int32?
+    /// The process that owns the topmost window under `point` (Quartz space), Zeus's own windows excluded, as
+    /// they are not in a stream frame. `nil` when nothing else is there.
+    func targetOwnerProcessID(at point: DesktopPoint) -> Int32?
     /// A stable identity for the focused element, or `nil` when there is none or it belongs to Zeus.
     func focusedElementIdentity() -> Int?
 
@@ -108,7 +109,6 @@ final class SystemDesktopHost: DesktopHost {
     private static var isRunningUnderTests: Bool { DesktopFrameStream.isRunningUnderTests }
 
     var frameStreamDeliversEvents: Bool { !Self.isRunningUnderTests && DesktopFrameStream.shared.deliversEvents }
-    var frameStreamIsUnavailable: Bool { Self.isRunningUnderTests || DesktopFrameStream.shared.startFailed }
 
     func ensureFrameStream() async -> Bool {
         guard !Self.isRunningUnderTests else { return false }
@@ -120,20 +120,37 @@ final class SystemDesktopHost: DesktopHost {
         DesktopFrameStream.shared.note(event)
     }
 
+    func setFrameStreamIdleStopHandler(_ handler: (@MainActor () -> Void)?) {
+        DesktopFrameStream.shared.onIdleStop = handler
+    }
+
     func frameStreamMark() -> DesktopFrameMark { DesktopFrameStream.shared.currentMark }
 
-    func latestFrame(maxAgeMs: Double) -> DesktopStreamFrame? { DesktopFrameStream.shared.latestFrame(maxAgeMs: maxAgeMs) }
-
-    func frameChanges(since mark: DesktopFrameMark) -> DesktopFrameChanges? { DesktopFrameStream.shared.changes(since: mark) }
+    func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {
+        await DesktopFrameStream.shared.latestFrame(maxAgeMs: maxAgeMs)
+    }
 
     func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent? {
         await DesktopFrameStream.shared.nextEvent(after: mark, deadlineMs: deadlineMs)
     }
 
-    func frontmostProcessID() -> Int32? {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              pid != ProcessInfo.processInfo.processIdentifier else { return nil }
-        return pid
+    func targetOwnerProcessID(at point: DesktopPoint) -> Int32? {
+        // Front to back, as the window server lists them. Needs no Screen Recording permission: only owners and bounds.
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        let windows = list.compactMap { entry -> DesktopWindowInfo? in
+            guard let pid = entry[kCGWindowOwnerPID as String] as? Int32,
+                  let boundsDictionary = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary) else { return nil }
+            return DesktopWindowInfo(
+                ownerProcessID: pid,
+                bounds: DesktopRect(x: bounds.origin.x, y: bounds.origin.y, width: bounds.width, height: bounds.height),
+                layer: entry[kCGWindowLayer as String] as? Int ?? 0,
+                alpha: entry[kCGWindowAlpha as String] as? Double ?? 1
+            )
+        }
+        return DesktopWindowHitTest.topmostOwner(at: point, windows: windows, excludingProcessID: ProcessInfo.processInfo.processIdentifier)
     }
 
     func focusedElementIdentity() -> Int? {

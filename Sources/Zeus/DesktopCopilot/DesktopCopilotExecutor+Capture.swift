@@ -20,8 +20,6 @@ extension DesktopCopilotExecutor {
         let displayBounds: DesktopRect
         /// Where this frame sits in the stream. `.none` for a one-shot capture or a test frame.
         let mark: DesktopFrameMark
-        /// Who owned the screen when this was observed, for the click-time recheck.
-        let identity: DesktopTargetIdentity
         let jpeg: DesktopFrameJPEG
 
         var jpegData: Data { jpeg.data }
@@ -33,8 +31,7 @@ extension DesktopCopilotExecutor {
             height: Int,
             capturedAtMs: Double,
             displayBounds: DesktopRect,
-            mark: DesktopFrameMark = .none,
-            identity: DesktopTargetIdentity = DesktopTargetIdentity()
+            mark: DesktopFrameMark = .none
         ) {
             self.cgImage = cgImage
             self.width = width
@@ -42,18 +39,16 @@ extension DesktopCopilotExecutor {
             self.capturedAtMs = capturedAtMs
             self.displayBounds = displayBounds
             self.mark = mark
-            self.identity = identity
             self.jpeg = DesktopFrameJPEG(image: cgImage, encoded: jpegData, tally: nil)
         }
 
-        init(streamFrame: DesktopStreamFrame, identity: DesktopTargetIdentity, encodeTally: DesktopEncodeTally) {
+        init(streamFrame: DesktopStreamFrame, encodeTally: DesktopEncodeTally) {
             self.cgImage = streamFrame.image
             self.width = streamFrame.image.width
             self.height = streamFrame.image.height
             self.capturedAtMs = streamFrame.capturedAtMs
             self.displayBounds = streamFrame.displayBounds
             self.mark = streamFrame.mark
-            self.identity = identity
             self.jpeg = DesktopFrameJPEG(image: streamFrame.image, encoded: nil, tally: encodeTally)
         }
     }
@@ -62,7 +57,12 @@ extension DesktopCopilotExecutor {
 
     /// The newest frame. `actionPath` marks a read made inside a step (the post-review recheck, verification)
     /// as opposed to the observation a round starts from, so the bench can count the two apart.
-    func capturePrimaryFrame(allowCached: Bool = false, actionPath: Bool = false) async -> FrameSnapshot? {
+    ///
+    /// The stream is the first choice. When it is not running, was not asked for, or its newest frame went stale,
+    /// ONE capture through the host takes its place: a missing stream never leaves the agent blind and never
+    /// lets a stale frame be acted on. `useStream: false` goes straight to that capture (the caller already knows
+    /// the stream could not come back).
+    func capturePrimaryFrame(allowCached: Bool = false, actionPath: Bool = false, useStream: Bool = true) async -> FrameSnapshot? {
         if allowCached, let cached = takeFreshFrame() {
             VoiceLatency.shared.mark(.frameReady)
             return cached
@@ -77,19 +77,20 @@ extension DesktopCopilotExecutor {
         let reviewBefore = DesktopActionReviewController.shared.reviewCount
         let token = epoch
         guard !DesktopActionReviewController.shared.isReviewing else { return nil }
-        // An observation makes sure the stream runs on the display under the pointer. A read inside a step
-        // trusts the stream already running, and only starts it again if it is not (after a review).
-        if !actionPath || !host.frameStreamDeliversEvents { _ = await host.ensureFrameStream() }
+        // The previous action's screen is still moving: it settles before the next frame is read.
+        await finishPendingSettle(token: token)
+        guard token == epoch, !Task.isCancelled else { return nil }
         countFrameRead(actionPath: actionPath)
-        let frame: FrameSnapshot?
-        if let streamFrame = host.latestFrame(maxAgeMs: DesktopFrameFreshness.defaultMaxAgeMs) {
-            frame = FrameSnapshot(streamFrame: streamFrame, identity: currentTargetIdentity(), encodeTally: jpegEncodeTally)
-        } else if host.frameStreamIsUnavailable {
-            frame = await captureOneShotFrame()
-        } else {
-            // Stale or not delivered yet: refuse rather than act on a frame that may not match the screen.
-            frame = nil
+        var frame: FrameSnapshot?
+        if useStream {
+            // An observation makes sure the stream runs on the display under the pointer. A read inside a step
+            // trusts a stream that is delivering, and only asks for it again if it is not (after a review).
+            let streamReady = actionPath && host.frameStreamDeliversEvents ? true : await host.ensureFrameStream()
+            if streamReady, let streamFrame = await host.latestFrame(maxAgeMs: DesktopFrameFreshness.defaultMaxAgeMs) {
+                frame = FrameSnapshot(streamFrame: streamFrame, encodeTally: jpegEncodeTally)
+            }
         }
+        if frame == nil { frame = await captureOneShotFrame() }
         guard let frame,
               token == epoch,
               reviewBefore == DesktopActionReviewController.shared.reviewCount,
@@ -105,14 +106,22 @@ extension DesktopCopilotExecutor {
         if actionPath { counters.actionPathFrameReads += 1 }
     }
 
-    func currentTargetIdentity() -> DesktopTargetIdentity {
-        DesktopTargetIdentity(
-            frontmostProcessID: host.frontmostProcessID(),
+    /// Who owns the target right now: the app under the point the step aims at (Zeus's own windows do not count,
+    /// they are not in a frame) and the focused element. A step with no point aims at the pointer.
+    func targetIdentity(for step: DesktopActionStep, bounds: DesktopRect) -> DesktopTargetIdentity {
+        let point: DesktopPoint
+        if step.action.isClick || step.action == .move || step.action == .scroll, let nx = step.x, let ny = step.y {
+            point = DesktopCoordinateSpace.screenPoint(normalizedX: nx, normalizedY: ny, in: bounds)
+        } else {
+            point = host.pointerLocation()
+        }
+        return DesktopTargetIdentity(
+            targetOwnerProcessID: host.targetOwnerProcessID(at: point),
             focusedElementIdentity: host.focusedElementIdentity()
         )
     }
 
-    /// The fallback when no stream can be started: one display capture as JPEG, decoded back to an image.
+    /// The fallback when the stream cannot serve a frame: one display capture as JPEG, decoded back to an image.
     private func captureOneShotFrame() async -> FrameSnapshot? {
         let capture = await host.captureDisplayFrame()
         counters.jpegEncodes += capture?.jpegEncodes ?? 0
@@ -128,8 +137,7 @@ extension DesktopCopilotExecutor {
             width: cgImage.width,
             height: cgImage.height,
             capturedAtMs: host.nowMs(),
-            displayBounds: capture.displayBounds,
-            identity: currentTargetIdentity()
+            displayBounds: capture.displayBounds
         )
     }
 

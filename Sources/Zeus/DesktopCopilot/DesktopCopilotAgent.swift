@@ -259,6 +259,10 @@ final class DesktopCopilotAgent {
                 return reply
             }
 
+            // The agent routes a desktop run that will look at the screen: the only thing that asks for the frame
+            // stream. A local command or a conversation-only reply never gets here, and a key press never starts it.
+            self.executor.noteFrameStream(.sessionStart)
+
             let reply: String
             switch settings.connection {
             case .geminiLive:
