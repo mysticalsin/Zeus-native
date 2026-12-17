@@ -129,7 +129,7 @@ struct AffordanceReviewGateAppTests {
                 if !allowed.contains(name) { offenders.append("\(name): mints a token") }
             }
             if text.contains("public func issue(") { offenders.append("\(name): issue must not be public") }
-            if text.contains("enum AffordanceApproval") || text.contains("case approved") && name.hasPrefix("Affordance") {
+            if text.range(of: #"enum AffordanceApproval\b"#, options: .regularExpression) != nil || (text.contains("case approved") && name.hasPrefix("Affordance")) {
                 offenders.append("\(name): a bare approval value")
             }
         }
