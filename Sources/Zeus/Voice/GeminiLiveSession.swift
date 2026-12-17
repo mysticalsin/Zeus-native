@@ -73,7 +73,7 @@ final class GeminiLiveSession: @unchecked Sendable {
             silenceDurationMs: silenceDurationMs,
             slidingWindowCompression: slidingWindowCompression
         )
-        sendText(setup)
+        sendText(setup, kind: .text)
         receiveLoop(for: task, generation: gen)
         return true
     }
@@ -81,33 +81,30 @@ final class GeminiLiveSession: @unchecked Sendable {
     func sendAudio(samples16k: [Float]) {
         guard !samples16k.isEmpty else { return }
         let pcm = PCM16.encode(samples16k)
-        LiveTransportMeter.shared.addAudio(pcm.count)
-        sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm))
+        sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm), kind: .audio)
     }
 
     func sendImageFrame(jpeg: Data) {
         guard !jpeg.isEmpty else { return }
-        LiveTransportMeter.shared.addFrame(jpeg.count)
-        sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg))
+        sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg), kind: .frame)
     }
 
     func sendTextTurn(_ text: String, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        LiveTransportMeter.shared.addText(clean.utf8.count)
-        sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn))
+        sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn), kind: .text)
     }
 
     func sendTextWithImage(_ text: String, jpeg: Data, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        LiveTransportMeter.shared.addText(clean.utf8.count)
-        LiveTransportMeter.shared.addFrame(jpeg.count)
-        sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn))
+        sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn), kind: .frame)
     }
 
     func sendToolResponse(id: String, name: String, output: String, inlineJPEG: Data? = nil, silent: Bool = false) {
-        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: inlineJPEG, silent: silent))
+        // A tool response that carries a fresh screenshot is a screen upload, and the badge has to say so.
+        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: inlineJPEG, silent: silent),
+                 kind: (inlineJPEG?.isEmpty ?? true) ? .text : .frame)
     }
 
     func disconnect() {
@@ -130,12 +127,14 @@ final class GeminiLiveSession: @unchecked Sendable {
         lock.withLock { !closed && self.generation == gen && self.socket === task }
     }
 
-    private func sendText(_ text: String) {
+    /// The one place a message leaves for the network, so the one place the privacy badge's byte counter is fed.
+    private func sendText(_ text: String, kind: LiveTransportMeter.Kind) {
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
             return (socket, generation)
         }
         guard let (activeSocket, gen) = state else { return }
+        LiveTransportMeter.shared.add(kind, bytes: text.utf8.count)
         activeSocket.send(.string(text)) { [weak self] error in
             guard let self, let error, self.isCurrent(activeSocket, generation: gen) else { return }
             self.emitError("Live stream send failed: \(error.localizedDescription)")
@@ -237,6 +236,9 @@ final class GeminiLiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
+    @ObservationIgnored private var streamsScreenFrames = true
+
     /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
     @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
     @ObservationIgnored var onLiveTurnComplete: (@MainActor () -> Void)?
@@ -259,7 +261,8 @@ final class GeminiLiveController {
         voice: String? = nil,
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
-        agentOwned: Bool = false
+        agentOwned: Bool = false,
+        streamsScreen: Bool = true
     ) -> Result<String, ZeusMessageError> {
         guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
             stop(releaseLease: true)
@@ -277,6 +280,7 @@ final class GeminiLiveController {
         let claim = LiveVoiceBackendGate.shared.claim(.gemini)
         leaseToken = claim.token
         stop(releaseLease: false)
+        streamsScreenFrames = streamsScreen
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -488,6 +492,8 @@ final class GeminiLiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
+        // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
+        guard streamsScreenFrames else { return }
         let env = ProcessInfo.processInfo.environment
         let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }

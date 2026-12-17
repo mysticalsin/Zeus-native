@@ -22,6 +22,30 @@ public enum LiveShortcut {
         LiveShortcutChoice(keyCode: 16, title: "Control-Option-Y"),
     ]
 
+    /// Control-Option-Space is also the system's "select next source in Input menu" key, and VoiceOver's own key pair
+    /// is Control-Option. Both are reasons not to register Live on it.
+    public static let inputSourceShortcut = Shortcut(keyCode: 49, modifiers: [.control, .option])
+
+    /// The shortcut Live registers, or nil when it must stay off the keyboard: VoiceOver owns every Control-Option key
+    /// while it runs. Control-Option-Space is skipped while the system input-source key is on.
+    public static func choice(taken: [Shortcut], voiceOverOn: Bool, inputSourceKeyOn: Bool) -> LiveShortcutChoice? {
+        guard !voiceOverOn else { return nil }
+        let blocked = inputSourceKeyOn ? taken + [inputSourceShortcut] : taken
+        let controlOption: ShortcutModifiers = [.control, .option]
+        return candidates.first { candidate in
+            !blocked.contains { $0.keyCode == candidate.keyCode && $0.modifiers == controlOption }
+        }
+    }
+
+    /// Whether the system "Select next source in Input menu" shortcut (Control-Option-Space) is on, read from the
+    /// `AppleSymbolicHotKeys` preference (entry 61). Absent counts as on: that is the macOS default.
+    public static func inputSourceKeyIsOn(symbolicHotKeys: [String: Any]?) -> Bool {
+        guard let entry = symbolicHotKeys?["61"] as? [String: Any] else { return true }
+        if let enabled = entry["enabled"] as? Bool { return enabled }
+        if let enabled = entry["enabled"] as? Int { return enabled != 0 }
+        return true
+    }
+
     /// The first candidate no other shortcut holds.
     public static func pick(taken: [Shortcut]) -> LiveShortcutChoice {
         let controlOption: ShortcutModifiers = [.control, .option]
@@ -29,6 +53,44 @@ public enum LiveShortcut {
             return candidate
         }
         return candidates[candidates.count - 1]
+    }
+}
+
+/// How the last desktop run of a Live tool call ended. The agent reports this typed value; nothing reads a status
+/// sentence to learn it.
+public enum LiveRunOutcome: Equatable, Sendable {
+    /// The steps ran (or only marked the screen) and nothing refused them.
+    case succeeded
+    /// The post-action guard saw no visible change and refused to count the step as done.
+    case guardRefused
+    /// The run threw: a refused action, a missing permission, a bad argument.
+    case failed
+    /// The run was cancelled or stopped.
+    case stopped
+    /// The person touched the mouse or keyboard; the takeover path owns this one.
+    case tookControl
+}
+
+/// A list of observers added and removed by token, so one owner cannot overwrite or restore another's callback.
+public struct LiveObserverList<Value> {
+    private var entries: [(token: Int, call: (Value) -> Void)] = []
+    private var nextToken = 0
+
+    public init() {}
+
+    public var isEmpty: Bool { entries.isEmpty }
+    public var count: Int { entries.count }
+
+    public mutating func add(_ call: @escaping (Value) -> Void) -> Int {
+        nextToken += 1
+        entries.append((nextToken, call))
+        return nextToken
+    }
+
+    public mutating func remove(_ token: Int) { entries.removeAll { $0.token == token } }
+
+    public func notify(_ value: Value) {
+        for entry in entries { entry.call(value) }
     }
 }
 
@@ -91,5 +153,13 @@ public struct LiveStepChip: Equatable, Sendable {
     public var text: String {
         if let total { return "\(index) of \(total) \(title)" }
         return "Step \(index) \(title)"
+    }
+}
+
+/// Which surface carries a running session. The strip, its badge and its Stop button must always be on screen while the
+/// microphone is open: the notch carries them while it is closed, and a small floating strip carries them otherwise.
+public enum LiveSurfacePolicy {
+    public static func needsFallbackStrip(stripVisible: Bool, notchAttached: Bool, notchClosed: Bool) -> Bool {
+        stripVisible && !(notchAttached && notchClosed)
     }
 }

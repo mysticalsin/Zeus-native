@@ -33,7 +33,7 @@ struct GSZeusLiveCard: View {
 
     var body: some View {
         GSCard("Zeus Live") {
-            GSRow(symbol: "keyboard", title: "Start or stop", text: "Press \(LiveSessionHub.shared.shortcutTitle). Escape twice, the Stop button, or saying \"stop listening\" also ends it.") {
+            GSRow(symbol: "keyboard", title: "Start or stop", text: "\(LiveSessionHub.shared.shortcutSummary) Escape twice, the Stop button, or saying \"stop listening\" also ends it.") {
                 EmptyView()
             }
             GSDivider()
@@ -72,14 +72,21 @@ struct GSZeusLiveCard: View {
                 }
             }
             GSDivider()
-            GSRow(symbol: "checkmark.shield", title: "Review", text: "Sensitive actions always ask first. Everything asks before each step. There is no never.") {
-                GSPopup(selection: Binding(get: { values.reviewMode.title }, set: { title in
-                    if let mode = LiveReviewMode.allCases.first(where: { $0.title == title }) { values.reviewMode = mode; save() }
-                }), options: LiveReviewMode.allCases.map(\.title), label: "Review")
+            // Nothing reads the review mode or speculation yet, so neither is offered as if it did something.
+            GSRow(symbol: "checkmark.shield", title: "Review", text: "Sensitive actions always ask first. Asking before every step is coming soon. There is no never.") {
+                GSPopup(selection: .constant(LiveReviewMode.sensitive.title), options: [LiveReviewMode.sensitive.title], label: "Review")
+                    .disabled(true)
             }
             GSDivider()
-            GSToggleRow(symbol: "bolt", title: "Speculation", text: "Prepare the likely next step while you are still talking. Off waits for you to finish.",
-                        isOn: binding(\.speculation))
+            GSToggleRow(symbol: "bolt", title: "Speculation", text: "Coming soon. Zeus will prepare the likely next step while you are still talking; for now it waits for you to finish.",
+                        isOn: .constant(false))
+                .disabled(true)
+            GSDivider()
+            GSToggleRow(symbol: "waveform.badge.mic", title: "Wake phrase starts Live", text: "Off by default. On: the wake phrase opens a continuous Live session with what you said, instead of one voice turn. Needs Desktop Copilot on.",
+                        isOn: binding(\.wakeStartsLive))
+            GSDivider()
+            GSToggleRow(symbol: "cursorarrow.click", title: "Notch wing click starts Live", text: "Off by default. On: a click on a wing of the closed notch starts Live instead of opening the notch.",
+                        isOn: binding(\.notchClickStartsLive))
             GSDivider()
             GSToggleRow(symbol: "dot.radiowaves.left.and.right", title: "Live stream", text: "Stream your voice and screen to the live model. Off keeps Live to typed text only.",
                         isOn: binding(\.liveStream))

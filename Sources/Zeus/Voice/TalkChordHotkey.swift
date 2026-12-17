@@ -6,12 +6,13 @@ import ZeusCore
 /// A Carbon choice always beats the chord, so there is exactly one owner and it is decided ahead of time.
 @MainActor
 enum TalkChordRouting {
-    /// Chat, the agent picker and Quick to-do: the Carbon shortcuts a person can put on Control-Option-Space.
+    /// Chat, the agent picker, Quick to-do and Zeus Live: the Carbon shortcuts a person can put on Control-Option-Space.
     static func holders() -> [(name: String, shortcut: Shortcut?)] {
         let extras = ExtraPreferences.shared
         return [("Chat", ChatHotkeyMonitor.shared.hotkey.shortcut),
                 ("Agent picker", extras.openNotch.tilingShortcut),
-                ("Quick to-do", extras.quickTodo.tilingShortcut)]
+                ("Quick to-do", extras.quickTodo.tilingShortcut),
+                (LiveSessionHub.holderName, LiveSessionHub.shared.registeredShortcutValue)]
     }
 
     /// The chord for the talk key as heard, or nil with the name of the holder that keeps Control-Option-Space.

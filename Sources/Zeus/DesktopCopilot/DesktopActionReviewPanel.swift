@@ -232,6 +232,9 @@ final class DesktopActionReviewController {
 
     var panelForTesting: NSPanel? { panel }
 
+    /// Where the review card is on screen right now (AppKit points), for surfaces that must not cover it.
+    var cardFrame: CGRect? { panel?.frame }
+
     isolated deinit {
         hotKeys.unregister()
         stopObservingPaint()
@@ -302,7 +305,8 @@ final class DesktopActionReviewController {
     }
 
     /// The Allow once button. The click's own event tag is checked, so a click Zeus posted cannot approve.
-    func approveFromButton() {
+    @discardableResult
+    func approveFromButton() -> Bool {
         resolve(allowed: true, eventUserData: currentEventUserData())
     }
 

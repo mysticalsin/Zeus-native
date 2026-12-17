@@ -34,7 +34,7 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 GROUPS = {
     "desktop-copilot": (
-        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift"),
@@ -286,7 +286,7 @@ GROUPS = {
         tests("CompanionPointingTests", "CompanionMotionTests", "PostTaskStatusClearTests", "MicIndicatorTests"),
     ),
     "zeus-live": (
-        core("Shortcut.swift", "Live/LiveSessionState.swift", "Live/LiveSessionSupport.swift", "Live/LiveCursorMotion.swift",
+        core("Shortcut.swift", "DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift", "Sound/SoundCatalog.swift", "Sound/DictationCue.swift", "Dictation/DictationFlow.swift", "Live/LiveSessionState.swift", "Live/LiveSessionSupport.swift", "Live/LiveCursorMotion.swift",
              "Live/LivePrivacyBadge.swift", "Live/AnswerCardStyle.swift", "Live/LiveEarcons.swift", "Live/LiveSettings.swift"),
         tests("LiveSessionStateTests", "LiveSupportTests", "LiveCursorMotionTests", "LivePrivacyBadgeTests",
               "AnswerCardStyleTests"),
@@ -355,7 +355,7 @@ GROUPS = {
     # Command-hold Murmur cue: keep the Classic stereo image, trim the pad, and drop DC bias.
     "murmur-listen": (
         core("DictationBehavior.swift", "Dictation/DictationFlow.swift", "Dictation/MurmurHoldCue.swift",
-             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Sound/SoundCatalog.swift",
+             "Dictation/MurmurHoldPolish.swift", "Sound/DictationCue.swift", "Dictation/DictationFlow.swift", "Sound/SoundCatalog.swift",
              "Voice/TalkHold.swift"),
         tests("MurmurHoldPolishTests", "TalkHoldTests"),
         ["Sources/Zeus/Sounds/StartClassic.m4a", "Sources/Zeus/Sounds/StopClassic.m4a"],
@@ -591,7 +591,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline", "assistant-guidance") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline", "assistant-guidance", "zeus-live") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'

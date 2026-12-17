@@ -86,7 +86,8 @@ final class NotchController {
     }
 
     /// A click on a wing of the closed notch: starts Zeus Live. Nil leaves the click to the other handlers.
-    var onLiveWingClick: (@MainActor () -> Void)?
+    /// Returns whether it took the click (false while the setting is off, so the click opens the notch as before).
+    var onLiveWingClick: (@MainActor () -> Bool)?
 
     private var hoverMonitor: Any?
     private var localHoverMonitor: Any?
@@ -1326,8 +1327,7 @@ final class NotchController {
         let body = NotchFootprintRules.bodyRect(footprint, screenFrame: anchor, topOffset: topOffset, wings: wings)
         let point = NSEvent.mouseLocation
         guard body.contains(point), abs(point.x - anchor.midX) > footprint.wingBase / 2 else { return false }
-        onLiveWingClick()
-        return true
+        return onLiveWingClick()
     }
 
     private func notificationLineRect(_ screen: NSScreen) -> CGRect {

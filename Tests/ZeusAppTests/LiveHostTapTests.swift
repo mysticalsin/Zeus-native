@@ -294,7 +294,7 @@ extension DesktopCopilotAppTests {
             #expect(second.wrappedHost === desk, "the one above now wraps what the removed one wrapped")
             try second.post(.scroll(dy: 10))
             #expect(desk.postedEvents.count == 1, "input still reaches the machine through the rest of the chain")
-            executor.removeHostDecorator(second, restoring: secondWrapped)
+            executor.removeHostDecorator(second, restoring: desk)
             #expect(executor.host === desk)
         }
 

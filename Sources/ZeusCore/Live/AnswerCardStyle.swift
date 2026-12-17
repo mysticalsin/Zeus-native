@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // The Zeus Live answer card, as pure data and rules (docs/zeus-plan/ZEUS-LIVE-DESIGN.md section 4):
@@ -139,6 +140,17 @@ public struct AnswerCardStyle: Equatable, Codable, Sendable {
 
     /// Shown on the card when the guard fires. The person's colours stay exactly as they chose them.
     public var lowContrastHint: String? { isLowContrast ? "Low contrast" : nil }
+
+    /// The colour for the card's own chrome (hint, buttons), which is not the person's text: white or black,
+    /// whichever reads better against the card as it is seen (the worse of over white and over black). With the guard
+    /// on, it never takes the low-contrast text colour.
+    public var chromeColor: LiveColor {
+        let alpha = clamped.backgroundOpacity
+        let overWhite = backgroundColor.composited(alpha: alpha, over: .white)
+        let overBlack = backgroundColor.composited(alpha: alpha, over: .black)
+        func worst(_ color: LiveColor) -> Double { min(LiveColor.contrast(color, overWhite), LiveColor.contrast(color, overBlack)) }
+        return worst(.white) >= worst(.black) ? .white : .black
+    }
 }
 
 public enum AnswerCardTiming {
@@ -236,6 +248,16 @@ public enum AnswerCardPlacement {
         let minY = screen.minY + edgeInset
         let maxY = max(screen.maxY - size.height - edgeInset, minY)
         return CGPoint(x: min(max(origin.x, minX), maxX), y: min(max(origin.y, minY), maxY))
+    }
+
+    /// Where a card goes: the place the person left it, unless that place sits on something the card must not cover
+    /// (the review card), in which case the automatic placement decides.
+    public static func placed(remembered: CGPoint?, size: CGSize, target: CGRect?, avoid: [CGRect], screen: CGRect) -> CGRect {
+        if let remembered {
+            let frame = CGRect(origin: clamped(origin: remembered, size: size, screen: screen), size: size)
+            if !avoid.contains(where: { $0.intersects(frame) }) { return frame }
+        }
+        return Self.frame(size: size, target: target, avoid: avoid, screen: screen)
     }
 
     public static func frame(size: CGSize, target: CGRect?, avoid: [CGRect], screen: CGRect) -> CGRect {

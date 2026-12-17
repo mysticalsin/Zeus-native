@@ -4,13 +4,13 @@ import ZeusCore
 
 /// A `DesktopHost` that sits between the executor and the real host. It turns every posted event and every
 /// Accessibility press into a cursor cue, so the Zeus cursor follows today's executor with no change to it, and it
-/// carries the kill flag: once `kill()` is called nothing more is posted or pressed, whatever the run does next.
+/// carries the kill flag: once `kill()` is called nothing more is posted or pressed, and a post throws `cancelled`.
 ///
 /// In Watch the cursor makes the action wait (glide plus a 150 ms dwell) on the async calls: `accessibilityPress`
 /// and `sleep`. `post` is synchronous on the executor's path, so a posted event shows its cue and goes out at once.
 @MainActor
-final class LiveHostTap: DesktopHost {
-    private let inner: any DesktopHost
+final class LiveHostTap: DesktopHostDecorating {
+    private var inner: any DesktopHost
     private let cursor: any LiveCursorSink
     private let speed: @MainActor () -> LiveCursorSpeed
     private let reduceMotion: @MainActor () -> Bool
@@ -29,6 +29,11 @@ final class LiveHostTap: DesktopHost {
         self.caretRect = caretRect
     }
 
+    var wrappedHost: any DesktopHost {
+        get { inner }
+        set { inner = newValue }
+    }
+
     /// Nothing is posted after this. The edge rim goes dark with it.
     func kill() {
         isKilled = true
@@ -45,7 +50,8 @@ final class LiveHostTap: DesktopHost {
     // MARK: Input
 
     func post(_ event: DesktopInputEvent) throws {
-        guard !isKilled else { return }
+        // A killed tap refuses loudly. Dropping the event silently would let the executor go on believing it posted.
+        guard !isKilled else { throw DesktopExecutorError.cancelled }
         switch event {
         case .mouseMove(let point):
             _ = cursor.perform(.glide(to: appKit(point)), speed: speed(), reduceMotion: reduceMotion())

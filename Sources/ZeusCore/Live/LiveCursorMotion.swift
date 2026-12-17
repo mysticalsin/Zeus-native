@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // The Zeus cursor's motion, as pure math (docs/zeus-plan/ZEUS-LIVE-DESIGN.md section 3).

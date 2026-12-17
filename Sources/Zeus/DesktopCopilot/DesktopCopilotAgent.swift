@@ -47,6 +47,19 @@ final class DesktopCopilotAgent {
     @ObservationIgnored var brainProviderOverride: (() -> BrainProvider?)?
     /// Optional status observer (used by floating Copilot bar).
     @ObservationIgnored var onStatusChange: ((String) -> Void)?
+    /// Extra status observers added by token, so Zeus Live can listen without taking `onStatusChange` from the
+    /// bar or the chat (each of which assigns it) and without restoring a stale one when it leaves.
+    @ObservationIgnored private var statusObservers = LiveObserverList<String>()
+    /// Told how each Live tool call's desktop run ended, as a typed outcome.
+    @ObservationIgnored private var runOutcomeObservers = LiveObserverList<LiveRunOutcome>()
+
+    var statusObserverCount: Int { statusObservers.count }
+    var runOutcomeObserverCount: Int { runOutcomeObservers.count }
+
+    func addStatusObserver(_ observer: @escaping (String) -> Void) -> Int { statusObservers.add(observer) }
+    func removeStatusObserver(_ token: Int) { statusObservers.remove(token) }
+    func addRunOutcomeObserver(_ observer: @escaping (LiveRunOutcome) -> Void) -> Int { runOutcomeObservers.add(observer) }
+    func removeRunOutcomeObserver(_ token: Int) { runOutcomeObservers.remove(token) }
 
     @ObservationIgnored private var runGeneration: UInt64 = 0
     @ObservationIgnored private var activeTask: Task<String, Never>?
@@ -351,10 +364,12 @@ final class DesktopCopilotAgent {
             let onlyMarks = steps.allSatisfy { $0.action.isOverlayMark }
             let message = result.feedback.isEmpty ? "Done." : result.feedback
             updateStatus(onlyMarks ? "Marked on screen." : message)
+            runOutcomeObservers.notify(result.unverified ? .guardRefused : .succeeded)
             return LiveToolResult(output: message, freshJPEG: fresh?.jpegData, silent: false)
         } catch {
             let msg = error.localizedDescription
             updateStatus(msg)
+            runOutcomeObservers.notify(LiveRunOutcome(error: error))
             return LiveToolResult(output: msg, freshJPEG: nil, silent: false)
         }
     }
@@ -1366,6 +1381,7 @@ final class DesktopCopilotAgent {
     private func updateStatus(_ text: String) {
         statusText = text
         onStatusChange?(text)
+        statusObservers.notify(text)
     }
 
     private func recordHistory(user: String, assistant: String) {
@@ -1435,6 +1451,17 @@ final class DesktopCopilotAgent {
         case .click, .doubleClick, .rightClick: "Clicked."
         case .move: "Moved pointer."
         case .wait: "Waited."
+        }
+    }
+}
+
+extension LiveRunOutcome {
+    /// What a thrown executor error means for a Live session. Only the typed error decides, never its message.
+    init(error: any Error) {
+        switch error as? DesktopExecutorError {
+        case .cancelled: self = .stopped
+        case .tookControl: self = .tookControl
+        default: self = .failed
         }
     }
 }

@@ -101,7 +101,7 @@ final class OpenAILiveSession: @unchecked Sendable {
             reasoningEffort: reasoningEffort,
             silenceDurationMs: silenceDurationMs
         )
-        sendText(update)
+        sendText(update, kind: .text)
         receiveLoop(for: task, generation: gen)
         return true
     }
@@ -118,44 +118,43 @@ final class OpenAILiveSession: @unchecked Sendable {
                 return self.resampler.encodePCM16From16k(samples16k)
             }
             guard !pcm24k.isEmpty else { return }
-            LiveTransportMeter.shared.addAudio(pcm24k.count)
-            self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), expectedGeneration: gen)
+            self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), kind: .audio, expectedGeneration: gen)
         }
     }
 
     func sendTextTurn(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        LiveTransportMeter.shared.addText(clean.utf8.count)
         for payload in OpenAILiveProtocol.clientTextTurnEvents(clean) {
-            sendText(payload)
+            sendText(payload, kind: .text)
         }
     }
 
     func sendImageFrame(jpeg: Data, label: String? = nil, itemID: String? = nil) {
         guard !jpeg.isEmpty else { return }
-        LiveTransportMeter.shared.addFrame(jpeg.count)
-        sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID))
+        sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID), kind: .frame)
     }
 
     func deleteItem(itemID: String) {
         guard !itemID.isEmpty else { return }
-        sendText(OpenAILiveProtocol.deleteItemJSON(itemID: itemID))
+        sendText(OpenAILiveProtocol.deleteItemJSON(itemID: itemID), kind: .text)
     }
 
     func cancelResponse() {
-        sendText(OpenAILiveProtocol.cancelResponseJSON())
+        sendText(OpenAILiveProtocol.cancelResponseJSON(), kind: .text)
     }
 
     func sendToolOutput(callID: String, output: String) {
         for payload in OpenAILiveProtocol.toolOutputEvents(callID: callID, output: output) {
-            sendText(payload)
+            sendText(payload, kind: .text)
         }
     }
 
     func sendToolOutputWithImage(callID: String, output: String, jpeg: Data?, label: String? = nil, itemID: String? = nil) {
+        // A tool output that carries a fresh screenshot is a screen upload, and the badge has to say so.
+        let kind: LiveTransportMeter.Kind = (jpeg?.isEmpty ?? true) ? .text : .frame
         for payload in OpenAILiveProtocol.toolOutputWithImageEvents(callID: callID, output: output, jpeg: jpeg, label: label, itemID: itemID) {
-            sendText(payload)
+            sendText(payload, kind: kind)
         }
     }
 
@@ -180,13 +179,15 @@ final class OpenAILiveSession: @unchecked Sendable {
         lock.withLock { !closed && self.generation == gen && self.socket === task }
     }
 
-    private func sendText(_ text: String, expectedGeneration: UInt64? = nil) {
+    /// The one place a message leaves for the network, so the one place the privacy badge's byte counter is fed.
+    private func sendText(_ text: String, kind: LiveTransportMeter.Kind, expectedGeneration: UInt64? = nil) {
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
             if let expectedGeneration, generation != expectedGeneration { return nil }
             return (socket, generation)
         }
         guard let (activeSocket, gen) = state else { return }
+        LiveTransportMeter.shared.add(kind, bytes: text.utf8.count)
         activeSocket.send(.string(text)) { [weak self] error in
             guard let self, let error, self.isCurrent(activeSocket, generation: gen) else { return }
             self.emitEvent(.error("OpenAI Live send failed: \(error.localizedDescription)"), generation: gen)
@@ -293,6 +294,9 @@ final class OpenAILiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
+    @ObservationIgnored private var streamsScreenFrames = true
+
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
     @ObservationIgnored private(set) var activeDesktopProfile: DesktopLiveSessionProfile?
@@ -312,7 +316,8 @@ final class OpenAILiveController {
         outputMode: OpenAILiveProtocol.OutputMode? = nil,
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
-        agentOwned: Bool = false
+        agentOwned: Bool = false,
+        streamsScreen: Bool = true
     ) -> Result<String, ZeusMessageError> {
         guard let resolvedKey = OpenAILiveKey.resolved() else {
             stop(releaseLease: true)
@@ -331,6 +336,7 @@ final class OpenAILiveController {
         let claim = LiveVoiceBackendGate.shared.claim(.openAI)
         leaseToken = claim.token
         stop(releaseLease: false)
+        streamsScreenFrames = streamsScreen
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -499,6 +505,8 @@ final class OpenAILiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
+        // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
+        guard streamsScreenFrames else { return }
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
         let frameInterval = activeDesktopProfile?.openAIFrameInterval ?? DesktopLiveSessionProfile.openAIIdleFrameInterval

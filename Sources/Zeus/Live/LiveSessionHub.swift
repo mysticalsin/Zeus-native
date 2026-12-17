@@ -3,78 +3,6 @@ import Carbon.HIToolbox
 import Foundation
 import ZeusCore
 
-/// The real session: Gemini or OpenAI Live behind `LiveTransport`.
-@MainActor
-final class LiveVoiceTransport: LiveTransport {
-    var onInputTranscript: (@MainActor (String, Bool) -> Void)?
-    var onTurnComplete: (@MainActor () -> Void)?
-    var onClosed: (@MainActor () -> Void)?
-    var onReplyText: (@MainActor (String) -> Void)?
-    private var usesOpenAI = false
-
-    private var isLiveNow: Bool {
-        usesOpenAI ? OpenAILiveController.shared.state == .live : GeminiLiveController.shared.state == .live
-    }
-    private var hasFailed: Bool {
-        usesOpenAI ? OpenAILiveController.shared.state == .error : GeminiLiveController.shared.state == .error
-    }
-
-    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: Bool) async -> Bool {
-        // The same backend choice the Copilot bar makes.
-        switch DesktopCopilotSettings.shared.connection {
-        case .openAILive: usesOpenAI = true
-        case .geminiLive: usesOpenAI = false
-        default: usesOpenAI = GeminiTTSVoice.apiKey() == nil && OpenAILiveKey.isSaved
-        }
-        let gemini = GeminiLiveController.shared
-        let openAI = OpenAILiveController.shared
-        gemini.onLiveInputTranscript = { [weak self] text, isFinal in self?.onInputTranscript?(text, isFinal) }
-        gemini.onLiveTurnComplete = { [weak self] in self?.turnEnded(reply: GeminiLiveController.shared.lastOutputTranscript) }
-        openAI.onLiveInputTranscript = { [weak self] text, isFinal in self?.onInputTranscript?(text, isFinal) }
-        openAI.onLiveTurnComplete = { [weak self] in self?.turnEnded(reply: OpenAILiveController.shared.lastOutputTranscript) }
-
-        let result: Result<String, ZeusMessageError>
-        if usesOpenAI {
-            result = openAI.start(withMicrophone: withMicrophone)
-        } else {
-            result = gemini.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: withMicrophone)
-        }
-        guard case .success = result else { return false }
-        // Connecting takes a moment: wait for the session to report live, but never longer than 12 s.
-        for _ in 0..<120 {
-            if isLiveNow { return true }
-            if hasFailed { return false }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return false
-    }
-
-    private func turnEnded(reply: String) {
-        let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { onReplyText?(text) }
-        onTurnComplete?()
-    }
-
-    func close() {
-        GeminiLiveController.shared.onLiveInputTranscript = nil
-        GeminiLiveController.shared.onLiveTurnComplete = nil
-        OpenAILiveController.shared.onLiveInputTranscript = nil
-        OpenAILiveController.shared.onLiveTurnComplete = nil
-        GeminiLiveController.shared.stop()
-        OpenAILiveController.shared.stop()
-    }
-
-    func sendText(_ text: String) {
-        _ = usesOpenAI ? OpenAILiveController.shared.sendText(text) : GeminiLiveController.shared.sendText(text)
-    }
-
-    /// Both live backends run server-side voice detection, so a turn already ends where the person stops talking.
-    /// Key-up has no earlier cut to send them: it moves the strip to "Thinking" at once, which is what it can honestly do.
-    func commitAudio() {}
-
-    func reading() -> LiveTransportReading { LiveTransportMeter.shared.reading() }
-}
-
 /// The desktop run as the controller sees it.
 @MainActor
 final class LiveDesktopRunControl: LiveRunControl {
@@ -93,7 +21,7 @@ final class LiveDesktopRunControl: LiveRunControl {
     func releaseHeldButtons() {}
     func resumeRun(recheckRevision: Bool) { tap?.revive() }
     /// The Allow once button resolves the review. Its own event tag check stays in the review controller.
-    func performApprovedStep() { DesktopActionReviewController.shared.approveFromButton() }
+    func performApprovedStep() -> Bool { DesktopActionReviewController.shared.approveFromButton() }
     func cancelConfirmation() { DesktopActionReviewController.shared.cancelActive() }
     /// No inverse exists on today's engine (undo is offered only when one does: a later lane).
     func undoLast() {}
@@ -122,22 +50,46 @@ final class LiveSessionHub {
     private(set) lazy var controller: LiveSessionController = makeController()
     private var tap: LiveHostTap?
     private var originalHost: (any DesktopHost)?
-    private var previousStatusObserver: ((String) -> Void)?
+    private var statusObserverToken: Int?
+    private var runOutcomeObserverToken: Int?
     private var escapeMonitors: [Any] = []
     private var reviewObservation: Task<Void, Never>?
     private let cursorDriverProvider: @MainActor () -> LiveCursorDriver?
+    private weak var notch: NotchController?
+    private let injectedFallback: (any LiveFallbackSurface)?
+    private lazy var realFallbackStrip = LiveFallbackStrip(model: controller.strip, actions: stripActions(requestKeyboard: {}))
+    private var fallbackStrip: any LiveFallbackSurface { injectedFallback ?? realFallbackStrip }
+    private var surfaceWatcher: Task<Void, Never>?
+    /// The shortcut the last `hotkeys()` call registered (nil while VoiceOver runs or every candidate is taken).
+    private(set) var registeredShortcut: LiveShortcutChoice?
 
-    var settings: LiveSettingsValues { LiveSettingsStore.load(from: .standard) }
+    /// `registeredShortcut` as the Carbon shortcut the other Zeus key readers compare against.
+    var registeredShortcutValue: Shortcut? {
+        registeredShortcut.map { Shortcut(keyCode: $0.keyCode, modifiers: [.control, .option]) }
+    }
 
-    init(cursorDriverProvider: @escaping @MainActor () -> LiveCursorDriver? = { BuddyControllerBridge.shared?.liveCursor }) {
+    private let defaults: UserDefaults
+    private let transportFactory: @MainActor () -> any LiveTransport
+
+    var settings: LiveSettingsValues { LiveSettingsStore.load(from: defaults) }
+
+    /// `defaults`, `transportFactory` and `fallbackSurface` are the seams a test uses: an ephemeral settings store, a fake
+    /// transport and a recorder in place of the floating strip window.
+    init(cursorDriverProvider: @escaping @MainActor () -> LiveCursorDriver? = { BuddyControllerBridge.shared?.liveCursor },
+         defaults: UserDefaults = .standard,
+         transportFactory: @escaping @MainActor () -> any LiveTransport = { LiveVoiceTransport() },
+         fallbackSurface: (any LiveFallbackSurface)? = nil) {
+        self.injectedFallback = fallbackSurface
         self.cursorDriverProvider = cursorDriverProvider
+        self.defaults = defaults
+        self.transportFactory = transportFactory
     }
 
     private func makeController() -> LiveSessionController {
         let driver = LiveCursorDriverProxy(hub: self)
         let controller = LiveSessionController(
-            transport: LiveVoiceTransport(), run: runControl, cursor: driver, earcons: LiveEarconPlayer(),
-            clock: SystemLiveClock(), settings: { LiveSettingsStore.load(from: .standard) },
+            transport: transportFactory(), run: runControl, cursor: driver, earcons: LiveEarconPlayer(),
+            clock: SystemLiveClock(), settings: { [defaults] in LiveSettingsStore.load(from: defaults) },
             modelBytes: { DesktopCopilotExecutor.shared.counters.bytesUploaded })
         controller.onSessionActiveChanged = { [weak self] active in
             if active { self?.sessionBegan() } else { self?.sessionEnded() }
@@ -151,7 +103,7 @@ final class LiveSessionHub {
         }
         card.avoidProvider = {
             let review = DesktopActionReviewController.shared
-            return review.isReviewing ? [review.panelForTesting?.frame].compactMap { $0 } : []
+            return review.isReviewing ? [review.cardFrame].compactMap { $0 } : []
         }
         return controller
     }
@@ -162,7 +114,7 @@ final class LiveSessionHub {
 
     private func sessionBegan() {
         let executor = DesktopCopilotExecutor.shared
-        if let driver = cursorDriver, !(executor.host is LiveHostTap) {
+        if let driver = cursorDriver, tap == nil {
             var installed: LiveHostTap?
             originalHost = executor.installHostDecorator { inner in
                 let made = LiveHostTap(
@@ -179,15 +131,18 @@ final class LiveSessionHub {
                 runControl.tap = installed
             }
         }
+        // Observers added by token: the chat and the bar assign `onStatusChange` themselves mid-session, and a
+        // Live session must neither lose its signals to that nor restore a stale callback when it ends.
         let agent = DesktopCopilotAgent.shared
-        previousStatusObserver = agent.onStatusChange
-        let previous = previousStatusObserver
-        agent.onStatusChange = { [weak self] status in
-            previous?(status)
+        statusObserverToken = agent.addStatusObserver { [weak self] status in
             MainActor.assumeIsolated { self?.controller.statusChanged(status) }
+        }
+        runOutcomeObserverToken = agent.addRunOutcomeObserver { [weak self] outcome in
+            MainActor.assumeIsolated { self?.controller.runEnded(outcome) }
         }
         installEscapeMonitors()
         watchReviews()
+        watchSurface()
     }
 
     private func sessionEnded() {
@@ -197,8 +152,10 @@ final class LiveSessionHub {
         tap = nil
         originalHost = nil
         runControl.tap = nil
-        DesktopCopilotAgent.shared.onStatusChange = previousStatusObserver
-        previousStatusObserver = nil
+        if let token = statusObserverToken { DesktopCopilotAgent.shared.removeStatusObserver(token) }
+        if let token = runOutcomeObserverToken { DesktopCopilotAgent.shared.removeRunOutcomeObserver(token) }
+        statusObserverToken = nil
+        runOutcomeObserverToken = nil
         for monitor in escapeMonitors { NSEvent.removeMonitor(monitor) }
         escapeMonitors = []
         reviewObservation?.cancel()
@@ -237,41 +194,115 @@ final class LiveSessionHub {
 
     // MARK: Entry points
 
-    /// The Live hotkey: the first free Control-Option candidate, so it never shadows Chat, the agent picker or the to-do key.
+    /// The keys Live must stay off: the other Zeus shortcuts (Chat, the agent picker, the to-do key, the prompter pause
+    /// and the approval answers while they are on) and the talk chord while it is active.
+    private func takenShortcuts() -> [Shortcut] {
+        let others = TalkChordRouting.holders().filter { $0.name != Self.holderName }.compactMap(\.shortcut)
+        let keyed = TilingKeyClash.Keys.live(liveShortcut: nil).others.map(\.shortcut)
+        let dictation = DictationSettings.shared
+        let heard = VoiceKey.effectiveTalkKey(chosen: Preferences.shared.pushToTalk, dictation: dictation.enabled ? dictation.key : nil,
+                                              pointing: PointingSettings.enabled ? PointingSettings.shortcut : nil,
+                                              voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled)
+        let chord = TalkChordRouting.current(heard: heard, shared: dictation.enabled && Preferences.shared.pushToTalk == dictation.key).chord
+        return others + keyed + (chord.map { [$0] } ?? [])
+    }
+
+    static let holderName = "Zeus Live"
+
+    /// The system "next input source" key, read from the preference it lives in.
+    private static func inputSourceKeyOn() -> Bool {
+        let value = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString)
+        return LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: value as? [String: Any])
+    }
+
+    /// The Live hotkey: the first free Control-Option candidate, so it never shadows Chat, the agent picker, the to-do key,
+    /// the talk chord, the system input-source key or VoiceOver. Under VoiceOver there is no key; the menu item remains.
+    /// What this registers is remembered, and that is what the settings card and the menu show.
     func hotkeys() -> [(UInt32, UInt32, () -> Void)] {
-        let choice = LiveShortcut.pick(taken: TalkChordRouting.holders().compactMap(\.shortcut))
+        let choice = LiveShortcut.choice(taken: takenShortcuts(), voiceOverOn: NSWorkspace.shared.isVoiceOverEnabled,
+                                         inputSourceKeyOn: Self.inputSourceKeyOn())
+        registeredShortcut = choice
+        defaults.set(choice?.title ?? "", forKey: LiveSettingsStore.Key.registeredShortcutTitle)
+        guard let choice else { return [] }
         let modifiers = UInt32(controlKey) | UInt32(optionKey)
         return [(UInt32(choice.keyCode), modifiers, { [weak self] in
             MainActor.assumeIsolated { self?.controller.start(source: .shortcut) }
         })]
     }
 
-    var shortcutTitle: String { LiveShortcut.pick(taken: TalkChordRouting.holders().compactMap(\.shortcut)).title }
+    /// The key actually registered, or what to say instead (shown on the settings card).
+    var shortcutSummary: String {
+        if let registeredShortcut { return "Press \(registeredShortcut.title)." }
+        if NSWorkspace.shared.isVoiceOverEnabled { return "No key while VoiceOver runs. Use the Zeus menu bar item." }
+        let stored = defaults.string(forKey: LiveSettingsStore.Key.registeredShortcutTitle) ?? ""
+        return stored.isEmpty ? "No free key right now. Use the Zeus menu bar item." : "Press \(stored)."
+    }
+
+    /// The menu bar item's title, with the key that actually starts Live when there is one.
+    var menuTitle: String {
+        if controller.isActive { return "Stop Zeus Live" }
+        if let registeredShortcut { return "Start Zeus Live (\(registeredShortcut.title))" }
+        return "Start Zeus Live"
+    }
 
     func toggleFromMenuBar() {
         if controller.isActive { controller.stop(source: .stopButton) } else { controller.start(source: .menuBar) }
     }
 
-    /// The wake phrase starts Live when Desktop Copilot is on. Returns whether it took the wake.
-    func startFromWakePhrase() -> Bool {
-        guard DesktopCopilotAgent.shared.settings.enabled else { return false }
-        controller.start(source: .wakePhrase)
+    /// The wake phrase starts Live only when the Live wake opt-in is on and Desktop Copilot is on. The request that was
+    /// spoken with the wake phrase goes into the session. Returns whether it took the wake.
+    func startFromWakePhrase(request: String) -> Bool {
+        guard settings.wakeStartsLive, DesktopCopilotAgent.shared.settings.enabled else { return false }
+        controller.start(source: .wakePhrase, initialRequest: request)
         return true
     }
 
-    /// Wires the strip into the notch. Called once at launch.
-    func attach(to notch: NotchController) {
-        notch.model.live = controller.strip
-        notch.model.liveActions = LiveStripActions(
+    private func stripActions(requestKeyboard: @escaping () -> Void, hoverChanged: @escaping (Bool) -> Void = { _ in }) -> LiveStripActions {
+        LiveStripActions(
             stop: { [weak self] in self?.controller.stop(source: .stopButton) },
             resume: { [weak self] in self?.controller.resumeByPerson() },
             retry: { [weak self] in self?.controller.retry() },
             submitText: { [weak self] text in self?.controller.submitText(text) },
-            requestKeyboard: { notch.makeKeyForLiveField() },
-            approve: { [weak self] in self?.controller.approve(.click, ownEventTag: false) },
+            requestKeyboard: requestKeyboard,
+            approve: { [weak self] in
+                let tag = NSApp.currentEvent?.cgEvent?.getIntegerValueField(.eventSourceUserData)
+                self?.controller.approve(.click, ownEventTag: DriveInputAttribution.isOwnEvent(userData: tag))
+            },
             cancelConfirmation: { [weak self] in self?.controller.cancelConfirmationByPerson() },
-            hoverChanged: { notch.liveStripHoverChanged($0) })
-        notch.onLiveWingClick = { [weak self] in self?.controller.start(source: .notchClick) }
+            hoverChanged: hoverChanged)
+    }
+
+    /// Wires the strip into the notch. Called once at launch, only when the notch is on.
+    func attach(to notch: NotchController) {
+        self.notch = notch
+        notch.model.live = controller.strip
+        notch.model.liveActions = stripActions(requestKeyboard: { notch.makeKeyForLiveField() },
+                                               hoverChanged: { notch.liveStripHoverChanged($0) })
+        // A wing click starts Live only when its setting is on; otherwise the click keeps opening the notch.
+        notch.onLiveWingClick = { [weak self] in
+            guard let self, settings.notchClickStartsLive else { return false }
+            controller.start(source: .notchClick)
+            return true
+        }
+    }
+
+    /// Keeps a visible strip on screen for as long as the session (or its end notice) shows. The notch carries it while
+    /// it is closed; with the notch off or open, a small floating strip does, so the microphone is never open without
+    /// the badge and Stop in view.
+    private func watchSurface() {
+        surfaceWatcher?.cancel()
+        surfaceWatcher = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let strip = controller.strip
+                let needs = LiveSurfacePolicy.needsFallbackStrip(
+                    stripVisible: strip.isVisible, notchAttached: notch != nil,
+                    notchClosed: notch?.model.presentation == .closed)
+                fallbackStrip.setVisible(needs)
+                if !strip.isVisible, !controller.isActive { return }
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+        }
     }
 }
 

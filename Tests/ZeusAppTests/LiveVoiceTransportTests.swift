@@ -5,7 +5,7 @@ import ZeusCore
 
 /// A live voice backend with no socket, microphone or screen: it records how the transport started it.
 @MainActor
-final class FakeLiveBackend: LiveVoiceBackend {
+final class FakeLiveBackend: LiveSessionBackend {
     struct StartCall: Equatable { var withMicrophone: Bool; var streamsScreen: Bool }
 
     var isLive = false

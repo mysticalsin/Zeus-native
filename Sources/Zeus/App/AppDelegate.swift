@@ -589,7 +589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             InsomniaController.shared.speakLid = { [weak self] in self?.voice.sayLid() }
             InsomniaController.shared.speakHeat = { [weak self] in self?.voice.sayHeat() }
             WakeWordController.shared.speakWake = { [weak self] in self?.voice.sayHeyZeus() }
-            WakeWordController.shared.startLiveSession = { LiveSessionHub.shared.startFromWakePhrase() }
+            WakeWordController.shared.startLiveSession = { LiveSessionHub.shared.startFromWakePhrase(request: $0) }
             VoiceSettings.shared.speakVoice = { [weak self] in self?.voice.sayVoiceChoice() }
             LicenseManager.shared.speakLicense = { [weak self] in self?.voice.sayLicense() }
             PermissionsModel.speakScreen = { [weak self] in self?.voice.sayScreenRecording() }
@@ -1970,7 +1970,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Set Up ZEUS…", action: #selector(setupFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
-        menu.addItem(withTitle: LiveSessionHub.shared.controller.isActive ? "Stop Zeus Live" : "Start Zeus Live",
+        menu.addItem(withTitle: LiveSessionHub.shared.menuTitle,
                      action: #selector(toggleLiveFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Whiteboard Overlay", action: #selector(toggleWhiteboardFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self

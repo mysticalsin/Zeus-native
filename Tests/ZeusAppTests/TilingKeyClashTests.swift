@@ -247,8 +247,8 @@ struct TilingKeyClashTests {
             #expect(live.others.contains { $0.name == LiveSessionHub.holderName && $0.shortcut == shortcut }, "\(candidate.title)")
             var keymap = TileKeymap()
             guard (try? keymap.bind(shortcut, to: .retile)) != nil else { continue }
-            let found = TilingKeyClash.note(base: .controlOption, keymap: keymap, keys: live)
-            #expect(found?.contains(LiveSessionHub.holderName) == true, "\(candidate.title): \(String(describing: found))")
+            let found = TilingKeyClash.notes(base: .controlOption, keymap: keymap, keys: live)
+            #expect(found.contains { $0.contains(LiveSessionHub.holderName) }, "\(candidate.title): \(found)")
         }
         #expect(!TilingKeyClash.Keys.live(answerKeysOn: false, liveShortcut: nil).others.contains { $0.name == LiveSessionHub.holderName },
                 "no registered key, nothing listed")

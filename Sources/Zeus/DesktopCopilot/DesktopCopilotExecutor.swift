@@ -111,9 +111,32 @@ final class DesktopCopilotExecutor {
         return wrapped
     }
 
-    /// Takes the decorator off again, only if it is still the outermost host.
+    /// Takes the decorator off again, wherever it sits in the chain: the outermost host is swapped back, and a
+    /// decorator buried under a later one is unlinked from the one above it by identity. Either way it ends up
+    /// out of the chain, never left installed and killed.
     func removeHostDecorator(_ decorator: any DesktopHost, restoring wrapped: any DesktopHost) {
-        if host === decorator { host = wrapped }
+        if host === decorator {
+            host = wrapped
+            return
+        }
+        var link: any DesktopHost = host
+        while let decorating = link as? any DesktopHostDecorating {
+            if decorating.wrappedHost === decorator {
+                decorating.wrappedHost = wrapped
+                return
+            }
+            link = decorating.wrappedHost
+        }
+    }
+
+    /// Whether `candidate` is anywhere in the host chain.
+    func hostChainContains(_ candidate: any DesktopHost) -> Bool {
+        var link: any DesktopHost = host
+        while true {
+            if link === candidate { return true }
+            guard let decorating = link as? any DesktopHostDecorating else { return false }
+            link = decorating.wrappedHost
+        }
     }
 
     /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.

@@ -10,14 +10,24 @@ struct LiveButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @State private var isHovering = false
+    /// Whether this button's pointing-hand push is outstanding, so it is popped exactly once.
+    @State private var pushedCursor = false
+
+    private func setCursor(pushed: Bool) {
+        guard pushed != pushedCursor else { return }
+        pushedCursor = pushed
+        if pushed { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+    }
 
     var body: some View {
         Button(action: action) { label() }
             .buttonStyle(LiveButtonStyle(isHovering: isHovering, isProminent: isProminent))
             .onHover { inside in
                 isHovering = inside
-                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                setCursor(pushed: inside)
             }
+            // A button that disappears while hovered (a click removed it) never gets its "pointer left" call.
+            .onDisappear { setCursor(pushed: false) }
             .help(help)
             .accessibilityLabel(help)
     }

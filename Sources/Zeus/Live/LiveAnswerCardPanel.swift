@@ -49,29 +49,34 @@ struct LiveAnswerCardView: View {
 
     var body: some View {
         let style = model.style.clamped
+        let chrome = style.chromeColor.swiftUIColor
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let hint = style.lowContrastHint {
+                    // On its own solid pill: the hint is the one thing that must stay readable on a card that is not.
                     Text(hint)
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(style.textColor.swiftUIColor)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.black))
                 }
                 Spacer(minLength: 0)
                 LiveButton(help: "Card style", action: actions.cycleStyle) {
-                    Text("Aa").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(style.textColor.swiftUIColor)
+                    Text("Aa").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(chrome)
                 }
                 LiveButton(help: model.copied ? "Copied" : "Copy answer", action: actions.copy) {
                     Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(style.textColor.swiftUIColor)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(chrome)
                 }
                 LiveButton(help: model.isPinned ? "Unpin" : "Pin", action: actions.togglePin) {
                     Image(systemName: model.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(style.textColor.swiftUIColor)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(chrome)
                 }
                 LiveButton(help: "Close", action: actions.close) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold)).foregroundStyle(style.textColor.swiftUIColor)
+                        .font(.system(size: 10, weight: .bold)).foregroundStyle(chrome)
                 }
             }
             .frame(height: Self.buttonRowHeight - 6)
@@ -239,10 +244,9 @@ final class LiveAnswerCardPanel {
         let frame: CGRect
         if keepsPosition {
             frame = CGRect(origin: window.frame.origin, size: size)
-        } else if let remembered = positions.position(displayID: displayID(of: screen)) {
-            frame = CGRect(origin: AnswerCardPlacement.clamped(origin: remembered, size: size, screen: screen.visibleFrame), size: size)
         } else {
-            frame = AnswerCardPlacement.frame(size: size, target: target, avoid: avoidProvider(), screen: screen.visibleFrame)
+            frame = AnswerCardPlacement.placed(remembered: positions.position(displayID: displayID(of: screen)), size: size,
+                                               target: target, avoid: avoidProvider(), screen: screen.visibleFrame)
         }
         window.setFrame(frame, display: true)
     }

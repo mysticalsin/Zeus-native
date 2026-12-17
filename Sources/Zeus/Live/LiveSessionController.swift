@@ -38,6 +38,14 @@ final class LiveSessionController {
     private var turnStart = LiveTransportReading.zero
     private var previousReading = LiveTransportReading.zero
     private var stepIndex = 0
+    /// Whether the transport is open right now. A failed open or a dropped socket clears it, and Retry reopens it.
+    private var transportConnected = false
+    /// The last thing the person asked, so Retry has something to send again.
+    private var lastRequest: String?
+    /// A request spoken before the session existed (the wake phrase). Sent as soon as the transport is open.
+    private var pendingInitialRequest: String?
+    /// Set while `performApprovedStep` ran and the review refused it.
+    private var approvalRefused = false
 
     static let meterIntervalMs = 250.0
     static let liveHoldMs = 500.0
@@ -67,8 +75,14 @@ final class LiveSessionController {
     // MARK: Entry points
 
     /// Every entry point lands here. The shortcut toggles; the others do nothing mid-session.
-    func start(source: LiveEntrySource) {
+    func start(source: LiveEntrySource, initialRequest: String? = nil) {
         let began = clock.nowMs()
+        let wasActive = state.isActive
+        if !wasActive {
+            let trimmed = initialRequest?.trimmingCharacters(in: .whitespacesAndNewlines)
+            pendingInitialRequest = (trimmed?.isEmpty ?? true) ? nil : trimmed
+            lastRequest = nil
+        }
         dispatch(.start(source))
         if state.isActive { lastAcknowledgementMs = clock.nowMs() - began }
     }
@@ -92,7 +106,11 @@ final class LiveSessionController {
     func retry() { dispatch(.retry) }
 
     /// The Resume button. Only a person's click or "continue" resumes; nothing resumes on its own.
-    func resumeByPerson() { dispatch(.resume) }
+    func resumeByPerson() {
+        dispatch(.resume)
+        // The socket died while the person had control: resuming onto it would say Listening to nobody.
+        if !transportConnected, !connecting, state.phase == .listening { dispatch(.runFailed) }
+    }
 
     /// The review card closed (allowed, declined or timed out) on the executor's side. The strip leaves "Needs you".
     func confirmationEnded() {
@@ -114,6 +132,7 @@ final class LiveSessionController {
         strip.partialTranscript = LiveStripModel.tail(of: text, words: 8)
         if isFinal {
             strip.rememberExchange(text)
+            lastRequest = text
             beginTurnMetering()
             dispatch(.finalTranscript)
         } else {
@@ -127,6 +146,7 @@ final class LiveSessionController {
         guard !line.isEmpty else { return }
         strip.partialTranscript = LiveStripModel.tail(of: line, words: 8)
         strip.rememberExchange(line)
+        lastRequest = line
         transport.sendText(line)
         beginTurnMetering()
         dispatch(.typedLine)
@@ -156,14 +176,39 @@ final class LiveSessionController {
 
     /// The model finished a turn. With nothing running, that turn is over and Live goes back to listening.
     func turnCompleted() {
-        guard state.phase == .preparing, !run.isTaskRunning else { return }
-        // The reducer has no "turn ended with no task" event; a commit and a final step is the same walk.
-        dispatch(.commit)
-        dispatch(.stepEnded(moreSteps: false))
+        guard !run.isTaskRunning else { return }
+        switch state.phase {
+        case .preparing:
+            // The reducer has no "turn ended with no task" event; a commit and a final step is the same walk.
+            dispatch(.commit)
+            dispatch(.stepEnded(moreSteps: false))
+        case .acting:
+            // A turn that ended with nothing running cannot still be acting: back to listening.
+            dispatch(.stepEnded(moreSteps: false))
+        default:
+            break
+        }
+    }
+
+    /// How the last desktop run of a Live tool call ended, from the agent's typed outcome (never from status text).
+    /// Without this the phase stays "Working", where the idle timeout does not apply and the microphone streams on.
+    func runEnded(_ outcome: LiveRunOutcome) {
+        guard state.isActive else { return }
+        switch outcome {
+        case .succeeded: dispatch(.postconditionsPassed)
+        // The guard saw no visible change. The model has been told and may try again: the step is over, not the session.
+        case .guardRefused: dispatch(.stepEnded(moreSteps: false))
+        case .failed: dispatch(.runFailed)
+        case .stopped: dispatch(.stepEnded(moreSteps: false))
+        // The takeover path (`run.onTakeover`) owns this one.
+        case .tookControl: break
+        }
     }
 
     func transportClosed() {
         guard state.isActive else { return }
+        transportConnected = false
+        if state.phase == .done { dispatch(.doneTimeout) }
         dispatch(.runFailed)
     }
 
@@ -171,9 +216,16 @@ final class LiveSessionController {
 
     private func dispatch(_ event: LiveEvent) {
         let wasActive = state.isActive
+        let before = state
         let step = LiveSessionReducer.reduce(state, event)
         state = step.state
+        approvalRefused = false
         for effect in step.effects { apply(effect) }
+        // The review would not take the approval: the step did not run, so the strip stays on "Needs you".
+        if approvalRefused {
+            approvalRefused = false
+            state = before
+        }
         strip.phase = state.phase
         if state.phase != .asking {
             approvalTimer?.cancel()
@@ -208,6 +260,7 @@ final class LiveSessionController {
             idleTimer?.cancel()
             idleTimer = clock.schedule(afterMs: Double(seconds) * 1_000) { [weak self] in self?.dispatch(.idleTimeout) }
         case .closeTransports:
+            transportConnected = false
             transport.close()
             cancelTimers()
         case .clearBadge:
@@ -226,10 +279,11 @@ final class LiveSessionController {
         case .armApprovalCountdown(let seconds): armApprovalCountdown(seconds)
         case .cancelConfirmation: run.cancelConfirmation()
         case .showNotSentNotice: showNotice("Not sent", forSeconds: 4, keepsSession: true)
-        case .performApprovedStep: run.performApprovedStep()
+        case .performApprovedStep:
+            if !run.performApprovedStep() { approvalRefused = true }
         case .commitAudio: transport.commitAudio()
         case .resumeRun(let recheck): run.resumeRun(recheckRevision: recheck)
-        case .retryLastRequest: break
+        case .retryLastRequest: retryLastRequest()
         case .armDoneTimer(let seconds):
             doneTimer?.cancel()
             doneTimer = clock.schedule(afterMs: seconds * 1_000) { [weak self] in self?.dispatch(.doneTimeout) }
@@ -267,7 +321,47 @@ final class LiveSessionController {
                 return
             }
             connecting = false
-            if opened { refreshBadge() } else { dispatch(.runFailed) }
+            transportConnected = opened
+            if opened {
+                refreshBadge()
+                connectedAfterOpen()
+            } else {
+                dispatch(.runFailed)
+            }
+        }
+    }
+
+    /// The transport is open: send what was asked before it was, or leave a retried session listening.
+    private func connectedAfterOpen() {
+        if let request = pendingInitialRequest {
+            pendingInitialRequest = nil
+            submitText(request)
+        } else if state.phase == .preparing {
+            if let request = lastRequest {
+                // A Retry after a failed connect: the request that was lost goes out now.
+                transport.sendText(request)
+                beginTurnMetering()
+            } else {
+                // Nothing to resend: the connection is back, so the session listens again.
+                dispatch(.commit)
+                dispatch(.stepEnded(moreSteps: false))
+            }
+        }
+    }
+
+    /// Retry from the error state. A transport that is not open (a failed connect, a dropped socket) is opened again;
+    /// an open one is sent the last request again.
+    private func retryLastRequest() {
+        if !transportConnected {
+            connecting = true
+            armMeter()
+            openTransport()
+        } else if let request = lastRequest {
+            transport.sendText(request)
+            beginTurnMetering()
+        } else {
+            dispatch(.commit)
+            dispatch(.stepEnded(moreSteps: false))
         }
     }
 

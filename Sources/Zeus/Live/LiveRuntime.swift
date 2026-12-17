@@ -69,7 +69,9 @@ protocol LiveRunControl: AnyObject {
     func pauseRun()
     func releaseHeldButtons()
     func resumeRun(recheckRevision: Bool)
-    func performApprovedStep()
+    /// Runs the reviewed step. False when the review refused the approval (nothing waiting, not painted yet, or the
+    /// click was Zeus's own): the controller then stays in "Needs you".
+    func performApprovedStep() -> Bool
     func cancelConfirmation()
     func undoLast()
     /// Called when a session starts: lifts the kill flag of the one before it.
