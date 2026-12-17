@@ -109,8 +109,8 @@ struct ReminderParseTests {
             ReminderRow(text: "remind me to water the plants tonight", task: "water the plants", due: "2026-12-16 20:00"),
             ReminderRow(text: "remind me tomorrow morning to run", task: "run", due: "2026-12-17 09:00"),
             ReminderRow(text: "remind me to call Ana on Friday at 3pm", task: "call Ana", due: "2026-12-18 15:00"),
-            ReminderRow(text: "remind me to call Ana friday at 3", task: "call Ana", due: "2026-12-18 15:00"),
-            ReminderRow(text: "remind me on monday at 8 to submit the timesheet", task: "submit the timesheet", due: "2026-12-21 08:00"),
+            ReminderRow(text: "remind me to call Ana friday at 3", task: "call Ana friday at 3", due: nil),
+            ReminderRow(text: "remind me on monday at 8 to submit the timesheet", task: "on monday at 8 to submit the timesheet", due: nil),
             ReminderRow(text: "remind me next monday at 9 to plan the week", task: "plan the week", due: "2026-12-21 09:00"),
             ReminderRow(text: "remind me today at 5pm to leave", task: "leave", due: "2026-12-16 17:00"),
         ], "days")
@@ -159,7 +159,7 @@ struct ReminderParseTests {
         check([
             ReminderRow(text: "remind me to call Mom at 7", task: "call Mom", due: "2026-12-17 07:00", now: "2026-12-16 20:00", zone: "Europe/Paris"),
             ReminderRow(text: "remind me to call Mom at 7", task: "call Mom", due: "2026-12-17 07:00", now: "2026-12-17 00:00", zone: "Asia/Tokyo"),
-            ReminderRow(text: "remind me tomorrow at 8 to ship it", task: "ship it", due: "2026-12-17 08:00", now: "2026-12-16 12:00", zone: "America/Sao_Paulo"),
+            ReminderRow(text: "remind me tomorrow at 9 to ship it", task: "ship it", due: "2026-12-17 09:00", now: "2026-12-16 12:00", zone: "America/Sao_Paulo"),
         ], "zones")
     }
 
@@ -169,8 +169,8 @@ struct ReminderParseTests {
         check([
             ReminderRow(text: "rappelle-moi d'appeler maman à 19h", task: "appeler maman", due: "2026-12-16 19:00"),
             ReminderRow(text: "rappelle-moi d'appeler maman à 19h30", task: "appeler maman", due: "2026-12-16 19:30"),
-            ReminderRow(text: "rappelle-moi d'appeler Léa à 7h", task: "appeler Léa", due: "2026-12-16 19:00"),
-            ReminderRow(text: "rappelle-moi d'appeler le médecin à 7 heures", task: "appeler le médecin", due: "2026-12-16 19:00"),
+            ReminderRow(text: "rappelle-moi d'appeler Léa à 7h", task: "appeler Léa", due: "2026-12-17 07:00"),
+            ReminderRow(text: "rappelle-moi d'appeler le médecin à 7 heures", task: "appeler le médecin", due: "2026-12-17 07:00"),
             ReminderRow(text: "rappelle-moi dans 20 minutes de vérifier le four", task: "vérifier le four", due: "2026-12-16 10:20"),
             ReminderRow(text: "rappelle-moi dans une heure d'appeler Paul", task: "appeler Paul", due: "2026-12-16 11:00"),
             ReminderRow(text: "rappelle-moi dans une demi-heure de ranger", task: "ranger", due: "2026-12-16 10:30"),

@@ -40,8 +40,12 @@ final class FakeTimerNotifier: TimerNotifying, @unchecked Sendable {
     private var _scheduled: [Scheduled] = []
     private var _cancelled: [String] = []
     private let allowed: Bool
+    private let throwing: Bool
 
-    init(allowed: Bool = true) { self.allowed = allowed }
+    init(allowed: Bool = true, throwing: Bool = false) {
+        self.allowed = allowed
+        self.throwing = throwing
+    }
 
     var authCalls: Int { lock.withLock { _authCalls } }
     var scheduled: [Scheduled] { lock.withLock { _scheduled } }
@@ -53,6 +57,7 @@ final class FakeTimerNotifier: TimerNotifying, @unchecked Sendable {
     }
 
     func schedule(id: String, title: String, body: String, after seconds: TimeInterval) async throws {
+        if throwing { throw ReminderStoreError.saveFailed("notifier") }
         lock.withLock { _scheduled.append(Scheduled(id: id, title: title, body: body, seconds: seconds)) }
     }
 

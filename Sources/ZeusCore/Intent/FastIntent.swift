@@ -83,14 +83,14 @@ public enum FastIntent: Equatable, Sendable {
     /// that carry a time; the intent keeps the words, not the date.
     public static func parse(_ text: String) -> FastIntent? { parse(text, now: Date(), timeZone: .current) }
 
-    public static func parse(_ text: String, now: Date, timeZone: TimeZone) -> FastIntent? {
+    public static func parse(_ text: String, now: Date, timeZone: TimeZone, locale: Locale = .current) -> FastIntent? {
         if let intent = spokenTodoAdd(text) { return intent }
         var utterance = Utterance(text)
         utterance.stripFiller()
         // A coding task or a research topic can run long; everything else is a short command.
         guard !utterance.isEmpty, utterance.count <= (longFormLeads.contains(utterance.words[0]) ? 80 : 30) else { return nil }
         let said = utterance.source(0..<utterance.count)
-        let plan = ReminderPlan.make(said, now: now, locale: .current, timeZone: timeZone)
+        let plan = ReminderPlan.make(said, now: now, locale: locale, timeZone: timeZone)
         // "remind me to call Mom at 7" is timed; "remind me to call Mom" (no time) falls through to the to-do rule below.
         if case .timedReminder? = plan?.action { return .timedReminder(said) }
         if let intent = matchRules(utterance) { return intent }
