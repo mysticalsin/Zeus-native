@@ -35,7 +35,7 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 GROUPS = {
     "timed-reminders": (
         core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
-        tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests"),
+        tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),
     ),
     "desktop-copilot": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",

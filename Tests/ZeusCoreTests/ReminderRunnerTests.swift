@@ -74,32 +74,28 @@ struct ReminderRunnerTests {
 
     @Test func aTimedReminderIsSavedWithItsTitleDueDateAndAnAlarmAtTheDueTime() async throws {
         let store = FakeReminderStore()
-        let timers = FakeTimerNotifier()
-        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store, timers: timers)
+        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store)
         #expect(problem == nil)
         #expect(store.accessCalls == 1)
         #expect(store.added.count == 1)
         #expect(store.added.first?.title == "call Mom")
         #expect(store.added.first?.due == ReminderClock.date("2026-12-16 19:00", zone))
         #expect(store.added.first?.alarmAt == ReminderClock.date("2026-12-16 19:00", zone))
-        #expect(timers.scheduled.isEmpty)
-        #expect(timers.authCalls == 0)
     }
 
     @Test func accessIsAskedOnlyWhenARealReminderIsAboutToBeSaved() async throws {
         let store = FakeReminderStore()
-        let timers = FakeTimerNotifier()
         #expect(store.accessCalls == 0)
-        _ = await ReminderRunner.perform(try plan("set a timer for 10 minutes"), store: store, timers: timers)
-        _ = await ReminderRunner.perform(try plan("remind me to call Mom"), store: store, timers: timers)
-        _ = await ReminderRunner.perform(try plan("remind me to call Mom on Friday"), store: store, timers: timers)
+        _ = await ReminderRunner.perform(try plan("set a timer for 10 minutes"), store: store)
+        _ = await ReminderRunner.perform(try plan("remind me to call Mom"), store: store)
+        _ = await ReminderRunner.perform(try plan("remind me to call Mom on Friday"), store: store)
         #expect(store.accessCalls == 0)
         #expect(store.added.isEmpty)
     }
 
     @Test func accessAlreadyGrantedIsNotAskedAgain() async throws {
         let store = FakeReminderStore(alreadyAllowed: true)
-        let problem = await ReminderRunner.perform(try plan("remind me in 20 minutes to check the oven"), store: store, timers: FakeTimerNotifier())
+        let problem = await ReminderRunner.perform(try plan("remind me in 20 minutes to check the oven"), store: store)
         #expect(problem == nil)
         #expect(store.accessCalls == 0)
         #expect(store.added.map(\.title) == ["check the oven"])
@@ -107,7 +103,7 @@ struct ReminderRunnerTests {
 
     @Test func aDeniedAnswerSavesNothingAndExplainsHowToTurnItOn() async throws {
         let store = FakeReminderStore(decision: .denied)
-        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store, timers: FakeTimerNotifier())
+        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store)
         #expect(store.accessCalls == 1)
         #expect(store.added.isEmpty)
         let said = try #require(problem)
@@ -117,7 +113,7 @@ struct ReminderRunnerTests {
 
     @Test func aRestrictedMacSaysSoInsteadOfAskingForSettings() async throws {
         let store = FakeReminderStore(decision: .restricted)
-        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store, timers: FakeTimerNotifier())
+        let problem = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: store)
         #expect(store.added.isEmpty)
         let said = try #require(problem)
         #expect(said.contains("restricted"))
@@ -126,7 +122,7 @@ struct ReminderRunnerTests {
 
     @Test func theDenialIsSaidInFrenchForAFrenchRequest() async throws {
         let store = FakeReminderStore(decision: .denied)
-        let problem = await ReminderRunner.perform(try plan("rappelle-moi d'appeler maman à 19h"), store: store, timers: FakeTimerNotifier())
+        let problem = await ReminderRunner.perform(try plan("rappelle-moi d'appeler maman à 19h"), store: store)
         let said = try #require(problem)
         #expect(said.contains("Rappels"))
         #expect(store.added.isEmpty)
@@ -134,46 +130,24 @@ struct ReminderRunnerTests {
 
     @Test func aSaveThatFailsIsReportedNotClaimed() async throws {
         let noList = FakeReminderStore(failure: .noDefaultList)
-        let said = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: noList, timers: FakeTimerNotifier())
+        let said = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: noList)
         #expect(try #require(said).contains("list"))
         let broken = FakeReminderStore(failure: .saveFailed("disk"))
-        let other = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: broken, timers: FakeTimerNotifier())
+        let other = await ReminderRunner.perform(try plan("remind me to call Mom at 7"), store: broken)
         #expect(try #require(other).contains("couldn't save"))
     }
 
-    @Test func aTimerSchedulesOneLocalNotificationAfterTheLength() async throws {
+    @Test func aTimerPlanTouchesNoStoreAndReportsNothing() async throws {
         let store = FakeReminderStore()
-        let timers = FakeTimerNotifier()
-        let problem = await ReminderRunner.perform(try plan("set a timer for 10 minutes"), store: store, timers: timers)
-        #expect(problem == nil)
-        #expect(timers.authCalls == 1)
-        let one = try #require(timers.scheduled.first)
-        #expect(timers.scheduled.count == 1)
-        #expect(one.id == ReminderRunner.timerNotificationID)
-        #expect(one.seconds == 600)
-        #expect(one.body.contains("10 minutes"))
-        #expect(store.accessCalls == 0)
-    }
-
-    @Test func aTimerWithNotificationsOffSaysSoAndSchedulesNothing() async throws {
-        let timers = FakeTimerNotifier(allowed: false)
-        let problem = await ReminderRunner.perform(try plan("set a timer for 5 minutes"), store: FakeReminderStore(), timers: timers)
-        #expect(timers.scheduled.isEmpty)
-        #expect(try #require(problem).contains("Notifications"))
-    }
-
-    @Test func cancellingTheTimerRemovesItsNotification() {
-        let timers = FakeTimerNotifier()
-        ReminderRunner.cancelTimer(timers)
-        #expect(timers.cancelled == [ReminderRunner.timerNotificationID])
-    }
-
-    @Test func theUntimedPathTouchesNeitherStoreNorNotifier() async throws {
-        let store = FakeReminderStore()
-        let timers = FakeTimerNotifier()
-        let problem = await ReminderRunner.perform(try plan("remind me to call Mom"), store: store, timers: timers)
+        let problem = await ReminderRunner.perform(try plan("set a timer for 10 minutes"), store: store)
         #expect(problem == nil)
         #expect(store.accessCalls == 0 && store.added.isEmpty)
-        #expect(timers.authCalls == 0 && timers.scheduled.isEmpty)
+    }
+
+    @Test func theUntimedPathDoesNotTouchTheStore() async throws {
+        let store = FakeReminderStore()
+        let problem = await ReminderRunner.perform(try plan("remind me to call Mom"), store: store)
+        #expect(problem == nil)
+        #expect(store.accessCalls == 0 && store.added.isEmpty)
     }
 }

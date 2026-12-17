@@ -6606,10 +6606,20 @@
               {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aRestrictedMacSaysSoInsteadOfAskingForSettings"},
               {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theDenialIsSaidInFrenchForAFrenchRequest"},
               {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aSaveThatFailsIsReportedNotClaimed"},
-              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimerSchedulesOneLocalNotificationAfterTheLength"},
-              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimerWithNotificationsOffSaysSoAndSchedulesNothing"},
-              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "cancellingTheTimerRemovesItsNotification"},
-              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theUntimedPathTouchesNeitherStoreNorNotifier"}
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimerPlanTouchesNoStoreAndReportsNothing"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theUntimedPathDoesNotTouchTheStore"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberAfterAtInsideTheTaskIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareNumberStillCountsAtTheEdgesOfTheSentence"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormInsideATitleIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAMarkerOrADayStillCounts"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "tonightAtTwelveIsMidnightAndTonightAtTwoFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anExplicitTodayAlreadyPastFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "inTwoDaysAtNineKeepsTheClock"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aTrailingMinuteCountAfterAnHourIsTaken"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aQuestionAfterTheLeadIsNotAReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareHourOnALaterDayFallsThroughUnlessItIsAMorningHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "frenchHFormsAreTwentyFourHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "nextFridayWhenFridayIsStillThisWeekFallsThrough"}
           ]
         },
         {
@@ -6622,7 +6632,26 @@
               {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theUntimedFormsAreUnchanged"},
               {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timerPhrasesGiveATimer"},
               {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theReminderHasItsOwnIntentLabelAndStaysOutOfTheEngineLabels"},
-              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "anEngineThatCallsATimedReminderATodoStillGetsTheTimedReminder"}
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "anEngineThatCallsATimedReminderATodoStillGetsTheTimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "aQuestionAfterTheLeadStaysOutOfTheReminderIntent"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theIntentTakesItsLocaleFromTheCaller"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The timer's local notification follows the notch timer from one place: a new timer schedules one ring at its end, +5 min moves it, pause cancels and resume schedules the remaining time, stop or a focus round cancels it, a focus round or idle timer never rings, denied notifications or a notifier that throws schedule nothing and say nothing, and a timer plan itself reports no notification problem.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNewPlainTimerSchedulesOneRingAtItsEnd"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "plusFiveMinutesMovesTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "pauseCancelsAndResumeSchedulesTheRemainingTime"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "stopCancels"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "startingAFocusRoundOverATimerCancelsTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aFocusRoundOrAnIdleTimerNeverRings"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theControllerFollowsTheTimerThroughPlusFivePauseAndStop"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "deniedNotificationsScheduleNothingAndSayNothing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNotifierThatThrowsDoesNotStopLaterChanges"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"}
           ]
         },
         {

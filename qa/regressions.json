@@ -11176,6 +11176,90 @@
         "file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift",
         "function": "aDeniedAnswerSavesNothingAndExplainsHowToTurnItOn"
       }
+    },
+    {
+      "id": "REG-1573",
+      "failure": "A number after \"at\" or \"a\" inside the task (\"look at 3 options\", \"que Marie a 3 enfants\") or an h-form inside a title (\"the 2h documentary\") was read as a clock time, so a reminder fired at 15:00 for a sentence that had no time.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "aNumberAfterAtInsideTheTaskIsNotAClockTime"
+      }
+    },
+    {
+      "id": "REG-1574",
+      "failure": "\"tonight at 12\" became noon and \"tonight at 2\" 14:00; a bare hour on a later day (\"tomorrow at 6\", \"Friday at 8\") and French h-forms were guessed to the wrong half of the day instead of falling through.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "tonightAtTwelveIsMidnightAndTonightAtTwoFallsThrough"
+      }
+    },
+    {
+      "id": "REG-1575",
+      "failure": "An explicit today, tonight or this morning that was already past silently rolled to tomorrow, so the reminder fired a day later than the user said.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "anExplicitTodayAlreadyPastFallsThrough"
+      }
+    },
+    {
+      "id": "REG-1576",
+      "failure": "\"in 2 days at 9am\" dropped the clock, \"dans 1 h 30\" kept an hour and left \"30\" in the title, and \"next Friday\" said earlier in that week picked a day the user may not have meant.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "inTwoDaysAtNineKeepsTheClock"
+      }
+    },
+    {
+      "id": "REG-1577",
+      "failure": "\"remind me what's in 10 minutes on my calendar\" was taken as a 10 minute reminder; a question after the lead is not a reminder.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "aQuestionAfterTheLeadIsNotAReminder"
+      }
+    },
+    {
+      "id": "REG-1578",
+      "failure": "+5 min, pause, stop and a focus round never rescheduled or cancelled the timer's notification, so it rang at a stale time, doubled the notch sound and banner, and said \"Notifications are off\" after the timer was set.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
+        "function": "plusFiveMinutesMovesTheRing"
+      }
+    },
+    {
+      "id": "REG-1579",
+      "failure": "A timer set while notifications were denied or the app was unbundled answered \"Notifications are off\" after the ack; the notification is best effort and the timer plan reports nothing.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
+        "function": "deniedNotificationsScheduleNothingAndSayNothing"
+      }
     }
   ]
 }

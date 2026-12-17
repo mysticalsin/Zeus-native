@@ -41,30 +41,20 @@ public protocol TimerNotifying: Sendable {
     func cancel(id: String)
 }
 
-/// Carries out a `ReminderPlan` against a store and a notifier. Returns a problem to say, or nil when it worked.
-/// Access is requested only here, when a timed reminder or a timer is about to be made: never at launch, never for a to-do.
+/// Carries out a `ReminderPlan` against a store. Returns a problem to say, or nil when it worked.
+/// Access is requested only here, when a timed reminder is about to be made: never at launch, never for a to-do or a timer.
+/// A timer's notification is not made here: `TimerRingController` keeps it in step with the notch timer.
 public enum ReminderRunner {
     /// One timer at a time, as in the notch: a new timer replaces the pending notification.
     public static let timerNotificationID = "zeus.timer"
 
-    public static func perform(_ plan: ReminderPlan, store: any ReminderStoring, timers: any TimerNotifying) async -> String? {
+    public static func perform(_ plan: ReminderPlan, store: any ReminderStoring) async -> String? {
         let french = plan.isFrench
         switch plan.action {
         case .todo:
             return nil
-        case .timer(let seconds):
-            guard await timers.requestAuthorization() else {
-                return french ? "Les notifications sont désactivées pour Zeus, le minuteur ne sonnera pas. Autorise-les dans Réglages Système."
-                              : "Notifications are off for Zeus, so the timer can't ring. Allow them in System Settings."
-            }
-            let length = ReminderPlan.durationText(seconds, french: french)
-            do {
-                try await timers.schedule(id: timerNotificationID, title: french ? "Minuteur terminé" : "Timer done",
-                                          body: french ? "Ton minuteur de \(length) est terminé." : "Your timer for \(length) is up.",
-                                          after: TimeInterval(seconds))
-            } catch {
-                return french ? "Je n'ai pas pu programmer la notification du minuteur." : "I couldn't schedule the timer notification."
-            }
+        case .timer:
+            // The notification follows the notch timer (`TimerRingController`), so a plan has nothing to report.
             return nil
         case .timedReminder(let title, let due):
             let access = store.hasAccess ? ReminderAccess.granted : await store.requestAccess()
@@ -85,10 +75,5 @@ public enum ReminderRunner {
             }
             return nil
         }
-    }
-
-    /// "Cancel the timer": drops the pending notification so it does not ring after the countdown is stopped.
-    public static func cancelTimer(_ timers: any TimerNotifying) {
-        timers.cancel(id: timerNotificationID)
     }
 }

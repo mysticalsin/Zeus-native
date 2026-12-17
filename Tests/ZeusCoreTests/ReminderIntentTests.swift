@@ -47,4 +47,18 @@ struct ReminderIntentTests {
         #expect(FastIntent.fromEngine(label: "todo.add", utterance: said) == .timedReminder(said))
         #expect(FastIntent.fromEngine(label: "todo.add", utterance: "remind me to call Mom") == .addTodos(["call Mom"]))
     }
+
+    /// Review finding 9: a question after the lead is not a reminder or a timer.
+    @Test func aQuestionAfterTheLeadStaysOutOfTheReminderIntent() {
+        let tz = ReminderClock.zone("America/Toronto")
+        #expect(FastIntent.parse("remind me what's in 10 minutes on my calendar", now: ReminderClock.date("2026-12-16 10:00", tz), timeZone: tz) == nil)
+    }
+
+    /// Review finding 15: the locale is injected, not read from the machine.
+    @Test func theIntentTakesItsLocaleFromTheCaller() {
+        let tz = ReminderClock.zone("America/Toronto")
+        let intent = FastIntent.parse("remind me to call Mom at 7", now: ReminderClock.date("2026-12-16 10:00", tz), timeZone: tz,
+                                      locale: Locale(identifier: "en_US_POSIX"))
+        #expect(intent == .timedReminder("remind me to call Mom at 7"))
+    }
 }

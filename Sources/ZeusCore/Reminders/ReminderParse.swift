@@ -5,9 +5,14 @@ import Foundation
 /// English and French. Written fresh for Zeus from the plan's phrase list; no OpenUltron code is used.
 ///
 /// Rules, in the order a person would check them:
-/// - A clock time with no am/pm ("at 7") takes the next 7:00 or 19:00 still ahead today; on a later day it takes the working-hours
-///   reading (1 to 6 is the afternoon, 7 to 11 the morning). "At 12" is noon, "at 12am" and "midnight" are 00:00.
-/// - A time already past today rolls to its next occurrence. A weekday is the next one, today included while it is still ahead.
+/// When unsure the reader returns no time and the words fall through; it never guesses a wrong one.
+/// - A clock time with no am/pm ("at 7") takes the next 7:00 or 19:00 still ahead today; on a later day only a morning hour
+///   (9 to 11) is read, other bare hours fall through. "At 12" is noon, "at 12am" and "midnight" are 00:00.
+///   With "tonight" or "this evening", 12 is midnight (the next day) and 1 to 4 (5 at night) fall through.
+/// - French h-forms ("19h", "7 heures") are 24-hour. A bare "at N" counts only at the end, right after the lead, beside a day
+///   or part of the day, or before to/that/de/pour; an h-form needs a marker word or a day beside it.
+/// - A time already past today rolls to tomorrow only when no day was said; an explicit today that is past gives no time.
+///   A weekday is the next one, today included while it is still ahead; "next friday" said earlier in that week gives no time.
 /// - "In 3 days" keeps the wall-clock time across a daylight-saving change; "in 8 hours" is exactly 8 hours.
 /// - A day with no clock ("on Friday", "tomorrow") is a date, not a time: `hasClock` is false and the due hour is a 9:00 placeholder.
 public enum ReminderParse {
@@ -33,6 +38,7 @@ public enum ReminderParse {
         let rest = Array(all.dropFirst(lead.words.count))
         guard !rest.isEmpty else { return nil }
         let norm = rest.map(\.norm)
+        guard !questionWords.contains(norm[0]) else { return nil }
         let french = lead.french || norm.contains { frenchMarkers.contains($0) }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -74,6 +80,12 @@ public enum ReminderParse {
         (["create", "a", "reminder"], false), (["make", "a", "reminder"], false),
         (["rappelle-moi"], true), (["rappelle", "moi"], true),
         (["mets", "un", "rappel"], true), (["ajoute", "un", "rappel"], true), (["cree", "un", "rappel"], true), (["programme", "un", "rappel"], true),
+    ]
+
+    /// "remind me what's in 10 minutes on my calendar" asks something; it is not a reminder.
+    private static let questionWords: Set<String> = [
+        "what", "what's", "when", "where", "which", "how", "why", "who", "if", "whether",
+        "quoi", "quand", "comment", "pourquoi", "qui", "si", "ou", "quel", "quelle",
     ]
 
     private static let frenchMarkers: Set<String> = [
@@ -155,6 +167,16 @@ public enum ReminderParse {
         (["une", "demi", "heure"], 1800), (["une", "demi-heure"], 1800), (["demi-heure"], 1800),
     ]
 
+    /// "1 hour 30" and "1 h 30": a bare number right after an hour amount, with nothing after it but a connector, is the minutes.
+    private static func addBareMinutes(_ n: [String], to span: inout Span, at tail: Int) {
+        guard tail < n.count, n[tail].count <= 2, let minutes = Int(n[tail]), (1..<60).contains(minutes) else { return }
+        let after = tail + 1
+        guard after >= n.count || ["to", "that", "de", "pour", "que", "d'", "qu'", "please", "stp"].contains(n[after])
+                || n[after].hasPrefix("d'") || n[after].hasPrefix("qu'") else { return }
+        add(Double(minutes), .minute, to: &span)
+        span.length += 1
+    }
+
     /// One chunk of a duration starting at `index`: "20 minutes", "an hour", "half an hour", "20min", "1h30", "2 heures et demie".
     private static func chunk(_ n: [String], _ index: Int) -> Span? {
         for compound in compounds where index + compound.words.count <= n.count && Array(n[index..<(index + compound.words.count)]) == compound.words {
@@ -173,6 +195,7 @@ public enum ReminderParse {
             if let unit = units[suffix] {
                 var span = Span(length: 1)
                 add(value, unit, to: &span)
+                if unit == .hour { addBareMinutes(n, to: &span, at: index + 1) }
                 return span
             }
             return nil
@@ -183,10 +206,13 @@ public enum ReminderParse {
         if unit == .hour {
             let tail = index + span.length
             let extras: [([String], Int)] = [(["and", "a", "half"], 1800), (["et", "demie"], 1800), (["et", "demi"], 1800), (["and", "a", "quarter"], 900), (["et", "quart"], 900)]
+            var extended = false
             for (words, seconds) in extras where tail + words.count <= n.count && Array(n[tail..<(tail + words.count)]) == words {
                 span.seconds += seconds; span.length += words.count
+                extended = true
                 break
             }
+            if !extended { addBareMinutes(n, to: &span, at: tail) }
         }
         return span
     }
@@ -222,6 +248,8 @@ public enum ReminderParse {
         var hour: Int
         var minute: Int
         var fixed: Bool
+        /// A 12 with no am/pm: noon, unless "tonight" or "this evening" makes it midnight.
+        var twelveHour = false
     }
 
     private struct Found {
@@ -230,6 +258,8 @@ public enum ReminderParse {
         var part: Part?
         var clock: Clock?
         var relative: (days: Int, seconds: Int)?
+        /// A mix the reader cannot place ("in 5 minutes tomorrow"): no time at all.
+        var invalid = false
         var hasTime: Bool { day != nil || part != nil || clock != nil || relative != nil }
         var hasClock: Bool { clock != nil || part != nil || relative != nil }
     }
@@ -249,6 +279,7 @@ public enum ReminderParse {
                 found.relative = match.value
                 found.consumed.formUnion(index..<(index + match.length))
                 index += match.length
+                lastEnd = index
                 continue
             }
             if found.clock == nil, let match = clock(n, index, french: french, adjacent: lastEnd == index) {
@@ -275,8 +306,17 @@ public enum ReminderParse {
             }
             index += 1
         }
+        // "in 2 days at 9am": a whole-day span plus a clock or part of day is a day and a clock; any other mix is unreadable.
+        if let relative = found.relative, found.day != nil || found.clock != nil || found.part != nil {
+            if found.day == nil, relative.days > 0, relative.seconds == 0 {
+                found.day = .offset(relative.days)
+                found.relative = nil
+            } else {
+                found.invalid = true
+            }
+        }
         // "today" on its own says nothing the sentence needs; leave it in the words.
-        if let todayWord, found.clock == nil, found.part == nil, found.relative == nil {
+        if let todayWord, found.clock == nil, found.part == nil, found.relative == nil, !found.invalid {
             found.consumed.subtract(todayWord)
             found.day = nil
         }
@@ -332,10 +372,23 @@ public enum ReminderParse {
 
     private static let setWords: [String: Int] = ["noon": 12, "midi": 12, "midnight": 0, "minuit": 0]
 
+    private static let politeWords: Set<String> = ["please", "pls", "stp", "svp", "thanks", "thx", "merci", "s'il", "te", "vous", "plait"]
+    private static let afterTimeWords: Set<String> = ["to", "that", "de", "pour", "que", "d'", "qu'"]
+
+    /// Whether a bare time that ends at `end` sits where a person would put one: the end of the sentence, right after the lead,
+    /// or before the task ("at 7 to call", "a 7h de ranger") or a day or part of the day.
+    private static func boundary(_ n: [String], start: Int, end: Int) -> Bool {
+        if start == 0 { return true }
+        if end >= n.count || n[end...].allSatisfy({ politeWords.contains($0) }) { return true }
+        let next = n[end]
+        if afterTimeWords.contains(next) || next.hasPrefix("d'") || next.hasPrefix("qu'") { return true }
+        return day(n, end) != nil || part(n, end, adjacent: true) != nil
+    }
+
     private static func clock(_ n: [String], _ index: Int, french: Bool, adjacent: Bool) -> (value: Clock, length: Int)? {
         var at = index
         var marked = false
-        if ["at", "around", "vers"].contains(n[at]) || (french && n[at] == "a") {
+        if ["at", "around", "vers"].contains(n[at]) || (french && ["a", "pour"].contains(n[at])) {
             marked = true
             at += 1
         }
@@ -350,7 +403,7 @@ public enum ReminderParse {
             word = String(word.dropLast(suffix.count)); meridian = isPM
         }
         var hour: Int, minute = 0
-        var hasH = false, hasColon = false
+        var hasH = false, hasColon = false, oclock = false
         if let colon = word.firstIndex(of: ":") {
             guard let h = Int(word[..<colon]), let m = Int(word[word.index(after: colon)...]), word[word.index(after: colon)...].count == 2 else { return nil }
             hour = h; minute = m; hasColon = true
@@ -372,47 +425,61 @@ public enum ReminderParse {
             if next == "am" || next == "pm" {
                 meridian = next == "pm"; length += 1
             } else if next == "o'clock", bare {
-                length += 1; marked = true
+                length += 1; oclock = true
             } else if bare, ["h", "heure", "heures"].contains(next) {
-                length += 1; marked = true
+                length += 1; hasH = true
                 if at + 2 < n.count, n[at + 2].count <= 2, let m = Int(n[at + 2]), (0..<60).contains(m) { minute = m; length += 1 }
             }
         }
         guard (0...23).contains(hour), (0..<60).contains(minute) else { return nil }
+        let placed = boundary(n, start: index, end: index + length)
         if let isPM = meridian {
-            guard (1...12).contains(hour) else { return nil }
+            guard (1...12).contains(hour), marked || adjacent || placed else { return nil }
             return (Clock(hour: hour % 12 + (isPM ? 12 : 0), minute: minute, fixed: true), length)
         }
-        // Without a marker a bare number is not a time; a colon time needs a day beside it or a 24-hour hour.
-        if bare, !marked { return nil }
-        if hasColon, !marked, !adjacent, hour < 13 { return nil }
-        let fixed = hour == 0 || hour >= 12
-        return (Clock(hour: hour, minute: minute, fixed: fixed), length)
+        if hasH {
+            // 24-hour, and "2h" or "2 heures" inside a title ("the 2h documentary") is a length, not a time.
+            guard marked || adjacent else { return nil }
+            return (Clock(hour: hour, minute: minute, fixed: true), length)
+        }
+        if bare, !oclock {
+            // A bare "at N" counts only where the sentence puts a time ("look at 3 options" does not).
+            guard marked, adjacent || placed else { return nil }
+        } else {
+            guard marked || adjacent || placed else { return nil }
+        }
+        return (Clock(hour: hour, minute: minute, fixed: hour == 0 || hour >= 12, twelveHour: hour == 12), length)
     }
 
     // MARK: Turning the words into a date
 
     private static func resolve(_ found: Found, now: Date, calendar: Calendar) -> Date? {
+        guard !found.invalid else { return nil }
         if let relative = found.relative {
             guard let base = calendar.date(byAdding: .day, value: relative.days, to: now) else { return nil }
             return base.addingTimeInterval(TimeInterval(relative.seconds))
         }
         let today = calendar.startOfDay(for: now)
-        let sameDay: Bool = switch found.day {
-        case nil, .offset(0)?: true
-        default: false
-        }
+        let explicitToday: Bool = { if case .offset(0)? = found.day { return true } else { return false } }()
+        let sameDay = found.day == nil || explicitToday
         var minute = 0
+        var dayShift = 0
         let hours: [Int]
         if let clock = found.clock {
             minute = clock.minute
-            if clock.fixed {
+            if clock.fixed && !(clock.twelveHour && (found.part == .night || found.part == .evening)) {
                 hours = [clock.hour]
+            } else if clock.twelveHour {
+                // "tonight at 12" is midnight, the start of the next day.
+                hours = [0]; dayShift = 1
             } else {
                 switch found.part {
                 case .morning?: hours = [clock.hour]
-                case .afternoon?, .evening?, .night?: hours = [clock.hour + 12]
-                case nil: hours = sameDay ? [clock.hour, clock.hour + 12] : [clock.hour <= 6 ? clock.hour + 12 : clock.hour]
+                case .afternoon?: hours = (1...7).contains(clock.hour) ? [clock.hour + 12] : []
+                case .evening?: hours = (5...11).contains(clock.hour) ? [clock.hour + 12] : []
+                case .night?: hours = (6...11).contains(clock.hour) ? [clock.hour + 12] : []
+                // A bare hour on a later day is a guess unless it is a morning hour.
+                case nil: hours = sameDay ? [clock.hour, clock.hour + 12] : (9...11).contains(clock.hour) ? [clock.hour] : []
                 }
             }
         } else {
@@ -426,16 +493,23 @@ public enum ReminderParse {
         }
         let offsets: [Int]
         switch found.day {
-        case nil, .offset(0)?: offsets = [0, 1]
+        case nil: offsets = [0, 1]
+        case .offset(0)?: offsets = [0]   // an explicit today that is already past is not tomorrow
         case .offset(let days)?: offsets = [days]
         case .weekday(let weekday, let next)?:
-            let window = next ? 1...7 : 0...7
-            offsets = window.filter { offset in
-                calendar.date(byAdding: .day, value: offset, to: today).map { calendar.component(.weekday, from: $0) == weekday } ?? false
+            func index(of weekday: Int) -> Int { (weekday + 5) % 7 }   // Monday = 0
+            let todayIndex = index(of: calendar.component(.weekday, from: today))
+            if next, index(of: weekday) > todayIndex {
+                offsets = []   // "next friday" said on a Wednesday: this week's or next week's, so no guess
+            } else {
+                let window = next ? 1...7 : 0...7
+                offsets = window.filter { offset in
+                    calendar.date(byAdding: .day, value: offset, to: today).map { calendar.component(.weekday, from: $0) == weekday } ?? false
+                }
             }
         }
         for offset in offsets {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            guard let day = calendar.date(byAdding: .day, value: offset + dayShift, to: today) else { continue }
             for hour in hours {
                 if let due = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day, matchingPolicy: .nextTime,
                                            repeatedTimePolicy: .first, direction: .forward), due > now { return due }

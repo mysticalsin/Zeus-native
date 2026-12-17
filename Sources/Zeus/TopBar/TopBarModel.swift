@@ -246,7 +246,8 @@ final class TopBarModel {
     @ObservationIgnored var shelfPersistence: FlingShelfPersistence?
     /// Fling, once the app built it. The Shelf reads it for Nearby Macs and sends through it.
     var fling: (any FlingSending)?
-    var focus = FocusTimer()
+    /// Every change (new timer, +5 min, pause, resume, stop, a focus round) keeps the timer's notification in step.
+    var focus = FocusTimer() { didSet { TimerRing.shared.apply(focus) } }
     var note: String {
         didSet { defaults.set(note, forKey: "topBar.note") }
     }

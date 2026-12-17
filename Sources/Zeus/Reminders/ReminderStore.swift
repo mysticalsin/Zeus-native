@@ -37,9 +37,12 @@ final class EventKitReminderStore: ReminderStoring, @unchecked Sendable {
         let item = EKReminder(eventStore: store)
         item.title = reminder.title
         item.calendar = list
-        let calendar = Calendar.current
-        var due = calendar.dateComponents(in: calendar.timeZone, from: reminder.due)
-        due.nanosecond = nil
+        // Gregorian with only the fields a due date needs: the machine's calendar (Buddhist, Japanese) would store a wrong year.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        var due = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.due)
+        due.calendar = calendar
+        due.timeZone = calendar.timeZone
         item.dueDateComponents = due
         item.addAlarm(EKAlarm(absoluteDate: reminder.alarmAt))
         do {
