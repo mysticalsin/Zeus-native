@@ -6790,7 +6790,7 @@
           "cases": [
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_localPhrasebook_takesNoScreenshotNoModelAndNoSleep"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axPoint_pointsFromOneAccessibilityReadWithNoFrame"},
-            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_axSnapshot_dropsToCachedLevelOnceTheWorldModelIsWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "simulatedBudget_axSnapshot_aWarmReadIsChargedTheCachedLevel"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axPointWarm_pointsWithNoFrameAndNoWalk"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_reviewedClick_takesThreeCapturesDecodesThemAndSleeps140ms"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_typedText_isReviewedAndTakesThreeCaptures"},
