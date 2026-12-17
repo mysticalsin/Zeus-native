@@ -145,10 +145,20 @@ struct LiveHostTapTests {
         let (tap, desk, sink) = rig()
         try tap.post(.scroll(dy: 100))
         tap.kill()
-        for _ in 0..<5 { try tap.post(.scroll(dy: 100)) }
-        try tap.post(.click(at: DesktopPoint(x: 1, y: 1), rightButton: false, clickCount: 1))
+        for _ in 0..<5 { _ = try? tap.post(.scroll(dy: 100)) }
+        _ = try? tap.post(.click(at: DesktopPoint(x: 1, y: 1), rightButton: false, clickCount: 1))
         #expect(desk.postedEvents.count == 1, "zero events after the kill flag")
         #expect(sink.cues.count == 1)
+    }
+
+    @Test func aKilledTapThrowsCancelledInsteadOfDroppingTheEventSilently() {
+        let (tap, desk, _) = rig()
+        tap.kill()
+        #expect(throws: DesktopExecutorError.cancelled) { try tap.post(.scroll(dy: 100)) }
+        #expect(desk.postedEvents.isEmpty)
+        tap.revive()
+        #expect(throws: Never.self) { try tap.post(.scroll(dy: 100)) }
+        #expect(desk.postedEvents.count == 1, "a revived tap posts again")
     }
 
     @Test func aKilledTapDoesNotPressControls() async {
@@ -253,6 +263,52 @@ extension DesktopCopilotAppTests {
             _ = await agent.run("scroll the synthetic note", fromVoice: false)
             #expect(desk.postedEvents.count == 1, "only the event that triggered the stop reached the system")
             #expect(sink.cues.count == 1)
+        }
+
+        /// Builds a tap over whatever the executor's host is now.
+        private func installTap(_ executor: DesktopCopilotExecutor, _ sink: RecordingCursorSink) -> (tap: LiveHostTap, wrapped: any DesktopHost) {
+            var made: LiveHostTap?
+            let wrapped = executor.installHostDecorator { inner in
+                let tap = LiveHostTap(inner: inner, cursor: sink, speed: { .standard }, reduceMotion: { false },
+                                      screenHeight: { 900 }, caretRect: { nil })
+                made = tap
+                return tap
+            }
+            return (made!, wrapped)
+        }
+
+        @Test func aTapBuriedUnderALaterOneIsUnlinkedByIdentityAndNeverLeftInstalled() throws {
+            let executor = DesktopCopilotExecutor.shared
+            let desk = SyntheticDesktop()
+            let sink = RecordingCursorSink()
+            let prior = executor.host
+            executor.testingInstallHost(desk)
+            defer { executor.testingInstallHost(prior) }
+            let (first, firstWrapped) = installTap(executor, sink)
+            let (second, secondWrapped) = installTap(executor, sink)
+            #expect(executor.host === second && secondWrapped === first)
+            first.kill()
+            executor.removeHostDecorator(first, restoring: firstWrapped)
+            #expect(!executor.hostChainContains(first), "the buried tap is out of the chain")
+            #expect(executor.hostChainContains(second))
+            #expect(second.wrappedHost === desk, "the one above now wraps what the removed one wrapped")
+            try second.post(.scroll(dy: 10))
+            #expect(desk.postedEvents.count == 1, "input still reaches the machine through the rest of the chain")
+            executor.removeHostDecorator(second, restoring: secondWrapped)
+            #expect(executor.host === desk)
+        }
+
+        @Test func aDecoratorThatIsNotInTheChainChangesNothing() {
+            let executor = DesktopCopilotExecutor.shared
+            let desk = SyntheticDesktop()
+            let prior = executor.host
+            executor.testingInstallHost(desk)
+            defer { executor.testingInstallHost(prior) }
+            let stranger = LiveHostTap(inner: SyntheticDesktop(), cursor: RecordingCursorSink(), speed: { .standard },
+                                       reduceMotion: { false }, screenHeight: { 900 }, caretRect: { nil })
+            executor.removeHostDecorator(stranger, restoring: desk)
+            #expect(executor.host === desk)
+            #expect(!executor.hostChainContains(stranger))
         }
     }
 }

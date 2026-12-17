@@ -189,4 +189,88 @@ struct LiveSupportTests {
         #expect(LiveStepChip(index: 2, total: 4, title: "Rename file").text == "2 of 4 Rename file")
         #expect(LiveStepChip(index: 2, total: nil, title: "Clicking").text == "Step 2 Clicking")
     }
+
+    // MARK: Review findings: shortcut, VoiceOver, the input-source key
+
+    @Test func voiceOverTakesEveryControlOptionKeyAndLiveRegistersNone() {
+        #expect(LiveShortcut.choice(taken: [], voiceOverOn: true, inputSourceKeyOn: false) == nil)
+        #expect(LiveShortcut.choice(taken: [], voiceOverOn: false, inputSourceKeyOn: false) == LiveShortcut.candidates[0])
+    }
+
+    @Test func theSystemInputSourceKeyKeepsControlOptionSpaceOffLive() {
+        let choice = LiveShortcut.choice(taken: [], voiceOverOn: false, inputSourceKeyOn: true)
+        #expect(choice != nil && choice?.keyCode != 49)
+        #expect(LiveShortcut.inputSourceShortcut == Shortcut(keyCode: 49, modifiers: [.control, .option]))
+    }
+
+    @Test func aHeldKeyMovesLiveOnAndAnExhaustedListYieldsNothing() {
+        var taken: [Shortcut] = []
+        var seen: [UInt16] = []
+        while let choice = LiveShortcut.choice(taken: taken, voiceOverOn: false, inputSourceKeyOn: false) {
+            #expect(!seen.contains(choice.keyCode))
+            seen.append(choice.keyCode)
+            taken.append(Shortcut(keyCode: choice.keyCode, modifiers: [.control, .option]))
+        }
+        #expect(seen == LiveShortcut.candidates.map(\.keyCode), "every candidate, in order, then none")
+    }
+
+    @Test func theInputSourceKeyIsReadFromTheSymbolicHotKeys() {
+        #expect(LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: nil), "absent is the macOS default: on")
+        #expect(LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: ["61": ["enabled": true]]))
+        #expect(!LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: ["61": ["enabled": false]]))
+        #expect(!LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: ["61": ["enabled": 0]]))
+        #expect(LiveShortcut.inputSourceKeyIsOn(symbolicHotKeys: ["60": ["enabled": false]]), "only entry 61 is the next-source key")
+    }
+
+    // MARK: Review findings: a typed run end, never a sentence
+
+    @Test func theRealLiveToolStatusStringsReadAsNothingSoOnlyTheTypedOutcomeEndsARun() {
+        #expect(LiveStatusInterpreter.read("Done.").event == nil)
+        #expect(LiveStatusInterpreter.read(DesktopActionGuardPolicy.changedMessage).event == nil)
+        #expect(LiveStatusInterpreter.read(DesktopActionGuardPolicy.uncertainMessage).event == nil)
+    }
+
+    // MARK: Review findings: observers by token
+
+    @Test func observersAreCalledInOrderAndRemovedByToken() {
+        var list = LiveObserverList<String>()
+        var calls: [String] = []
+        let first = list.add { calls.append("a:" + $0) }
+        let second = list.add { calls.append("b:" + $0) }
+        list.notify("x")
+        #expect(calls == ["a:x", "b:x"])
+        list.remove(first)
+        list.notify("y")
+        #expect(calls == ["a:x", "b:x", "b:y"], "removing one leaves the other untouched")
+        list.remove(second)
+        #expect(list.isEmpty)
+        list.remove(first)
+        list.notify("z")
+        #expect(calls.count == 3)
+    }
+
+    // MARK: Review findings: a surface for the open microphone
+
+    @Test func aVisibleStripNeedsTheFallbackUnlessTheClosedNotchCarriesIt() {
+        #expect(!LiveSurfacePolicy.needsFallbackStrip(stripVisible: true, notchAttached: true, notchClosed: true))
+        #expect(LiveSurfacePolicy.needsFallbackStrip(stripVisible: true, notchAttached: true, notchClosed: false), "the notch panel is open")
+        #expect(LiveSurfacePolicy.needsFallbackStrip(stripVisible: true, notchAttached: false, notchClosed: true), "notch UI is off")
+        #expect(LiveSurfacePolicy.needsFallbackStrip(stripVisible: true, notchAttached: false, notchClosed: false))
+        #expect(!LiveSurfacePolicy.needsFallbackStrip(stripVisible: false, notchAttached: false, notchClosed: false), "nothing to show")
+    }
+
+    // MARK: Review findings: opt-ins default off
+
+    @Test func theWakePhraseAndTheNotchClickAreOffUnlessChosen() throws {
+        let suite = NSTemporaryDirectory() + "zeus.live.optin.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var values = LiveSettingsStore.load(from: defaults)
+        #expect(!values.wakeStartsLive && !values.notchClickStartsLive)
+        values.wakeStartsLive = true
+        values.notchClickStartsLive = true
+        LiveSettingsStore.save(values, to: defaults)
+        let back = LiveSettingsStore.load(from: defaults)
+        #expect(back.wakeStartsLive && back.notchClickStartsLive)
+    }
 }

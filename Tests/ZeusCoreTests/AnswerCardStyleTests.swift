@@ -152,4 +152,33 @@ struct AnswerCardStyleTests {
         let clamped = AnswerCardPlacement.clamped(origin: CGPoint(x: 5_000, y: -400), size: cardSize, screen: screen)
         #expect(screen.contains(CGRect(origin: clamped, size: cardSize)))
     }
+
+    // MARK: Review findings
+
+    @Test func theCardsOwnChromeNeverTakesALowContrastColour() {
+        var style = AnswerCardStyle.preset(.dark)
+        style.textColor = style.backgroundColor
+        #expect(style.isLowContrast)
+        let chrome = style.chromeColor
+        let overWhite = style.backgroundColor.composited(alpha: style.clamped.backgroundOpacity, over: .white)
+        let overBlack = style.backgroundColor.composited(alpha: style.clamped.backgroundOpacity, over: .black)
+        #expect(LiveColor.contrast(chrome, overWhite) >= AnswerCardStyle.minimumContrast)
+        #expect(LiveColor.contrast(chrome, overBlack) >= AnswerCardStyle.minimumContrast)
+        #expect(chrome != style.textColor)
+        var light = AnswerCardStyle.preset(.light)
+        light.textColor = light.backgroundColor
+        #expect(light.chromeColor == .black, "dark chrome on a light card")
+    }
+
+    @Test func aRememberedPositionOnTheReviewCardFallsBackToTheAutomaticPlace() {
+        let remembered = CGPoint(x: 600, y: 300)
+        let free = AnswerCardPlacement.placed(remembered: remembered, size: cardSize, target: nil, avoid: [], screen: screen)
+        #expect(free.origin == remembered, "nothing in the way: the person's place stands")
+        let review = CGRect(x: 580, y: 280, width: 360, height: 200)
+        let moved = AnswerCardPlacement.placed(remembered: remembered, size: cardSize, target: nil, avoid: [review], screen: screen)
+        #expect(!moved.intersects(review))
+        #expect(screen.contains(moved))
+        let none = AnswerCardPlacement.placed(remembered: nil, size: cardSize, target: nil, avoid: [review], screen: screen)
+        #expect(none == AnswerCardPlacement.frame(size: cardSize, target: nil, avoid: [review], screen: screen))
+    }
 }

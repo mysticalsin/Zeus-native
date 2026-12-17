@@ -49,6 +49,8 @@ final class FakeLiveRunControl: LiveRunControl {
     let log: LiveTestLog
     var taskRunning = false
     var approvedSteps = 0
+    /// False makes the review refuse the approval (nothing waiting, not painted, or Zeus's own click).
+    var approveResult = true
     var kills = 0
     var onTakeover: (@MainActor () -> Void)?
     var onGlobalEscape: (@MainActor () -> Void)?
@@ -61,7 +63,11 @@ final class FakeLiveRunControl: LiveRunControl {
     func pauseRun() { log.add("run.pause") }
     func releaseHeldButtons() { log.add("run.release") }
     func resumeRun(recheckRevision: Bool) { log.add("run.resume") }
-    func performApprovedStep() { log.add("run.approved"); approvedSteps += 1 }
+    func performApprovedStep() -> Bool {
+        log.add("run.approved")
+        if approveResult { approvedSteps += 1 }
+        return approveResult
+    }
     func cancelConfirmation() { log.add("run.cancelConfirmation") }
     func undoLast() { log.add("run.undo") }
 }
@@ -81,6 +87,17 @@ final class FakeLiveEarcons: LiveEarconPlaying {
     let log: LiveTestLog
     init(log: LiveTestLog) { self.log = log }
     func play(_ decision: LiveEarconDecision) { log.add("earcon.\(decision.slot.rawValue)"); played.append(decision.slot) }
+}
+
+/// A clock that moves a fixed step on every read and never fires a timer: for timing the controller against an
+/// injected clock instead of the wall.
+@MainActor
+final class SteppingLiveClock: LiveClock {
+    private var now = 0.0
+    private let stepMs: Double
+    init(stepMs: Double) { self.stepMs = stepMs }
+    func nowMs() -> Double { now += stepMs; return now }
+    func schedule(afterMs delay: Double, _ work: @escaping @MainActor () -> Void) -> LiveTimer { LiveTimer {} }
 }
 
 /// A clock the test advances by hand. Timers fire in order of their due time.
@@ -156,14 +173,20 @@ struct LiveSessionControllerTests {
         #expect(rig.log.index(of: "earcon.listenStart")! < open!)
     }
 
-    @Test func theAcknowledgementTakesUnderFiftyMillisecondsOnTheRealClock() async {
-        let log = LiveTestLog()
-        let controller = LiveSessionController(
-            transport: FakeLiveTransport(log: log), run: FakeLiveRunControl(log: log), cursor: FakeLiveCursor(log: log),
-            earcons: FakeLiveEarcons(log: log), clock: SystemLiveClock(), settings: { LiveSettingsValues() }, modelBytes: { 0 })
-        controller.start(source: .menuBar)
-        #expect((controller.lastAcknowledgementMs ?? 999) < 50)
-        controller.stop(source: .stopButton)
+    @Test func theAcknowledgementTakesUnderFiftyMillisecondsOnAnInjectedClock() async {
+        func acknowledgement(stepMs: Double) -> Double? {
+            let log = LiveTestLog()
+            let controller = LiveSessionController(
+                transport: FakeLiveTransport(log: log), run: FakeLiveRunControl(log: log), cursor: FakeLiveCursor(log: log),
+                earcons: FakeLiveEarcons(log: log), clock: SteppingLiveClock(stepMs: stepMs), settings: { LiveSettingsValues() },
+                modelBytes: { 0 })
+            controller.start(source: .menuBar)
+            defer { controller.stop(source: .stopButton) }
+            return controller.lastAcknowledgementMs
+        }
+        // The controller reads only the injected clock: a 4 ms tick stays under 50, a 60 ms tick does not.
+        #expect((acknowledgement(stepMs: 4) ?? 999) < 50)
+        #expect((acknowledgement(stepMs: 60) ?? 0) >= 60)
     }
 
     @Test func everyEntryPointStartsTheSameSession() async {
@@ -428,5 +451,172 @@ struct LiveSessionControllerTests {
         await quiet.settle()
         quiet.controller.stop(source: .stopButton)
         #expect(quiet.earcons.played.isEmpty)
+    }
+
+    // MARK: Review findings: a run that ends (typed, never a sentence)
+
+    /// Every real outcome of a Live tool call, with the status text the agent really emits for it.
+    private func drive(_ rig: LiveRig, status: String, outcome: LiveRunOutcome) async {
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Clicking...")
+        #expect(rig.controller.strip.phase == .acting)
+        rig.controller.statusChanged(status)
+        rig.controller.runEnded(outcome)
+    }
+
+    @Test func theLiveToolPathsRealStringsAloneNeverLeaveActing() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Clicking...")
+        rig.controller.statusChanged("Done.")
+        #expect(rig.controller.strip.phase == .acting, "the agent says Done. with a period, which the status reader never matched")
+        rig.controller.statusChanged(DesktopActionGuardPolicy.changedMessage)
+        #expect(rig.controller.strip.phase == .acting)
+    }
+
+    @Test func everyRealRunOutcomeLeavesActingSoTheIdleTimeoutEndsTheSession() async {
+        let outcomes: [(String, String, LiveRunOutcome)] = [
+            ("success", "Done.", .succeeded),
+            ("guard refusal", DesktopActionGuardPolicy.uncertainMessage, .guardRefused),
+            ("error", "Paused · That action had no visible effect.", .failed),
+            ("stop", "Stopped.", .stopped),
+        ]
+        for (name, status, outcome) in outcomes {
+            let rig = LiveRig()
+            await drive(rig, status: status, outcome: outcome)
+            #expect(rig.controller.strip.phase != .acting, Comment(rawValue: name))
+            var waited = 0
+            while rig.controller.strip.phase != nil, waited < 200 {
+                rig.clock.advance(byMs: 1_000)
+                waited += 1
+            }
+            #expect(rig.controller.strip.phase == nil, "\(name): ninety quiet seconds end the session")
+            #expect(rig.controller.strip.notice?.contains("no activity") == true, Comment(rawValue: name))
+            #expect(rig.transport.closeCount == 1, Comment(rawValue: name))
+        }
+    }
+
+    @Test func eachOutcomeLandsOnItsOwnPhase() async {
+        let success = LiveRig()
+        await drive(success, status: "Done.", outcome: .succeeded)
+        #expect(success.controller.strip.phase == .done)
+        let refused = LiveRig()
+        await drive(refused, status: DesktopActionGuardPolicy.uncertainMessage, outcome: .guardRefused)
+        #expect(refused.controller.strip.phase == .listening, "the model was told and may try again")
+        let failed = LiveRig()
+        await drive(failed, status: "Paused · That action had no visible effect.", outcome: .failed)
+        #expect(failed.controller.strip.phase == .error)
+        let stopped = LiveRig()
+        await drive(stopped, status: "Stopped.", outcome: .stopped)
+        #expect(stopped.controller.strip.phase == .listening)
+    }
+
+    @Test func aTakeoverOutcomeIsLeftToTheTakeoverPath() async {
+        let rig = LiveRig()
+        await drive(rig, status: "Paused · You took control.", outcome: .tookControl)
+        #expect(rig.controller.strip.phase == .paused)
+    }
+
+    @Test func aTurnThatEndsWhileActingWithNothingRunningReturnsToListening() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.statusChanged("Clicking...")
+        rig.controller.turnCompleted()
+        #expect(rig.controller.strip.phase == .listening)
+        rig.controller.statusChanged("Clicking...")
+        rig.run.taskRunning = true
+        rig.controller.turnCompleted()
+        #expect(rig.controller.strip.phase == .acting, "a task still running keeps the turn open")
+    }
+
+    // MARK: Review findings: Retry and a dropped socket
+
+    @Test func retryAfterAFailedConnectReopensTheTransportAndListens() async {
+        let rig = LiveRig()
+        rig.transport.openResult = false
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        #expect(rig.controller.strip.phase == .error)
+        rig.transport.openResult = true
+        rig.controller.retry()
+        #expect(rig.controller.strip.phase == .preparing)
+        await rig.settle()
+        #expect(rig.transport.openCount == 2, "Retry opens the connection again")
+        #expect(rig.controller.strip.phase == .listening, "and does not stick on Thinking")
+    }
+
+    @Test func retryAfterALostRequestSendsItAgainOnceReconnected() async {
+        let rig = LiveRig()
+        rig.transport.openResult = false
+        rig.controller.start(source: .shortcut)
+        rig.controller.submitText("rename the file")
+        await rig.settle()
+        #expect(rig.controller.strip.phase == .error)
+        rig.transport.openResult = true
+        rig.controller.retry()
+        await rig.settle()
+        #expect(rig.transport.sentTexts == ["rename the file", "rename the file"])
+        #expect(rig.controller.strip.phase == .preparing, "the model is working on the resent request")
+    }
+
+    @Test func aDroppedSocketShowsTheErrorNotListeningAndRetryReconnects() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        #expect(rig.controller.strip.phase == .listening)
+        rig.transport.onClosed?()
+        #expect(rig.controller.strip.phase == .error)
+        rig.controller.retry()
+        await rig.settle()
+        #expect(rig.transport.openCount == 2)
+        #expect(rig.controller.strip.phase == .listening)
+    }
+
+    @Test func aSocketThatDiesWhilePausedIsNotResumedOnto() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.run.onTakeover?()
+        rig.transport.onClosed?()
+        #expect(rig.controller.strip.phase == .paused)
+        rig.controller.resumeByPerson()
+        #expect(rig.controller.strip.phase == .error, "resuming onto a dead socket would say Listening to nobody")
+    }
+
+    // MARK: Review findings: a refused approval
+
+    @Test func aRefusedApprovalStaysOnNeedsYouAndKeepsTheCountdown() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.controller.reviewRequired(allowsVoice: true)
+        rig.run.approveResult = false
+        rig.controller.approve(.click, ownEventTag: false)
+        #expect(rig.controller.strip.phase == .asking, "the step did not run, so the strip must not say Working")
+        #expect(rig.run.approvedSteps == 0)
+        #expect(rig.controller.strip.approvalSecondsLeft != nil, "the countdown is still running")
+        rig.run.approveResult = true
+        rig.controller.approve(.click, ownEventTag: false)
+        #expect(rig.controller.strip.phase == .acting)
+        #expect(rig.run.approvedSteps == 1)
+    }
+
+    // MARK: Review findings: the request spoken with the wake phrase
+
+    @Test func theRequestSpokenWithTheWakePhraseOpensTheSessionAndIsSent() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .wakePhrase, initialRequest: "  open notes  ")
+        #expect(rig.transport.sentTexts.isEmpty, "nothing goes out before the connection is open")
+        await rig.settle()
+        #expect(rig.transport.sentTexts == ["open notes"])
+        #expect(rig.controller.strip.phase == .preparing)
+        let blank = LiveRig()
+        blank.controller.start(source: .wakePhrase, initialRequest: "   ")
+        await blank.settle()
+        #expect(blank.transport.sentTexts.isEmpty)
+        #expect(blank.controller.strip.phase == .listening)
     }
 }

@@ -79,4 +79,64 @@ struct LiveLintTests {
             #expect(!text.contains("\u{2014}"), "\(file.lastPathComponent) has an em dash")
         }
     }
+
+    // MARK: Review findings
+
+    @Test func everyLiveSessionMessageIsMeteredAtItsOneSendFunction() throws {
+        for name in ["GeminiLiveSession", "OpenAILiveSession"] {
+            let text = try Self.source("Sources/Zeus/Voice/\(name).swift")
+            #expect(text.components(separatedBy: "activeSocket.send(").count - 1 == 1, "\(name): one place a message leaves for the network")
+            #expect(text.components(separatedBy: "LiveTransportMeter.shared.add(kind").count - 1 == 1, "\(name): metered once, in that function")
+            for old in ["LiveTransportMeter.shared.addAudio", "LiveTransportMeter.shared.addFrame", "LiveTransportMeter.shared.addText"] {
+                #expect(!text.contains(old), "\(name) meters at a call site (\(old)) and so misses other sends")
+            }
+            let meter = try #require(text.range(of: "LiveTransportMeter.shared.add(kind"))
+            let send = try #require(text.range(of: "activeSocket.send("))
+            #expect(meter.lowerBound < send.lowerBound, "\(name): counted before it is sent")
+            #expect(text.contains("private func sendText(") && text.contains("kind: LiveTransportMeter.Kind"))
+        }
+    }
+
+    @Test func toolResponsesAndToolOutputsThatCarryAScreenshotCountAsFrames() throws {
+        let gemini = try Self.source("Sources/Zeus/Voice/GeminiLiveSession.swift")
+        #expect(gemini.contains("kind: (inlineJPEG?.isEmpty ?? true) ? .text : .frame"))
+        let openAI = try Self.source("Sources/Zeus/Voice/OpenAILiveSession.swift")
+        #expect(openAI.contains("let kind: LiveTransportMeter.Kind = (jpeg?.isEmpty ?? true) ? .text : .frame"))
+    }
+
+    @Test func bothVoiceControllersKeepTheScreenShareOffWhenLiveStreamIsOff() throws {
+        for name in ["GeminiLiveSession", "OpenAILiveSession"] {
+            let text = try Self.source("Sources/Zeus/Voice/\(name).swift")
+            #expect(text.contains("streamsScreen: Bool = true"), "\(name): start takes the flag")
+            #expect(text.contains("streamsScreenFrames = streamsScreen"), "\(name): start stores it")
+            #expect(text.contains("guard streamsScreenFrames else { return }"), "\(name): the share loop honours it")
+        }
+        let hub = try Self.source("Sources/Zeus/Live/LiveVoiceTransport.swift")
+        #expect(hub.contains("streamsScreen: streamsScreen"), "the transport forwards the flag to both backends")
+    }
+
+    @Test func theAnswerCardNeverReachesForATestingSeamAndPlacesThroughTheAvoidList() throws {
+        for file in try Self.swiftFiles(in: "Sources/Zeus/Live") {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(!text.contains("ForTesting"), "\(file.lastPathComponent) uses a testing seam in production")
+        }
+        let card = try Self.source("Sources/Zeus/Live/LiveAnswerCardPanel.swift")
+        #expect(card.contains("AnswerCardPlacement.placed(remembered:"), "a remembered place still passes through the avoid list")
+        #expect(card.contains("let chrome = style.chromeColor"), "the hint and buttons use the guaranteed-contrast colour")
+    }
+
+    @Test func aLiveButtonPopsItsCursorWhenItDisappearsHovered() throws {
+        let text = try Self.source("Sources/Zeus/Live/LiveButton.swift")
+        #expect(text.contains(".onDisappear { setCursor(pushed: false) }"))
+        #expect(text.contains("guard pushed != pushedCursor else { return }"), "popped exactly once, never twice")
+    }
+
+    @Test func theSettingsCardOffersNothingItDoesNotWire() throws {
+        let text = try Self.source("Sources/Zeus/Live/GSZeusLiveCard.swift")
+        #expect(text.components(separatedBy: "oming soon").count - 1 >= 2, "review and speculation are marked coming soon")
+        #expect(!text.contains("binding(\\.speculation)") && !text.contains("LiveReviewMode.allCases"))
+        #expect(text.contains("shortcutSummary"), "the card shows the key that was actually registered")
+        #expect(!text.contains("shortcutTitle"))
+        #expect(text.contains("binding(\\.wakeStartsLive)") && text.contains("binding(\\.notchClickStartsLive)"))
+    }
 }
