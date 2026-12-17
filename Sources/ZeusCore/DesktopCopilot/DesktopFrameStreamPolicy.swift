@@ -122,6 +122,8 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case systemStopped
         /// A frame read needs the stream. Starts it only if a run or a routed session still wants it.
         case frameNeeded
+        /// The routed session is over (the agent finished or cancelled the run).
+        case sessionEnd
     }
 
     public enum Command: Equatable, Sendable {
@@ -167,6 +169,8 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
             return .none
         case .frameNeeded:
             return isWanted ? startIfAllowed() : .none
+        case .sessionEnd:
+            return .none
         }
     }
 
@@ -326,7 +330,7 @@ public struct DesktopWindowInfo: Equatable, Sendable {
 /// count: the target is whoever is visible beneath them.
 public enum DesktopWindowHitTest {
     /// `windows` is front to back, as the window server returns them.
-    public static func topmostOwner(at point: DesktopPoint, windows: [DesktopWindowInfo], excludingProcessID: Int32) -> Int32? {
+    public static func topmostOwner(at point: DesktopPoint, windows: [DesktopWindowInfo], excludingProcessID: Int32, displayBounds: [DesktopRect] = []) -> Int32? {
         windows.first { window in
             window.ownerProcessID != excludingProcessID
                 && window.alpha > 0
@@ -357,5 +361,23 @@ public enum DesktopFrameStreamStartRule {
         if !hasScreenPermission { return .noScreenPermission }
         if let shareableProcessIDs, !shareableProcessIDs.contains(ownProcessID) { return .zeusNotShareable }
         return nil
+    }
+}
+
+
+/// What the end of a settle says about the action. Stub for the red tests.
+public enum DesktopChangeVerdict {
+    public static func screenChanged(sawChange: Bool, compare: DesktopFrameCompare.Result?) -> Bool { sawChange }
+    public static func compareRegion(events: [DesktopFrameEvent], inputSession: Int) -> DesktopRect? {
+        guard let last = events.last else { return nil }
+        return DesktopDirtyRects.bounds(events.flatMap(\.dirtyRects), pixelWidth: last.pixelWidth, pixelHeight: last.pixelHeight)
+    }
+}
+
+
+/// Which display a point belongs to. Stub for the red tests.
+public enum DesktopDisplayChoice {
+    public static func index(containing point: DesktopPoint, in displays: [DesktopRect]) -> Int? {
+        displays.isEmpty ? nil : 0
     }
 }

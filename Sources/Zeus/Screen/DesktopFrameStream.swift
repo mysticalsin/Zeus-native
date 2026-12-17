@@ -67,10 +67,15 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
+    /// True while frames flow: a frame is held and the stream confirmed it recently.
+    func isDelivering(nowMs: Double) -> Bool { hasFrame }
+
     /// Starts a new session. The previous frame is dropped, so nothing captured before a stop (a review card
     /// opening, the idle timeout) can be read after it.
-    func beginSession(displayBounds: DesktopRect, nowMs: Double) {
+    @discardableResult
+    func beginSession(displayBounds: DesktopRect, nowMs: Double) -> Int {
         reset(displayBounds: displayBounds, nowMs: nowMs)
+        return lock.withLock { session }
     }
 
     /// The stream is gone. A dead stream proves nothing: the session moves on, so no mark taken before can match
@@ -99,7 +104,7 @@ final class DesktopFrameStore: @unchecked Sendable {
     }
 
     /// A new image arrived. `dirtyRects` empty means the whole frame (the first frame, or no rectangles given).
-    func publish(buffer: CVPixelBuffer, dirtyRects: [DesktopRect], nowMs: Double) {
+    func publish(buffer: CVPixelBuffer, dirtyRects: [DesktopRect], nowMs: Double, session producedBy: Int) {
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
         let rects = dirtyRects.isEmpty
@@ -129,7 +134,7 @@ final class DesktopFrameStore: @unchecked Sendable {
     }
 
     /// The stream is alive and the screen did not change.
-    func confirmUnchanged(nowMs: Double) {
+    func confirmUnchanged(nowMs: Double, session producedBy: Int) {
         lock.withLock { confirmedAtMs = nowMs }
     }
 
@@ -289,9 +294,9 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
                       let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary) else { return nil }
                 return DesktopRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
             } ?? []
-            store.publish(buffer: buffer, dirtyRects: dirty, nowMs: nowMs)
+            store.publish(buffer: buffer, dirtyRects: dirty, nowMs: nowMs, session: 0)
         case .idle:
-            store.confirmUnchanged(nowMs: nowMs)
+            store.confirmUnchanged(nowMs: nowMs, session: 0)
         default:
             break
         }

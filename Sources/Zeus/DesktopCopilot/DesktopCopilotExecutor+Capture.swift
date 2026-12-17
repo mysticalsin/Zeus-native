@@ -123,7 +123,7 @@ extension DesktopCopilotExecutor {
 
     /// The fallback when the stream cannot serve a frame: one display capture as JPEG, decoded back to an image.
     private func captureOneShotFrame() async -> FrameSnapshot? {
-        let capture = await host.captureDisplayFrame()
+        let capture = await host.captureDisplayFrame(containing: DesktopPoint(x: 0, y: 0))
         counters.jpegEncodes += capture?.jpegEncodes ?? 0
         guard let capture,
               let source = CGImageSourceCreateWithData(capture.jpegData as CFData, nil),

@@ -33,7 +33,7 @@ enum DesktopInputEvent: Equatable, Sendable {
 protocol DesktopHost: AnyObject {
     /// One capture of the primary display, encoded as JPEG. `nil` when nothing could be captured. Only the
     /// fallback when no frame stream can be started; the action path reads the stream below.
-    func captureDisplayFrame() async -> DesktopRawCapture?
+    func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture?
 
     // MARK: Frame stream (L1)
 
@@ -89,7 +89,7 @@ protocol DesktopHost: AnyObject {
 /// The real machine. Each method is the code the executor ran inline before the seam existed.
 @MainActor
 final class SystemDesktopHost: DesktopHost {
-    func captureDisplayFrame() async -> DesktopRawCapture? {
+    func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture? {
         let shots = await ScreenCapture.captureAll()
         let primaryFrame = NSScreen.screens.first?.frame
         let shot = shots.first(where: { s in
@@ -191,6 +191,11 @@ final class SystemDesktopHost: DesktopHost {
             DesktopCopilotExecutor.postUnicodeText(text)
         }
     }
+
+    #if DEBUG
+    /// Test seam, compiled out of release builds: where the pointer is, so a test never reads the real one.
+    var testingPointerLocation: DesktopPoint?
+    #endif
 
     func pointerLocation() -> DesktopPoint {
         DesktopCopilotExecutor.currentQuartzPointer()

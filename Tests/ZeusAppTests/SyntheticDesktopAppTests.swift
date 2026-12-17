@@ -18,11 +18,11 @@ struct SyntheticDesktopAppTests {
 
     @Test func framesAdvanceOnInputAndEachCaptureEncodesAJPEG() async throws {
         let desk = SyntheticDesktop()
-        let first = try #require(await desk.captureDisplayFrame())
-        let again = try #require(await desk.captureDisplayFrame())
+        let first = try #require(await desk.captureDisplayFrame(containing: desk.pointerLocation()))
+        let again = try #require(await desk.captureDisplayFrame(containing: desk.pointerLocation()))
         #expect(first.jpegData == again.jpegData)
         try desk.post(.scroll(dy: 300))
-        let after = try #require(await desk.captureDisplayFrame())
+        let after = try #require(await desk.captureDisplayFrame(containing: desk.pointerLocation()))
         #expect(after.jpegData != first.jpegData)
         #expect(desk.captureCount == 3)
         #expect(desk.jpegEncodeCount == 3)

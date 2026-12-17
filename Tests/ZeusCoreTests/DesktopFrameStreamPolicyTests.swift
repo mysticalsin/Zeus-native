@@ -98,6 +98,49 @@ struct DesktopFrameStreamLifecycleTests {
         #expect(reviewing.handle(.reviewClosed, nowMs: 40) == .start)
     }
 
+    // MARK: Hold the stream for the whole agent run (re-review 1)
+
+    @Test func aRoutedSessionHoldsTheStreamAcrossRunsAndAModelWaitLongerThanTenSeconds() {
+        var lifecycle = DesktopFrameStreamLifecycle()
+        _ = lifecycle.handle(.sessionStart, nowMs: 0)
+        _ = lifecycle.handle(.runStarted, nowMs: 500)
+        _ = lifecycle.handle(.runEnded, nowMs: 1_000)
+        #expect(lifecycle.stopAtMs == nil, "the agent is waiting on the model, not finished")
+        #expect(lifecycle.tick(nowMs: 40_000) == .none)
+        #expect(lifecycle.isRunning)
+        _ = lifecycle.handle(.runStarted, nowMs: 41_000)
+        _ = lifecycle.handle(.runEnded, nowMs: 42_000)
+        #expect(lifecycle.tick(nowMs: 99_000) == .none)
+    }
+
+    @Test func theEndOfTheSessionStartsTheTenSecondStopClock() {
+        var lifecycle = DesktopFrameStreamLifecycle()
+        _ = lifecycle.handle(.sessionStart, nowMs: 0)
+        _ = lifecycle.handle(.runStarted, nowMs: 500)
+        _ = lifecycle.handle(.runEnded, nowMs: 1_000)
+        #expect(lifecycle.handle(.sessionEnd, nowMs: 61_000) == .none)
+        #expect(lifecycle.stopAtMs == 71_000)
+        #expect(lifecycle.tick(nowMs: 70_999) == .none)
+        #expect(lifecycle.tick(nowMs: 71_000) == .stop)
+    }
+
+    @Test func aSessionThatEndsInsideARunWaitsForTheRunToo() {
+        var lifecycle = DesktopFrameStreamLifecycle()
+        _ = lifecycle.handle(.sessionStart, nowMs: 0)
+        _ = lifecycle.handle(.runStarted, nowMs: 10)
+        _ = lifecycle.handle(.sessionEnd, nowMs: 20)
+        #expect(lifecycle.tick(nowMs: 50_000) == .none, "a step is still in flight")
+        _ = lifecycle.handle(.runEnded, nowMs: 50_001)
+        #expect(lifecycle.stopAtMs == 60_001)
+    }
+
+    @Test func endingASessionThatNeverStartedOneWantsNoStream() {
+        var lifecycle = DesktopFrameStreamLifecycle()
+        #expect(lifecycle.handle(.sessionEnd, nowMs: 0) == .none)
+        #expect(lifecycle.stopAtMs == nil)
+        #expect(lifecycle.handle(.frameNeeded, nowMs: 1) == .none)
+    }
+
     @Test func aReviewOpenedWithNoStreamRunningIsANoOp() {
         var lifecycle = DesktopFrameStreamLifecycle()
         #expect(lifecycle.handle(.reviewOpened, nowMs: 0) == .none)
@@ -165,6 +208,29 @@ struct DesktopFrameStreamRulesTests {
         ]
         #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: windows, excludingProcessID: 100) == 501)
         #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: [], excludingProcessID: 100) == nil)
+    }
+
+    // MARK: Hit test (re-review 6)
+
+    @Test func aWindowOnAnotherLayerNeverOwnsThePoint() {
+        let windows = [
+            DesktopWindowInfo(ownerProcessID: 900, bounds: DesktopRect(x: 0, y: 0, width: 400, height: 400), layer: 25),
+            DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)),
+        ]
+        let display = [DesktopRect(x: 0, y: 0, width: 1440, height: 900)]
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: windows, excludingProcessID: 100, displayBounds: display) == 501)
+    }
+
+    @Test func aWindowCoveringTheWholeDisplayIsNotTheTargetButAnOrdinaryWindowIs() {
+        let display = [DesktopRect(x: 0, y: 0, width: 1440, height: 900), DesktopRect(x: 1440, y: 0, width: 1920, height: 1080)]
+        let overlay = DesktopWindowInfo(ownerProcessID: 900, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900))
+        let window = DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 100, y: 100, width: 800, height: 600))
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 200, y: 200), windows: [overlay, window], excludingProcessID: 100, displayBounds: display) == 501,
+                "a transparent full-screen overlay from another app owned the point")
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 200, y: 200), windows: [window], excludingProcessID: 100, displayBounds: display) == 501)
+        let second = DesktopWindowInfo(ownerProcessID: 700, bounds: DesktopRect(x: 1440, y: 0, width: 1920, height: 1080))
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 1500, y: 10), windows: [second], excludingProcessID: 100, displayBounds: display) == nil,
+                "it covers the second display, wherever the first one ends")
     }
 
     @Test func theStreamStartsOnlyWithCopilotOnPermissionAndZeusAmongTheShareableApps() {
@@ -251,5 +317,63 @@ struct DesktopFrameCompareTests {
         bytes[bytes.count - 2] = 41
         #expect(DesktopFrameCompare.regionHash(base) != DesktopFrameCompare.regionHash(DesktopPixelPlane(width: base.width, height: base.height, rgba: bytes)))
         #expect(DesktopFrameCompare.regionHash(base) == DesktopFrameCompare.regionHash(plane()))
+    }
+}
+
+
+@Suite("Desktop change verdict")
+struct DesktopChangeVerdictTests {
+    @Test func aFlashThatRevertsIsNotAChange() {
+        #expect(!DesktopChangeVerdict.screenChanged(sawChange: true, compare: .identical), "a press flash that went back")
+        #expect(!DesktopChangeVerdict.screenChanged(sawChange: true, compare: .similar), "a caret, a clock")
+    }
+
+    @Test func aPersistentChangeIsAChange() {
+        #expect(DesktopChangeVerdict.screenChanged(sawChange: true, compare: .different))
+    }
+
+    @Test func noChangeEventsIsNoChangeWhateverThePixelsSay() {
+        #expect(!DesktopChangeVerdict.screenChanged(sawChange: false, compare: .different))
+        #expect(!DesktopChangeVerdict.screenChanged(sawChange: false, compare: nil))
+    }
+
+    @Test func withNothingToCompareTheStreamsReportStands() {
+        #expect(DesktopChangeVerdict.screenChanged(sawChange: true, compare: nil))
+    }
+
+    private func event(session: Int, sequence: UInt64, rects: [DesktopRect]) -> DesktopFrameEvent {
+        DesktopFrameEvent(mark: DesktopFrameMark(session: session, sequence: sequence), atMs: 0, dirtyRects: rects, pixelWidth: 1280, pixelHeight: 720)
+    }
+
+    @Test func theCompareRegionIsWhatTheStreamSaidChanged() {
+        let events = [
+            event(session: 4, sequence: 8, rects: [DesktopRect(x: 100, y: 60, width: 40, height: 20)]),
+            event(session: 4, sequence: 9, rects: [DesktopRect(x: 200, y: 100, width: 10, height: 10)]),
+        ]
+        #expect(DesktopChangeVerdict.compareRegion(events: events, inputSession: 4) == DesktopRect(x: 100, y: 60, width: 110, height: 50))
+    }
+
+    @Test func aFrameWithNoRectanglesOrFromAnotherSessionMeansComparingTheWholeFrame() {
+        let known = event(session: 4, sequence: 8, rects: [DesktopRect(x: 100, y: 60, width: 40, height: 20)])
+        let unknown = event(session: 4, sequence: 9, rects: [])
+        let restarted = event(session: 5, sequence: 1, rects: [DesktopRect(x: 0, y: 0, width: 1280, height: 720)])
+        #expect(DesktopChangeVerdict.compareRegion(events: [known, unknown], inputSession: 4) == nil, "unknown, not decisive")
+        #expect(DesktopChangeVerdict.compareRegion(events: [restarted], inputSession: 4) == nil, "another session proves nothing")
+    }
+}
+
+
+@Suite("Desktop display choice")
+struct DesktopDisplayChoiceTests {
+    private let displays = [DesktopRect(x: 0, y: 0, width: 1440, height: 900), DesktopRect(x: 1440, y: -180, width: 1920, height: 1080)]
+
+    @Test func aPointPicksTheDisplayItIsOn() {
+        #expect(DesktopDisplayChoice.index(containing: DesktopPoint(x: 700, y: 450), in: displays) == 0)
+        #expect(DesktopDisplayChoice.index(containing: DesktopPoint(x: 2_000, y: -100), in: displays) == 1)
+    }
+
+    @Test func aPointOnNoDisplayPicksNone() {
+        #expect(DesktopDisplayChoice.index(containing: DesktopPoint(x: -5, y: 10), in: displays) == nil)
+        #expect(DesktopDisplayChoice.index(containing: DesktopPoint(x: 10, y: 10), in: []) == nil)
     }
 }

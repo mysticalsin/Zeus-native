@@ -881,6 +881,24 @@ extension DesktopCopilotAppTests {
         }
     }
 
+    @Test func aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne() async throws {
+        let rig = try makeRig()
+        let log = ReviewLog()
+        declineEveryReview(log)
+        let executor = DesktopCopilotExecutor.shared
+        let priorHost = executor.host
+        let host = SystemDesktopHost()
+        #if DEBUG
+        host.testingPointerLocation = DesktopPoint(x: -50_000, y: -50_000)
+        #endif
+        executor.testingInstallHost(host)
+        defer { executor.testingInstallHost(priorHost); endReviewRig(); tearDown(rig) }
+        rig.settings.enabled = true
+        let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint("click", fromVoice: false)
+        #expect(reply == DesktopExecutorError.pointerOutsideDisplay.localizedDescription, "the test read the real pointer")
+        #expect(log.value.isEmpty)
+    }
+
     @Test func theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly() async throws {
         let rig = try makeRig()
         let log = ReviewLog()

@@ -60,6 +60,8 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var captureCount = 0
     private(set) var jpegEncodeCount = 0
     let displayBounds = DesktopRect(x: 0, y: 0, width: 1440, height: 900)
+    /// Every display. The one-shot capture takes the one under the point it is asked about.
+    var displays: [DesktopRect] = [DesktopRect(x: 0, y: 0, width: 1440, height: 900)]
 
     // MARK: Frame stream (L1)
     /// How long after an input the note app repaints, one entry per repaint. Empty: the input changes nothing.
@@ -70,6 +72,14 @@ final class SyntheticDesktop: DesktopHost {
     /// reports as dirty (`nil`: the dirty rectangle). A dirty rectangle that lies is what the click-time recheck
     /// must not trust.
     var reactionPaintedRect: DesktopRect?
+    /// On: a repaint is reported as a complete frame with no dirty rectangles (the stream gave none).
+    var reactionReportsNoRects = false
+    /// Where the app paints a hover highlight when the pointer arrives (5 ms later), in frame pixels. `nil`: none.
+    var hoverHighlightRect: DesktopRect?
+    /// On: the fake clock also runs the idle-stop timer, so a long wait (a slow model) can stop the stream.
+    var autoTickStream = false
+    private(set) var streamStarts = 0
+    private(set) var idleStops = 0
     /// Off (default): every repaint changes the whole image. On: a repaint changes only its painted region, so
     /// a change outside a click patch leaves the patch's pixels as they were.
     var regionPainting = false
@@ -143,6 +153,9 @@ final class SyntheticDesktop: DesktopHost {
         imageCache = [:]
         eventLog = []
         lifecycleNotes = []
+        capturedDisplays = []
+        streamStarts = 0
+        idleStops = 0
         latestFrameReads = 0
         streamRunning = false
         frameSequence = 0
@@ -157,7 +170,10 @@ final class SyntheticDesktop: DesktopHost {
         modelRequestCount = 0
     }
 
-    func advanceClock(byMs milliseconds: Int) { clockMs += Double(milliseconds) }
+    func advanceClock(byMs milliseconds: Int) {
+        clockMs += Double(milliseconds)
+        if autoTickStream { tickStream() }
+    }
 
     // MARK: Menu bar, notifications, Apple Events
 
@@ -197,25 +213,37 @@ final class SyntheticDesktop: DesktopHost {
             frameIndex += 1
             paintedRegions.append((next.painted, frameFillSequence[min(frameIndex, frameFillSequence.count - 1)]))
             lastChangeMs = next.atMs
-            guard streamRunning else { continue }
+            guard streamRunning, !streamStalled else { continue }
             frameSequence += 1
             eventLog.append(DesktopFrameEvent(
                 mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
                 atMs: next.atMs,
-                dirtyRects: [next.rect ?? DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))],
+                dirtyRects: reactionReportsNoRects ? [] : [next.rect ?? DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))],
                 pixelWidth: frameWidth, pixelHeight: frameHeight
             ))
         }
     }
 
-    func captureDisplayFrame() async -> DesktopRawCapture? {
+    func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture? {
         captureCount += 1
+        capturedDisplays.append(display(containing: point))
         advanceClock(byMs: delays.captureMs)
         applyDueRepaints()
         guard let jpeg = currentJPEG() else { return nil }
         jpegEncodeCount += 1
-        return DesktopRawCapture(jpegData: jpeg, displayBounds: displayBounds, jpegEncodes: 1)
+        return DesktopRawCapture(jpegData: jpeg, displayBounds: display(containing: point), jpegEncodes: 1)
     }
+
+    /// Which display each one-shot capture was taken from, in order.
+    private(set) var capturedDisplays: [DesktopRect] = []
+
+    private func display(containing point: DesktopPoint) -> DesktopRect {
+        displays.first { point.x >= $0.x && point.x < $0.x + $0.width && point.y >= $0.y && point.y < $0.y + $0.height }
+            ?? displays.first ?? displayBounds
+    }
+
+    /// Moves the pointer without posting anything, as the user would.
+    func placePointer(_ point: DesktopPoint) { pointer = point }
 
     func accessibilitySnapshot() async -> DesktopControlSnapshot? {
         accessibilitySnapshotCount += 1
@@ -238,6 +266,7 @@ final class SyntheticDesktop: DesktopHost {
         if case .mouseMove(let point) = event {
             // A move shows nothing new in a note app, and the pointer really is where it was sent.
             pointer = point
+            if let hoverHighlightRect { pendingRepaints.append((clockMs + 5, hoverHighlightRect, hoverHighlightRect)) }
         } else {
             appReacts()
         }
@@ -259,14 +288,18 @@ final class SyntheticDesktop: DesktopHost {
         modelReplies.isEmpty ? nil : SyntheticModel(desktop: self)
     }
 
+    /// Runs when the agent asks the model for a reply, before any delay is charged.
+    var onModelRequest: (@MainActor () -> Void)?
+
     fileprivate func nextModelReply() -> String? {
+        onModelRequest?()
         defer { modelRequestCount += 1 }
         return modelRequestCount < modelReplies.count ? modelReplies[modelRequestCount] : nil
     }
 
     // MARK: Frame stream
 
-    var frameStreamDeliversEvents: Bool { streamRunning && !streamUnavailable && frameSequence > 0 }
+    var frameStreamDeliversEvents: Bool { streamRunning && !streamUnavailable && !streamStalled && frameSequence > 0 }
 
     func frameStreamNote(_ event: DesktopFrameStreamLifecycle.Event) {
         lifecycleNotes.append(event)
@@ -283,12 +316,18 @@ final class SyntheticDesktop: DesktopHost {
     func tickStream() {
         if lifecycle.tick(nowMs: clockMs) == .stop {
             streamRunning = false
+            idleStops += 1
             idleStopHandler?()
         }
     }
 
+    /// The stream ends and starts again (a display change, a system stop): a new session, whose first frame
+    /// covers the whole screen.
+    func restartStream() { beginStream() }
+
     private func beginStream() {
-        advanceClock(byMs: streamStartMs)
+        clockMs += Double(streamStartMs)
+        streamStarts += 1
         streamSession += 1
         frameSequence = 1
         eventLog = [DesktopFrameEvent(

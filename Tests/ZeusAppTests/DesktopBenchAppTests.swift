@@ -58,6 +58,7 @@ enum DesktopBenchCase: String, CaseIterable {
     case axPoint = "ax_point"
     case reviewedClick = "reviewed_click"
     case typedText = "typed_text"
+    case rawClick = "raw_click"
     case modelThreeStep = "model_three_step"
     case stopMidRun = "stop_mid_run"
 }
@@ -144,6 +145,13 @@ enum DesktopBench {
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .type, text: "synthetic note text")], localOnly: false)
+
+        case .rawClick:
+            // A click on empty note area: no control is hit, so it takes the raw pointer path.
+            executor.noteFrameStream(.sessionStart)
+            let frame = await executor.capturePrimaryFrame()
+            _ = await executor.observe(frame: frame, shareHints: false)
+            _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 100, y: 100)], localOnly: false)
 
         case .modelThreeStep:
             desk.modelReplies = Self.threeScrollsThenDone
@@ -274,6 +282,7 @@ enum DesktopBench {
             lines.append("| \(result.name) | \(result.steps) | \(fixed(result.capturesPerStep)) | \(fixed(result.actionPathFramesPerStep)) | \(fixed(result.jpegDecodesPerStep)) | \(result.fixedSleepMs) | \(verify) | \(result.reviews) | \(result.modelCalls) | \(result.bytesUploaded) | \(result.pointerMoves) | \(result.hidPosts) | \(first) | \(fixed(result.m2StepsWithoutScreenshotOrModelShare)) |")
         }
         lines += ["", "Simulated delays (ms): transcript \(report.simulated.transcriptMs), capture \(report.simulated.captureMs), AX snapshot \(report.simulated.accessibilitySnapshotMs), model first line \(report.simulated.modelFirstLineMs), model rest of reply \(report.simulated.modelRestOfReplyMs).",
+                  "Fixed sleeps: the Accessibility-press, typed-text and scroll paths wait on frame events. The raw-click path still keeps a 15 ms wait after the pointer moves (35 ms more when the bar parks, not exercised here), and typed text paces its chunks by 12 ms. Neither claims zero.",
                   "M4 (done backed by a predicate): 0 steps in every case. Nothing checks a predicate today."]
         return lines.joined(separator: "\n") + "\n"
     }
@@ -338,6 +347,16 @@ struct DesktopBenchAppTests {
         for stage in ["review_shown", "review_answered", "input_posted", "settle_done", "verify_done", "frame_ready"] {
             #expect(result.stageMs[stage] != nil, "missing \(stage)")
         }
+    }
+
+    @Test func baseline_rawClick_keepsItsHoverWaitAndSaysSo() async throws {
+        let result = try await DesktopBench.run(.rawClick)
+        #expect(result.steps == 1)
+        #expect(result.fixedSleepMs == 15, "the wait after the pointer moves is a fixed sleep, not an event wait")
+        #expect(result.reviews == 1)
+        #expect(result.actionPathFrameReads == 4, "recheck after review, baseline after the pointer moved, recheck before the click, verification compare")
+        let table = DesktopBench.markdown(DesktopBenchReport(label: DesktopBench.simulatedLabel, simulated: SyntheticDesktop.SimulatedDelays(), cases: [result]))
+        #expect(table.contains("raw-click path still keeps"))
     }
 
     @Test func baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks() async throws {

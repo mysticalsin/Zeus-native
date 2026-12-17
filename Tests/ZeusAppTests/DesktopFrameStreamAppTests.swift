@@ -546,5 +546,161 @@ struct DesktopFrameStreamAppTests {
             #expect(executor.counters.jpegEncodes == 1, "asked twice, encoded once")
         }
     }
+
+    // MARK: Re-review findings
+
+    /// A scroll step in a run whose model takes longer than the 10 s idle stop to answer.
+    @Test func aModelWaitLongerThanTenSecondsKeepsTheStreamAndTheObservationForTheWholeRun() async throws {
+        try await DesktopBench.withScopedDesk { desk, _ in
+            desk.autoTickStream = true
+            desk.delays.modelFirstLineMs = 12_000
+            desk.modelReplies = DesktopBench.threeScrollsThenDone
+            var postsSeen = 0
+            var streamUpAtEachPost: [Bool] = []
+            var observationAtEachPost: [Bool] = []
+            desk.onPost = { _ in
+                postsSeen += 1
+                streamUpAtEachPost.append(desk.streamRunning)
+                observationAtEachPost.append(DesktopCopilotExecutor.shared.cachedObservation != nil)
+            }
+            _ = await DesktopCopilotAgent.shared.run("scroll the synthetic note", fromVoice: false)
+            #expect(postsSeen == 3)
+            #expect(streamUpAtEachPost == [true, true, true], "the stream went idle while the agent waited for the model")
+            #expect(observationAtEachPost == [true, true, true], "the observation was dropped during the model wait")
+            #expect(desk.idleStops == 0)
+            #expect(desk.streamStarts == 1, "it was stopped and started again")
+        }
+    }
+
+    @Test func finishingTheRunEndsTheSessionSoTheStopClockStarts() async throws {
+        try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            _ = try await executor.execute(steps: [scroll])
+            desk.advanceClock(byMs: 30_000)
+            desk.tickStream()
+            #expect(desk.streamRunning, "the session is still open")
+            executor.finishRun()
+            #expect(desk.lifecycleNotes.last == .sessionEnd)
+            desk.advanceClock(byMs: 9_999)
+            desk.tickStream()
+            #expect(desk.streamRunning)
+            desk.advanceClock(byMs: 1)
+            desk.tickStream()
+            #expect(!desk.streamRunning)
+        }
+    }
+
+    @Test func cancellingTheRunEndsTheSessionToo() async throws {
+        try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            executor.cancel()
+            #expect(desk.lifecycleNotes.last == .sessionEnd, "a stopped run must not hold the stream open")
+        }
+    }
+
+    @Test func aStreamThatRestartsBetweenTheInputAndTheVerdictIsNotAChange() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [] }) { desk, executor in
+            await observe(executor)
+            // The app does nothing, but the stream restarts after the input: its first frame covers the screen.
+            desk.onPost = { _ in desk.onPost = nil; desk.restartStream() }
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == true, "a restart's whole-frame first frame read as a decisive change")
+        }
+    }
+
+    @Test func aCompleteFrameWithNoRectanglesIsNotDecisiveAndThePixelsDecide() async throws {
+        try await withDesk(configure: {
+            $0.reactionReportsNoRects = true
+            $0.frameFillSequence = [40, 40, 40, 40, 40]
+        }) { desk, executor in
+            await observe(executor)
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == true, "the frame repainted the same pixels and said nothing about where")
+        }
+    }
+
+    @Test func aCompleteFrameWithNoRectanglesStillCountsWhenThePixelsReallyChanged() async throws {
+        try await withDesk(configure: { $0.reactionReportsNoRects = true }) { desk, executor in
+            await observe(executor)
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == false)
+        }
+    }
+
+    @Test func aPressFlashThatRevertsIsNotDone() async throws {
+        try await withDesk(configure: {
+            $0.frameFillSequence = [40, 90, 40, 40]
+            $0.reactionDelaysMs = [10, 60]
+        }) { desk, executor in
+            await observe(executor)
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == true, "the first repaint touched the screen, but it was back as it was")
+        }
+    }
+
+    @Test func aPersistentChangeIsDoneOnlyAfterTheQuietWindowAndAPixelCompare() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [10, 60] }) { desk, executor in
+            await observe(executor)
+            var output: DesktopCopilotExecutor.ExecutionOutput?
+            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
+            #expect(output?.unverified == false)
+            #expect(waited >= 380, "second change at 60 ms, then the 320 ms quiet window: \(waited) ms")
+            #expect(executor.counters.actionPathFrameReads == 1, "one frame compared against the baseline")
+        }
+    }
+
+    @Test func aHoverHighlightFromTheMovingPointerDoesNotFailTheClickTimeRecheck() async throws {
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.hoverHighlightRect = DesktopRect(x: 110, y: 60, width: 60, height: 30)
+        }) { desk, executor in
+            await observe(executor)
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            #expect(desk.postedEvents.contains { if case .click = $0 { true } else { false } }, "the hover highlight read as a changed target")
+        }
+    }
+
+    @Test func aChangeThatLandsAfterThePointerArrivedStillRefusesTheClick() async throws {
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.hoverHighlightRect = DesktopRect(x: 110, y: 60, width: 60, height: 30)
+        }) { desk, executor in
+            await observe(executor)
+            executor.onParkWindowIfCovering = { _ in
+                desk.injectRepaint(dirtyRect: DesktopRect(x: 120, y: 70, width: 100, height: 40))
+                return false
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [emptyAreaClick])
+            }
+        }
+    }
+
+    @Test func theOneShotFallbackCapturesTheDisplayUnderThePointer() async throws {
+        let second = DesktopRect(x: 1_440, y: 0, width: 1_920, height: 1_080)
+        try await withDesk(configure: {
+            $0.streamUnavailable = true
+            $0.displays = [DesktopRect(x: 0, y: 0, width: 1_440, height: 900), second]
+        }) { desk, executor in
+            desk.placePointer(DesktopPoint(x: 2_000, y: 300))
+            let frame = try #require(await executor.capturePrimaryFrame())
+            #expect(desk.capturedDisplays == [second], "the primary display was captured while the pointer was on another")
+            #expect(frame.displayBounds == second)
+        }
+    }
+
+    @Test func aStalledStreamIsNotTrustedToSayNothingChanged() async throws {
+        try await withDesk(configure: { $0.reactionDelaysMs = [10] }) { desk, executor in
+            await observe(executor)
+            // The stream stops delivering at the input, but is not stopped: the app really repaints.
+            desk.onPost = { _ in desk.onPost = nil; desk.streamStalled = true }
+            let captures = desk.captureCount
+            let output = try await executor.execute(steps: [scroll])
+            #expect(output.unverified == false, "silence from a stalled stream read as no change")
+            #expect(desk.captureCount == captures + 1, "a stale stream falls back to one capture")
+        }
+    }
 }
 }
