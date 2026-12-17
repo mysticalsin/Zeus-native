@@ -11320,6 +11320,42 @@
         "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
         "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"
       }
+    },
+    {
+      "id": "REG-1607",
+      "failure": "\"ce soir \u00e0 12h\" and \"demain soir \u00e0 12h\" gave noon; a 12 with an evening or night part is not guessed.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "anHFormWithAPartOfTheDayUsesThePartTable"
+      }
+    },
+    {
+      "id": "REG-1608",
+      "failure": "\"au four pour 1h30\" became 01:30 because \"pour\" with minutes marked any hour; it needs 12-23, or 5-11 with minutes.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderReviewTests.swift",
+        "function": "pourOnlyMarksALongHFormOrOneWithMinutes"
+      }
+    },
+    {
+      "id": "REG-1609",
+      "failure": "After the launch cancel of a stale timer notification the controller still believed one was scheduled, so the same running timer was never scheduled again.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
+        "function": "clearingStaleForgetsWhatWasScheduled"
+      }
     }
   ]
 }

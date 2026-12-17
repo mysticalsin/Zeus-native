@@ -55,6 +55,7 @@ public final class TimerRingController: @unchecked Sendable {
     public func clearStale() {
         lock.lock()
         defer { lock.unlock() }
+        sync = TimerRingSync()   // nothing is pending any more, so the same running timer would be scheduled again
         enqueue(.cancel)
     }
 

@@ -439,8 +439,8 @@ public enum ReminderParse {
             }
         }
         guard (0...23).contains(hour), (0..<60).contains(minute) else { return nil }
-        // "pour" also means "for" ("une table pour 4", "au four pour 2h"): it marks only a long h-form or one with minutes.
-        if pour { guard hasH, hour >= 12 || minute != 0 else { return nil } }
+        // "pour" also means "for" ("une table pour 4", "au four pour 2h"): it marks only an h-form of 12-23, or 5-11 with minutes.
+        if pour { guard hasH, hour >= 12 || (hour >= 5 && minute != 0) else { return nil } }
         let placed = boundary(n, start: index, end: index + length)
         if let isPM = meridian {
             guard (1...12).contains(hour), marked || adjacent || placed else { return nil }
@@ -477,7 +477,7 @@ public enum ReminderParse {
         if let clock = found.clock {
             minute = clock.minute
             let partOfDay = found.part == .afternoon || found.part == .evening || found.part == .night
-            let hFormByPart = clock.hForm && (1...11).contains(clock.hour) && partOfDay
+            let hFormByPart = clock.hForm && (1...12).contains(clock.hour) && partOfDay
             if clock.fixed && !hFormByPart && !(clock.twelveHour && (found.part == .night || found.part == .evening)) {
                 hours = [clock.hour]
             } else if clock.twelveHour {

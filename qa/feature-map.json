@@ -151,6 +151,14 @@
       "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift"
     },
     {
+      "id": "native-TopBarTimerRingTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "scope": "TopBarModel with an injected timer-ring controller and a fake notifier; no UNUserNotificationCenter.",
+      "suite": "TopBarTimerRingTests",
+      "file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift"
+    },
+    {
       "id": "native-EngineBrandLogoTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6656,7 +6664,16 @@
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "deniedNotificationsScheduleNothingAndSayNothing"},
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNotifierThatThrowsDoesNotStopLaterChanges"},
               {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"},
-              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"}
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleForgetsWhatWasScheduled"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring-wiring",
+          "check": "native-TopBarTimerRingTests",
+          "acceptance": "Changing the notch timer in TopBarModel (start, +5 min, stop) moves the timer notification through the controller injected into the model, so deleting the wiring fails a test.",
+          "cases": [
+              {"file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift", "function": "theNotchTimerMovesTheNotificationThroughItsInjectedController"}
           ]
         },
         {
