@@ -57,7 +57,7 @@ struct BrainRequestEgressTests {
             ["role": "tool", "content": "result: password: hunter2"],
             ["role": "assistant", "tool_calls": [["function": ["arguments": "{\"key\":\"\(key)\"}"]]]],
             ["role": "user", "content": [["type": "text", "text": "code \(card)"],
-                                          ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,AAAA" + key]]]],
+                                          ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,AAAA"]]]],
         ]
         let (value, hidden) = EgressScrubber.scrubJSON(messages)
         #expect(hidden == 3)

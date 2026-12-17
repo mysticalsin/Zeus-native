@@ -7278,33 +7278,6 @@
           ]
         },
         {
-          "id": "F10.egress-scrub",
-          "check": "portable-egress-scrub",
-          "acceptance": "No API key, token, one-time code, card number or labelled password survives the scrubber; scrubbing is idempotent, leaves ordinary numbers alone, and untrusted text is delimited with its closing delimiter escaped.",
-          "cases": [
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "keysInEachProvidersDocumentedFormatAreHidden"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "labelledPasswordsLoseTheValueAndKeepTheLabel"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "luhnValidCardNumbersAreHiddenInEveryLayout"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "luhnFailingNumbersAreLeftAlone"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "oneTimeCodesNearTheirWordsAreHidden"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "numbersWithoutOtpContextAreLeftAlone"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "scrubbingTwiceChangesNothingFurther"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "ordinaryNumbersDatesPricesAndPhonesAreUntouched"},
-            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "aClosingDelimiterInsideCannotEscapeTheEnvelope"}
-          ]
-        },
-        {
-          "id": "F10.egress-request-choke-point",
-          "check": "native-ZeusCoreTests",
-          "acceptance": "Every text field of a brain request, the chat-message JSON and the log paths lose their secrets before a cloud engine or a log sees them, and the hidden count is exposed without any value.",
-          "cases": [
-            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "everyTextFieldLosesItsSecretsAndTheCountAddsUp"},
-            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "jsonMessagesAreScrubbedInsideToolResultsAndArguments"},
-            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "theLedgerCountsAndNeverKeepsValues"},
-            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "logsAndTheFlightRecorderNeverKeepASecret"}
-          ]
-        },
-        {
           "id": "F10.mcp-contract",
           "check": "portable-wiki-export",
           "acceptance": "Selected reviewed pages retain provenance; transaction rechecks immutable destination/content and reads back exact delivery with bounded recovery.",
@@ -10621,6 +10594,59 @@
               "file": "Tests/ZeusCoreTests/VoiceLogPrivacyTests.swift",
               "function": "longUntrustedDiagnosticsHaveBoundedStoredFields"
             }
+          ]
+        },
+        {
+          "id": "F13.egress-scrub",
+          "check": "portable-egress-scrub",
+          "acceptance": "No API key, token, one-time code, card number or labelled password survives the scrubber, in English, French, Spanish and German, with or without an identifier prefix on its name. A quoted value is hidden inside its quotes, so scrubbed JSON still parses. Scrubbing is idempotent over a corpus. Code, dates, phones, prices, order and build numbers, git commits and UUIDs are left alone. Only a whole base64 data URL skips the scan. Untrusted text is delimited with a per-request nonce, invisible characters are removed first, and a closing delimiter inside cannot end the block.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "keysInEachProvidersDocumentedFormatAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "bearerHeaderAndPrivateKeyBlockAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "labelledPasswordsLoseTheValueAndKeepTheLabel"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "passwordWordsWithoutAValueAreLeftAlone"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "luhnValidCardNumbersAreHiddenInEveryLayout"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "luhnFailingNumbersAreLeftAlone"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "aLuhnPassingTimestampIsNotACard"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "oneTimeCodesNearTheirWordsAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "numbersWithoutOtpContextAreLeftAlone"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "scrubbingTwiceChangesNothingFurther"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "ordinaryNumbersDatesPricesAndPhonesAreUntouched"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "emptyAndHugeInputsAreSafe"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "scrubbedJSONStillParsesAndKeepsItsQuotes"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "prefixedEnvironmentNamesAndBareTokensAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "frenchSpanishAndGermanLabelsAndCodesAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "theCodeWindowStopsAtSentencePunctuationAndDoesNotEatDatesOrPhones"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "scrubbingIsIdempotentOverACorpus"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "codeSnippetsAndLookalikeNumbersAreLeftAlone"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "moreProviderTokensPgpBlocksAndUrlCredentialsAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "rupayTroyUatpAndDinersCardsAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "onlyARealBase64DataUrlSkipsTheScan"},
+            {"file": "Tests/ZeusCoreTests/EgressScrubberTests.swift", "function": "valuesOfUnknownTypesAreScrubbedAsTextNotPassedThrough"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "envelopeWrapsAsDelimitedUntrustedDataAndScrubsFirst"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "theDataBlockDoesNotCarryItsOwnRuleSoTextInsideCannotEditIt"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "everyWrapGetsItsOwnUnguessableNonce"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "aClosingDelimiterInsideCannotEscapeTheEnvelope"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "zeroWidthAndBidiCharactersCannotHideAForgedTagOrASecret"},
+            {"file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift", "function": "aHostileSourceLabelCannotBreakTheOpeningTag"}
+          ]
+        },
+        {
+          "id": "F13.egress-request-choke-point",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Every text field of a brain request, the chat-message JSON, the log paths and every payload a Gemini Live or OpenAI Realtime session builds (instructions, text turns, tool results, screen labels) lose their secrets before a cloud model or a log sees them, and the hidden count is exposed without any value.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "everyTextFieldLosesItsSecretsAndTheCountAddsUp"},
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "nonTextFieldsSurviveTheScrub"},
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "aCleanRequestIsReturnedUnchangedWithNothingHidden"},
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "jsonMessagesAreScrubbedInsideToolResultsAndArguments"},
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "theLedgerCountsAndNeverKeepsValues"},
+            {"file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift", "function": "logsAndTheFlightRecorderNeverKeepASecret"},
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "geminiToolResponsesHideSecretsAndStayValidJSON"},
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "geminiSystemInstructionAndTextTurnsAreScrubbed"},
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "openAIToolOutputsHideSecretsAndStayValidJSON"},
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "openAIInstructionsTextTurnsAndScreenLabelsAreScrubbed"},
+            {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "ordinaryTextPassesThroughUnchanged"}
           ]
         },
         {

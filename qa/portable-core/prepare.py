@@ -313,7 +313,7 @@ GROUPS = {
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
              "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift",
              "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift"),
-        tests("EgressScrubberTests"),
+        tests("EgressScrubberTests", "UntrustedEnvelopeTests"),
     ),
     # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
     "equaliser": (
