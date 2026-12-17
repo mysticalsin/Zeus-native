@@ -15,7 +15,7 @@ final class FakeScriptExecutor: ScriptExecuting, @unchecked Sendable {
     var timeouts: [TimeInterval] { lock.lock(); defer { lock.unlock() }; return timeoutsSeen }
 
     func execute(source: String, timeout: TimeInterval) async -> ScriptExecutionOutcome {
-        lock.lock(); runs.append(source); timeoutsSeen.append(timeout); lock.unlock()
+        lock.withLock { runs.append(source); timeoutsSeen.append(timeout) }
         return outcome
     }
 }
@@ -36,7 +36,7 @@ final class FakeScriptProcessRunner: ScriptProcessRunning, @unchecked Sendable {
     var calls: [Call] { lock.lock(); defer { lock.unlock() }; return recorded }
 
     func run(executable: String, arguments: [String], input: Data, timeout: TimeInterval) async -> ProcessResult {
-        lock.lock(); recorded.append(Call(executable: executable, arguments: arguments, input: input, timeout: timeout)); lock.unlock()
+        lock.withLock { recorded.append(Call(executable: executable, arguments: arguments, input: input, timeout: timeout)) }
         return result
     }
 }
