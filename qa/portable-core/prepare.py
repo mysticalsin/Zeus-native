@@ -303,6 +303,18 @@ GROUPS = {
              "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift", "Wiki/WikiRelationships.swift", "Wiki/WikiGraph.swift"),
         tests("WikiRelationshipsTests", "ScribeRecapNavigationTests", "WikiGraphTests"),
     ),
+    # Egress scrub: pure Foundation. The Luhn check is shared with the wiki scanner, so its file and the page model it
+    # needs come along; the request choke point and its tests (BrainRequestEgressTests) need Brain.swift and run in
+    # the complete ZeusCoreTests module instead.
+    "egress-scrub": (
+        core("Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/UntrustedEnvelope.swift",
+             "Security/EgressLedger.swift",
+             "MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
+             "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
+             "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift",
+             "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift"),
+        tests("EgressScrubberTests"),
+    ),
     # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
     "equaliser": (
         core("Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "Audio/EqualiserDSP.swift",
@@ -506,7 +518,7 @@ def write_excerpts(root, group, manifest):
         (root / TESTS / "PortableMuteTests.swift").write_text(
             'import Foundation\nimport Testing\n@testable import ZeusCore\n'
             '@Suite("Scribe mute portable excerpts")\nstruct PortableMuteTests {\n' + text + "\n}\n")
-    elif group in ("wiki", "wiki-relationships", "wiki-export"):
+    elif group in ("wiki", "wiki-relationships", "wiki-export", "egress-scrub"):
         text, evidence = section(CORE + "Scribe/ScribeLiveLogic.swift", "public struct ScribeMeetingRecord:",
                                  "public enum ScribeMeetingStoreError:")
         pieces.append(text)

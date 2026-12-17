@@ -11140,6 +11140,18 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
       }
+    },
+    {
+      "id": "REG-1550",
+      "failure": "A key, token, one-time code, card number or labelled password in a tool result, screen text, page text or a remembered fact reached a cloud model or a log, because requests and log lines were sent as built.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift",
+        "function": "everyTextFieldLosesItsSecretsAndTheCountAddsUp"
+      }
     }
   ]
 }

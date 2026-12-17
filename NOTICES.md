@@ -937,3 +937,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## OpenUltron: egress secret scrub (Apache License 2.0)
+
+Zeus's egress scrubber (`Sources/ZeusCore/Security/SecretPatterns.swift` and
+`Sources/ZeusCore/Security/EgressScrubber.swift`) is translated from OpenUltron,
+https://github.com/codeWithNitish01 (Ultron, "Open Ultron"), commit
+997ff412572217bbee62c4a698f50a8ea821abe8, Apache License 2.0. Copyright 2026 Nitish.
+OpenUltron is itself a derivative work based on OpenJarvis (https://github.com/open-jarvis/OpenJarvis),
+used under the Apache License 2.0, as OpenUltron's own NOTICE states.
+
+Translated into Swift 6 and modified: the credential patterns of `security/credential_stripper.py`
+(API keys, AWS, GitHub and Slack tokens, Bearer tokens) and the redaction rules of
+`server/ultron_safety.py` (labelled password, PIN and CVV values, one-time codes beside the words that
+name them, and Luhn-checked card numbers). The Zeus versions add more provider key formats, issuer-prefix
+gating for card numbers, merged spans so each secret counts once, a hidden-item count that never carries a
+value, and a stable marker. Each translated file carries a header saying so.
+
+Reimplemented from the idea, not translated: the untrusted-data envelope in
+`Sources/ZeusCore/Security/UntrustedEnvelope.swift` follows the `_untrusted` wrapper idea in
+`server/assistant_tools.py`.
+
+Not taken: OpenUltron's environment-variable secret list, its tool loop, telemetry, message senders and
+every other module.
+
+The Apache License 2.0 text is reproduced in full above, under FluidAudio.
