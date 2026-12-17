@@ -24,6 +24,16 @@ extension DesktopCopilotExecutor {
         "8": 28, "9": 25,
     ]
 
+    /// How often the AXPress watch and the takeover fallback poll sample the pointer and the keyboard.
+    static let axPressPollIntervalMs = 35
+    static let takeoverPollIntervalMs = 45
+
+    /// How recent a key-down must be to count as a person's, for a poll that samples every `intervalMs`. The
+    /// window is the interval plus a margin, so a key pressed just after one sample is still fresh at the next.
+    static func keyWindow(forPollIntervalMs intervalMs: Int) -> TimeInterval {
+        Double(intervalMs) / 1000.0 + 0.025
+    }
+
     /// Why the AXPress watch ended early.
     private enum AXPressInterruption {
         case cancelled
@@ -46,11 +56,11 @@ extension DesktopCopilotExecutor {
                     DesktopAXScanner.shared.clear()
                     return .tookControl(.pointerMoved)
                 }
-                if (self.isBarFocused?() ?? false) || self.userRecentlyTyped() {
+                if (self.isBarFocused?() ?? false) || self.userRecentlyTyped(window: Self.keyWindow(forPollIntervalMs: Self.axPressPollIntervalMs)) {
                     DesktopAXScanner.shared.clear()
                     return .tookControl(.key)
                 }
-                try? await Task.sleep(for: .milliseconds(35))
+                try? await Task.sleep(for: .milliseconds(Self.axPressPollIntervalMs))
             }
             return nil
         }
@@ -96,7 +106,10 @@ extension DesktopCopilotExecutor {
     /// stop and takeover. A no-op when nothing is held, and never held back by the kill flag.
     func releaseHeldButtons() {
         var posted = DesktopRunCounters()
-        host.inputPoster.releaseHeldButton(counters: &posted)
+        if host.inputPoster.releaseHeldButton(counters: &posted) {
+            // The abort Escape is Zeus's key: `userRecentlyTyped` must not read it as the person's.
+            lastSyntheticKeyUptime = host.nowMs() / 1000.0
+        }
         counters.hidPosts += posted.hidPosts
         counters.pointerMoves += posted.pointerMoves
     }
@@ -117,6 +130,7 @@ extension DesktopCopilotExecutor {
     private func tripKillFlag(detectedAtMs: Double?, acknowledgedAtMs: Double?, desktopRunActive: Bool) {
         let detected = detectedAtMs ?? host.nowMs()
         host.inputPoster.gate.killFlag.trip()
+        counters.eventTimeFallbacks = DesktopEventClock.fallbackCount
         let acknowledged = acknowledgedAtMs ?? host.nowMs()
         let now = host.nowMs()
         VoiceLatency.shared.markStopRequested(desktopRunActive: desktopRunActive, msAgo: now - detected)
@@ -178,7 +192,7 @@ extension DesktopCopilotExecutor {
             mode: mode ?? DesktopCopilotSettings.shared.pointerTolerance,
             initialPointer: host.pointerLocation(),
             observer: host.makeInputObserver(),
-            onTakeover: { [weak self] reason in self?.handleTakeover(reason: reason) }
+            onTakeover: { [weak self] reason, eventAtMs in self?.handleTakeover(reason: reason, detectedAtMs: eventAtMs) }
         )
         takeoverMonitor = monitor
         // No tap (no permission granted, or the system refused one): fall back to the pointer poll, so a
@@ -191,10 +205,10 @@ extension DesktopCopilotExecutor {
             while !Task.isCancelled {
                 guard let self, let monitor, monitor.isRunning, self.epoch == token else { return }
                 monitor.ingest(.mouseMoved(to: self.host.pointerLocation(), userData: nil))
-                if monitor.isRunning, self.userRecentlyTyped() {
+                if monitor.isRunning, self.userRecentlyTyped(window: Self.keyWindow(forPollIntervalMs: Self.takeoverPollIntervalMs)) {
                     monitor.ingest(.key(code: -1, aimedAtZeusPanel: false, userData: nil))
                 }
-                try? await Task.sleep(for: .milliseconds(45))
+                try? await Task.sleep(for: .milliseconds(Self.takeoverPollIntervalMs))
             }
         }
     }

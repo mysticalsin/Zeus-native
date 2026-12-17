@@ -2,6 +2,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import os
 import ZeusCore
 
 /// The pieces of one event tap that teardown needs. CoreFoundation objects are not `Sendable`, but a port,
@@ -11,17 +12,22 @@ final class DesktopTapParts: @unchecked Sendable {
     let source: CFRunLoopSource
     let runLoop: CFRunLoop
     let stopsRunLoop: Bool
+    private let setEnabled: @Sendable (CFMachPort, Bool) -> Void
 
-    init(tap: CFMachPort, source: CFRunLoopSource, runLoop: CFRunLoop, stopsRunLoop: Bool = false) {
+    init(
+        tap: CFMachPort, source: CFRunLoopSource, runLoop: CFRunLoop, stopsRunLoop: Bool = false,
+        setEnabled: @escaping @Sendable (CFMachPort, Bool) -> Void = { CGEvent.tapEnable(tap: $0, enable: $1) }
+    ) {
         self.tap = tap
         self.source = source
         self.runLoop = runLoop
         self.stopsRunLoop = stopsRunLoop
+        self.setEnabled = setEnabled
     }
 
     /// Disables the tap, invalidates the port (the step the old code never took) and removes the source.
     func tearDown() {
-        CGEvent.tapEnable(tap: tap, enable: false)
+        setEnabled(tap, false)
         CFMachPortInvalidate(tap)
         CFRunLoopRemoveSource(runLoop, source, .commonModes)
         if stopsRunLoop { CFRunLoopStop(runLoop) }
@@ -68,6 +74,52 @@ final class DesktopTapLifecycle: @unchecked Sendable {
         }
         guard shouldSchedule else { return }
         schedule { [self] in invalidateNow() }
+    }
+}
+
+/// Event timestamps on the uptime clock. A CGEvent's timestamp is mach absolute time (nanoseconds only where
+/// the timebase is 1/1), and `ProcessInfo.systemUptime` runs on that same clock, so one conversion puts an
+/// event and "now" side by side. Pure: the timebase and "now" come in as arguments.
+enum DesktopEventClock {
+    /// `mach_timebase_info`: ticks times `numer / denom` is nanoseconds.
+    struct Timebase: Equatable, Sendable {
+        let numer: UInt32
+        let denom: UInt32
+
+        static let current: Timebase = {
+            var info = mach_timebase_info_data_t()
+            mach_timebase_info(&info)
+            return Timebase(numer: info.numer, denom: info.denom)
+        }()
+    }
+
+    /// An event older than this, or one in the future, is not trusted.
+    static let maxAgeMs = 2_000.0
+
+    /// The event's time in uptime ms, or `nil` when it is not believable. The timestamp is read as mach ticks
+    /// first and, failing that, as plain nanoseconds, so either unit gives the right answer and a value from
+    /// some other clock gives none. A stop must never be timed as if it came before the key was pressed.
+    static func convert(timestamp: UInt64, timebase: Timebase, nowMs: Double) -> Double? {
+        guard timestamp > 0 else { return nil }
+        var candidatesNs = [Double(timestamp)]
+        if timebase.denom > 0 { candidatesNs.insert(Double(timestamp) * Double(timebase.numer) / Double(timebase.denom), at: 0) }
+        for ns in candidatesNs {
+            let ms = ns / 1_000_000.0
+            if ms <= nowMs, nowMs - ms < maxAgeMs { return ms }
+        }
+        return nil
+    }
+
+    private static let fallbacks = OSAllocatedUnfairLock(initialState: 0)
+
+    /// How many times `resolve` had to use "now" because the event time was not believable.
+    static var fallbackCount: Int { fallbacks.withLock { $0 } }
+
+    /// The event's uptime ms, or `nowMs` (counted in `fallbackCount`) when `convert` rejects it.
+    static func resolve(timestamp: UInt64, timebase: Timebase, nowMs: Double) -> Double {
+        if let ms = convert(timestamp: timestamp, timebase: timebase, nowMs: nowMs) { return ms }
+        fallbacks.withLock { $0 += 1 }
+        return nowMs
     }
 }
 
@@ -126,15 +178,6 @@ enum DesktopEscapeTapLogic {
         lastPressWasConsumed = decision.consume
         return decision
     }
-
-    /// The event's own time on the uptime clock, in ms, when it is believable; otherwise `nowMs`. The event
-    /// timestamp is nanoseconds since boot. A value that is in the future or far in the past (a different unit
-    /// or clock) is not trusted, so a stop is never timed as if it had come before the key was pressed.
-    static func eventTimeMs(timestampNs: UInt64, nowMs: Double) -> Double {
-        let candidate = Double(timestampNs) / 1_000_000.0
-        guard timestampNs > 0, candidate <= nowMs, nowMs - candidate < 2_000 else { return nowMs }
-        return candidate
-    }
 }
 
 /// What the tap callback reads. Its fields are touched only from the tap's own thread (`lastPressWasConsumed`,
@@ -158,7 +201,7 @@ private final class EscapeTapContext: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
         let uptimeMs = { ProcessInfo.processInfo.systemUptime * 1000.0 }
-        let atMs = DesktopEscapeTapLogic.eventTimeMs(timestampNs: event.timestamp, nowMs: uptimeMs())
+        let atMs = DesktopEventClock.resolve(timestamp: event.timestamp, timebase: .current, nowMs: uptimeMs())
         let decision = DesktopEscapeTapLogic.decide(
             type: type, event: event, state: state, killFlag: killFlag,
             lastPressWasConsumed: &lastPressWasConsumed, atMs: atMs, ackClock: uptimeMs
@@ -168,12 +211,51 @@ private final class EscapeTapContext: @unchecked Sendable {
     }
 }
 
-/// What the worker thread hands back to `start`: the parts of the tap, or nothing when it could not be made.
+/// What the worker thread hands back to `start`, and what `start` tells the thread when it gave up waiting.
+/// `publish` and `cancel` are one atomic choice: a tap is either handed to its owner or told to go away, never
+/// both and never neither.
 private final class EscapeTapStartResult: @unchecked Sendable {
     private let lock = NSLock()
     private var storedParts: DesktopTapParts?
+    private var cancelled = false
     var parts: DesktopTapParts? { lock.withLock { storedParts } }
-    func set(_ parts: DesktopTapParts?) { lock.withLock { storedParts = parts } }
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    /// The thread's tap is ready. False when `start` already gave up, so the thread must tear it down itself.
+    func publish(_ parts: DesktopTapParts) -> Bool {
+        lock.withLock {
+            guard !cancelled else { return false }
+            storedParts = parts
+            return true
+        }
+    }
+
+    /// `start` gives up. Returns the tap if the thread had just published it, for the caller to tear down.
+    func cancel() -> DesktopTapParts? {
+        lock.withLock {
+            cancelled = true
+            defer { storedParts = nil }
+            return storedParts
+        }
+    }
+}
+
+/// The system calls the Escape tap makes, so a test can slow or fake them. The real one is `.system`.
+struct DesktopEscapeTapEnvironment: Sendable {
+    var isTrusted: @Sendable () -> Bool
+    var createTap: @Sendable (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer) -> CFMachPort?
+    var setEnabled: @Sendable (CFMachPort, Bool) -> Void
+
+    static let system = DesktopEscapeTapEnvironment(
+        isTrusted: { AXIsProcessTrusted() },
+        createTap: { mask, callback, userInfo in
+            CGEvent.tapCreate(
+                tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                eventsOfInterest: mask, callback: callback, userInfo: userInfo
+            )
+        },
+        setEnabled: { CGEvent.tapEnable(tap: $0, enable: $1) }
+    )
 }
 
 /// Active tap on Escape. It runs on its own thread with its own run loop, so a main actor that is busy or
@@ -184,16 +266,24 @@ private final class EscapeTapStartResult: @unchecked Sendable {
 final class SystemEscapeInterceptor: DesktopEscapeInterceptor {
     private var lifecycle: DesktopTapLifecycle?
     private var parts: DesktopTapParts?
+    private let environment: DesktopEscapeTapEnvironment
+    private let startTimeout: TimeInterval
+
+    init(environment: DesktopEscapeTapEnvironment = .system, startTimeout: TimeInterval = 2) {
+        self.environment = environment
+        self.startTimeout = startTimeout
+    }
 
     func start(state: DesktopEscapeState, killFlag: DesktopKillFlag, onEscape: @escaping @MainActor (DesktopEscapeReport) -> Void) -> Bool {
         stop()
-        guard AXIsProcessTrusted() else { return false }
+        guard environment.isTrusted() else { return false }
         let hop: @Sendable (DesktopEscapeReport) -> Void = { report in
             DispatchQueue.main.async { MainActor.assumeIsolated { onEscape(report) } }
         }
         let context = EscapeTapContext(state: state, killFlag: killFlag, report: hop)
         let result = EscapeTapStartResult()
         let ready = DispatchSemaphore(value: 0)
+        let environment = environment
         let thread = Thread {
             let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
             let callback: CGEventTapCallBack = { _, type, event, refcon in
@@ -202,19 +292,27 @@ final class SystemEscapeInterceptor: DesktopEscapeInterceptor {
             }
             // `context` is held by this closure until the run loop returns, so the unretained pointer in the
             // callback is valid for as long as the tap can fire.
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                eventsOfInterest: mask, callback: callback, userInfo: Unmanaged.passUnretained(context).toOpaque()
-            ) else {
+            guard let tap = environment.createTap(mask, callback, Unmanaged.passUnretained(context).toOpaque()) else {
                 ready.signal()
+                return
+            }
+            // `start` may have given up while the system was making the tap. Nobody owns it then.
+            if result.isCancelled {
+                environment.setEnabled(tap, false)
+                CFMachPortInvalidate(tap)
                 return
             }
             context.tap = tap
             let runLoop = CFRunLoopGetCurrent()!
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)!
             CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            result.set(DesktopTapParts(tap: tap, source: source, runLoop: runLoop, stopsRunLoop: true))
+            environment.setEnabled(tap, true)
+            let tapParts = DesktopTapParts(tap: tap, source: source, runLoop: runLoop, stopsRunLoop: true, setEnabled: environment.setEnabled)
+            guard result.publish(tapParts) else {
+                // Gave up between the check above and now.
+                tapParts.tearDown()
+                return
+            }
             ready.signal()
             CFRunLoopRun()
             withExtendedLifetime(context) {}
@@ -222,7 +320,12 @@ final class SystemEscapeInterceptor: DesktopEscapeInterceptor {
         thread.name = "ai.zeus.desktop-escape-tap"
         thread.qualityOfService = .userInteractive
         thread.start()
-        guard ready.wait(timeout: .now() + 2) == .success, let parts = result.parts else { return false }
+        guard ready.wait(timeout: .now() + startTimeout) == .success, let parts = result.parts else {
+            // Timed out (or the tap could not be made). A tap the thread publishes after this point is told to
+            // tear itself down; one it published a moment ago is torn down here.
+            result.cancel()?.tearDown()
+            return false
+        }
         self.parts = parts
         lifecycle = DesktopTapLifecycle(
             teardown: { parts.tearDown() },
@@ -236,7 +339,7 @@ final class SystemEscapeInterceptor: DesktopEscapeInterceptor {
 
     /// Stops consuming at once and tears the port down one turn of the tap's run loop later.
     func stop() {
-        if let parts { CGEvent.tapEnable(tap: parts.tap, enable: false) }
+        if let parts { environment.setEnabled(parts.tap, false) }
         lifecycle?.invalidateDeferred()
         lifecycle = nil
         parts = nil

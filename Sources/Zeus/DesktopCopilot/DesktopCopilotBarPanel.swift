@@ -283,9 +283,20 @@ final class DesktopCopilotBarController {
     private nonisolated static func createEscapeMonitor(
         shouldConsumeEscape: @escaping @Sendable () -> Bool
     ) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: escapeHandler(shouldConsumeEscape: shouldConsumeEscape))
+    }
+
+    /// The monitor's decision for one key-down: a plain Escape the person pressed is consumed when the bar wants
+    /// it. An Escape Zeus posted itself (the drag-abort key carries the Zeus tag) is never the person's, so it
+    /// passes through without reaching the stop logic.
+    nonisolated static func escapeHandler(
+        shouldConsumeEscape: @escaping @Sendable () -> Bool
+    ) -> (NSEvent) -> NSEvent? {
+        { event in
             let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
-            if event.keyCode == UInt16(kVK_Escape), flags.isEmpty, shouldConsumeEscape() {
+            let userData = event.cgEvent?.getIntegerValueField(.eventSourceUserData)
+            if event.keyCode == UInt16(kVK_Escape), flags.isEmpty,
+               !DriveInputAttribution.isOwnEvent(userData: userData), shouldConsumeEscape() {
                 return nil
             }
             return event

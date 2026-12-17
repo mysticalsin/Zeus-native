@@ -44,6 +44,13 @@ final class DesktopInputGate {
     let killFlag = DesktopKillFlag()
     /// Where Zeus holds a mouse button down, if it does. Set by a delivered `mouseDown`, cleared by `mouseUp`.
     var heldButton: DesktopPoint?
+    /// The app that was frontmost when the held button went down. The abort Escape of a drag goes only to that
+    /// app: after a takeover the key window is usually the person's own app, and it must not get Zeus's key.
+    var heldButtonFrontmostPID: pid_t?
+    /// The frontmost app's process id, `nil` when the system names none.
+    var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+    /// Whether Zeus itself is the active app.
+    var isZeusActive: () -> Bool = { NSApp?.isActive == true }
     /// `IsSecureEventInputEnabled()`: another app (a password field, a terminal's secure keyboard entry)
     /// asked that no process read or inject keystrokes.
     var isSecureInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
@@ -75,11 +82,17 @@ extension DesktopInputPoster {
             throw refusal
         }
         if case .unicodeText(let text) = event, text.utf16.count > DesktopTextChunker.maxUnits { throw DesktopInputRefusal.oversizedText }
+        // Read before the press lands: the press itself can bring another app to the front.
+        let frontmostAtPress: pid_t? = if case .mouseDown = event { gate.frontmostPID() } else { nil }
         try deliver(event, tag: DriveInputAttribution.eventTag)
         switch event {
-        case .mouseDown(let point): gate.heldButton = point
+        case .mouseDown(let point):
+            gate.heldButton = point
+            gate.heldButtonFrontmostPID = frontmostAtPress
         case .mouseDragged(let point): if gate.heldButton != nil { gate.heldButton = point }
-        case .mouseUp: gate.heldButton = nil
+        case .mouseUp:
+            gate.heldButton = nil
+            gate.heldButtonFrontmostPID = nil
         default: break
         }
         counters.hidPosts += 1
@@ -89,17 +102,25 @@ extension DesktopInputPoster {
     /// Lets go of a held mouse button, if there is one. Allowed whatever the kill flag says: a stop must never
     /// leave a button down. A button still held here means the drag did not finish, and letting go at the last
     /// point would drop what it carries, so a tagged Escape goes first: the app cancels the drag, then the
-    /// release lands on nothing.
-    func releaseHeldButton(counters: inout DesktopRunCounters) {
-        guard let point = gate.heldButton else { return }
-        // Best effort: an Escape that cannot be built or sent must not keep the button down.
-        try? post(.chord("escape"), counters: &counters, abortingDrag: true)
+    /// release lands on nothing. The Escape goes only while the app the drag started in is still frontmost and
+    /// Zeus is not active; otherwise the key would reach whatever the person is using now, and the button is
+    /// just released. Returns whether an Escape was sent, so the caller can count it as Zeus's own key.
+    @discardableResult
+    func releaseHeldButton(counters: inout DesktopRunCounters) -> Bool {
+        guard let point = gate.heldButton else { return false }
+        var sentAbortKey = false
+        if let dragPID = gate.heldButtonFrontmostPID, gate.frontmostPID() == dragPID, !gate.isZeusActive() {
+            // Best effort: an Escape that cannot be built or sent must not keep the button down.
+            sentAbortKey = (try? post(.chord("escape"), counters: &counters, abortingDrag: true)) != nil
+        }
         do {
             try post(.mouseUp(at: point), counters: &counters)
         } catch {
             // The only refusal a release can get is "nothing held", and that was checked above.
             gate.heldButton = nil
+            gate.heldButtonFrontmostPID = nil
         }
+        return sentAbortKey
     }
 }
 

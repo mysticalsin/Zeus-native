@@ -1476,7 +1476,7 @@
       "tier": "native-integration",
       "suite": "DesktopCopilotAppTests/DesktopInputSeamAppTests",
       "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
-      "scope": "Own-process Desktop input seam against SyntheticDesktop: the tagged, counted DesktopInputPoster, secure-input refusal of typing and keys, Drive exclusion, grapheme-safe unicode typing with no clipboard, AXPress success judged by the result code with no HID retry, reviewed drag released on every exit, the event-based takeover monitor with synthetic events, Escape handling, DesktopStopControl and the stop acknowledgement budget measured on the wall clock. No real input posting, CGEvent tap, secure-input state, microphone, screen capture or OS prompt."
+      "scope": "Own-process Desktop input seam against SyntheticDesktop: the tagged, counted DesktopInputPoster, secure-input refusal of typing and keys, Drive exclusion, grapheme-safe unicode typing with no clipboard, AXPress success judged by the result code with no HID retry, reviewed drag released on every exit, the event-based takeover monitor with synthetic events, Escape handling, DesktopStopControl and the cost of one requestStop call measured on the wall clock. No real input posting, CGEvent tap, secure-input state, microphone, screen capture or OS prompt."
     },
     {
       "id": "native-NotchDebugAnimatorTests",

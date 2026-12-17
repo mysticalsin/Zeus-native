@@ -11,7 +11,9 @@ import ZeusCore
 protocol DesktopInputObserver: AnyObject {
     /// Starts reporting. Returns false when the system would not give a tap: no permission already granted
     /// (the observer never asks), or the system refused. The caller then falls back to the pointer poll.
-    func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool
+    /// `handler` gets each input with the event's own time on the uptime clock in ms, when the source knows it
+    /// (the tap does; a poll does not and passes `nil`).
+    func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool
     func stop()
 }
 
@@ -31,7 +33,8 @@ protocol DesktopEscapeInterceptor: AnyObject {
 final class DesktopTakeoverMonitor {
     private var classifier: DesktopTakeoverClassifier
     private let observer: any DesktopInputObserver
-    private let onTakeover: @MainActor (DesktopTakeoverReason) -> Void
+    /// Told the reason and, when the source knew it, when the triggering event happened.
+    private let onTakeover: @MainActor (DesktopTakeoverReason, Double?) -> Void
     private let clock: @MainActor () -> Double
     private(set) var isRunning = false
     /// Where input comes from while running. `.pointerPoll` means the tap did not start and the caller feeds
@@ -43,7 +46,7 @@ final class DesktopTakeoverMonitor {
         initialPointer: DesktopPoint,
         observer: any DesktopInputObserver,
         clock: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime * 1000.0 },
-        onTakeover: @escaping @MainActor (DesktopTakeoverReason) -> Void
+        onTakeover: @escaping @MainActor (DesktopTakeoverReason, Double?) -> Void
     ) {
         classifier = DesktopTakeoverClassifier(mode: mode, initialPointer: initialPointer, atMs: clock())
         self.observer = observer
@@ -55,7 +58,7 @@ final class DesktopTakeoverMonitor {
     /// before it posts, whatever this returns.
     @discardableResult
     func start() -> DesktopTakeoverSource {
-        let started = observer.start { [weak self] input in self?.ingest(input) }
+        let started = observer.start { [weak self] input, atMs in self?.ingest(input, atMs: atMs) }
         let chosen = DesktopTakeoverSource.select(tapStarted: started)
         source = chosen
         isRunning = true
@@ -72,7 +75,7 @@ final class DesktopTakeoverMonitor {
         guard isRunning, let reason = classifier.observe(input, atMs: atMs ?? clock()) else { return }
         // One report per arming: the executor re-arms for the next run.
         stop()
-        onTakeover(reason)
+        onTakeover(reason, atMs)
     }
 }
 
@@ -85,7 +88,7 @@ final class DesktopTakeoverMonitor {
 final class SystemInputObserver: DesktopInputObserver {
     private var tap: CFMachPort?
     private var lifecycle: DesktopTapLifecycle?
-    private var handler: (@MainActor (DesktopObservedInput) -> Void)?
+    private var handler: (@MainActor (DesktopObservedInput, Double?) -> Void)?
     private let listenEventAccess: () -> Bool
     private let accessibilityTrusted: () -> Bool
 
@@ -97,7 +100,9 @@ final class SystemInputObserver: DesktopInputObserver {
         self.accessibilityTrusted = accessibilityTrusted
     }
 
-    func start(_ handler: @escaping @MainActor (DesktopObservedInput) -> Void) -> Bool {
+    /// `handler` gets each input with the event's own time on the uptime clock in ms, when the source knows it
+    /// (the tap does; a poll does not and passes `nil`).
+    func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool {
         stop()
         guard DesktopTakeoverSource.canTryTap(listenEventAccess: listenEventAccess(), accessibilityTrusted: accessibilityTrusted()) else {
             return false
@@ -154,7 +159,10 @@ final class SystemInputObserver: DesktopInputObserver {
         }
         let aimedAtZeus = type == .keyDown ? Self.keyIsAimedAtAZeusPanel() : false
         guard let input = Self.observedInput(type: type, event: event, keyAimedAtZeusPanel: aimedAtZeus) else { return }
-        handler?(input)
+        let atMs = DesktopEventClock.resolve(
+            timestamp: event.timestamp, timebase: .current, nowMs: ProcessInfo.processInfo.systemUptime * 1000.0
+        )
+        handler?(input, atMs)
     }
 
     /// The pure part of the tap callback: a CGEvent in, the value the classifier reads out. Nothing here posts

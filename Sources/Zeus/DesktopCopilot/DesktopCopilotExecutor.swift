@@ -168,9 +168,9 @@ final class DesktopCopilotExecutor {
         return DesktopPoint(x: Double(appKit.x), y: mainHeight - Double(appKit.y))
     }
 
-    func userRecentlyTyped() -> Bool {
+    func userRecentlyTyped(window: TimeInterval = 0.032) -> Bool {
         let secs = host.secondsSinceLastKeyDown()
-        guard secs.isFinite, secs < 0.032 else { return false }
+        guard secs.isFinite, secs < window else { return false }
         let eventUptime = host.nowMs() / 1000.0 - secs
         return eventUptime > lastSyntheticKeyUptime + 0.010
     }

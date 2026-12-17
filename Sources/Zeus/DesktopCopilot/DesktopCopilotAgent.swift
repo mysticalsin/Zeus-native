@@ -87,6 +87,11 @@ final class DesktopCopilotAgent {
         executor.beginUserRun()
     }
 
+    #if DEBUG
+    /// Test seam, compiled out of release builds: marks a run as in flight without starting one.
+    func testingSetRunning(_ running: Bool) { isRunning = running }
+    #endif
+
     func stop() {
         // The kill flag first: that is the acknowledgement. The run is torn down after it.
         executor.requestStop(source: .user, desktopRunActive: isRunning || executor.isExecuting)
