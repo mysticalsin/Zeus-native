@@ -111,4 +111,14 @@ struct TimerRingTests {
         #expect(problem == nil)
         #expect(plan.spoken == "Timer set for 10 minutes.")
     }
+
+    // Re-review 5: the timer is not saved, so a notification left from a previous run is cancelled once at launch.
+    @Test func clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer() async {
+        let notifier = FakeTimerNotifier()
+        let ring = TimerRingController(notifier: notifier)
+        ring.clearStale()
+        await ring.idle()
+        #expect(notifier.cancelled == [ReminderRunner.timerNotificationID])
+        #expect(notifier.scheduled.isEmpty)
+    }
 }

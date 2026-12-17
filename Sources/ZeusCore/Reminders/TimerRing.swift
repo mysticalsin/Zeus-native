@@ -66,6 +66,9 @@ public final class TimerRingController: @unchecked Sendable {
         }
     }
 
+    /// Skeleton for the re-review round.
+    public func clearStale() {}
+
     /// Waits until every change so far has reached the notifier. For tests and shutdown.
     public func idle() async {
         let current = lock.withLock { tail }

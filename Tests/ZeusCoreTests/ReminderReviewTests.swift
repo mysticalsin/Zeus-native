@@ -111,8 +111,8 @@ struct ReminderReviewTests {
     }
 
     @Test func frenchHFormsAreTwentyFourHour() {
-        #expect(local(parse("rappelle-moi d'appeler maman à 7h")) == "2026-12-17 07:00:00")
-        #expect(local(parse("rappelle-moi d'appeler maman à 7 heures")) == "2026-12-17 07:00:00")
+        #expect(local(parse("rappelle-moi d'appeler maman à 7h", now: "2026-12-16 06:00")) == "2026-12-16 07:00:00")
+        #expect(local(parse("rappelle-moi d'appeler maman à 7 heures", now: "2026-12-16 06:00")) == "2026-12-16 07:00:00")
         #expect(local(parse("rappelle-moi demain à 6h de courir")) == "2026-12-17 06:00:00")
         #expect(local(parse("rappelle-moi lundi à 8h de rendre le rapport")) == "2026-12-21 08:00:00")
         #expect(local(parse("rappelle-moi d'appeler maman à 12h")) == "2026-12-16 12:00:00")
@@ -124,5 +124,41 @@ struct ReminderReviewTests {
         noTime("remind me next friday at 3pm to call", now: "2026-12-16 10:00")
         #expect(local(parse("remind me next monday at 9 to plan", now: "2026-12-16 10:00")) == "2026-12-21 09:00:00")
         #expect(local(parse("remind me friday at 3pm to call", now: "2026-12-17 10:00")) == "2026-12-18 15:00:00")
+    }
+
+    // Re-review 1: an h-form with a part of the day goes through the part table.
+    @Test func anHFormWithAPartOfTheDayUsesThePartTable() {
+        #expect(local(parse("rappelle-moi demain soir à 8h de sortir le chien")) == "2026-12-17 20:00:00")
+        #expect(local(parse("rappelle-moi d'appeler maman à 7h du soir")) == "2026-12-16 19:00:00")
+        #expect(local(parse("rappelle-moi ce soir à 8h de fermer")) == "2026-12-16 20:00:00")
+        #expect(local(parse("rappelle-moi demain à 8h de courir")) == "2026-12-17 08:00:00")
+        noTime("rappelle-moi demain soir à 3h de dormir")
+    }
+
+    // Re-review 2: "pour" marks only a 12-23 h-form or one with minutes.
+    @Test func pourOnlyMarksALongHFormOrOneWithMinutes() {
+        noTime("rappelle-moi de réserver une table pour 4")
+        noTime("rappelle-moi de réserver une table pour 4 personnes")
+        noTime("rappelle-moi de mettre le plat au four pour 2h")
+        noTime("rappelle-moi de sortir pour 7h")
+        #expect(local(parse("rappelle-moi pour 7h30 d'appeler maman", now: "2026-12-16 06:00")) == "2026-12-16 07:30:00")
+        #expect(local(parse("rappelle-moi pour 19h d'appeler maman")) == "2026-12-16 19:00:00")
+    }
+
+    // Re-review 3: a morning h-form with no day that is already past is colloquially the evening, so: no time.
+    @Test func aMorningHFormAlreadyPastTodayGivesNoTime() {
+        noTime("rappelle-moi d'appeler maman à 7h")
+        noTime("rappelle-moi d'appeler maman à 7 heures")
+        #expect(local(parse("rappelle-moi d'appeler maman à 19h")) == "2026-12-16 19:00:00")
+        #expect(local(parse("rappelle-moi demain à 7h de courir")) == "2026-12-17 07:00:00")
+    }
+
+    // Re-review 7 and 8.
+    @Test func aNumberBeforeToAndMoreQuestionWordsGiveNoTime() {
+        noTime("remind me to look at 3 to 5 options")
+        noTime("remind me whats on my calendar at 7")
+        noTime("rappelle-moi est-ce que le train part à 19h")
+        noTime("rappelle-moi qu'est-ce qu'on mange à 19h")
+        #expect(local(parse("remind me at 7 to call Mom")) == "2026-12-16 19:00:00")
     }
 }

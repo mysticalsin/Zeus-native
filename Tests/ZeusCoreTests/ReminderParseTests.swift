@@ -169,8 +169,8 @@ struct ReminderParseTests {
         check([
             ReminderRow(text: "rappelle-moi d'appeler maman à 19h", task: "appeler maman", due: "2026-12-16 19:00"),
             ReminderRow(text: "rappelle-moi d'appeler maman à 19h30", task: "appeler maman", due: "2026-12-16 19:30"),
-            ReminderRow(text: "rappelle-moi d'appeler Léa à 7h", task: "appeler Léa", due: "2026-12-17 07:00"),
-            ReminderRow(text: "rappelle-moi d'appeler le médecin à 7 heures", task: "appeler le médecin", due: "2026-12-17 07:00"),
+            ReminderRow(text: "rappelle-moi d'appeler Léa à 7h", task: "appeler Léa", due: "2026-12-16 07:00", now: "2026-12-16 06:00"),
+            ReminderRow(text: "rappelle-moi d'appeler le médecin à 7 heures", task: "appeler le médecin", due: "2026-12-16 07:00", now: "2026-12-16 06:00"),
             ReminderRow(text: "rappelle-moi dans 20 minutes de vérifier le four", task: "vérifier le four", due: "2026-12-16 10:20"),
             ReminderRow(text: "rappelle-moi dans une heure d'appeler Paul", task: "appeler Paul", due: "2026-12-16 11:00"),
             ReminderRow(text: "rappelle-moi dans une demi-heure de ranger", task: "ranger", due: "2026-12-16 10:30"),
@@ -183,7 +183,6 @@ struct ReminderParseTests {
             ReminderRow(text: "rappelle-moi demain matin de courir", task: "courir", due: "2026-12-17 09:00"),
             ReminderRow(text: "rappelle-moi après-demain à 10h de payer la facture", task: "payer la facture", due: "2026-12-18 10:00"),
             ReminderRow(text: "rappelle-moi à minuit de fermer le portail", task: "fermer le portail", due: "2026-12-17 00:00"),
-            ReminderRow(text: "rappelle-moi d'appeler maman à 7h", task: "appeler maman", due: "2026-12-17 07:00", now: "2026-12-16 20:00"),
             ReminderRow(text: "rappelle-moi d'appeler maman à 19h", task: "appeler maman", due: "2026-12-16 19:00", now: "2026-12-16 13:00", zone: "Europe/Paris"),
         ], "french")
     }

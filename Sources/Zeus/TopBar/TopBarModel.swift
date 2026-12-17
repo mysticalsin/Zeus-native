@@ -510,7 +510,11 @@ final class TopBarModel {
     /// A menu from the notch (the ... button) is open: the notch stays up while it is.
     var menuOpen = false
 
-    init(defaults: UserDefaults = .standard) {
+    /// The controller that keeps the timer's notification in step with `focus`. Skeleton: not used yet.
+    @ObservationIgnored let timerRing: TimerRingController
+
+    init(defaults: UserDefaults = .standard, timerRing: TimerRingController = TimerRing.shared) {
+        self.timerRing = timerRing
         self.defaults = defaults
         let knownBefore = defaults.string(forKey: "topBar.tabs.known")
         let saved = TopBarLayout.decode(defaults.string(forKey: "topBar.tabs"), known: knownBefore)
