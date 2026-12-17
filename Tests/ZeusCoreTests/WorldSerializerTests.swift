@@ -219,7 +219,7 @@ struct WorldSerializerTests {
         let many = (0..<30).map { worldControl("n\($0)", "New control \($0)", x: Double($0 * 10)) }
         _ = await world.ingest(walk: worldWalk(controls: many))
         let delta = await world.delta(since: start)!
-        let text = WorldSerializer.serialize(delta, bounds: bounds, tokenBudget: 6)
+        let text = WorldSerializer.serialize(delta, bounds: bounds, tokenBudget: 3)
         let lines = text.components(separatedBy: "\n")
         #expect(lines.first?.hasPrefix("D r") == true)
         let more = lines.last ?? ""
