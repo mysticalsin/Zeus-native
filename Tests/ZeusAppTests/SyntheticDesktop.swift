@@ -103,7 +103,7 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var modelRequestCount = 0
 
     // MARK: World model (the real `WorldModel`, coalescer and feed; only the tree walk is scripted)
-    static let syntheticPID: Int32 = 4242
+    nonisolated static let syntheticPID: Int32 = 4242
     let world: WorldModel
     private let runLoop = SyntheticRunLoop()
     private let worldFeed: WorldFeed
