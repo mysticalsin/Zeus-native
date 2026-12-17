@@ -117,6 +117,10 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case keyDown, wake, sessionStart
         case runStarted, runEnded
         case reviewOpened, reviewClosed
+        /// ScreenCaptureKit ended the stream by itself (a display change, a system stop).
+        case systemStopped
+        /// A frame read needs the stream. Starts it only if a run or a routed session still wants it.
+        case frameNeeded
     }
 
     public enum Command: Equatable, Sendable {
@@ -157,6 +161,8 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         case .reviewClosed:
             isReviewOpen = false
             return isWanted ? startIfAllowed() : .none
+        case .systemStopped, .frameNeeded:
+            return .none
         }
     }
 
@@ -289,5 +295,61 @@ public enum DesktopFrameCompare {
         if regionHash(old) == regionHash(new) { return .identical }
         let similar = DesktopPatchCompare.matches(oldRGBA: old.rgba, newRGBA: new.rgba, width: old.width, height: old.height)
         return similar ? .similar : .different
+    }
+}
+
+extension DesktopDirtyRects {
+    /// A change this share of the frame is broad (a page, a window, a scroll), not a caret or a clock.
+    public static let broadFraction = 0.05
+
+    /// Whether a change is decisive enough to end verification at once: it touches the click patch, or it covers
+    /// a broad share of the frame. `patch` is `nil` for a step with no click target.
+    public static func isDecisive(_ rects: [DesktopRect], pixelWidth: Int, pixelHeight: Int, patch: DesktopRect?) -> Bool {
+        false
+    }
+}
+
+/// One on-screen window as the window server lists it.
+public struct DesktopWindowInfo: Equatable, Sendable {
+    public var ownerProcessID: Int32
+    /// In Quartz space.
+    public var bounds: DesktopRect
+    public var layer: Int
+    public var alpha: Double
+
+    public init(ownerProcessID: Int32, bounds: DesktopRect, layer: Int = 0, alpha: Double = 1) {
+        self.ownerProcessID = ownerProcessID
+        self.bounds = bounds
+        self.layer = layer
+        self.alpha = alpha
+    }
+}
+
+/// Which app owns what is on screen at a point. Zeus's own windows are not in a stream frame, so they never
+/// count: the target is whoever is visible beneath them.
+public enum DesktopWindowHitTest {
+    /// `windows` is front to back, as the window server returns them.
+    public static func topmostOwner(at point: DesktopPoint, windows: [DesktopWindowInfo], excludingProcessID: Int32) -> Int32? {
+        nil
+    }
+}
+
+/// Whether the persistent stream may start at all.
+public enum DesktopFrameStreamStartRule {
+    public enum Refusal: Equatable, Sendable {
+        case copilotOff
+        case noScreenPermission
+        /// Zeus is not among the shareable applications, so its own windows could not be left out of a frame.
+        case zeusNotShareable
+    }
+
+    /// `shareableProcessIDs` is `nil` until the shareable content is known.
+    public static func refusal(
+        copilotEnabled: Bool,
+        hasScreenPermission: Bool,
+        ownProcessID: Int32,
+        shareableProcessIDs: [Int32]?
+    ) -> Refusal? {
+        nil
     }
 }

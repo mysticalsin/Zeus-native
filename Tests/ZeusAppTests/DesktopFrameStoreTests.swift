@@ -81,6 +81,7 @@ struct DesktopFrameStoreTests {
 
     // MARK: Frames
 
+    @MainActor
     @Test func aReadFrameIsAnOwnedCopyWithTheDeliveredPixels() async throws {
         let store = DesktopFrameStore()
         store.beginSession(displayBounds: bounds, nowMs: DesktopFrameStream.nowMs())

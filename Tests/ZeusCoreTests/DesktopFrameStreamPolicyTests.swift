@@ -77,6 +77,28 @@ struct DesktopFrameStreamLifecycleTests {
         #expect(!lifecycle.isRunning)
     }
 
+    @Test func aSystemStopLetsTheStreamStartAgainWhileARunStillWantsIt() {
+        var lifecycle = DesktopFrameStreamLifecycle()
+        _ = lifecycle.handle(.runStarted, nowMs: 0)
+        #expect(lifecycle.isRunning)
+        #expect(lifecycle.handle(.systemStopped, nowMs: 100) == .none)
+        #expect(!lifecycle.isRunning, "ScreenCaptureKit ended it, so it is not running")
+        #expect(lifecycle.handle(.frameNeeded, nowMs: 200) == .start, "a read brings it back")
+        #expect(lifecycle.isRunning)
+    }
+
+    @Test func aReadNeverStartsAStreamNothingWantsAndASystemStopDuringAReviewStaysOff() {
+        var idle = DesktopFrameStreamLifecycle()
+        #expect(idle.handle(.frameNeeded, nowMs: 0) == .none, "no run and no routed session: nothing starts it")
+        #expect(!idle.isRunning)
+        var reviewing = DesktopFrameStreamLifecycle()
+        _ = reviewing.handle(.runStarted, nowMs: 0)
+        _ = reviewing.handle(.reviewOpened, nowMs: 10)
+        #expect(reviewing.handle(.systemStopped, nowMs: 20) == .none)
+        #expect(reviewing.handle(.frameNeeded, nowMs: 30) == .none, "a review card is open")
+        #expect(reviewing.handle(.reviewClosed, nowMs: 40) == .start)
+    }
+
     @Test func aReviewOpenedWithNoStreamRunningIsANoOp() {
         var lifecycle = DesktopFrameStreamLifecycle()
         #expect(lifecycle.handle(.reviewOpened, nowMs: 0) == .none)
@@ -105,6 +127,57 @@ struct DesktopFrameFreshnessTests {
         #expect(DesktopDirtyRects.bounds([small, DesktopRect(x: 100, y: 50, width: 10, height: 10)], pixelWidth: 200, pixelHeight: 200)
             == DesktopRect(x: 10, y: 10, width: 100, height: 50))
         #expect(DesktopDirtyRects.bounds([], pixelWidth: 10, pixelHeight: 10) == nil)
+    }
+}
+
+@Suite("Desktop frame stream rules")
+struct DesktopFrameStreamRulesTests {
+    @Test func aChangeIsDecisiveWhenItTouchesTheClickPatchOrCoversABroadShare() {
+        let patch = DesktopRect(x: 100, y: 60, width: 240, height: 108)
+        let inPatch = [DesktopRect(x: 110, y: 70, width: 8, height: 8)]
+        let away = [DesktopRect(x: 1_000, y: 600, width: 40, height: 20)]
+        let broad = [DesktopRect(x: 0, y: 0, width: 1280, height: 720)]
+        #expect(DesktopDirtyRects.isDecisive(inPatch, pixelWidth: 1280, pixelHeight: 720, patch: patch))
+        #expect(!DesktopDirtyRects.isDecisive(away, pixelWidth: 1280, pixelHeight: 720, patch: patch), "small and elsewhere")
+        #expect(DesktopDirtyRects.isDecisive(broad, pixelWidth: 1280, pixelHeight: 720, patch: patch))
+        #expect(DesktopDirtyRects.isDecisive(broad, pixelWidth: 1280, pixelHeight: 720, patch: nil), "no click target: broad is enough")
+        #expect(!DesktopDirtyRects.isDecisive(inPatch, pixelWidth: 1280, pixelHeight: 720, patch: nil), "no click target: a small change is not")
+        #expect(!DesktopDirtyRects.isDecisive([], pixelWidth: 1280, pixelHeight: 720, patch: patch))
+    }
+
+    @Test func theTargetOwnerIsTheTopmostNonZeusWindowUnderThePoint() {
+        let zeus: Int32 = 100
+        let windows = [
+            DesktopWindowInfo(ownerProcessID: zeus, bounds: DesktopRect(x: 0, y: 0, width: 500, height: 200)),
+            DesktopWindowInfo(ownerProcessID: 812, bounds: DesktopRect(x: 100, y: 100, width: 400, height: 300)),
+            DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)),
+        ]
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 150, y: 150), windows: windows, excludingProcessID: zeus) == 812,
+                "Zeus is on top at this point but is not in the frame: the window beneath it is the target")
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 50, y: 50), windows: windows, excludingProcessID: zeus) == 501)
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 2_000, y: 50), windows: windows, excludingProcessID: zeus) == nil)
+    }
+
+    @Test func invisibleAndDesktopWindowsAreNeverTheTarget() {
+        let windows = [
+            DesktopWindowInfo(ownerProcessID: 700, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900), alpha: 0),
+            DesktopWindowInfo(ownerProcessID: 701, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900), layer: -2_147_483_623),
+            DesktopWindowInfo(ownerProcessID: 501, bounds: DesktopRect(x: 0, y: 0, width: 1440, height: 900)),
+        ]
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: windows, excludingProcessID: 100) == 501)
+        #expect(DesktopWindowHitTest.topmostOwner(at: DesktopPoint(x: 10, y: 10), windows: [], excludingProcessID: 100) == nil)
+    }
+
+    @Test func theStreamStartsOnlyWithCopilotOnPermissionAndZeusAmongTheShareableApps() {
+        let ok = { (enabled: Bool, permission: Bool, shareable: [Int32]?) in
+            DesktopFrameStreamStartRule.refusal(copilotEnabled: enabled, hasScreenPermission: permission, ownProcessID: 100, shareableProcessIDs: shareable)
+        }
+        #expect(ok(true, true, [1, 100, 2]) == nil)
+        #expect(ok(true, true, nil) == nil, "not known yet: decided once the content arrives")
+        #expect(ok(false, true, [100]) == .copilotOff)
+        #expect(ok(true, false, [100]) == .noScreenPermission)
+        #expect(ok(true, true, [1, 2]) == .zeusNotShareable, "Zeus's windows could not be left out of the frame")
+        #expect(ok(false, false, []) == .copilotOff, "Copilot off is reported first")
     }
 }
 

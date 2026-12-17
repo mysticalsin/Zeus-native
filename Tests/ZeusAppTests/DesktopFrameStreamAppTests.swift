@@ -74,6 +74,8 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aRunStartsTheStreamAndItsEndStartsTheTenSecondStopClock() async throws {
         try await withDesk { desk, executor in
+            // The agent routes a desktop run: that is the only thing that asks for the stream.
+            executor.noteFrameStream(.sessionStart)
             await observe(executor)
             #expect(desk.streamRunning, "an observation brings the stream up")
             _ = try await executor.execute(steps: [scroll])
@@ -87,6 +89,37 @@ struct DesktopFrameStreamAppTests {
             desk.advanceClock(byMs: 1)
             desk.tickStream()
             #expect(!desk.streamRunning, "stopped 10 s after the run ended")
+        }
+    }
+
+    @Test func anObservationOutsideARoutedRunStartsNoStreamAndUsesTheOneShotCapture() async throws {
+        try await withDesk { desk, executor in
+            let frame = try #require(await executor.capturePrimaryFrame())
+            #expect(frame.mark == .none, "a one-shot frame, not a stream frame")
+            #expect(desk.lifecycleNotes.isEmpty, "nothing asked for a stream")
+            #expect(!desk.streamRunning)
+            #expect(desk.captureCount == 1)
+        }
+    }
+
+    @Test func aTypedOrVoiceDesktopRunStartsTheStreamAndALocalCommandNeverDoes() async throws {
+        let local = try await DesktopBench.run(.localPhrasebook)
+        #expect(local.streamNotes.isEmpty, "a local command needs no capture")
+        let routed = try await DesktopBench.run(.modelThreeStep)
+        #expect(routed.streamNotes.first == "sessionStart", "the agent asks for the stream when it routes a desktop run")
+        #expect(routed.streamNotes.filter { $0 == "sessionStart" }.count == 1)
+    }
+
+    @Test func theIdleStopForgetsTheObservedFrame() async throws {
+        try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            _ = try await executor.execute(steps: [scroll])
+            #expect(executor.hasObservationState, "kept for the next round of the run")
+            desk.advanceClock(byMs: 10_000)
+            desk.tickStream()
+            #expect(!desk.streamRunning)
+            #expect(!executor.hasObservationState, "pixels of a screen seen ten seconds ago are not kept")
         }
     }
 
@@ -135,6 +168,38 @@ struct DesktopFrameStreamAppTests {
             _ = try await executor.execute(steps: [try saveButtonClick(desk)])
             #expect(desk.pressedControlIDs == ["save"], "the recheck compared a fresh one-shot frame and found the target unchanged")
             #expect(desk.captureCount >= 2)
+        }
+    }
+
+    @Test func aStreamThatCannotComeBackAfterReviewSendsTheRecheckStraightToAOneShotCapture() async throws {
+        try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.streamUnavailable = true
+                return true
+            }
+            _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            #expect(desk.pressedControlIDs == ["save"])
+            #expect(executor.counters.actionPathFrameReads == 1)
+            #expect(desk.captureCount == 1, "the recheck compared a one-shot frame")
+            #expect(desk.lifecycleNotes.filter { $0 == .sessionStart }.count == 1, "the recheck did not ask for a stream again")
+        }
+    }
+
+    @Test func aStreamThatDiedDuringReviewStillRefusesAChangedPatch() async throws {
+        try await withDesk { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            DesktopActionReviewController.shared.approvalOverride = { _ in
+                desk.streamUnavailable = true
+                desk.injectRepaint()
+                return true
+            }
+            await #expect(throws: DesktopExecutorError.targetChanged) {
+                _ = try await executor.execute(steps: [try saveButtonClick(desk)])
+            }
+            #expect(desk.pressedControlIDs.isEmpty)
         }
     }
 

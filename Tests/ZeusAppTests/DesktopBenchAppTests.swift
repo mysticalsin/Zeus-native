@@ -43,6 +43,8 @@ struct DesktopBenchCaseResult: Codable, Equatable {
     /// M5: model round trips for the task.
     var m5ModelRoundTrips: Int
     var logLine: String
+    /// The frame-stream lifecycle events the run sent, in order.
+    var streamNotes: [String]
 }
 
 struct DesktopBenchReport: Codable {
@@ -189,7 +191,8 @@ enum DesktopBench {
             m3FocusChanges: counters.focusChanges,
             m4PredicateBackedSteps: counters.predicateBackedSteps,
             m5ModelRoundTrips: counters.modelCalls,
-            logLine: finishedLine
+            logLine: finishedLine,
+            streamNotes: desk.lifecycleNotes.map { String(describing: $0) }
         )
     }
 
