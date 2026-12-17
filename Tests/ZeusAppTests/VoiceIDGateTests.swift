@@ -38,7 +38,24 @@ enum VoiceIDTestAudio {
         }
     }
 
+    /// One voice: the same direction plus reproducible noise, so an enrolment's clips agree with each other.
+    static func sameVoice(seed: Int) -> [Float] {
+        let noise = scattered(seed: seed)
+        let length = noise.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        var vector = noise.map { $0 / length * 0.3 }
+        vector[0] += 1
+        return vector
+    }
+
     struct EmbedderFailure: Error {}
+
+    /// A value a test can change while a `@Sendable` closure reads it.
+    final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Bool
+        init(_ value: Bool) { stored = value }
+        var value: Bool { get { lock.withLock { stored } } set { lock.withLock { stored = newValue } } }
+    }
 }
 
 /// Voice ID in the app: the on-device vault (mode 0600, forget), the gate the wake word calls, the verdict a
@@ -75,20 +92,27 @@ struct VoiceIDGateTests {
 
     struct Fixture {
         let directory: URL
+        let backend: MemoryKeychain
         let vault: VoicePrintVault
         init() {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("voice-id-\(UUID().uuidString)", isDirectory: true)
-            vault = VoicePrintVault(directory: directory)
+            backend = MemoryKeychain()
+            let keychain = KeychainStore(backend: backend, defaults: UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.voiceid.tests.\(UUID().uuidString)")!)
+            vault = VoicePrintVault(directory: directory, keychain: keychain)
         }
+        var keyItem: String? { backend.items["\(KeychainStore.service)|\(VoicePrintVault.keyAccount)"] }
         func cleanUp() { try? FileManager.default.removeItem(at: directory) }
     }
 
     static let owner = VoicePrint(embedding: VoiceIDTestAudio.axis(0))!
 
+    /// A gate with its own collecting state (never the app's), a stored print, and a clock and deadline the test sets.
     static func gate(_ fixture: Fixture, enabled: Bool = true, enrolled: Bool = true,
-                     embedder: (any VoiceEmbedder)?) -> VoiceIDGate {
+                     embedder: (any VoiceEmbedder)?, now: @escaping () -> Date = { Date() },
+                     wakeDeadline: Duration = .seconds(5)) -> VoiceIDGate {
         if enrolled { _ = fixture.vault.save(owner) }
-        return VoiceIDGate(vault: fixture.vault, isEnabled: { enabled }, embedder: { embedder })
+        return VoiceIDGate(vault: fixture.vault, isEnabled: { enabled }, embedder: { embedder },
+                           collecting: VoiceIDCollecting(switchIsOn: { enabled }), now: now, wakeDeadline: wakeDeadline)
     }
 
     static let speech = VoiceIDTestAudio.tone(2)
@@ -144,13 +168,70 @@ struct VoiceIDGateTests {
         #expect(fixture.vault.load() == .unreadable)
     }
 
-    @Test func theFileNeverCarriesAudio() throws {
+    @Test func theFileIsSealedNotPlainJSONAndNeverCarriesAudio() throws {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         #expect(fixture.vault.save(Self.owner))
         let bytes = try Data(contentsOf: fixture.vault.url)
         #expect(bytes.count < 16_000)
-        let object = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        #expect(Set(object.keys) == ["vector"])
+        #expect((try? JSONSerialization.jsonObject(with: bytes)) == nil)
+        #expect(String(decoding: bytes, as: UTF8.self).contains("vector") == false)
+        // The key lives in the Keychain, 32 bytes, and never in the file.
+        let key = try #require(fixture.keyItem.flatMap { Data(base64Encoded: $0) })
+        #expect(key.count == 32)
+        #expect(bytes.range(of: key) == nil)
+    }
+
+    @Test func aTamperedFileIsRejectedAndReadsAsNotEnrolled() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 1) })
+        #expect(gate.isActive)
+        var bytes = try Data(contentsOf: fixture.vault.url)
+        bytes[bytes.count / 2] ^= 0xff
+        try bytes.write(to: fixture.vault.url)
+        #expect(fixture.vault.load() == .unreadable)
+        gate.refresh()
+        #expect(gate.voicePrint == nil)
+        #expect(!gate.isActive)
+        #expect(gate.vaultUnreadable)
+    }
+
+    @Test func aFileWithoutItsKeyOrWithAnotherKeyIsUnreadable() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        #expect(fixture.vault.save(Self.owner))
+        let keyKey = "\(KeychainStore.service)|\(VoicePrintVault.keyAccount)"
+        let original = try #require(fixture.backend.items[keyKey])
+        fixture.backend.items[keyKey] = nil
+        #expect(fixture.vault.load() == .unreadable)
+        fixture.backend.items[keyKey] = Data(repeating: 7, count: 32).base64EncodedString()
+        #expect(fixture.vault.load() == .unreadable)
+        fixture.backend.items[keyKey] = original
+        #expect(fixture.vault.load() == .print(Self.owner))
+    }
+
+    @Test func aPlainJSONFileFromAnEarlierBuildIsUnreadableAndASaveReplacesIt() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        try FileManager.default.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(Self.owner).write(to: fixture.vault.url)
+        #expect(fixture.vault.load() == .unreadable)
+        #expect(fixture.vault.save(Self.owner))
+        #expect(fixture.vault.load() == .print(Self.owner))
+    }
+
+    @Test func theFileIsExcludedFromBackupsAndForgetRemovesTheKeyToo() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        #expect(fixture.vault.save(Self.owner))
+        let values = try fixture.vault.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
+        #expect(fixture.keyItem != nil)
+        #expect(fixture.vault.forget())
+        #expect(fixture.keyItem == nil)
+    }
+
+    @Test func aThresholdSurvivesTheSealedFile() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let tuned = try #require(VoicePrint(embedding: VoiceIDTestAudio.axis(0), threshold: 0.42))
+        #expect(fixture.vault.save(tuned))
+        #expect(fixture.vault.load() == .print(tuned))
     }
 
     // MARK: Wake fails open
@@ -194,7 +275,7 @@ struct VoiceIDGateTests {
         let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.05) })
         var proceeded = 0, rejected = 0
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            gate.filterWake(audio: Self.speech, proceed: { proceeded += 1; done.resume() }, rejected: { rejected += 1; done.resume() })
+            gate.filterWake(audio: Self.speech, proceed: { _ in proceeded += 1; done.resume() }, rejected: { rejected += 1; done.resume() })
         }
         #expect(proceeded == 0)
         #expect(rejected == 1)
@@ -205,7 +286,7 @@ struct VoiceIDGateTests {
         let gate = Self.gate(fixture, embedder: FakeEmbedder { throw VoiceIDTestAudio.EmbedderFailure() })
         var proceeded = 0, rejected = 0
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            gate.filterWake(audio: Self.speech, proceed: { proceeded += 1; done.resume() }, rejected: { rejected += 1; done.resume() })
+            gate.filterWake(audio: Self.speech, proceed: { _ in proceeded += 1; done.resume() }, rejected: { rejected += 1; done.resume() })
         }
         #expect(proceeded == 1)
         #expect(rejected == 0)
@@ -219,7 +300,7 @@ struct VoiceIDGateTests {
         let gate = Self.gate(fixture, enabled: false, embedder: embedder)
         #expect(!gate.isActive)
         var proceeded = 0, rejected = 0
-        gate.filterWake(audio: Self.speech, proceed: { proceeded += 1 }, rejected: { rejected += 1 })
+        gate.filterWake(audio: Self.speech, proceed: { _ in proceeded += 1 }, rejected: { rejected += 1 })
         // Synchronously: no hop, so wake timing is what it was before Voice ID existed.
         #expect(proceeded == 1)
         #expect(rejected == 0)
@@ -231,7 +312,7 @@ struct VoiceIDGateTests {
         let gate = Self.gate(fixture, enrolled: false, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0) })
         #expect(!gate.isActive)
         var proceeded = 0
-        gate.filterWake(audio: Self.speech, proceed: { proceeded += 1 }, rejected: {})
+        gate.filterWake(audio: Self.speech, proceed: { _ in proceeded += 1 }, rejected: {})
         #expect(proceeded == 1)
     }
 
@@ -248,8 +329,8 @@ struct VoiceIDGateTests {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         let gate = Self.gate(fixture, enabled: false, embedder: nil)
         gate.refresh()
-        #expect(!VoiceIDAudioTap.isCollecting)
-        let tap = VoiceIDAudioTap()
+        #expect(!gate.collecting.isCollecting)
+        let tap = VoiceIDAudioTap(collecting: gate.collecting)
         tap.append(samples: Self.speech)
         #expect(tap.snapshot() == nil)
     }
@@ -258,12 +339,14 @@ struct VoiceIDGateTests {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         let gate = Self.gate(fixture, embedder: nil)
         gate.refresh()
-        #expect(VoiceIDAudioTap.isCollecting)
-        let tap = VoiceIDAudioTap()
+        #expect(gate.collecting.isCollecting)
+        let tap = VoiceIDAudioTap(collecting: gate.collecting)
         tap.append(samples: VoiceIDTestAudio.tone(10))
-        #expect(tap.snapshot()?.count == VoiceIDAudioTap.maxSamples)
+        // No window was marked, so the trim keeps the voiced stretch only: never more than the buffer.
+        let kept = tap.snapshot()?.count ?? 0
+        #expect(kept > 0 && kept <= VoiceIDAudioTap.maxSamples)
         gate.forget()
-        #expect(!VoiceIDAudioTap.isCollecting)
+        #expect(!gate.collecting.isCollecting)
         #expect(tap.snapshot() == nil)
     }
 
@@ -305,12 +388,264 @@ struct VoiceIDGateTests {
         #expect(!SpokenApprovalCapture.applies(capturedCardID: "a", displayedCardID: "a", voice: voice))
     }
 
-    @Test func theWakeVerdictCarriesToTheSameBreathApprovalOnceAndThenExpires() async {
+    /// What `proceed` handed over for one wake.
+    static func wake(_ gate: VoiceIDGate, audio: [Float]?) async -> VoiceIDGate.WakeVerdict? {
+        await withCheckedContinuation { (done: CheckedContinuation<VoiceIDGate.WakeVerdict?, Never>) in
+            gate.filterWake(audio: audio, proceed: { done.resume(returning: $0) }, rejected: { done.resume(returning: nil) })
+        }
+    }
+
+    @Test func aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState() async {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.7) })
-        #expect(await gate.admitsWake(audio: Self.speech))
-        #expect(gate.consumeWakeVerdict() == .match)
-        #expect(gate.consumeWakeVerdict() == nil)
+        // Wake A is the owner's. Its verdict rides with turn A only.
+        let wakeA = await Self.wake(gate, audio: Self.speech)
+        #expect(gate.approvalVoice(wake: wakeA) == .match)
+        // Turn B carries no verdict of its own (a bare "Hey Zeus", an injected wake, a key press): never A's match.
+        let voiceB = gate.approvalVoice(wake: nil)
+        #expect(voiceB == .unjudged)
+        #expect(!SpokenApprovalCapture.applies(capturedCardID: "card", displayedCardID: "card", voice: voiceB))
+        // And the verdict is the same value however many times it is read: nothing was consumed or stored.
+        #expect(gate.approvalVoice(wake: wakeA) == .match)
+        #expect(gate.approvalVoice(judged: nil) == .unjudged)
+    }
+
+    @Test func aWakeVerdictExpiresOnAnInjectedClock() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let clock = Clock(Date(timeIntervalSince1970: 1_000))
+        let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.7) }, now: { clock.now })
+        let wake = await Self.wake(gate, audio: Self.speech)
+        clock.now = Date(timeIntervalSince1970: 1_000 + VoiceIDGate.wakeVerdictLifetime - 1)
+        #expect(gate.approvalVoice(wake: wake) == .match)
+        clock.now = Date(timeIntervalSince1970: 1_000 + VoiceIDGate.wakeVerdictLifetime + 1)
+        #expect(gate.approvalVoice(wake: wake) == .unjudged)
+    }
+
+    final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Date
+        init(_ date: Date) { stored = date }
+        var now: Date { get { lock.withLock { stored } } set { lock.withLock { stored = newValue } } }
+    }
+
+    @Test func aWakeWithTheSwitchOffCarriesNoVerdictAndTheOldRuleStands() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, enabled: false, embedder: nil)
+        let wake = await Self.wake(gate, audio: Self.speech)
+        #expect(wake == nil)
+        #expect(gate.approvalVoice(wake: wake) == nil)
+    }
+
+    @Test func theInjectedWakeAndTheListenerBothGoThroughTheFilterAndTheListenerArmsTheGateFirst() throws {
+        let source = try Self.source("Sources/Zeus/Voice/WakeWordController.swift")
+        let inject = try #require(source.range(of: "func injectWakeFile"))
+        let tail = try #require(source.range(of: "/// Every 10 minutes", range: inject.upperBound..<source.endIndex))
+        let body = String(source[inject.lowerBound..<tail.lowerBound])
+        #expect(body.contains("routeWake("))
+        #expect(!body.contains("woke(request)"))
+        let start = try #require(source.range(of: "private func startListener"))
+        let arm = try #require(source.range(of: "VoiceIDGate.shared.arm()", range: start.upperBound..<source.endIndex))
+        let begin = try #require(source.range(of: "try listener.start()", range: start.upperBound..<source.endIndex))
+        #expect(arm.lowerBound < begin.lowerBound)
+    }
+
+    static func source(_ relativePath: String, file: StaticString = #filePath) throws -> String {
+        var url = URL(fileURLWithPath: "\(file)")
+        while url.lastPathComponent != "Tests" { url.deleteLastPathComponent() }
+        url.deleteLastPathComponent()
+        return try String(contentsOf: url.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
+    // MARK: Arming, deadline, one model load
+
+    @Test func armingStartsCollectingOnlyWhenVoiceIDIsOnAndAVoiceIsEnrolled() {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let on = Self.gate(fixture, embedder: nil)
+        on.collecting.setEnrolled(false)
+        #expect(!on.collecting.isCollecting)
+        on.arm()
+        #expect(on.collecting.isCollecting)
+
+        let off = Self.gate(fixture, enabled: false, enrolled: false, embedder: nil)
+        off.arm()
+        #expect(!off.collecting.isCollecting)
+    }
+
+    @Test func armingWithVoiceIDOffNeverAsksForTheModel() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        _ = fixture.vault.save(Self.owner)
+        var loads = 0
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { false }, embedder: { loads += 1; return nil },
+                               collecting: VoiceIDCollecting(switchIsOn: { false }))
+        gate.arm()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(loads == 0)
+    }
+
+    @Test func theCollectingFlagReadsTheSwitchSoTurningItOffByAnyPathStopsBuffering() {
+        let switchOn = VoiceIDTestAudio.Flag(true)
+        let collecting = VoiceIDCollecting(switchIsOn: { switchOn.value })
+        collecting.setEnrolled(true)
+        let tap = VoiceIDAudioTap(collecting: collecting)
+        tap.append(samples: Self.speech)
+        #expect(tap.snapshot() != nil)
+        switchOn.value = false
+        #expect(!collecting.isCollecting)
+        #expect(tap.snapshot() == nil)
+        tap.append(samples: Self.speech)
+        switchOn.value = true
+        // What was heard while off was never copied: only the first stretch is there.
+        let kept = tap.snapshot()?.count ?? 0
+        #expect(kept > 0 && kept <= Self.speech.count + 2 * Int(VoiceIDTrim.padSeconds * 16_000))
+    }
+
+    @Test func theTapTrimsToTheMarkedWakeWindowPlusAPad() {
+        let collecting = VoiceIDCollecting(switchIsOn: { true })
+        collecting.setEnrolled(true)
+        let tap = VoiceIDAudioTap(collecting: collecting)
+        // Another voice, then quiet, then the wake phrase, then a long tail of silence.
+        tap.append(samples: VoiceIDTestAudio.tone(1, hz: 440))
+        tap.append(samples: VoiceIDTestAudio.silence(0.5))
+        tap.markWindowStart(prerollSeconds: 0.3)
+        tap.append(samples: VoiceIDTestAudio.silence(0.3))
+        tap.append(samples: VoiceIDTestAudio.tone(1))
+        tap.append(samples: VoiceIDTestAudio.silence(2))
+        let kept = tap.snapshot() ?? []
+        #expect(!kept.isEmpty)
+        #expect(kept.count < 2 * 16_000)
+        #expect(SpeechSeconds.seconds(samples: kept) > 0.9)
+    }
+
+    @Test func aSlowOrHungColdModelLoadNeverMakesZeusDeaf() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        _ = fixture.vault.save(Self.owner)
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { true },
+                               embedder: { try? await Task.sleep(for: .seconds(3)); return FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.05) } },
+                               collecting: VoiceIDCollecting(switchIsOn: { true }), wakeDeadline: .milliseconds(100))
+        let started = ContinuousClock.now
+        let wake = await Self.wake(gate, audio: Self.speech)
+        let took = ContinuousClock.now - started
+        #expect(took < .seconds(2))
+        // Proceeded (not rejected) and unjudged: the wake word fails open at the deadline.
+        #expect(wake?.verdict == .unjudged)
+    }
+
+    @Test func aSlowEmbeddingAlsoFailsOpenAtTheDeadline() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let slow = FakeEmbedder { Thread.sleep(forTimeInterval: 1); return VoiceIDTestAudio.embedding(cosine: 0.05) }
+        let gate = Self.gate(fixture, embedder: slow, wakeDeadline: .milliseconds(100))
+        let started = ContinuousClock.now
+        let wake = await Self.wake(gate, audio: Self.speech)
+        #expect(ContinuousClock.now - started < .milliseconds(900))
+        #expect(wake?.verdict == .unjudged)
+    }
+
+    @Test func theModelLoadIsSharedAcrossCallersAndAfterEnrolment() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        _ = fixture.vault.save(Self.owner)
+        let loads = Counter()
+        let embedder = FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.7) }
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { true },
+                               embedder: { loads.bump(); try? await Task.sleep(for: .milliseconds(100)); return embedder },
+                               collecting: VoiceIDCollecting(switchIsOn: { true }))
+        async let a = gate.verdict(forAudio: Self.speech)
+        async let b = gate.verdict(forAudio: Self.speech)
+        async let c = gate.verdict(forAudio: Self.speech)
+        let all = await [a, b, c]
+        #expect(all == [.match, .match, .match])
+        #expect(loads.value == 1)
+        _ = await gate.verdict(forAudio: Self.speech)
+        #expect(loads.value == 1)
+    }
+
+    @Test func afterEnrolmentTheGateReusesTheEnrolmentsEmbedder() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let loads = Counter()
+        let embedder = FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.7) }
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { true }, embedder: { loads.bump(); return nil },
+                               collecting: VoiceIDCollecting(switchIsOn: { true }))
+        #expect(gate.enrolled(Self.owner, embedder: embedder))
+        #expect(await gate.verdict(forAudio: Self.speech) == .match)
+        #expect(loads.value == 0)
+    }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func bump() { lock.withLock { count += 1 } }
+        var value: Int { lock.withLock { count } }
+    }
+
+    // MARK: Switch on, vault unreadable
+
+    @Test func anUnreadableVaultWithTheSwitchOnKeepsApprovalsOnAClickAndTheWakeOpen() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 1) })
+        var bytes = try Data(contentsOf: fixture.vault.url)
+        bytes[bytes.count / 2] ^= 0xff
+        try bytes.write(to: fixture.vault.url)
+        gate.refresh()
+        #expect(!gate.isActive)
+        #expect(gate.approvalInPlay)
+        let voice = gate.approvalVoice(judged: nil)
+        #expect(voice == .unjudged)
+        #expect(!SpokenApprovalCapture.applies(capturedCardID: "a", displayedCardID: "a", voice: voice))
+        var proceeded = 0
+        gate.filterWake(audio: Self.speech, proceed: { _ in proceeded += 1 }, rejected: {})
+        #expect(proceeded == 1)
+    }
+
+    @Test func anUnreadableVaultWithTheSwitchOffChangesNothing() throws {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        try FileManager.default.createDirectory(at: fixture.directory, withIntermediateDirectories: true)
+        try Data("junk".utf8).write(to: fixture.vault.url)
+        let gate = Self.gate(fixture, enabled: false, enrolled: false, embedder: nil)
+        #expect(gate.vaultUnreadable)
+        #expect(!gate.approvalInPlay)
+        #expect(gate.approvalVoice(judged: nil) == nil)
+    }
+
+    // MARK: The verdict reaches the card decision
+
+    private func controller(_ gate: VoiceIDGate) -> VoiceTurnController {
+        let made = VoiceTurnController(buddy: BuddyController(), notch: NotchController(), brain: ClaudeCLIProvider(), speaker: SilentSpeaker())
+        made.seams = .silent()
+        made.voiceID = gate
+        return made
+    }
+
+    @MainActor private final class SilentSpeaker: LineSpeaking {
+        var isSpeaking: Bool { false }
+        var engineDescription: String { "quiet" }
+        func speak(_ text: String, onStart: (@MainActor () -> Void)?) { onStart?() }
+        func stop() {}
+    }
+
+    @Test func theTurnControllerPassesTheVerdictToTheCardDecision() {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, embedder: nil)
+        let turn = controller(gate)
+        #expect(turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: .match))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: .mismatch))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: .unjudged))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: nil))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "b", judged: .match))
+    }
+
+    @Test func withVoiceIDOffTheTurnControllerDecidesAsBefore() {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let turn = controller(Self.gate(fixture, enabled: false, embedder: nil))
+        #expect(turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: nil))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "b", judged: nil))
+    }
+
+    @Test func aWakeTurnCarriesItsOwnVerdictToTheCardDecision() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let gate = Self.gate(fixture, embedder: FakeEmbedder { VoiceIDTestAudio.embedding(cosine: 0.7) })
+        let turn = controller(gate)
+        let wake = await Self.wake(gate, audio: Self.speech)
+        #expect(turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: turn.approvalVerdict(forWake: wake)))
+        #expect(!turn.spokenApprovalMayResolve(capturedCardID: "a", displayedCardID: "a", judged: turn.approvalVerdict(forWake: nil)))
     }
 
     // MARK: Forget
@@ -376,7 +711,7 @@ struct VoiceIDGateTests {
         let fixture = Fixture(); defer { fixture.cleanUp() }
         let recorder = FakeRecorder()
         recorder.clips = [VoiceIDTestAudio.tone(2), VoiceIDTestAudio.tone(2.5), VoiceIDTestAudio.tone(3)]
-        let embedder = FakeEmbedder(indexed: { VoiceIDTestAudio.scattered(seed: $0) })
+        let embedder = FakeEmbedder(indexed: { VoiceIDTestAudio.sameVoice(seed: $0) })
         let gate = Self.gate(fixture, enrolled: false, embedder: embedder)
         let controller = VoiceEnrollmentController(gate: gate, recorder: recorder, embedder: { embedder }, ensureModel: {})
         await controller.start()
@@ -385,11 +720,89 @@ struct VoiceIDGateTests {
             await controller.finishClip()
         }
         #expect(controller.phase == .done)
+        // The owner's own threshold is stored with the print, inside the calibrated range.
+        let stored = gate.voicePrint?.threshold
+        #expect(stored != nil && VoiceIDPolicy.thresholdRange.contains(stored ?? 0))
         #expect(recorder.opened == 3)
         #expect(fixture.vault.load() != .empty)
         #expect(gate.voicePrint != nil)
         let attributes = try? FileManager.default.attributesOfItem(atPath: fixture.vault.url.path)
         #expect((attributes?[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+
+    @Test func clipsThatDoNotSoundLikeOneVoiceRefuseTheEnrolmentAndSaveNothing() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let recorder = FakeRecorder()
+        recorder.clips = [VoiceIDTestAudio.tone(2), VoiceIDTestAudio.tone(2), VoiceIDTestAudio.tone(2)]
+        let embedder = FakeEmbedder(indexed: { VoiceIDTestAudio.axis($0) })
+        let gate = Self.gate(fixture, enrolled: false, embedder: embedder)
+        let controller = VoiceEnrollmentController(gate: gate, recorder: recorder, embedder: { embedder }, ensureModel: {})
+        await controller.start()
+        for _ in 0..<3 {
+            await controller.startClip()
+            await controller.finishClip()
+        }
+        if case .failed = controller.phase {} else { Issue.record("expected a refusal, got \(controller.phase)") }
+        #expect(fixture.vault.load() == .empty)
+        #expect(!gate.isActive)
+    }
+
+    @Test func aCancelDuringTheModelDownloadIsNotOverwrittenWhenTheDownloadFinishes() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let embedder = FakeEmbedder { VoiceIDTestAudio.scattered(seed: 5) }
+        let release = VoiceIDTestAudio.Flag(false)
+        var onDisk = false
+        let gate = Self.gate(fixture, enrolled: false, embedder: nil)
+        let controller = VoiceEnrollmentController(gate: gate, recorder: FakeRecorder(), embedder: { onDisk ? embedder : nil },
+                                                   ensureModel: {
+            while !release.value { try? await Task.sleep(for: .milliseconds(5)) }
+            onDisk = true
+        })
+        let running = Task { await controller.start() }
+        for _ in 0..<200 where controller.phase != .preparing { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(controller.phase == .preparing)
+        controller.cancel()
+        #expect(controller.phase == .idle)
+        release.value = true
+        await running.value
+        #expect(controller.phase == .idle)
+    }
+
+    @Test func aCancelWhileJudgingAClipIsNotOverwritten() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let recorder = FakeRecorder()
+        recorder.clips = [VoiceIDTestAudio.tone(2)]
+        let embedder = FakeEmbedder { Thread.sleep(forTimeInterval: 0.3); return VoiceIDTestAudio.sameVoice(seed: 1) }
+        let gate = Self.gate(fixture, enrolled: false, embedder: embedder)
+        let controller = VoiceEnrollmentController(gate: gate, recorder: recorder, embedder: { embedder }, ensureModel: {})
+        await controller.start()
+        await controller.startClip()
+        let judging = Task { await controller.finishClip() }
+        for _ in 0..<200 where controller.phase != .judging { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(controller.phase == .judging)
+        controller.cancel()
+        await judging.value
+        #expect(controller.phase == .idle)
+        #expect(controller.hint == nil)
+    }
+
+    @Test func enrolmentHandsItsModelToTheGateSoTheGateNeverLoadsASecondCopy() async {
+        let fixture = Fixture(); defer { fixture.cleanUp() }
+        let recorder = FakeRecorder()
+        recorder.clips = [VoiceIDTestAudio.tone(2), VoiceIDTestAudio.tone(2), VoiceIDTestAudio.tone(2)]
+        let embedder = FakeEmbedder(indexed: { VoiceIDTestAudio.sameVoice(seed: $0) })
+        let loads = Counter()
+        let gate = VoiceIDGate(vault: fixture.vault, isEnabled: { true }, embedder: { loads.bump(); return nil },
+                               collecting: VoiceIDCollecting(switchIsOn: { true }))
+        let controller = VoiceEnrollmentController(gate: gate, recorder: recorder, embedder: { embedder }, ensureModel: {})
+        await controller.start()
+        for _ in 0..<3 {
+            await controller.startClip()
+            await controller.finishClip()
+        }
+        #expect(controller.phase == .done)
+        _ = await gate.verdict(forAudio: Self.speech)
+        #expect(loads.value == 0)
     }
 
     @Test func aTooShortClipIsAskedAgainAndNothingIsSaved() async {
@@ -445,6 +858,11 @@ struct VoiceIDGateTests {
         #expect(ready.statusWord == "Only your voice")
         #expect(ready.enrollTitle == "Enroll again")
         #expect(ready.canForget)
+    }
+
+    @Test func theCardSaysShortSpokenApprovalsNeedAClickWhileVoiceIDIsOn() {
+        let card = VoiceIDCardModel.make(isOn: true, enrolled: true, phase: .idle, modelReady: true)
+        #expect(card.explanation.contains("short spoken approvals need a click"))
     }
 
     @Test func theCardAlwaysSaysVoiceIDIsAFilterAndNotALock() {

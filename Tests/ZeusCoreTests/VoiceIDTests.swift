@@ -43,6 +43,15 @@ struct VoiceIDTests {
         }
     }
 
+    /// Three clips of one voice: the same direction plus a little reproducible noise.
+    static func sameVoice(seed: Int) -> [Float] {
+        let noise = scattered(seed: seed)
+        let length = noise.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        var vector = noise.map { $0 / length * 0.3 }
+        vector[0] += 1
+        return vector
+    }
+
     static func length(_ vector: [Float]) -> Float { vector.reduce(0) { $0 + $1 * $1 }.squareRoot() }
 
     struct EmbedderFailure: Error {}
@@ -51,10 +60,10 @@ struct VoiceIDTests {
 
     @Test func theThresholdIsInclusiveAndEitherSideOfItIsDecided() {
         let policy = VoiceIDPolicy()
-        #expect(policy.threshold == 0.3)
-        #expect(policy.verdict(score: 0.3) == .match)
-        #expect(policy.verdict(score: Float(0.3).nextDown) == .mismatch)
-        #expect(policy.verdict(score: Float(0.3).nextUp) == .match)
+        #expect(policy.threshold == 0.5)
+        #expect(policy.verdict(score: 0.5) == .match)
+        #expect(policy.verdict(score: Float(0.5).nextDown) == .mismatch)
+        #expect(policy.verdict(score: Float(0.5).nextUp) == .match)
         #expect(policy.verdict(score: 1) == .match)
         #expect(policy.verdict(score: -1) == .mismatch)
         #expect(policy.verdict(score: 0) == .mismatch)
@@ -195,7 +204,7 @@ struct VoiceIDTests {
         #expect(plan.finish() == nil)
         for index in 0..<3 {
             #expect(plan.step == .read(index: index, of: 3, line: VoiceEnrollmentPlan.lines[index]))
-            #expect(plan.offer(samples: Self.tone(2), embedding: Self.scattered(seed: 20 + index)) == .accepted)
+            #expect(plan.offer(samples: Self.tone(2), embedding: Self.sameVoice(seed: 20 + index)) == .accepted)
         }
         #expect(plan.step == .complete)
         let print = try #require(plan.finish())
@@ -224,6 +233,100 @@ struct VoiceIDTests {
             #expect(!line.contains("\u{2014}"))
             #expect(line.lowercased().contains("zeus"))
         }
+    }
+
+    // MARK: Threshold calibration
+
+    @Test func theThresholdIsTheWeakestSelfScoreMinusTheMarginInsideTheRange() {
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.9, 0.8, 0.95]) == 0.6)
+        #expect(abs(VoiceIDPolicy.calibratedThreshold(selfScores: [0.55, 0.9, 0.7]) - 0.45) < 1e-6)
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.4, 0.9]) == 0.35)
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: []) == VoiceIDPolicy.defaultThreshold)
+        #expect(VoiceIDPolicy.calibratedThreshold(selfScores: [0.8, .nan]) == VoiceIDPolicy.defaultThreshold)
+    }
+
+    @Test func eachClipIsScoredAgainstTheMeanOfTheOtherTwo() throws {
+        var plan = VoiceEnrollmentPlan()
+        #expect(plan.selfScores() == nil)
+        for index in 0..<3 { _ = plan.offer(samples: Self.tone(2), embedding: Self.sameVoice(seed: 30 + index)) }
+        let scores = try #require(plan.selfScores())
+        #expect(scores.count == 3)
+        #expect(scores.allSatisfy { $0 > 0.9 && $0 <= 1 })
+        guard case .enrolled(let print) = plan.outcome else { Issue.record("expected an enrolment"); return }
+        #expect(print.threshold == 0.6)
+        #expect(plan.finish() == print)
+    }
+
+    @Test func clipsThatDoNotSoundAlikeRefuseTheEnrolment() {
+        var plan = VoiceEnrollmentPlan()
+        for index in 0..<3 { _ = plan.offer(samples: Self.tone(2), embedding: Self.axis(index)) }
+        #expect(plan.outcome == .inconsistent)
+        #expect(plan.finish() == nil)
+    }
+
+    @Test func oneOddClipOutOfThreeRefusesTheEnrolment() {
+        var plan = VoiceEnrollmentPlan()
+        _ = plan.offer(samples: Self.tone(2), embedding: Self.sameVoice(seed: 1))
+        _ = plan.offer(samples: Self.tone(2), embedding: Self.sameVoice(seed: 2))
+        _ = plan.offer(samples: Self.tone(2), embedding: Self.axis(5))
+        #expect(plan.outcome == .inconsistent)
+    }
+
+    @Test func anIncompletePlanHasNoOutcomeYet() {
+        var plan = VoiceEnrollmentPlan()
+        _ = plan.offer(samples: Self.tone(2), embedding: Self.sameVoice(seed: 1))
+        #expect(plan.outcome == .incomplete)
+    }
+
+    @Test func aStoredThresholdIsUsedAndAMissingOrBrokenOneFallsBackToTheDefault() throws {
+        let tuned = try #require(VoicePrint(embedding: Self.axis(0), threshold: 0.42))
+        #expect(VoiceIDPolicy(for: tuned).threshold == 0.42)
+        #expect(VoiceIDPolicy(for: try #require(VoicePrint(embedding: Self.axis(0)))).threshold == VoiceIDPolicy.defaultThreshold)
+        #expect(VoiceIDPolicy(for: nil).threshold == VoiceIDPolicy.defaultThreshold)
+        #expect(try #require(VoicePrint(embedding: Self.axis(0), threshold: .nan)).threshold == nil)
+        #expect(try #require(VoicePrint(embedding: Self.axis(0), threshold: 7)).threshold == nil)
+        let data = try JSONEncoder().encode(tuned)
+        #expect(try JSONDecoder().decode(VoicePrint.self, from: data) == tuned)
+        let old = Data(#"{"vector":[\#(Self.axis(0).map { String($0) }.joined(separator: ","))]}"#.utf8)
+        #expect(try JSONDecoder().decode(VoicePrint.self, from: old).threshold == nil)
+    }
+
+    // MARK: Trimming to the wake phrase
+
+    @Test func trimmingDropsRoomAudioBeforeTheWindowAndSilenceAfterIt() {
+        let pad = Int(VoiceIDTrim.padSeconds * Double(Self.rate))
+        // 1 s of someone else talking, 0.5 s quiet, 1 s of the wake phrase, 2 s of silence.
+        let clip = Self.tone(1, hz: 440) + Self.silence(0.5) + Self.tone(1) + Self.silence(2)
+        let windowStart = Self.rate + Self.rate / 2
+        let trimmed = VoiceIDTrim.window(samples: clip, windowStart: windowStart)
+        #expect(trimmed.count <= Self.rate + 2 * pad + 640)
+        #expect(trimmed.count >= Self.rate)
+        #expect(SpeechSeconds.seconds(samples: trimmed) > 0.9)
+    }
+
+    @Test func withoutAWindowTheTrimStillCutsLeadingAndTrailingSilence() {
+        let clip = Self.silence(1) + Self.tone(1) + Self.silence(3)
+        let trimmed = VoiceIDTrim.window(samples: clip, windowStart: nil)
+        let pad = Int(VoiceIDTrim.padSeconds * Double(Self.rate))
+        #expect(trimmed.count <= Self.rate + 2 * pad + 640)
+        #expect(SpeechSeconds.seconds(samples: trimmed) > 0.9)
+    }
+
+    @Test func aWindowStartOutsideTheClipIsClampedAndSilenceTrimsToNothing() {
+        let clip = Self.tone(1)
+        #expect(VoiceIDTrim.window(samples: clip, windowStart: -500).count == clip.count)
+        #expect(VoiceIDTrim.window(samples: clip, windowStart: clip.count + 10).isEmpty)
+        #expect(VoiceIDTrim.window(samples: Self.silence(2), windowStart: nil).isEmpty)
+        #expect(VoiceIDTrim.window(samples: [], windowStart: 0).isEmpty)
+    }
+
+    @Test func theVoicedRangeSpansFirstToLastVoicedFrame() {
+        let clip = Self.silence(1) + Self.tone(1) + Self.silence(1)
+        let range = SpeechSeconds.voicedRange(samples: clip)
+        #expect(range != nil)
+        #expect(abs((range?.lowerBound ?? 0) - Self.rate) <= 320)
+        #expect(abs((range?.upperBound ?? 0) - 2 * Self.rate) <= 320)
+        #expect(SpeechSeconds.voicedRange(samples: Self.silence(2)) == nil)
     }
 
     // MARK: Wake fails open
