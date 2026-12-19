@@ -96,9 +96,10 @@ final class SyntheticDesktop: DesktopHost {
     /// Off (default): every repaint changes the whole image. On: a repaint changes only its painted region, so
     /// a change outside a click patch leaves the patch's pixels as they were.
     var regionPainting = false
-    /// The first frame read after a stream (re)starts takes this long: ScreenCaptureKit's first frame is slow. A
-    /// clicked step reviews first, which restarts the stream, so its recheck read is where this lands.
-    var postRestartFirstReadMs = 0
+    /// After the first frame read of a (re)started stream the step goes on this much later, with the stream running
+    /// and watching: that time is observed time. A clicked step reviews first, which restarts the stream, so its
+    /// recheck read is where this lands. It models no first-frame latency: start-up is `streamStartMs`.
+    var watchedAfterRestartMs = 0
     private var firstReadPending = false
     /// Frame size in pixels. Set before the first read.
     var frameWidth = 640
@@ -161,7 +162,7 @@ final class SyntheticDesktop: DesktopHost {
 
     // MARK: Input
     private(set) var postedEvents: [DesktopInputEvent] = []
-    /// Runs when an Accessibility press lands. Stub: the call lands in the next commit.
+    /// Runs when an Accessibility press lands.
     var onPress: (@MainActor () -> Void)?
     /// Called after each recorded event. The stop-mid-run case uses it to press Stop at a chosen moment.
     var onPost: ((DesktopInputEvent) -> Void)?
@@ -356,6 +357,7 @@ final class SyntheticDesktop: DesktopHost {
         )
         guard case .allowed = decision else { return false }
         pressedControlIDs.append(target.control.id)
+        onPress?()
         appReacts()
         // The next read of the world applies the reset; the feed keeps it in order with every notification.
         worldFeed.invalidate(pid: nil)
@@ -511,11 +513,6 @@ final class SyntheticDesktop: DesktopHost {
         applyDueRepaints()
         guard streamRunning, !streamUnavailable, !streamStalled, frameSequence > 0 else { return nil }
         latestFrameReads += 1
-        if firstReadPending {
-            firstReadPending = false
-            advanceClock(byMs: postRestartFirstReadMs)
-            applyDueRepaints()
-        }
         let image: CGImage
         if let cached = imageCache[frameIndex] {
             image = cached
@@ -524,11 +521,18 @@ final class SyntheticDesktop: DesktopHost {
             imageCache[frameIndex] = made
             image = made
         }
-        return DesktopStreamFrame(
+        let frame = DesktopStreamFrame(
             image: image, mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
             capturedAtMs: lastChangeMs, confirmedAtMs: clockMs,
             dirtyRects: eventLog.last?.dirtyRects ?? [], displayBounds: displayBounds
         )
+        if firstReadPending {
+            // The read is done; the stream keeps watching while the step goes on.
+            firstReadPending = false
+            advanceClock(byMs: watchedAfterRestartMs)
+            applyDueRepaints()
+        }
+        return frame
     }
 
     /// Delivers the next scripted change before the deadline, moving the fake clock to it; otherwise moves the

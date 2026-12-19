@@ -12028,6 +12028,42 @@
         "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
         "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
       }
+    },
+    {
+      "id": "REG-1648",
+      "failure": "Typed-text verify time was unasserted in the bench, so its rise from about 72 ms to about 158 ms (a reviewed typing step restarts the stream and gets no early settle exit) went unseen. It is asserted against the keyboard budget's ceiling, with the p50 target as a known issue.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks"
+      }
+    },
+    {
+      "id": "REG-1649",
+      "failure": "Raw click and hover verify kept only a 400 ms ceiling; the 120 ms pointer target is also asserted, as a known issue, so meeting it is noticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow"
+      }
+    },
+    {
+      "id": "REG-1650",
+      "failure": "The scaled-padding guard measured the wait from the start of the step, including the slow first read; it is measured from the Accessibility press.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFocusRingOnAScaledFrameIsStillTheControl"
+      }
     }
   ]
 }
