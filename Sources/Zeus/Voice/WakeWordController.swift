@@ -210,6 +210,8 @@ final class WakeWordController {
                 controller.evaluate()
             }
         }
+        // Before the microphone opens, so the first wake after launch is judged like any other.
+        VoiceIDGate.shared.arm()
         do {
             try listener.start()
             self.listener = listener
@@ -246,15 +248,31 @@ final class WakeWordController {
     }
 
     private func handleWakeFromListener(_ request: String) {
-        guard listener != nil else { return }
-        woke(request)
+        guard let listener else { return }
+        routeWake(request, audio: listener.voiceIDTap.snapshot(), listener: listener)
     }
 
     /// Set by the app: starts a Zeus Live session and returns true, or returns false to keep the one-shot turn.
     /// It is given the spoken request, so the session opens with it instead of discarding it.
     @ObservationIgnored var startLiveSession: (@MainActor (String) -> Bool)?
 
-    private func woke(_ request: String) {
+    /// Every wake, from the microphone or injected, passes Voice ID here (off by default): only a clear mismatch is
+    /// ignored. Off, unjudged, too slow or a broken model all wake. The verdict goes with this wake to its turn.
+    private func routeWake(_ request: String, audio: [Float]?, listener: WakeWordListener?, done: (@MainActor (Bool) -> Void)? = nil) {
+        VoiceIDGate.shared.filterWake(audio: audio, proceed: { [weak self] wake in
+            guard let self, self.listener === listener else { done?(false); return }
+            self.woke(request, voice: wake)
+            done?(true)
+        }, rejected: { [weak self] in
+            guard let self, self.listener === listener else { done?(false); return }
+            defer { done?(false) }
+            VoiceLog.log("wake", "voice id: not the owner's voice, ignored")
+            self.stopListener()
+            self.evaluate()
+        })
+    }
+
+    private func woke(_ request: String, voice wake: VoiceIDGate.WakeVerdict? = nil) {
         stopListener()
         cooldownUntil = Date().addingTimeInterval(1.5)
         if request.isEmpty {
@@ -263,12 +281,12 @@ final class WakeWordController {
             VoiceLog.logContent("wake", request, prefix: "heard, request ")
         }
         // With the Zeus Live wake opt-in on (and Desktop Copilot on), the wake phrase opens a Live session with the
-        // request that was spoken, instead of a one-shot voice turn.
+        // request that was spoken, instead of a one-shot voice turn. Voice ID has already judged this wake in routeWake.
         if startLiveSession?(request) == true {
             evaluate()
             return
         }
-        voice?.wakeTurn(request: request)
+        voice?.wakeTurn(request: request, voice: wake)
         evaluate()
     }
 
@@ -283,7 +301,14 @@ final class WakeWordController {
             evaluate()
             return nil
         }
-        woke(request)
+        // No audio to judge, so Voice ID has no opinion: the wake opens and any spoken approval waits for a click.
+        let woke = await withCheckedContinuation { (finished: CheckedContinuation<Bool, Never>) in
+            routeWake(request, audio: nil, listener: nil) { finished.resume(returning: $0) }
+        }
+        guard woke else {
+            evaluate()
+            return "error: the wake was dropped because the listener restarted; try again"
+        }
         for _ in 0..<400 {
             if !voice.turnRunning, !voice.isListening { break }
             try? await Task.sleep(for: .milliseconds(50))
