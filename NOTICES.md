@@ -12,6 +12,56 @@ never in the product UI.
   TypeSafe code or weights are included. Not used: openjev, typesafe-inc/JEV-27B-Desktop,
   TypeSafeAI/Open-Jev.
 
+## OpenUltron (translated logic, Apache License 2.0)
+- Source: https://github.com/codeWithNitish01/OpenUltron at commit 997ff412572217bbee62c4a698f50a8ea821abe8 (file
+  src/ultron/voice_id.py), Apache License 2.0. Only pure logic is translated into Swift (Voice ID: the
+  speech-seconds gate, the threshold and let-through policy, the voiceprint mean and cosine score). Each
+  translated file carries a one-line header naming its source (VoicePrint.swift, VoiceIDPolicy.swift,
+  SpeechSeconds.swift). No Python, weights or assets are included.
+- Also translated into Swift 6 and modified (egress secret scrub): the credential patterns of
+  `security/credential_stripper.py` (API keys, AWS, GitHub and Slack tokens, Bearer tokens) and the redaction
+  rules of `server/ultron_safety.py` (labelled password, PIN and CVV values, one-time codes beside the words
+  that name them, Luhn-checked card numbers), in `Sources/ZeusCore/Security/SecretPatterns.swift` and
+  `EgressScrubber.swift`. The Zeus versions add more provider key formats, issuer-prefix gating for card
+  numbers, merged spans so each secret counts once, a hidden-item count that never carries a value, and a
+  stable marker. Each translated file carries a header saying so. Reimplemented from the idea, not translated:
+  the untrusted-data envelope in `UntrustedEnvelope.swift` follows the `_untrusted` wrapper idea in
+  `server/assistant_tools.py`.
+- Not taken: OpenUltron's environment-variable secret list, its tool loop, telemetry, message senders and every
+  other module, and the assets and models its NOTICE credits to others (the head scan, three.js and the
+  WeSpeaker speaker model).
+- The parts of OpenUltron's NOTICE file that pertain to this derivative (the WeSpeaker model is credited
+  below), as the license requires (section 4(d)), and its LICENSE, which carries
+  "Copyright 2025 The OpenJarvis Authors":
+
+  > Ultron (Open Ultron)
+  > Copyright 2026 Nitish (https://github.com/codeWithNitish01)
+  >
+  > This software is a derivative work based on OpenJarvis
+  > (https://github.com/open-jarvis/OpenJarvis), used under the Apache License,
+  > Version 2.0. The Apache License and the original copyright notices are retained
+  > in the LICENSE file, as required.
+  >
+  > OpenJarvis
+  > Copyright The OpenJarvis Authors and contributors.
+  > Developed at Hazy Research and the Scaling Intelligence Lab, Stanford University.
+  > Authors: Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal,
+  > Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart,
+  > Caia Costello, Chuan Li, Christopher Re and Azalia Mirhoseini.
+  > Paper: "OpenJarvis: Personal AI, On Personal Devices", arXiv:2605.17172.
+  >
+  > Open Ultron is an independent project and is not affiliated with or endorsed
+  > by the OpenJarvis authors or Stanford University.
+
+  Copyright 2025 The OpenJarvis Authors, licensed under the Apache License, Version 2.0
+  (http://www.apache.org/licenses/LICENSE-2.0). The translation is Zeus's own and was changed from the
+  original (Swift, a different runtime, front end and threshold; the speaker model is the same WeSpeaker ResNet34); it is not endorsed by OpenUltron or OpenJarvis.
+- Voice ID speaker model: WeSpeaker ResNet34 trained on VoxCeleb, CC BY 4.0
+  (https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM; attribution: the WeSpeaker authors
+  and the VoxCeleb dataset). Run on this Mac through FluidAudio's Core ML conversion. It is downloaded only
+  when the person clicks a download: Voice ID enrolment, or the Download button under Settings › Speaker
+  recognition, which fetches the same model. Never at launch.
+
 ## Speech to text (Murmure dictation and voice turns)
 Every engine below is optional. Local models are downloaded only when the person clicks Download
 in Settings › Murmure; cloud engines run only when chosen and only with the person's own key.
@@ -937,48 +987,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-## OpenUltron: egress secret scrub (Apache License 2.0)
-
-Zeus's egress scrubber (`Sources/ZeusCore/Security/SecretPatterns.swift` and
-`Sources/ZeusCore/Security/EgressScrubber.swift`) is translated from OpenUltron ("Ultron (Open Ultron)"),
-https://github.com/codeWithNitish01/OpenUltron, commit 997ff412572217bbee62c4a698f50a8ea821abe8,
-licensed under the Apache License, Version 2.0. Its NOTICE file states:
-
-    Ultron (Open Ultron)
-    Copyright 2026 Nitish (https://github.com/codeWithNitish01)
-
-    This software is a derivative work based on OpenJarvis
-    (https://github.com/open-jarvis/OpenJarvis), used under the Apache License,
-    Version 2.0. The Apache License and the original copyright notices are retained
-    in the LICENSE file, as required.
-
-    OpenJarvis
-    Copyright The OpenJarvis Authors and contributors.
-    Developed at Hazy Research and the Scaling Intelligence Lab, Stanford University.
-    Authors: Jon Saad-Falcon, Avanika Narayan, Robby Manihani, Tanvir Bhathal,
-    Herumb Shandilya, Hakki Orhun Akengin, Gabriel Bo, Andrew Park, Matthew Hart,
-    Caia Costello, Chuan Li, Christopher Re and Azalia Mirhoseini.
-    Paper: "OpenJarvis: Personal AI, On Personal Devices", arXiv:2605.17172.
-
-    Open Ultron is an independent project and is not affiliated with or endorsed
-    by the OpenJarvis authors or Stanford University.
-
-The LICENSE file of that commit ends with the notice "Copyright 2025 The OpenJarvis Authors".
-
-Translated into Swift 6 and modified: the credential patterns of `security/credential_stripper.py`
-(API keys, AWS, GitHub and Slack tokens, Bearer tokens) and the redaction rules of
-`server/ultron_safety.py` (labelled password, PIN and CVV values, one-time codes beside the words that
-name them, and Luhn-checked card numbers). The Zeus versions add more provider key formats, issuer-prefix
-gating for card numbers, merged spans so each secret counts once, a hidden-item count that never carries a
-value, and a stable marker. Each translated file carries a header saying so.
-
-Reimplemented from the idea, not translated: the untrusted-data envelope in
-`Sources/ZeusCore/Security/UntrustedEnvelope.swift` follows the `_untrusted` wrapper idea in
-`server/assistant_tools.py`.
-
-Not taken: OpenUltron's environment-variable secret list, its tool loop, telemetry, message senders and
-every other module, and the assets and models its NOTICE credits to others (the head scan, three.js and the
-WeSpeaker speaker model).
-
-The Apache License 2.0 text is reproduced in full above, under FluidAudio.
