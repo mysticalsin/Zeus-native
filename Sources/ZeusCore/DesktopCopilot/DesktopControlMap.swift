@@ -37,10 +37,23 @@ public struct DesktopRawControl: Codable, Equatable, Sendable {
 public struct DesktopControlSnapshot: Codable, Equatable, Sendable {
     public var windowID: String
     public var controls: [DesktopRawControl]
+    /// Actionable controls with no usable accessibility name. They never reach the model as labels; numbered
+    /// navigation can still point at them. Empty for every snapshot made before the world model existed.
+    public var unnamedControls: [DesktopRawControl]
 
-    public init(windowID: String, controls: [DesktopRawControl]) {
+    public init(windowID: String, controls: [DesktopRawControl], unnamedControls: [DesktopRawControl] = []) {
         self.windowID = windowID
         self.controls = controls
+        self.unnamedControls = unnamedControls
+    }
+
+    private enum CodingKeys: String, CodingKey { case windowID, controls, unnamedControls }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        windowID = try container.decode(String.self, forKey: .windowID)
+        controls = try container.decode([DesktopRawControl].self, forKey: .controls)
+        unnamedControls = try container.decodeIfPresent([DesktopRawControl].self, forKey: .unnamedControls) ?? []
     }
 }
 
@@ -167,6 +180,37 @@ public enum DesktopControlMap {
                 height: h,
                 x: Int((left + w / 2.0).rounded()),
                 y: Int((top + h / 2.0).rounded()),
+                target: DesktopControlTarget(windowID: snapshot.windowID, control: control)
+            ))
+        }
+        return items
+    }
+
+    /// Controls numbered navigation can offer: by default the ones with no accessibility name (the fallback when
+    /// there is nothing to say a label to), or every actionable control with `includeNamed`. Names are dropped:
+    /// a numbered candidate carries a position, a role and the target the executor re-verifies, nothing else.
+    public static func numberCandidates(
+        snapshot: DesktopControlSnapshot?, bounds: DesktopRect, includeNamed: Bool = false
+    ) -> [DesktopMappedControl] {
+        guard let snapshot, !snapshot.windowID.isEmpty, bounds.isValid else { return [] }
+        let pool = (includeNamed ? snapshot.controls : []) + snapshot.unnamedControls
+        var items: [DesktopMappedControl] = []
+        for control in pool.prefix(maxSnapshotControls * 2) {
+            guard !control.id.isEmpty,
+                  control.x.isFinite, control.y.isFinite, control.width.isFinite, control.height.isFinite,
+                  control.width >= 3, control.height >= 3,
+                  control.x >= bounds.x, control.y >= bounds.y,
+                  control.x + control.width <= bounds.x + bounds.width,
+                  control.y + control.height <= bounds.y + bounds.height else {
+                continue
+            }
+            let left = ((control.x - bounds.x) * 1000.0) / bounds.width
+            let top = ((control.y - bounds.y) * 1000.0) / bounds.height
+            let w = (control.width * 1000.0) / bounds.width
+            let h = (control.height * 1000.0) / bounds.height
+            items.append(DesktopMappedControl(
+                name: "", role: control.role, left: left, top: top, width: w, height: h,
+                x: Int((left + w / 2.0).rounded()), y: Int((top + h / 2.0).rounded()),
                 target: DesktopControlTarget(windowID: snapshot.windowID, control: control)
             ))
         }

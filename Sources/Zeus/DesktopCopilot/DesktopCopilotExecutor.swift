@@ -213,7 +213,8 @@ final class DesktopCopilotExecutor {
         epoch &+= 1
         disarmTakeoverMonitor()
         DesktopActionReviewController.shared.cancelActive()
-        DesktopAXScanner.shared.clear()
+        // Not a reset: the world model survives the run boundary and is reused only while it is still fresh.
+        host.accessibilityCancelInFlight()
         DesktopOverlayMarksController.shared.clear()
         guardState.reset()
         cachedObservation = nil
@@ -318,6 +319,10 @@ final class DesktopCopilotExecutor {
             counters.steps += 1
             let screenshotsAtStepStart = counters.screenshots
             defer { if counters.screenshots == screenshotsAtStepStart { counters.screenlessSteps += 1 } }
+            // Any input Zeus posted (or a press) changes the app without a notification: the map before it is stale.
+            let postsAtStepStart = counters.hidPosts
+            var inputMayHaveChangedApp = false
+            defer { if inputMayHaveChangedApp || counters.hidPosts != postsAtStepStart { host.noteSyntheticInput() } }
 
             let isPointerInput = step.action.isClick || step.action == .scroll
             if !step.action.isOverlayMark && step.action != .open && step.action != .record {
@@ -354,9 +359,25 @@ final class DesktopCopilotExecutor {
                 } else {
                     mappedControls = []
                 }
-                let hitItem: DesktopMappedControl? = (step.action.isClick && step.x != nil && step.y != nil)
+                var hitItem: DesktopMappedControl? = (step.action.isClick && step.x != nil && step.y != nil)
                     ? DesktopControlMap.hit(mappedControls, x: step.x!, y: step.y!)
                     : nil
+                // A miss on a map that may have come from the cache is not proof that nothing is there: the app can
+                // have added a control without saying so. Walk once more and look again, before treating it as bare.
+                if hitItem == nil, let x = step.x, let y = step.y, step.action.isClick, isAccessibilityTrusted {
+                    host.accessibilityInvalidate()
+                    let snap = await host.accessibilitySnapshot()
+                    VoiceLatency.shared.mark(.axSnapshot)
+                    guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+                    let fresh = DesktopControlMap.build(snapshot: snap, bounds: bounds)
+                    if let obs = cachedObservation { cachedObservation = (obs.frame, fresh) }
+                    hitItem = DesktopControlMap.hit(fresh, x: x, y: y)
+                }
+                // The cached map can name a control that has since changed. Confirm it live before the guard and the
+                // review card use it; on a mismatch re-walk once, then refuse.
+                if let item = hitItem, let x = step.x, let y = step.y {
+                    hitItem = try await freshHit(item, x: x, y: y, bounds: bounds, token: token)
+                }
 
                 if let blockReason = guardState.checkBefore(step: step, item: hitItem) {
                     if blockReason.contains("Waiting for a new screen") {
@@ -411,6 +432,7 @@ final class DesktopCopilotExecutor {
                             throw DesktopExecutorError.unconfirmedNativeButton
                         }
                         pressedHeadless = true
+                        inputMayHaveChangedApp = true
                         VoiceLatency.shared.mark(.inputPosted)
                     }
                 }
@@ -467,6 +489,7 @@ final class DesktopCopilotExecutor {
             // Open allowlisted app or standard folder
             if step.action == .open {
                 try await openAppOrFolder(step.text ?? "")
+                inputMayHaveChangedApp = true
                 counters.focusChanges += 1
                 VoiceLatency.shared.mark(.inputPosted)
                 if !localOnly { await host.sleep(milliseconds: 220) }
@@ -601,12 +624,22 @@ final class DesktopCopilotExecutor {
         )
     }
 
-
-
-
-
-
-
-
-
+    /// Re-validates the control a click lands on against the live app. A match returns it unchanged. A mismatch
+    /// re-walks once and looks at the same point again: a control that now matches live is returned (with its fresh
+    /// name), anything else is refused, so a stale cached name never reaches the review card.
+    private func freshHit(_ item: DesktopMappedControl, x: Double, y: Double, bounds: DesktopRect, token: UInt64) async throws -> DesktopMappedControl {
+        if await host.accessibilityStillMatches(item.target) { return item }
+        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+        guard isAccessibilityTrusted else { throw DesktopExecutorError.targetChanged }
+        let snap = await host.accessibilitySnapshot()
+        VoiceLatency.shared.mark(.axSnapshot)
+        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+        let mapped = DesktopControlMap.build(snapshot: snap, bounds: bounds)
+        if let obs = cachedObservation { cachedObservation = (obs.frame, mapped) }
+        guard let again = DesktopControlMap.hit(mapped, x: x, y: y),
+              await host.accessibilityStillMatches(again.target) else {
+            throw DesktopExecutorError.targetChanged
+        }
+        return again
+    }
 }
