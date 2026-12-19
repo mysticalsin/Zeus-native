@@ -19,6 +19,9 @@ public enum FastIntent: Equatable, Sendable {
     case volume(Volume)
     /// One or more to-dos, as said, with any due words ("buy milk tomorrow").
     case addTodos([String])
+    /// A reminder with a clock time or a countdown to it, as said ("remind me to call Mom at 7", "rappelle-moi dans 20 minutes de ...").
+    /// The words are kept so the due time is worked out at the moment it runs; `ReminderPlan` reads them.
+    case timedReminder(String)
     /// A calendar event, as said without the command: "lunch with Ana tomorrow at 1 pm" (`CalendarQuickAdd` reads the rest).
     case addEvent(String)
     case openURL(URL)
@@ -50,6 +53,7 @@ public enum FastIntent: Equatable, Sendable {
         case .playOnSpotify, .media: "media.play"
         case .volume: "system.volume"
         case .addTodos: "todo.add"
+        case .timedReminder: "reminder.timed"
         case .addEvent: "calendar.add"
         case .openURL: "browser.open"
         case .lockScreen: "system.lock"
@@ -75,13 +79,27 @@ public enum FastIntent: Equatable, Sendable {
         return .addTodos(items)
     }
 
-    /// Strict local rules. nil means "not sure": let the next stage decide.
-    public static func parse(_ text: String) -> FastIntent? {
+    /// Strict local rules. nil means "not sure": let the next stage decide. `now` and `timeZone` only matter to reminders
+    /// that carry a time; the intent keeps the words, not the date.
+    public static func parse(_ text: String) -> FastIntent? { parse(text, now: Date(), timeZone: .current) }
+
+    public static func parse(_ text: String, now: Date, timeZone: TimeZone, locale: Locale = .current) -> FastIntent? {
         if let intent = spokenTodoAdd(text) { return intent }
         var utterance = Utterance(text)
         utterance.stripFiller()
         // A coding task or a research topic can run long; everything else is a short command.
         guard !utterance.isEmpty, utterance.count <= (longFormLeads.contains(utterance.words[0]) ? 80 : 30) else { return nil }
+        let said = utterance.source(0..<utterance.count)
+        let plan = ReminderPlan.make(said, now: now, locale: locale, timeZone: timeZone)
+        // "remind me to call Mom at 7" is timed; "remind me to call Mom" (no time) falls through to the to-do rule below.
+        if case .timedReminder? = plan?.action { return .timedReminder(said) }
+        if let intent = matchRules(utterance) { return intent }
+        // "minuteur 10 minutes" and other timer phrasings the templates do not list.
+        if case .timer(let seconds)? = plan?.action { return .timer(seconds: seconds) }
+        return nil
+    }
+
+    private static func matchRules(_ utterance: Utterance) -> FastIntent? {
         if let command = beamerCommand(utterance) { return .beamer(command) }
         if let (rule, slots) = codeRules.first(utterance.words) { return buildCode(rule: rule, slots: slots, in: utterance) }
         if let exact = exactPhrases[utterance.words.joined(separator: " ")] { return exact }
@@ -127,7 +145,8 @@ public enum FastIntent: Equatable, Sendable {
     /// said what kind of request this is; still nil when the details aren't there.
     public static func fromEngine(label: String, utterance text: String) -> FastIntent? {
         guard actionableLabels.contains(label) else { return nil }
-        if let strict = parse(text), strict.intentLabel == label || (label == "app.quit" && strict.intentLabel == "app.quit") { return strict }
+        // An engine that files "remind me to call Mom at 7" under to-dos still gets the timed reminder.
+        if let strict = parse(text), strict.intentLabel == label || (label == "todo.add" && strict.intentLabel == "reminder.timed") { return strict }
         var utterance = Utterance(text)
         utterance.stripFiller()
         let words = utterance.words

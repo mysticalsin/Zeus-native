@@ -68,6 +68,7 @@ enum HandsLive {
         }
         let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)
         scroll?.postToPid(getpid())
+        DesktopAXScanner.shared.noteSyntheticInput()
         lines.append("scroll delivery=postToPid")
         if box.sends != 0 { problems.append("send") }
         let afterFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
