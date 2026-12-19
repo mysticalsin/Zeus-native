@@ -406,10 +406,11 @@ public enum DesktopEarlySettle {
     /// A session shorter than this has not seen enough of the screen to say where it was already changing.
     public static let minSessionAgeMs: Double = 500
 
-    /// Whether the session had run long enough before the input to know where the screen was already changing.
-    public static func historyCoversNoise(historyStartedAtMs: Double?, inputAtMs: Double) -> Bool {
-        guard let historyStartedAtMs else { return false }
-        return inputAtMs - historyStartedAtMs >= minSessionAgeMs
+    /// Whether the stream has watched the screen long enough to know where it was already changing. The time it
+    /// was stopped (a review card open) is not watched time.
+    public static func historyCoversNoise(observedMs: Double?) -> Bool {
+        guard let observedMs else { return false }
+        return observedMs >= minSessionAgeMs
     }
 
     /// How far the pressed control's frame is grown before the containment test: its focus ring and bezel repaint
@@ -418,11 +419,22 @@ public enum DesktopEarlySettle {
 
     /// The part of this event's change that is a candidate, or `nil`: the event is from another session, says
     /// nowhere, lies only inside the pressed control, or touches a region that was already changing.
+    /// Each clean rectangle on its own: a confirming compare over their union could span noise between them.
+    /// Stub: the fix lands in the next commit.
+    public static func candidateRects(
+        event: DesktopFrameEvent,
+        inputSession: Int,
+        controlRect: DesktopRect?,
+        noisyRects: [DesktopRect],
+        controlPadding: Double = controlPaddingPx
+    ) -> [DesktopRect] { [] }
+
     public static func candidateRegion(
         event: DesktopFrameEvent,
         inputSession: Int,
         controlRect: DesktopRect?,
-        noisyRects: [DesktopRect]
+        noisyRects: [DesktopRect],
+        controlPadding: Double = controlPaddingPx
     ) -> DesktopRect? {
         guard event.mark.session == inputSession, !event.dirtyRects.isEmpty else { return nil }
         let clean = event.dirtyRects.filter { rect in

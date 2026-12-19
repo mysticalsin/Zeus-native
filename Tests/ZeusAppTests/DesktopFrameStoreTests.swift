@@ -103,23 +103,61 @@ struct DesktopFrameStoreTests {
         return store
     }
 
-    @Test func aRestartOnTheSameDisplayKeepsTheRectanglesAndTheAgeOfTheHistory() {
+    @Test func aRestartOnTheSameDisplayKeepsTheRectanglesAndTheWatchedTime() {
         let store = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
         _ = store.beginSession(displayBounds: bounds, nowMs: 9_000)
-        #expect(store.carriedNoiseRects == [video], "a review card closed and the video it covered was forgotten")
-        #expect(store.historyStartedAtMs == 1_000, "the history is the stream's, not the new session's")
+        #expect(store.carriedNoiseRects(beforeMs: 9_100) == [video], "a review card closed and the video it covered was forgotten")
+        #expect(store.observedMs(atMs: 9_100) == 2_100, "2 s watched before the stop and 100 ms after it")
         #expect(store.recentDirtyRects(beforeMs: 10_000, withinMs: 1_500).isEmpty, "no frame of the old session is served")
+    }
+
+    @Test func aShortStreamBeforeALongReviewHasWatchedOnlyItsOwnTime() {
+        // Re-review 4: route, 100 ms of stream, 2 s of review card, click: the blind 2 s are not observation.
+        let store = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 1_100)
+        _ = store.beginSession(displayBounds: bounds, nowMs: 3_100)
+        let observed = store.observedMs(atMs: 3_125)
+        #expect(observed == 125, "observed \(String(describing: observed)) ms; the review time counted as watched")
+        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: observed) == false)
     }
 
     @Test func aRestartOnAnotherDisplayOrMuchLaterStartsTheHistoryOver() {
         let moved = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
         _ = moved.beginSession(displayBounds: DesktopRect(x: 1440, y: 0, width: 1920, height: 1080), nowMs: 9_000)
-        #expect(moved.carriedNoiseRects.isEmpty, "rectangles of another display mean nothing here")
-        #expect(moved.historyStartedAtMs == 9_000)
+        #expect(moved.carriedNoiseRects(beforeMs: 9_100).isEmpty, "rectangles of another display mean nothing here")
+        #expect(moved.observedMs(atMs: 9_000) == 0)
         let late = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
         _ = late.beginSession(displayBounds: bounds, nowMs: 3_000 + 61_000)
-        #expect(late.carriedNoiseRects.isEmpty)
-        #expect(late.historyStartedAtMs == 64_000)
+        #expect(late.carriedNoiseRects(beforeMs: 64_100).isEmpty)
+        #expect(late.observedMs(atMs: 64_000) == 0)
+    }
+
+    @Test func aChangedScaleOrDisplayOnTheSameBoundsIsNotTheSameStream() {
+        // Re-review 4: the same bounds with another display id or pixel size (a Space switch, a scale change).
+        let store = DesktopFrameStore()
+        let first = store.beginSession(displayBounds: bounds, nowMs: 1_000, displayKey: "1-2880x1800")
+        store.publish(buffer: buffer(), dirtyRects: [], nowMs: 1_005, session: first)
+        store.publish(buffer: buffer(gray: 90), dirtyRects: [video], nowMs: 2_900, session: first)
+        store.endSession(nowMs: 3_000)
+        _ = store.beginSession(displayBounds: bounds, nowMs: 5_000, displayKey: "1-1440x900")
+        #expect(store.carriedNoiseRects(beforeMs: 5_100).isEmpty, "rectangles in 2880 x 1800 pixels mean nothing at 1440 x 900")
+        #expect(store.observedMs(atMs: 5_000) == 0)
+    }
+
+    @Test func carriedRectanglesAreReplacedNotAccumulatedAndExpireWithTheNoiseWindow() {
+        // Re-review 4.
+        let other = DesktopRect(x: 40, y: 20, width: 10, height: 10)
+        let store = DesktopFrameStore()
+        var session = store.beginSession(displayBounds: bounds, nowMs: 1_000)
+        store.publish(buffer: buffer(), dirtyRects: [], nowMs: 1_005, session: session)
+        store.publish(buffer: buffer(gray: 90), dirtyRects: [video], nowMs: 1_900, session: session)
+        store.endSession(nowMs: 2_000)
+        session = store.beginSession(displayBounds: bounds, nowMs: 4_000)
+        store.publish(buffer: buffer(), dirtyRects: [], nowMs: 4_005, session: session)
+        store.publish(buffer: buffer(gray: 90), dirtyRects: [other], nowMs: 4_900, session: session)
+        store.endSession(nowMs: 5_000)
+        _ = store.beginSession(displayBounds: bounds, nowMs: 7_000)
+        #expect(store.carriedNoiseRects(beforeMs: 7_100) == [other], "an older stop's rectangles piled up")
+        #expect(store.carriedNoiseRects(beforeMs: 7_000 + DesktopEarlySettle.noisyWindowMs + 1).isEmpty, "the new session's own history covers the window by now")
     }
 
     @Test func aLateFrameFromTheOldSessionIsNeverTheNewSessionsFirstFrame() {

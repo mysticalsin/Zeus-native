@@ -163,7 +163,8 @@ final class SyntheticDesktop: DesktopHost {
         idleStops = 0
         latestFrameReads = 0
         streamRunning = false
-        historyStartedAtMs = nil
+        sessionStartMs = nil
+        observedCarryMs = 0
         lastStopMs = nil
         frameSequence = 0
         lifecycle = DesktopFrameStreamLifecycle()
@@ -316,8 +317,8 @@ final class SyntheticDesktop: DesktopHost {
         switch lifecycle.handle(event, nowMs: clockMs) {
         case .start where !streamUnavailable: beginStream()
         case .stop:
+            endObservedSegment()
             streamRunning = false
-            lastStopMs = clockMs
         default: break
         }
     }
@@ -327,8 +328,8 @@ final class SyntheticDesktop: DesktopHost {
     /// Lets the idle-stop clock run: stops the stream when its 10 s are up, as the real stream does.
     func tickStream() {
         if lifecycle.tick(nowMs: clockMs) == .stop {
+            endObservedSegment()
             streamRunning = false
-            lastStopMs = clockMs
             idleStops += 1
             idleStopHandler?()
         }
@@ -337,16 +338,34 @@ final class SyntheticDesktop: DesktopHost {
     /// The stream ends and starts again: a new session, whose first frame covers the whole screen.
     /// A review card closed (`keepingHistory`, the default: the history carries over, as the real store's does on
     /// the same display) or the display changed (the history is gone, and nothing is known of what changed before).
-    func restartStream(keepingHistory: Bool = true) {
-        lastStopMs = keepingHistory ? clockMs : nil
+    /// `blindMs`: how long the stream stayed stopped (a review card open) before it came back.
+    func restartStream(keepingHistory: Bool = true, blindMs: Int = 0) {
+        if keepingHistory {
+            endObservedSegment()
+        } else {
+            lastStopMs = nil
+            backgroundNoiseRects = []
+        }
+        clockMs += Double(blindMs)
         beginStream()
-        if !keepingHistory { backgroundNoiseRects = [] }
     }
 
-    /// When the change history began on the fake clock. A restart soon after a stop continues it.
-    private(set) var historyStartedAtMs: Double?
+    /// Time the stream really watched the screen: the segments of every session since the history began, not the
+    /// time it was stopped in between. Mirrors the real store.
+    private var observedCarryMs: Double = 0
+    private var sessionStartMs: Double?
     private var lastStopMs: Double?
-    var frameHistoryStartedAtMs: Double? { streamRunning ? historyStartedAtMs : nil }
+
+    private func endObservedSegment() {
+        if let sessionStartMs { observedCarryMs += clockMs - sessionStartMs }
+        sessionStartMs = nil
+        lastStopMs = clockMs
+    }
+
+    func frameObservedMs(atMs: Double) -> Double? {
+        guard streamRunning, let sessionStartMs else { return nil }
+        return observedCarryMs + (atMs - sessionStartMs)
+    }
 
     private func beginStream() {
         clockMs += Double(streamStartMs)
@@ -359,7 +378,8 @@ final class SyntheticDesktop: DesktopHost {
             pixelWidth: frameWidth, pixelHeight: frameHeight
         )]
         lastChangeMs = clockMs
-        if historyStartedAtMs == nil || !(lastStopMs.map { clockMs - $0 <= 60_000 } ?? false) { historyStartedAtMs = clockMs }
+        if !(lastStopMs.map { clockMs - $0 <= 60_000 } ?? false) { observedCarryMs = 0 }
+        sessionStartMs = clockMs
         lastStopMs = nil
         streamRunning = true
     }

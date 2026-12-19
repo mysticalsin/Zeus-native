@@ -622,10 +622,24 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aReviewRestartOnAQuietScreenStillExitsEarly() async throws {
+    @Test func aReviewRestartAfterAShortStreamDoesNotExitEarly() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            // Route, about 100 ms of stream, a 2 s review card, then the click: 2 s of it were blind.
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            desk.restartStream(blindMs: 2_000)
+            var clickAt = 0.0
+            desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            let verifyMs = desk.nowMs() - clickAt
+            #expect(verifyMs >= 300, "the review time counted as watched: the wait ended after \(verifyMs) ms")
+        }
+    }
+
+    @Test func aReviewRestartAfterALongStreamOnAQuietScreenStillExitsEarly() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
             await observeInARoutedRun(executor, desk)
-            desk.restartStream()
+            desk.restartStream(blindMs: 2_000)
             var clickAt = 0.0
             desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
             _ = try await executor.execute(steps: [emptyAreaClick])

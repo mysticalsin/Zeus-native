@@ -452,10 +452,25 @@ struct DesktopEarlySettleTests {
         #expect(DesktopEarlySettle.confirmDelayMs(hasMoreSteps: false) == 50)
     }
 
-    @Test func aSessionTooYoungHasNoHistoryToJudgeNoiseBy() {
-        // Re-review 3: a review restarts the stream, so the first moments of a session know nothing of the screen.
-        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: 1_000, inputAtMs: 1_100) == false)
-        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: 1_000, inputAtMs: 1_600))
-        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: nil, inputAtMs: 1_600) == false)
+    @Test func aStreamThatWatchedTheScreenTooBrieflyHasNoHistoryToJudgeNoiseBy() {
+        // Re-review 3 and 4: only watched time counts; a stream stopped for a review card saw nothing meanwhile.
+        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: 100) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: 600))
+        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: nil) == false)
+    }
+
+    @Test func eachCleanRectangleIsACandidateOnItsOwn() {
+        // Re-review 4: a union of two candidates can span a video between them.
+        let left = DesktopRect(x: 600, y: 300, width: 50, height: 40)
+        let right = DesktopRect(x: 1_100, y: 300, width: 50, height: 40)
+        let rects = DesktopEarlySettle.candidateRects(event: event([left, right]), inputSession: 1, controlRect: control, noisyRects: [])
+        #expect(rects == [left, right])
+    }
+
+    @Test func theControlPaddingScalesWithTheFrame() {
+        // Re-review 4: 8 display points are 16 pixels on a 2x frame.
+        let ring = DesktopRect(x: 86, y: 100, width: 10, height: 30)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([ring]), inputSession: 1, controlRect: control, noisyRects: []) == ring, "8 px is not enough for this ring")
+        #expect(DesktopEarlySettle.candidateRegion(event: event([ring]), inputSession: 1, controlRect: control, noisyRects: [], controlPadding: 16) == nil)
     }
 }
