@@ -113,7 +113,7 @@ extension AffordanceAction {
 }
 
 #if canImport(CryptoKit)
-/// Issues and redeems approval tokens for affordance plans. Only the review card's Allow path calls `issue`
+/// Issues and redeems approval tokens for affordance plans. Only the review card's Allow path calls `mintAfterUserAllowed`
 /// (it is not public, and a source scan in the app tests keeps every other caller out); a token is bound to
 /// one plan digest and one process, expires after `timeToLive`, and works once. The key lives in memory for
 /// the process, so a token from another run or another authority never verifies.
@@ -167,28 +167,55 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 }
 #endif
 
-/// The rules that keep token minting in one place. The minting method has one unmistakable name, so a whole-word
-/// scan of every source file finds a bypass in any spelling: an extension of the gate in another file, a protocol
-/// existential, a typealias, a method reference, a backticked name, an implicit `self` call. Only the gate file and
-/// the two declaration files may contain it.
+/// The rules that keep token minting in one place. The minting method has one unmistakable name, so a scan of
+/// every source file finds a bypass in any spelling: an extension of the gate in another file, a protocol
+/// existential, a typealias, a method reference, a backticked or mangled name, an implicit `self` call. The scan
+/// also keeps the gate type itself and the card's test override out of every file that is not on the allowlist.
+/// The allowlist is by path relative to `Sources/`, so a new file with a familiar name gets no exemption.
 package enum ApprovalMintPolicy {
-    /// True when the text contains the minting method's name as a whole word.
+    private static let mintName = "mintAfterUserAllowed"
+    /// The gate and the two files that declare the authorities.
+    package static let allowedPaths: Set<String> = [
+        "ZeusCore/Affordance/ScriptApproval.swift", "ZeusCore/Affordance/AffordanceApproval.swift",
+        "Zeus/Affordance/AffordanceReviewGate.swift",
+    ]
+    /// The only file that may assign the review card's `approvalOverride` (a test seam that answers the card).
+    package static let approvalOverrideOwner = "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift"
+
+    /// True when the text contains the minting method's name anywhere, including inside a mangled symbol.
     package static func mintsTokens(in text: String) -> Bool {
-        text.range(of: #"\bmintAfterUserAllowed\b"#, options: .regularExpression) != nil
+        text.contains(mintName)
     }
 
-    /// True when the text builds a review gate, aliases the gate type, or conforms to the presenter protocol. A
-    /// gate built with a presenter that always says yes would mint tokens without the name appearing at all
-    /// (`AffordanceReviewGate(approvals: gate.approvals, scripts: gate.scripts, presenter: AlwaysYes())`).
+    /// True when the code (comment lines ignored) names the review gate type in any way, or the presenter
+    /// protocol: a construction, `.init`, `.self`, a typed declaration, a typealias, a conformance. A gate built
+    /// with a presenter that always says yes would mint tokens without the method name appearing at all.
     package static func buildsAGateOrPresenter(in text: String) -> Bool {
-        let patterns = [
-            #"\bAffordanceReviewGate\s*\("#,
-            #"\btypealias\s+\w+\s*=\s*AffordanceReviewGate\b"#,
-            #"\bAffordanceReviewPresenting\b"#,
-        ]
-        return patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+        let code = codeOnly(text)
+        return [#"\bAffordanceReviewGate\b"#, #"\bAffordanceReviewPresenting\b"#].contains { code.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    /// True when the code assigns `approvalOverride` (a read or a comparison does not count).
+    package static func setsApprovalOverride(in text: String) -> Bool {
+        codeOnly(text).range(of: #"\bapprovalOverride\s*=(?!=)"#, options: .regularExpression) != nil
     }
 
     /// Scan result for one source file, by its path relative to `Sources/`.
-    package static func offenders(relativePath: String, text: String) -> [String] { [] }
+    package static func offenders(relativePath: String, text: String) -> [String] {
+        var found: [String] = []
+        if !allowedPaths.contains(relativePath) {
+            if mintsTokens(in: text) { found.append("\(relativePath): mints a token") }
+            if buildsAGateOrPresenter(in: text) { found.append("\(relativePath): names the review gate or its presenter") }
+        }
+        if relativePath != approvalOverrideOwner, setsApprovalOverride(in: text) {
+            found.append("\(relativePath): assigns approvalOverride, which answers the review card with no user")
+        }
+        return found
+    }
+
+    private static func codeOnly(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
 }

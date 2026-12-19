@@ -78,9 +78,11 @@ public enum ScriptPolicy {
             "run script", "load script", "store script", "use framework", "current application", "javascript",
             "osascript", "\u{00AB}event", "\u{00AB} event", "<<event", "perform selector",
         ]) { found.insert(.scriptIndirection) }
-        // `open location`, setting a document's `URL of`, and a `{url:...}` property all send a request whose address
+        // `open location`, setting a document's `URL of`, and a `URL:` property (any case or spacing) all send a request whose address
         // can carry data out.
-        if contains(["open location", "url of", "{url:"]) { found.insert(.opensWebAddress) }
+        if contains(["open location", "url of"]) || text.range(of: #"\burl\s*:"#, options: .regularExpression) != nil {
+            found.insert(.opensWebAddress)
+        }
         return found
     }
 

@@ -7204,8 +7204,14 @@
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanIgnoresOrdinaryIssueProperties"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "buildingAGateOrConformingToThePresenterOutsideTheAllowlistIsFlagged"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "selectingOutsideSystemEventsIsNotFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theAllowlistIsByRelativePathSoANewFileWithTheSameNameIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anyMentionOfTheGateTypeOutsideTheAllowlistIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "assigningTheCardsApprovalOverrideOutsideItsOwnerIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aMangledOrRenamedExportOfTheMintNameIsStillFound"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theWordCurlWithAColonIsNotAURLProperty"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreWaysToRunDriveOrSendAreDetected"},
-            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreDriveAndSendFormsAreDetected"}
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreDriveAndSendFormsAreDetected"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aURLPropertyInAnyCaseOrSpacingIsAWebAddressOpen"}
           ]
         },
         {
