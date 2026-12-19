@@ -96,6 +96,8 @@ struct LiveHostTapTests {
         let (tap, desk, sink) = rig()
         let control = desk.controls[0]
         let target = DesktopControlTarget(windowID: desk.windowID, control: control)
+        // R2: a press resolves against the world model, so the control is read (snapshot) before it is pressed.
+        _ = await tap.accessibilitySnapshot()
         let pressed = await tap.accessibilityPress(target)
         #expect(pressed)
         let center = CGPoint(x: control.x + control.width / 2, y: 900 - (control.y + control.height / 2))

@@ -123,4 +123,8 @@ final class LiveHostTap: DesktopHostDecorating {
     func nowMs() -> Double { inner.nowMs() }
     func sleep(milliseconds: Int) async { await inner.sleep(milliseconds: milliseconds) }
     func modelProviderOverride() -> BrainProvider? { inner.modelProviderOverride() }
+    // The world-model members R2 added to DesktopHost: without these the protocol's no-op defaults would swallow them.
+    func noteSyntheticInput() { inner.noteSyntheticInput() }
+    func accessibilityInvalidate() { inner.accessibilityInvalidate() }
+    func accessibilityCancelInFlight() { inner.accessibilityCancelInFlight() }
 }
