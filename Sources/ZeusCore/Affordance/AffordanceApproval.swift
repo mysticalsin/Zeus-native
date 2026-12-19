@@ -174,13 +174,18 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 /// The allowlist is by path relative to `Sources/`, so a new file with a familiar name gets no exemption.
 package enum ApprovalMintPolicy {
     private static let mintName = "mintAfterUserAllowed"
-    /// The gate and the two files that declare the authorities.
+    /// The gate and the two files that declare the authorities: the only files that may contain the mint name.
     package static let allowedPaths: Set<String> = [
         "ZeusCore/Affordance/ScriptApproval.swift", "ZeusCore/Affordance/AffordanceApproval.swift",
         "Zeus/Affordance/AffordanceReviewGate.swift",
     ]
-    /// The only file that may assign the review card's `approvalOverride` (a test seam that answers the card).
-    package static let approvalOverrideOwner = "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift"
+    /// The only files that may name the gate type or the presenter protocol: the gate and this policy.
+    package static let gatePaths: Set<String> = ["Zeus/Affordance/AffordanceReviewGate.swift", "ZeusCore/Affordance/AffordanceApproval.swift"]
+    /// The only files that may name the review card's `approvalOverride` (a test seam that answers the card): the
+    /// card itself and this policy.
+    package static let approvalOverridePaths: Set<String> = [
+        "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift", "ZeusCore/Affordance/AffordanceApproval.swift",
+    ]
 
     /// True when the text contains the minting method's name anywhere, including inside a mangled symbol.
     package static func mintsTokens(in text: String) -> Bool {
@@ -195,26 +200,29 @@ package enum ApprovalMintPolicy {
         return [#"\bAffordanceReviewGate\b"#, #"\bAffordanceReviewPresenting\b"#].contains { code.range(of: $0, options: .regularExpression) != nil }
     }
 
-    /// True when the code assigns `approvalOverride` (a read or a comparison does not count).
-    package static func setsApprovalOverride(in text: String) -> Bool {
-        codeOnly(text).range(of: #"\bapprovalOverride\s*=(?!=)"#, options: .regularExpression) != nil
+    /// True when the code names `approvalOverride` at all (also backticked): an assignment, a key path, an
+    /// `inout` pass, a write split by a block comment. No other source file names it today.
+    package static func namesApprovalOverride(in text: String) -> Bool {
+        codeOnly(text).range(of: #"\bapprovalOverride\b"#, options: .regularExpression) != nil
     }
 
     /// Scan result for one source file, by its path relative to `Sources/`.
     package static func offenders(relativePath: String, text: String) -> [String] {
         var found: [String] = []
-        if !allowedPaths.contains(relativePath) {
-            if mintsTokens(in: text) { found.append("\(relativePath): mints a token") }
-            if buildsAGateOrPresenter(in: text) { found.append("\(relativePath): names the review gate or its presenter") }
+        if !allowedPaths.contains(relativePath), mintsTokens(in: text) { found.append("\(relativePath): mints a token") }
+        if !gatePaths.contains(relativePath), buildsAGateOrPresenter(in: text) {
+            found.append("\(relativePath): names the review gate or its presenter")
         }
-        if relativePath != approvalOverrideOwner, setsApprovalOverride(in: text) {
-            found.append("\(relativePath): assigns approvalOverride, which answers the review card with no user")
+        if !approvalOverridePaths.contains(relativePath), namesApprovalOverride(in: text) {
+            found.append("\(relativePath): names approvalOverride, which answers the review card with no user")
         }
         return found
     }
 
     private static func codeOnly(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false)
+        // `isNewline` covers "\r\n" (one Character in Swift), a bare "\r" and the Unicode line separators, so a
+        // leading comment cannot hide the rest of a file whatever its line endings.
+        text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
     }

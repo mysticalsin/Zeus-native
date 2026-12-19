@@ -7192,7 +7192,7 @@
         {
           "id": "F09.affordance-re-review",
           "check": "portable-affordance",
-          "acceptance": "A web address claimed as a screen link skips review only when it is exactly one of the links read from the screen; the script policy deletes every continuation mark, honours escaped pipes and names more ways to run, drive or send; and the mint scan catches every spelling of issue.",
+          "acceptance": "A web address claimed as a screen link skips review only when it is exactly one of the links read from the screen; the script policy deletes every continuation mark, honours escaped pipes and names more ways to run, drive or send; and the source scan finds the mint name in any spelling and file, flags the gate type and the card override outside their allowlists, and reads files of any line ending.",
           "cases": [
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimIsHonouredOnlyForTheExactAddressOnTheScreen"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimWithNoGraphOrNoLinksIsTreatedAsModelWritten"},
@@ -7206,7 +7206,9 @@
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "selectingOutsideSystemEventsIsNotFlagged"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theAllowlistIsByRelativePathSoANewFileWithTheSameNameIsFlagged"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anyMentionOfTheGateTypeOutsideTheAllowlistIsFlagged"},
-            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "assigningTheCardsApprovalOverrideOutsideItsOwnerIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anyMentionOfTheCardsApprovalOverrideOutsideItsOwnerIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aFileWithWindowsOrOldMacLineEndingsIsScannedAfterItsLeadingComment"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theScriptApprovalFileMayMintButMayNotNameTheGate"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aMangledOrRenamedExportOfTheMintNameIsStillFound"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theWordCurlWithAColonIsNotAURLProperty"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreWaysToRunDriveOrSendAreDetected"},

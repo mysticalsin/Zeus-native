@@ -126,7 +126,7 @@ struct AffordanceReviewGateAppTests {
 
     // MARK: Who may mint
 
-    /// Only the review path mints. The method has one unmistakable name, so a whole-word scan of every source
+    /// Only the review path mints. The method has one unmistakable name, so a scan of every source
     /// file finds a bypass in any spelling (an extension, a protocol existential, a typealias, a method
     /// reference, a backticked name). The gate and the two declaration files are the only places it may appear.
     @Test func onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists() throws {
