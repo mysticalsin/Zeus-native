@@ -73,6 +73,8 @@ final class SyntheticDesktop: DesktopHost {
     /// reports as dirty (`nil`: the dirty rectangle). A dirty rectangle that lies is what the click-time recheck
     /// must not trust.
     var reactionPaintedRect: DesktopRect?
+    /// More rectangles a reaction reports as dirty, beside `reactionDirtyRect` (one event, several rectangles).
+    var reactionExtraDirtyRects: [DesktopRect] = []
     /// On: a repaint is reported as a complete frame with no dirty rectangles (the stream gave none).
     var reactionReportsNoRects = false
     /// Where the app paints a hover highlight when the pointer arrives (5 ms later), in frame pixels. `nil`: none.
@@ -108,7 +110,7 @@ final class SyntheticDesktop: DesktopHost {
     private var frameSequence: UInt64 = 0
     private var lastChangeMs: Double = 0
     private var eventLog: [DesktopFrameEvent] = []
-    private var pendingRepaints: [(atMs: Double, rect: DesktopRect?, painted: DesktopRect?)] = []
+    private var pendingRepaints: [(atMs: Double, rect: DesktopRect?, painted: DesktopRect?, extra: [DesktopRect])] = []
     private var paintedRegions: [(rect: DesktopRect?, fill: UInt8)] = []
     private var lifecycle = DesktopFrameStreamLifecycle()
     private var imageCache: [Int: CGImage] = [:]
@@ -204,13 +206,13 @@ final class SyntheticDesktop: DesktopHost {
 
     /// The note app repaints after each configured delay. Frames are delivered when the fake clock gets there.
     private func appReacts() {
-        for delay in reactionDelaysMs { pendingRepaints.append((clockMs + Double(delay), reactionDirtyRect, reactionPaintedRect ?? reactionDirtyRect)) }
+        for delay in reactionDelaysMs { pendingRepaints.append((clockMs + Double(delay), reactionDirtyRect, reactionPaintedRect ?? reactionDirtyRect, reactionExtraDirtyRects)) }
         emit(.valueChanged("note-body"))
     }
 
     /// A repaint that lands now (the clock does not move). Test scripts call it from a hook mid-step.
     func injectRepaint(dirtyRect: DesktopRect? = nil, paintedRect: DesktopRect? = nil) {
-        pendingRepaints.append((clockMs, dirtyRect, paintedRect ?? dirtyRect))
+        pendingRepaints.append((clockMs, dirtyRect, paintedRect ?? dirtyRect, []))
         applyDueRepaints()
     }
 
@@ -226,7 +228,7 @@ final class SyntheticDesktop: DesktopHost {
             eventLog.append(DesktopFrameEvent(
                 mark: DesktopFrameMark(session: streamSession, sequence: frameSequence),
                 atMs: next.atMs,
-                dirtyRects: reactionReportsNoRects ? [] : [next.rect ?? DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))],
+                dirtyRects: reactionReportsNoRects ? [] : [next.rect ?? DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight))] + next.extra,
                 pixelWidth: frameWidth, pixelHeight: frameHeight
             ))
         }
@@ -276,7 +278,7 @@ final class SyntheticDesktop: DesktopHost {
             // A move shows nothing new in a note app, and the pointer really is where it was sent.
             pointer = point
             if let hoverHighlightRect {
-                for delay in hoverHighlightDelaysMs { pendingRepaints.append((clockMs + Double(delay), hoverHighlightRect, hoverHighlightRect)) }
+                for delay in hoverHighlightDelaysMs { pendingRepaints.append((clockMs + Double(delay), hoverHighlightRect, hoverHighlightRect, [])) }
             }
         } else {
             appReacts()
@@ -362,9 +364,10 @@ final class SyntheticDesktop: DesktopHost {
         lastStopMs = clockMs
     }
 
-    func frameObservedMs(atMs: Double) -> Double? {
+    /// The segment opens at the session's first frame, after the start-up `streamStartMs` the clock was charged.
+    func frameObservedMs(atMs: Double) -> DesktopStreamObserved? {
         guard streamRunning, let sessionStartMs else { return nil }
-        return observedCarryMs + (atMs - sessionStartMs)
+        return DesktopStreamObserved(totalMs: observedCarryMs + (atMs - sessionStartMs), sessionMs: atMs - sessionStartMs)
     }
 
     private func beginStream() {

@@ -406,11 +406,15 @@ public enum DesktopEarlySettle {
     /// A session shorter than this has not seen enough of the screen to say where it was already changing.
     public static let minSessionAgeMs: Double = 500
 
+    /// The running session must itself have watched this long before an early exit: noise that started while the
+    /// stream was stopped is in neither the carried rectangles nor the new session's history.
+    public static let minSessionObservedMs: Double = 150
+
     /// Whether the stream has watched the screen long enough to know where it was already changing. The time it
-    /// was stopped (a review card open) is not watched time.
-    public static func historyCoversNoise(observedMs: Double?) -> Bool {
-        guard let observedMs else { return false }
-        return observedMs >= minSessionAgeMs
+    /// was stopped (a review card open) is not watched time. Stub: the session minimum lands in the next commit.
+    public static func historyCoversNoise(_ observed: DesktopStreamObserved?) -> Bool {
+        guard let observed else { return false }
+        return observed.totalMs >= minSessionAgeMs
     }
 
     /// How far the pressed control's frame is grown before the containment test, in display points: its focus ring
@@ -468,5 +472,16 @@ public enum DesktopEarlySettle {
     public static func union(_ a: DesktopRect, _ b: DesktopRect) -> DesktopRect {
         let x0 = min(a.x, b.x), y0 = min(a.y, b.y)
         return DesktopRect(x: x0, y: y0, width: max(a.x + a.width, b.x + b.width) - x0, height: max(a.y + a.height, b.y + b.height) - y0)
+    }
+}
+
+/// How long a stream has really watched the screen: all its sessions since the history began (`totalMs`, the time
+/// it was stopped not counted) and the running one alone (`sessionMs`).
+public struct DesktopStreamObserved: Equatable, Sendable {
+    public var totalMs: Double
+    public var sessionMs: Double
+    public init(totalMs: Double, sessionMs: Double) {
+        self.totalMs = totalMs
+        self.sessionMs = sessionMs
     }
 }

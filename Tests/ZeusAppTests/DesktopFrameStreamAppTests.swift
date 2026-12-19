@@ -640,11 +640,48 @@ struct DesktopFrameStreamAppTests {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
             await observeInARoutedRun(executor, desk)
             desk.restartStream(blindMs: 2_000)
+            desk.advanceClock(byMs: 300)
             var clickAt = 0.0
             desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
             _ = try await executor.execute(steps: [emptyAreaClick])
             let verifyMs = desk.nowMs() - clickAt
             #expect(verifyMs < 100, "a reviewed click on a quiet screen took \(verifyMs) ms to verify")
+        }
+    }
+
+    @Test func twoReportedRectanglesAreConfirmedEachOnItsOwnNotOverTheirUnion() async throws {
+        // Confirm finding 3 (REG-1642): the app repainted something that was not reported between two reported
+        // rectangles; those two went back. Over their union the frame differs, over each of them it does not.
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
+            $0.reactionExtraDirtyRects = [DesktopRect(x: 1_200, y: 600, width: 40, height: 20)]
+            $0.reactionPaintedRect = DesktopRect(x: 1_100, y: 600, width: 40, height: 20)
+        }) { desk, executor in
+            await observeInARoutedRun(executor, desk)
+            var clickAt = 0.0
+            desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            let verifyMs = desk.nowMs() - clickAt
+            #expect(verifyMs >= 300, "the confirming compare spanned the unreported change between the rectangles: \(verifyMs) ms")
+        }
+    }
+
+    @Test func aFocusRingOnAScaledFrameIsStillTheControl() async throws {
+        // Confirm finding 3 (REG-1643): a 1.5x frame grows the 8 point pad to 12 pixels; the ring repaints 10
+        // pixels outside the Save button's frame.
+        try await withDesk(configure: {
+            $0.frameWidth = 2_160; $0.frameHeight = 1_350; $0.regionPainting = true
+            // Save is 80 x 30 points at (120, 120): 120 x 45 pixels at (180, 180).
+            $0.reactionDirtyRect = DesktopRect(x: 170, y: 170, width: 140, height: 65)
+        }) { desk, executor in
+            executor.noteFrameStream(.sessionStart)
+            await observe(executor)
+            desk.advanceClock(byMs: 600)
+            let save = try saveButtonClick(desk)
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [save]) }
+            #expect(desk.pressedControlIDs == ["save"])
+            #expect(waited >= 300, "the focus ring, 10 pixels outside the button on a 1.5x frame, ended the wait after \(waited) ms")
         }
     }
 

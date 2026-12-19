@@ -454,9 +454,15 @@ struct DesktopEarlySettleTests {
 
     @Test func aStreamThatWatchedTheScreenTooBrieflyHasNoHistoryToJudgeNoiseBy() {
         // Re-review 3 and 4: only watched time counts; a stream stopped for a review card saw nothing meanwhile.
-        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: 100) == false)
-        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: 600))
-        #expect(DesktopEarlySettle.historyCoversNoise(observedMs: nil) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(DesktopStreamObserved(totalMs: 100, sessionMs: 100)) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(DesktopStreamObserved(totalMs: 600, sessionMs: 600)))
+        #expect(DesktopEarlySettle.historyCoversNoise(nil) == false)
+    }
+
+    @Test func carriedTimeAloneDoesNotCoverNoiseThatStartedDuringTheBlindGap() {
+        // Confirm finding 2: the running session must have watched a little itself.
+        #expect(DesktopEarlySettle.historyCoversNoise(DesktopStreamObserved(totalMs: 2_000, sessionMs: 50)) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(DesktopStreamObserved(totalMs: 2_000, sessionMs: 200)))
     }
 
     @Test func eachCleanRectangleIsACandidateOnItsOwn() {

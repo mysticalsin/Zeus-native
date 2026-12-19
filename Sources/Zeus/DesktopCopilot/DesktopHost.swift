@@ -62,7 +62,7 @@ protocol DesktopHost: AnyObject {
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect]
     /// How long the stream has really watched the screen at `atMs` on the host clock, the time it was stopped
     /// (a review card open) not counted, or `nil` with no stream.
-    func frameObservedMs(atMs: Double) -> Double?
+    func frameObservedMs(atMs: Double) -> DesktopStreamObserved?
     /// The process that owns the topmost window under `point` (Quartz space), Zeus's own windows excluded, as
     /// they are not in a stream frame. `nil` when nothing else is there.
     func targetOwnerProcessID(at point: DesktopPoint) -> Int32?
@@ -144,7 +144,7 @@ final class SystemDesktopHost: DesktopHost {
         await DesktopFrameStream.shared.nextEvent(after: mark, deadlineMs: deadlineMs)
     }
 
-    func frameObservedMs(atMs: Double) -> Double? {
+    func frameObservedMs(atMs: Double) -> DesktopStreamObserved? {
         Self.isRunningUnderTests ? nil : DesktopFrameStream.shared.observedMs(atMs: atMs)
     }
 

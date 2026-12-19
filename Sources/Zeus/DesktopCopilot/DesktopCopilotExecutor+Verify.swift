@@ -153,7 +153,7 @@ extension DesktopCopilotExecutor {
             // A session that just started (a review closed and the stream came back) has no history of what was
             // already changing, so a change after the input cannot be told from noise: wait the full quiet window.
             if let baseline,
-               DesktopEarlySettle.historyCoversNoise(observedMs: host.frameObservedMs(atMs: inputAtMs)) {
+               DesktopEarlySettle.historyCoversNoise(host.frameObservedMs(atMs: inputAtMs)) {
                 earlyExit = EarlyExit(
                     baseline: baseline,
                     controlRect: Self.pressedControlRect(step: step, target: pressedControl, frame: baseline),

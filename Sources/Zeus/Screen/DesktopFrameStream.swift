@@ -77,8 +77,13 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     /// How long the stream has really watched the screen at `atMs`: the earlier sessions of a continued history
     /// plus the running one, never the time it was stopped. `nil` with no running session.
-    func observedMs(atMs: Double) -> Double? {
-        lock.withLock { sessionStartMs.map { observedCarryMs + max(0, atMs - $0) } }
+    func observedMs(atMs: Double) -> DesktopStreamObserved? {
+        lock.withLock {
+            sessionStartMs.map {
+                let total = observedCarryMs + max(0, atMs - $0)
+                return DesktopStreamObserved(totalMs: total, sessionMs: total)
+            }
+        }
     }
 
     /// Where the screen was changing just before the stream last stopped, kept (rectangles only) across a restart
@@ -396,7 +401,7 @@ final class DesktopFrameStream {
     var deliversEvents: Bool { stream != nil && store.isDelivering(nowMs: Self.nowMs()) }
     var currentMark: DesktopFrameMark { store.currentMark }
 
-    func observedMs(atMs: Double) -> Double? { store.observedMs(atMs: atMs) }
+    func observedMs(atMs: Double) -> DesktopStreamObserved? { store.observedMs(atMs: atMs) }
 
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
         store.recentDirtyRects(beforeMs: beforeMs, withinMs: withinMs) + store.carriedNoiseRects(beforeMs: beforeMs)
