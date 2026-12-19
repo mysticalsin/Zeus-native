@@ -10649,7 +10649,13 @@
             {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "openAIInstructionsTextTurnsAndScreenLabelsAreScrubbed"},
             {"file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift", "function": "ordinaryTextPassesThroughUnchanged"},
             {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theBrowserAgentPromptLosesItsSecretsAndKeepsItsText"},
-            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theJevDecisionRequestLosesItsSecretsAndStaysValidJSON"}
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theJevDecisionRequestLosesItsSecretsAndStaysValidJSON"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "theEnvelopeNonceSurvivesTheScrubAndASecretInsideStillGoes"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "protocolFieldsKeepTheirIdsAndContentStillGoes"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "anUnterminatedPrivateKeyHidesAtMostFourKilobytes"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "aTerminatedPrivateKeyStillGoesWhole"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "aLongRunOfDottedLettersIsScrubbedInBoundedTime"},
+            {"file": "Tests/ZeusCoreTests/EgressCoverageTests.swift", "function": "aLabelWithAnyQuotedValueIsHiddenButCodeIsNotAccepted"}
           ]
         },
         {

@@ -25,4 +25,10 @@ struct EgressCoverageAppTests {
         let (_, reference) = try ExplanationHTTPProvider.prompt(for: input(prompt: "token=abc123def456 and \(key)"))
         #expect(!reference.contains(key) && !reference.contains("abc123def456"))
     }
+
+    @Test func aDictationPromptWithASecretIsNotRewritten() {
+        #expect(ClaudeRewriter.withholds("Rewrite this: my password: hunter2 for the portal"))
+        #expect(ClaudeRewriter.withholds("Rewrite this: the key is \(key)"))
+        #expect(!ClaudeRewriter.withholds("Rewrite this: see you at noon tomorrow"))
+    }
 }

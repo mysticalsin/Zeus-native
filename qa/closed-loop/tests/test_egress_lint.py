@@ -19,6 +19,70 @@ REWRITER = ROOT / "Sources/Zeus/Dictation/ClaudeRewriter.swift"
 EXPLANATION = ROOT / "Sources/Zeus/Explanation/ExplanationProvider.swift"
 POINTING = ROOT / "Sources/Zeus/Pointing/PointingProviders.swift"
 DECISION = ROOT / "Sources/ZeusCore/Decision/DecisionProvider.swift"
+RESEARCH = ROOT / "Sources/Zeus/Research/ResearchRunner.swift"
+CLOUD_SPEECH = ROOT / "Sources/Zeus/Dictation/CloudSpeechEngines.swift"
+SOURCES = ROOT / "Sources"
+
+# Every Swift file that opens a socket, spawns a process, sets an HTTP body or calls `oneShot(` must be listed here,
+# so a new raw send fails this lint until someone decides whether it can carry user text.
+#   scrubbed   the file itself calls the scrubber (the marker must appear in it)
+#   upstream   its input is scrubbed by the named caller before it gets here
+#   local      stays on this Mac (a local server, a local tool) or carries no user text
+#   known-limit audio or speech that leaves the Mac and is out of this lane
+SCRUBBED, UPSTREAM, LOCAL, LIMIT = "scrubbed", "upstream", "local", "known-limit"
+SEND_SITES = {
+    "Zeus/Brain/Providers/AnthropicAPIProvider.swift": (SCRUBBED, "EgressGuard.clean("),
+    "Zeus/Brain/Providers/ClaudeCLIProvider.swift": (SCRUBBED, "EgressGuard.clean("),
+    "Zeus/Brain/Providers/OpenAICompatProvider.swift": (SCRUBBED, "EgressGuard.clean("),
+    "Zeus/Brain/Router.swift": (SCRUBBED, "EgressGuard.clean("),
+    "Zeus/Brain/Providers/PersistentClaudeSession.swift": (UPSTREAM, "ClaudeCLIProvider.send cleans the request first"),
+    "Zeus/BrowserAgent/BrowserAgentRunner.swift": (SCRUBBED, ".egressScrubbed()"),
+    "Zeus/DesktopCopilot/DesktopCopilotAgent.swift": (SCRUBBED, "EgressGuard.cleanChatMessages("),
+    "Zeus/Dictation/ClaudeRewriter.swift": (SCRUBBED, "EgressGuard.cleanText("),
+    "Zeus/Dictation/CloudSpeechEngines.swift": (SCRUBBED, "EgressScrubber.outbound("),
+    "Zeus/Explanation/ExplanationProvider.swift": (SCRUBBED, "EgressGuard.cleanText("),
+    "Zeus/Pointing/PointingProviders.swift": (UPSTREAM, "builds its text with ExplanationHTTPProvider.prompt"),
+    "Zeus/Research/ResearchRunner.swift": (SCRUBBED, "EgressGuard.cleanText("),
+    "ZeusCore/Decision/DecisionProvider.swift": (SCRUBBED, "EgressScrubber.scrubJSON"),
+    "ZeusCore/Voice/GeminiAudioStudio.swift": (SCRUBBED, "EgressScrubber.outbound("),
+    "Zeus/Voice/GeminiLiveSession.swift": (UPSTREAM, "payloads come from the scrubbing ZeusCore protocol builders"),
+    "Zeus/Voice/OpenAILiveSession.swift": (UPSTREAM, "payloads come from the scrubbing ZeusCore protocol builders"),
+    "Zeus/Brain/SpotlightClient.swift": (LOCAL, "mdfind on this Mac"),
+    "Zeus/Brain/CLILocator.swift": (LOCAL, "locates installed CLIs"),
+    "Zeus/App/PermissionSweepRunner.swift": (LOCAL, "permission probes"),
+    "Zeus/BrowserAgent/BrowserUseSetup.swift": (LOCAL, "installs the browser tool"),
+    "Zeus/BrowserAgent/MCPStdioClient.swift": (LOCAL, "local MCP child; its calls come from the scrubbed brain"),
+    "Zeus/DesktopCopilot/DesktopCopilotExecutor+Input.swift": (LOCAL, "local input events"),
+    "Zeus/Integrations/AIConnectActions.swift": (LOCAL, "sign-in helpers"),
+    "Zeus/Integrations/Beamer/BeamerService.swift": (LOCAL, "local helper process"),
+    "Zeus/Intelligence/KevSidecarController.swift": (LOCAL, "local Kev sidecar"),
+    "Zeus/Intent/SpotifyPlayer.swift": (LOCAL, "local player control"),
+    "Zeus/Prompter/PresenterNotesController.swift": (LOCAL, "osascript and unzip on local files"),
+    "Zeus/Terminal/TerminalLauncher.swift": (LOCAL, "opens a local terminal"),
+    "Zeus/TopBar/CommandBarController.swift": (LOCAL, "runs the user's own local script"),
+    "Zeus/TopBar/FanControlController.swift": (LOCAL, "local hardware"),
+    "Zeus/TopBar/KeyboardUtilityController.swift": (LOCAL, "local hardware"),
+    "Zeus/TopBar/SystemTelemetrySampler.swift": (LOCAL, "local telemetry"),
+    "Zeus/TopBar/TopBarProcessRunner.swift": (LOCAL, "local tools"),
+    "Zeus/TopBar/WindowUtilitiesController.swift": (LOCAL, "local windows"),
+    "Zeus/Watch/ZeusWatchRunner.swift": (LOCAL, "local test runner"),
+    "Zeus/Voice/KokoroWorkerSession.swift": (LOCAL, "local speech worker"),
+    "Zeus/Voice/ElevenLabsVoice.swift": (LIMIT, "TTS"),
+    "Zeus/Voice/GoogleCloudTTSVoice.swift": (LIMIT, "TTS"),
+    "Zeus/Voice/VoiceDesigner.swift": (LIMIT, "TTS voice design"),
+    "ZeusCore/Voice/GeminiTTSRequest.swift": (LIMIT, "TTS"),
+    "ZeusCore/Voice/OpenAITTSRequest.swift": (LIMIT, "TTS"),
+    "ZeusCore/Dictation/CloudTranscription.swift": (LIMIT, "speech audio"),
+    "ZeusCore/Dictation/CohereTranscription.swift": (LIMIT, "speech audio"),
+    "ZeusCore/Providers/ProviderHTTP.swift": (LIMIT, "generic HTTP used by the TTS adapters"),
+    "ZeusCore/Connections/AIProviders.swift": (LOCAL, "key validation calls, no user text"),
+    "ZeusCore/Decision/OllamaDecision.swift": (LOCAL, "loopback Ollama"),
+    "ZeusCore/Diagnostics/FlightRecorder.swift": (LOCAL, "local log and process probes; holds the redactor"),
+    "ZeusCore/BoundedSubprocess.swift": (LOCAL, "bounded local subprocess helper"),
+    "ZeusCore/Insomnia/InsomniaCommands.swift": (LOCAL, "local power commands"),
+    "ZeusCore/License/LicenseServerClient.swift": (LOCAL, "licence key exchange, no user text"),
+}
+SEND_PATTERN = re.compile(r"httpBody|Process\(\)|webSocketTask|oneShot\(")
 
 
 def code(path):
@@ -104,6 +168,36 @@ class EgressCallSiteLint(unittest.TestCase):
         decide = body(code(DECISION), r"public func decide\(_ body: SystemOneRequest\)[^{]*\{")
         self.assertIn("EgressScrubber.scrubJSON", decide)
         self.assertLess(decide.index("EgressScrubber.scrubJSON"), decide.index("transport(request)"))
+
+    def test_the_research_question_is_scrubbed_before_it_reaches_a_cli(self):
+        research = body(code(RESEARCH), r"private func research\(question: String, depth: ResearchDepth, restricted: Bool\)[^{]*\{")
+        self.assertIn("EgressGuard.cleanText(", research, "the research question goes to Claude or Gemini as an argument")
+        self.assertLess(research.index("EgressGuard.cleanText("), research.index("oneShot("))
+
+    def test_a_dictation_prompt_with_a_secret_is_not_rewritten(self):
+        rewrite = body(code(REWRITER), r"static func rewrite\(_ prompt: String[^{]*\{")
+        self.assertIn("withholds(prompt)", rewrite, "a hidden secret must never be pasted into the user's document")
+        self.assertLess(rewrite.index("withholds(prompt)"), rewrite.index("rewriteWith"))
+
+    def test_the_cloud_dictation_vocabulary_is_scrubbed(self):
+        self.assertGreaterEqual(code(CLOUD_SPEECH).count("EgressScrubber.outbound("), 2)
+
+    def test_a_loopback_desktop_copilot_gateway_is_not_scrubbed(self):
+        send = body(code(COPILOT), r"private func sendChatCompletion\([^{]*\{")
+        self.assertIn("isLoopback", send)
+        self.assertLess(send.index("isLoopback"), send.index("cleanChatMessages("))
+
+    def test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs(self):
+        found = set()
+        for path in SOURCES.rglob("*.swift"):
+            if SEND_PATTERN.search(code(path)):
+                found.add(path.relative_to(SOURCES).as_posix())
+        self.assertEqual(sorted(found - set(SEND_SITES)), [],
+                         "new file sends text out: add it to SEND_SITES as scrubbed, upstream, local or known-limit")
+        self.assertEqual(sorted(set(SEND_SITES) - found), [], "listed file no longer sends anything: remove it from SEND_SITES")
+        for name, (kind, marker) in SEND_SITES.items():
+            if kind == SCRUBBED:
+                self.assertIn(marker, code(SOURCES / name), f"{name} no longer scrubs")
 
 
 if __name__ == "__main__":

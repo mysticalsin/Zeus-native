@@ -27,6 +27,9 @@ enum ClaudeRewriter {
         }
     }
 
+    /// STUB for the red run: returns false.
+    static func withholds(_ prompt: String) -> Bool { false }
+
     static func rewrite(_ prompt: String, timeout: TimeInterval = RewriterStream.timeout) async throws -> String {
         if let provider = await selectFastHTTPProvider() {
             do {
