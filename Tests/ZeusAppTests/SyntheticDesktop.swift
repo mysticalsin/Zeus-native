@@ -88,6 +88,7 @@ final class SyntheticDesktop: DesktopHost {
     /// Times the executor noted a synthetic input, and times it cancelled in-flight Accessibility work.
     private(set) var syntheticInputNotes = 0
     private(set) var accessibilityCancelCount = 0
+    private(set) var accessibilityInvalidateCount = 0
 
     // MARK: Menu bar, notifications, Apple Events
     var menuBar: [MenuItem] = [
@@ -249,7 +250,10 @@ final class SyntheticDesktop: DesktopHost {
         SyntheticIdentityChecker(override: identityOverride, live: controls)
     }
 
-    func accessibilityInvalidate() { worldFeed.invalidate(pid: nil) }
+    func accessibilityInvalidate() {
+        accessibilityInvalidateCount += 1
+        worldFeed.invalidate(pid: nil)
+    }
 
     func noteSyntheticInput() {
         syntheticInputNotes += 1

@@ -188,6 +188,13 @@ struct LiveHostTapTests {
         #expect(desk.captureCount == 1)
         await tap.sleep(milliseconds: 7)
         #expect(desk.sleepRequestsMs == [7])
+        // The R2 world-model members must reach the inner host, not fall to the protocol's default no-ops.
+        tap.noteSyntheticInput()
+        tap.accessibilityInvalidate()
+        tap.accessibilityCancelInFlight()
+        #expect(desk.syntheticInputNotes == 1, "noteSyntheticInput reaches the inner host")
+        #expect(desk.accessibilityInvalidateCount == 1, "accessibilityInvalidate reaches the inner host")
+        #expect(desk.accessibilityCancelCount == 1, "accessibilityCancelInFlight reaches the inner host")
     }
 }
 
