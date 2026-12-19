@@ -12,6 +12,8 @@ extension DesktopCopilotExecutor {
     struct SettleReport {
         var outcome: DesktopSettle.Outcome
         var events: [DesktopFrameEvent]
+        /// The early exit saw the change persist in a second frame: nothing is left to compare.
+        var confirmedChange = false
     }
 
     /// Waits for the screen after an input, driven by stream frame events on the host clock; never a fixed
@@ -22,20 +24,43 @@ extension DesktopCopilotExecutor {
         profile: DesktopSettleProfile,
         since mark: DesktopFrameMark,
         startedAtMs startMs: Double,
-        token: UInt64
+        token: UInt64,
+        earlyExit: EarlyExit? = nil
     ) async throws -> SettleReport {
         var settle = DesktopSettle(profile: profile, startMs: startMs)
         var cursor = mark
         var events: [DesktopFrameEvent] = []
+        // A change outside the pressed control, in a region that was quiet before the input, waits for one more
+        // frame `confirmDelayMs` later; if that frame still differs from the baseline there, the action is done.
+        var pendingConfirm: (atMs: Double, region: DesktopRect)?
         func absorb(_ event: DesktopFrameEvent) {
             cursor = event.mark
             guard event.atMs >= startMs else { return }
             events.append(event)
             settle.recordChange(atMs: event.atMs)
+            if let earlyExit,
+               let region = DesktopEarlySettle.candidateRegion(
+                   event: event, inputSession: mark.session, controlRect: earlyExit.controlRect, noisyRects: earlyExit.noisyRects
+               ) {
+                pendingConfirm = (event.atMs + DesktopEarlySettle.confirmDelayMs, region)
+            }
         }
         while true {
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-            switch settle.decision(nowMs: host.nowMs()) {
+            let decision = settle.decision(nowMs: host.nowMs())
+            if let earlyExit, let pending = pendingConfirm, decision != .settled(.timedOut) {
+                if host.nowMs() < pending.atMs {
+                    if let event = await host.nextFrameEvent(after: cursor, deadlineMs: pending.atMs) { absorb(event) }
+                    continue
+                }
+                pendingConfirm = nil
+                if await earlyExitConfirmed(earlyExit, region: pending.region, token: token) {
+                    return SettleReport(outcome: .changedThenQuiet, events: events, confirmedChange: true)
+                }
+                guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+                continue
+            }
+            switch decision {
             case .settled(let outcome):
                 // Changes that landed while the input was still going out are already in the stream's history
                 // and not yet in the settle state: take them before calling the screen settled.
@@ -48,6 +73,34 @@ extension DesktopCopilotExecutor {
                 if let event = await host.nextFrameEvent(after: cursor, deadlineMs: wakeMs) { absorb(event) }
             }
         }
+    }
+
+    /// What the early exit needs: the screen as it was at the input, the pressed control in frame pixels (`nil` for a
+    /// key or a scroll) and where the screen was already changing before the input.
+    struct EarlyExit {
+        let baseline: FrameSnapshot
+        let controlRect: DesktopRect?
+        let noisyRects: [DesktopRect]
+    }
+
+    /// One frame, read now: does it still differ from the baseline where the change was reported?
+    private func earlyExitConfirmed(_ earlyExit: EarlyExit, region: DesktopRect, token: UInt64) async -> Bool {
+        guard let current = await capturePrimaryFrame(actionPath: true, near: nil),
+              token == epoch, !Task.isCancelled else { return false }
+        return await Self.frameCompareOffMain(old: earlyExit.baseline, new: current, region: region) == .different
+    }
+
+    /// The pressed control in frame pixels: its Accessibility frame, or the click patch for a raw click.
+    static func pressedControlRect(step: DesktopActionStep, target: DesktopControlTarget?, frame: FrameSnapshot) -> DesktopRect? {
+        if let control = target?.control, frame.displayBounds.width > 0, frame.displayBounds.height > 0 {
+            let scaleX = Double(frame.width) / frame.displayBounds.width
+            let scaleY = Double(frame.height) / frame.displayBounds.height
+            return DesktopRect(
+                x: (control.x - frame.displayBounds.x) * scaleX, y: (control.y - frame.displayBounds.y) * scaleY,
+                width: control.width * scaleX, height: control.height * scaleY
+            )
+        }
+        return clickPatchRect(for: step, pixelWidth: frame.width, pixelHeight: frame.height)
     }
 
     /// Settles, then decides whether the action changed the screen. With a stream, settling waits for quiet, and
@@ -63,7 +116,8 @@ extension DesktopCopilotExecutor {
         token: UInt64,
         since mark: DesktopFrameMark,
         inputAtMs: Double,
-        baselineAtInput: FrameSnapshot? = nil
+        baselineAtInput: FrameSnapshot? = nil,
+        pressedControl: DesktopControlTarget? = nil
     ) async throws -> String? {
         guard !localOnly, step.action.isMutating else {
             VoiceLatency.shared.mark(.settleDone)
@@ -78,12 +132,20 @@ extension DesktopCopilotExecutor {
         var changed = false
         var verdictIsIn = false
         if host.frameStreamDeliversEvents {
-            let report = try await settleAfterAction(profile: profile, since: mark, startedAtMs: inputAtMs, token: token)
+            var earlyExit: EarlyExit?
+            if let baseline {
+                earlyExit = EarlyExit(
+                    baseline: baseline,
+                    controlRect: Self.pressedControlRect(step: step, target: pressedControl, frame: baseline),
+                    noisyRects: host.recentChangeRegions(beforeMs: inputAtMs, withinMs: DesktopEarlySettle.noisyWindowMs)
+                )
+            }
+            let report = try await settleAfterAction(profile: profile, since: mark, startedAtMs: inputAtMs, token: token, earlyExit: earlyExit)
             VoiceLatency.shared.mark(.settleDone)
             if report.outcome == .noChange, !host.frameStreamDeliversEvents {
                 // Silence from a stream that has since stalled or died proves nothing: the pixels decide below.
             } else {
-                changed = try await screenChanged(after: report, baseline: baseline, step: step, since: mark, token: token)
+                changed = report.confirmedChange ? true : try await screenChanged(after: report, baseline: baseline, step: step, since: mark, token: token)
                 verdictIsIn = true
             }
             if verdictIsIn {

@@ -459,7 +459,7 @@ final class DesktopCopilotExecutor {
             }
 
             if pressedHeadless {
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -510,7 +510,7 @@ final class DesktopCopilotExecutor {
                 try await openAppOrFolder(step.text ?? "")
                 counters.focusChanges += 1
                 VoiceLatency.shared.mark(.inputPosted)
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -639,7 +639,7 @@ final class DesktopCopilotExecutor {
             }
 
             VoiceLatency.shared.mark(.inputPosted)
-            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
+            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                !fb.isEmpty {
                 feedbackParts.append(fb)
             }

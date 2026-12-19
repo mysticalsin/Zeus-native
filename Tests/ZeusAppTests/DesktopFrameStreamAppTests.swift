@@ -423,6 +423,8 @@ struct DesktopFrameStreamAppTests {
     @Test func aChangeIsVerifiedOnlyOnceTheScreenHasGoneQuietAndNeverBySleeping() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
             await observe(executor)
+            // The screen was already changing (a video): no early exit, so the full quiet window is what is measured.
+            desk.markScreenNoisy()
             var output: DesktopCopilotExecutor.ExecutionOutput?
             let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
             #expect(output?.unverified == false)
@@ -434,6 +436,8 @@ struct DesktopFrameStreamAppTests {
     @Test func theQuietWindowHoldsBackTheNextInput() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10, 250] }) { desk, executor in
             await observe(executor)
+            // The screen was already changing (a video): no early exit, so the full quiet window is what is measured.
+            desk.markScreenNoisy()
             var postTimes: [Double] = []
             desk.onPost = { _ in postTimes.append(desk.nowMs()) }
             _ = try await executor.execute(steps: [scroll, scroll])
@@ -446,6 +450,8 @@ struct DesktopFrameStreamAppTests {
     @Test func aScreenThatNeverStopsChangingIsHeldToThePointerTimeout() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = Array(stride(from: 10, through: 3_500, by: 100)) }) { desk, executor in
             await observe(executor)
+            // The screen was already changing (a video): no early exit, so the full quiet window is what is measured.
+            desk.markScreenNoisy()
             let stepMs = try await elapsedMs(desk) { _ = try await executor.execute(steps: [scroll]) }
             #expect(stepMs >= 2_800 && stepMs < 2_900, "hard timeout: \(stepMs) ms")
             #expect(desk.fixedSleepMs == 0)
@@ -455,6 +461,8 @@ struct DesktopFrameStreamAppTests {
     @Test func aKeyboardStepUsesTheShorterQuietWindow() async throws {
         try await withDesk { desk, executor in
             await observe(executor)
+            // The screen was already changing (a video): no early exit, so the full quiet window is what is measured.
+            desk.markScreenNoisy()
             let stepMs = try await elapsedMs(desk) {
                 _ = try await executor.execute(steps: [DesktopActionStep(action: .press, text: "tab")])
             }
@@ -498,9 +506,12 @@ struct DesktopFrameStreamAppTests {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
             await observe(executor)
             var output: DesktopCopilotExecutor.ExecutionOutput?
-            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [emptyAreaClick]) }
+            var clickPostedAtMs = 0.0
+            desk.onPost = { event in if case .click = event { clickPostedAtMs = desk.nowMs() } }
+            _ = try await elapsedMs(desk) { output = try await executor.execute(steps: [emptyAreaClick]) }
+            let verifyMs = desk.nowMs() - clickPostedAtMs
             #expect(output?.unverified == false)
-            #expect(waited < 150, "change at 10 ms and a second frame 50 ms later, not the 320 ms quiet window: \(waited) ms")
+            #expect(verifyMs < 100, "change at 10 ms and a second frame 50 ms later, not the 320 ms quiet window: \(verifyMs) ms")
             #expect(executor.counters.actionPathFrameReads <= 4, "the confirming frame is the one read verification needs anyway")
         }
     }
@@ -518,8 +529,8 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aChangeInARegionThatWasAlreadyChangingKeepsTheFullQuietWindow() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
-            desk.markScreenNoisy()
             await observe(executor)
+            desk.markScreenNoisy()
             let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
             #expect(waited >= 300, "the screen was already changing there, so a change says nothing yet: \(waited) ms")
         }
@@ -667,6 +678,8 @@ struct DesktopFrameStreamAppTests {
     @Test func aPersistentChangeIsDoneOnlyAfterTheQuietWindowAndAPixelCompare() async throws {
         try await withDesk(configure: { $0.reactionDelaysMs = [10, 60] }) { desk, executor in
             await observe(executor)
+            // The screen was already changing (a video): no early exit, so the full quiet window is what is measured.
+            desk.markScreenNoisy()
             var output: DesktopCopilotExecutor.ExecutionOutput?
             let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [scroll]) }
             #expect(output?.unverified == false)

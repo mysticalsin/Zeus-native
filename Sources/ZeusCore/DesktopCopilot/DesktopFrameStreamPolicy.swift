@@ -406,6 +406,23 @@ public enum DesktopEarlySettle {
         controlRect: DesktopRect?,
         noisyRects: [DesktopRect]
     ) -> DesktopRect? {
-        nil
+        guard event.mark.session == inputSession, !event.dirtyRects.isEmpty else { return nil }
+        let clean = event.dirtyRects.filter { rect in
+            guard rect.width > 0, rect.height > 0 else { return false }
+            if let controlRect, contains(controlRect, rect) { return false }
+            return !noisyRects.contains { DesktopDirtyRects.overlaps($0, rect) }
+        }
+        guard let first = clean.first else { return nil }
+        return clean.dropFirst().reduce(first) { union($0, $1) }
+    }
+
+    private static func contains(_ outer: DesktopRect, _ inner: DesktopRect) -> Bool {
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+    }
+
+    private static func union(_ a: DesktopRect, _ b: DesktopRect) -> DesktopRect {
+        let x0 = min(a.x, b.x), y0 = min(a.y, b.y)
+        return DesktopRect(x: x0, y: y0, width: max(a.x + a.width, b.x + b.width) - x0, height: max(a.y + a.height, b.y + b.height) - y0)
     }
 }
