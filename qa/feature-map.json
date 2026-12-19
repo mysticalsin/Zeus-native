@@ -7211,6 +7211,8 @@
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theScriptApprovalFileMayMintButMayNotNameTheGate"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aMangledOrRenamedExportOfTheMintNameIsStillFound"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theWordCurlWithAColonIsNotAURLProperty"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aCommentMarkerInsideABlockCommentOrAMultiLineStringHidesNothing"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theUnicodeLineAndParagraphSeparatorsHideNothingEither"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreWaysToRunDriveOrSendAreDetected"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreDriveAndSendFormsAreDetected"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aURLPropertyInAnyCaseOrSpacingIsAWebAddressOpen"}

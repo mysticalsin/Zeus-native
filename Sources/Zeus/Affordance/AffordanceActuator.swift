@@ -41,7 +41,7 @@ struct AffordanceDispatchResult: Equatable, Sendable {
 /// The executor wiring lands after the input lane merges; until then only tests call it.
 ///
 /// `approval` is the token the review card's Allow path issued for exactly this plan and target process
-/// (`AffordanceReviewGate`). There is no flag that stands in for it: a plan that needs review and has no valid
+/// (minted by the review gate). There is no flag that stands in for it: a plan that needs review and has no valid
 /// token runs nothing.
 @MainActor
 protocol AffordanceActuator: AnyObject {

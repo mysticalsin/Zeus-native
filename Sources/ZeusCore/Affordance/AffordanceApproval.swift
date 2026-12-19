@@ -167,8 +167,10 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 }
 #endif
 
-/// The rules that keep token minting in one place. The minting method has one unmistakable name, so a scan of
-/// every source file finds a bypass in any spelling: an extension of the gate in another file, a protocol
+/// The rules that keep token minting in one place. The scan reads the raw text of every source file, comments and
+/// strings included: dropping comment lines would leave a hole (a `//` line inside a block comment or a
+/// multi-line string is code or data, not a comment). The minting method has one unmistakable name, so the scan
+/// finds a bypass in any spelling: an extension of the gate in another file, a protocol
 /// existential, a typealias, a method reference, a backticked or mangled name, an implicit `self` call. The scan
 /// also keeps the gate type itself and the card's test override out of every file that is not on the allowlist.
 /// The allowlist is by path relative to `Sources/`, so a new file with a familiar name gets no exemption.
@@ -192,18 +194,16 @@ package enum ApprovalMintPolicy {
         text.contains(mintName)
     }
 
-    /// True when the code (comment lines ignored) names the review gate type in any way, or the presenter
-    /// protocol: a construction, `.init`, `.self`, a typed declaration, a typealias, a conformance. A gate built
+    /// True when the text names the review gate type in any way, or the presenter protocol: a construction, `.init`, `.self`, a typed declaration, a typealias, a conformance. A gate built
     /// with a presenter that always says yes would mint tokens without the method name appearing at all.
     package static func buildsAGateOrPresenter(in text: String) -> Bool {
-        let code = codeOnly(text)
-        return [#"\bAffordanceReviewGate\b"#, #"\bAffordanceReviewPresenting\b"#].contains { code.range(of: $0, options: .regularExpression) != nil }
+        [#"\bAffordanceReviewGate\b"#, #"\bAffordanceReviewPresenting\b"#].contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 
-    /// True when the code names `approvalOverride` at all (also backticked): an assignment, a key path, an
+    /// True when the text names `approvalOverride` at all (also backticked): an assignment, a key path, an
     /// `inout` pass, a write split by a block comment. No other source file names it today.
     package static func namesApprovalOverride(in text: String) -> Bool {
-        codeOnly(text).range(of: #"\bapprovalOverride\b"#, options: .regularExpression) != nil
+        text.range(of: #"\bapprovalOverride\b"#, options: .regularExpression) != nil
     }
 
     /// Scan result for one source file, by its path relative to `Sources/`.
@@ -217,13 +217,5 @@ package enum ApprovalMintPolicy {
             found.append("\(relativePath): names approvalOverride, which answers the review card with no user")
         }
         return found
-    }
-
-    private static func codeOnly(_ text: String) -> String {
-        // `isNewline` covers "\r\n" (one Character in Swift), a bare "\r" and the Unicode line separators, so a
-        // leading comment cannot hide the rest of a file whatever its line endings.
-        text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
     }
 }
