@@ -33,18 +33,22 @@ extension DesktopCopilotExecutor {
         // A change outside the pressed control, in a region that was quiet before the input, waits for one more
         // frame `confirmDelayMs` after the LAST such change; if that frame still differs from the baseline over the
         // union of the changed regions, the action is done. Every new candidate re-arms the wait.
-        var pendingConfirm: (atMs: Double, region: DesktopRect)?
+        var pendingConfirm: (atMs: Double, regions: [DesktopRect])?
         func absorb(_ event: DesktopFrameEvent) {
             cursor = event.mark
             guard event.atMs >= startMs else { return }
             events.append(event)
             settle.recordChange(atMs: event.atMs)
-            if let earlyExit,
-               let region = DesktopEarlySettle.candidateRegion(
-                   event: event, inputSession: mark.session, controlRect: earlyExit.controlRect, noisyRects: earlyExit.noisyRects
-               ) {
-                let merged = pendingConfirm.map { DesktopEarlySettle.union($0.region, region) } ?? region
-                pendingConfirm = (event.atMs + earlyExit.confirmDelayMs, merged)
+            if let earlyExit {
+                let rects = DesktopEarlySettle.candidateRects(
+                    event: event, inputSession: mark.session, controlRect: earlyExit.controlRect,
+                    noisyRects: earlyExit.noisyRects, controlPadding: earlyExit.controlPadding
+                )
+                if !rects.isEmpty {
+                    var regions = pendingConfirm?.regions ?? []
+                    for rect in rects where !regions.contains(rect) { regions.append(rect) }
+                    pendingConfirm = (event.atMs + earlyExit.confirmDelayMs, Array(regions.suffix(16)))
+                }
             }
         }
         while true {
@@ -56,7 +60,7 @@ extension DesktopCopilotExecutor {
                     continue
                 }
                 pendingConfirm = nil
-                if await earlyExitConfirmed(earlyExit, region: pending.region, token: token) {
+                if await earlyExitConfirmed(earlyExit, regions: pending.regions, token: token) {
                     return SettleReport(outcome: .changedThenQuiet, events: events, confirmedChange: true)
                 }
                 guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
@@ -83,17 +87,24 @@ extension DesktopCopilotExecutor {
         let baseline: FrameSnapshot
         let controlRect: DesktopRect?
         let noisyRects: [DesktopRect]
+        /// The control padding in frame pixels (display points scaled by the frame's pixels per point).
+        let controlPadding: Double
         /// How long after the last candidate change the screen must have stayed quiet outside the control.
         let confirmDelayMs: Double
     }
 
-    /// One frame, read now: does it still differ from the baseline where the change was reported?
-    private func earlyExitConfirmed(_ earlyExit: EarlyExit, region: DesktopRect, token: UInt64) async -> Bool {
+    /// One frame, read now: does it still differ from the baseline in any of the regions where a change was
+    /// reported? Each region is compared on its own, so noise between two of them cannot count.
+    private func earlyExitConfirmed(_ earlyExit: EarlyExit, regions: [DesktopRect], token: UInt64) async -> Bool {
         guard let current = await capturePrimaryFrame(actionPath: true, near: nil),
               token == epoch, !Task.isCancelled else { return false }
-        let result = await Self.frameCompareOffMain(old: earlyExit.baseline, new: current, region: region)
-        // The compare is a suspension: a run cancelled during it must not report anything.
-        return token == epoch && !Task.isCancelled && result == .different
+        for region in regions {
+            let result = await Self.frameCompareOffMain(old: earlyExit.baseline, new: current, region: region)
+            // The compare is a suspension: a run cancelled during it must not report anything.
+            guard token == epoch, !Task.isCancelled else { return false }
+            if result == .different { return true }
+        }
+        return false
     }
 
     /// The pressed control in frame pixels: its Accessibility frame, or the click patch for a raw click.
@@ -147,6 +158,7 @@ extension DesktopCopilotExecutor {
                     baseline: baseline,
                     controlRect: Self.pressedControlRect(step: step, target: pressedControl, frame: baseline),
                     noisyRects: host.recentChangeRegions(beforeMs: inputAtMs, withinMs: DesktopEarlySettle.noisyWindowMs),
+                    controlPadding: DesktopEarlySettle.controlPaddingPx * Double(baseline.width) / max(1, baseline.displayBounds.width),
                     confirmDelayMs: DesktopEarlySettle.confirmDelayMs(hasMoreSteps: hasMore)
                 )
             }

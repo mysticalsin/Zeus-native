@@ -67,6 +67,10 @@ enum DesktopBenchCase: String, CaseIterable {
 /// Drives the real executor and agent against `SyntheticDesktop` for a fixed suite of cases.
 @MainActor
 enum DesktopBench {
+    /// The model turn between the first look and the first input in the hand-driven cases: longer than the early
+    /// settle exit's 500 ms floor of watched stream time, as a real one is.
+    static let modelTurnBeforeTheFirstStepMs = 600
+
     static let simulatedLabel = "Capture, Accessibility, transcript and model delays are SIMULATED on a fake clock. "
         + "Counts, fixed sleeps and review counts are real: they come from the shipped executor and agent code."
 
@@ -141,14 +145,14 @@ enum DesktopBench {
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
-            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
+            desk.advanceClock(byMs: Self.modelTurnBeforeTheFirstStepMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: Double(save.x), y: Double(save.y))], localOnly: false)
 
         case .typedText:
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
-            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
+            desk.advanceClock(byMs: Self.modelTurnBeforeTheFirstStepMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .type, text: "synthetic note text")], localOnly: false)
 
         case .rawClick:
@@ -156,7 +160,7 @@ enum DesktopBench {
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
-            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
+            desk.advanceClock(byMs: Self.modelTurnBeforeTheFirstStepMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 100, y: 100)], localOnly: false)
 
         case .rawClickWithHover:
@@ -169,7 +173,7 @@ enum DesktopBench {
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
-            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
+            desk.advanceClock(byMs: Self.modelTurnBeforeTheFirstStepMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 100, y: 100)], localOnly: false)
 
         case .modelThreeStep:
@@ -304,6 +308,7 @@ enum DesktopBench {
         }
         lines += ["", "Simulated delays (ms): transcript \(report.simulated.transcriptMs), capture \(report.simulated.captureMs), AX snapshot \(report.simulated.accessibilitySnapshotMs), model first line \(report.simulated.modelFirstLineMs), model rest of reply \(report.simulated.modelRestOfReplyMs).",
                   "Fixed sleeps: the Accessibility-press, typed-text and scroll paths wait on frame events. The raw-click path still keeps a 15 ms wait after the pointer moves (35 ms more when the bar parks, not exercised here), and typed text paces its chunks by 12 ms. Neither claims zero.",
+                  "Early settle exit: it needs 500 ms of watched stream time, the review card's time not counted. The hand-driven cases model a 600 ms model turn first. model_three_step runs the simulated 450 ms turn, so its first step sits just under the floor and keeps the full 330 ms quiet window: an artifact of the simulated turn, not a regression.",
                   "M4 (done backed by a predicate): 0 steps in every case. Nothing checks a predicate today."]
         return lines.joined(separator: "\n") + "\n"
     }

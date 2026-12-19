@@ -11558,19 +11558,79 @@
       "check": "closed-loop-selftests",
       "guard": {
         "file": "qa/closed-loop/tests/test_contracts.py",
-        "function": "test_the_two_escaped_sequences_are_kept"
+        "function": "test_no_raw_non_ascii_character_replaced_an_escape"
       }
     },
     {
       "id": "REG-1638",
-      "failure": "A review card stops the stream and its restart dropped the change history, so a reviewed click had no record of a video playing before it; a restart on the same display soon after keeps the rectangles (no pixels) and the history's age.",
+      "failure": "A review card stops the stream and its restart dropped the change history, so a reviewed click had no record of a video playing before it; a restart on the same display soon after keeps the rectangles (no pixels) and the time the stream really watched.",
       "features": [
         "F09"
       ],
       "check": "native-DesktopFrameStoreTests",
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
-        "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheAgeOfTheHistory"
+        "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheWatchedTime"
+      }
+    },
+    {
+      "id": "REG-1639",
+      "failure": "The early settle exit's 500 ms gate counted the blind time of a review card: route, 100 ms of stream, a 2 s review, then a click passed with about 125 ms observed. Watched time is accumulated per session and the stopped time is never counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aShortStreamBeforeALongReviewHasWatchedOnlyItsOwnTime"
+      }
+    },
+    {
+      "id": "REG-1640",
+      "failure": "Carried noise rectangles never expired and piled up across stops. They are replaced at each stop and apply only while the noise window still reaches back before the session began.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "carriedRectanglesAreReplacedNotAccumulatedAndExpireWithTheNoiseWindow"
+      }
+    },
+    {
+      "id": "REG-1641",
+      "failure": "A restart on the same bounds but another display id or pixel size (a Space switch, a scale change) kept history whose rectangles meant nothing; the continuation key includes the display id and pixel size.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aChangedScaleOrDisplayOnTheSameBoundsIsNotTheSameStream"
+      }
+    },
+    {
+      "id": "REG-1642",
+      "failure": "The early settle exit confirmed over the union of its candidate rectangles, which can span noise between them; each rectangle is compared on its own.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "eachCleanRectangleIsACandidateOnItsOwn"
+      }
+    },
+    {
+      "id": "REG-1643",
+      "failure": "The 8 px control padding was applied in frame pixels; on a 2x frame the focus ring still counted as a change elsewhere. The padding scales with the frame.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "theControlPaddingScalesWithTheFrame"
       }
     },
     {

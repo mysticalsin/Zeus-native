@@ -6872,7 +6872,9 @@
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "theConfirmingFrameComesFiftyMillisecondsLaterAndNoiseLooksBackOneAndAHalfSeconds"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aFocusRingOrBezelAroundTheControlIsStillTheControl"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aStepThatHasMoreStepsAfterItWaitsForAQuietOfAboutOneHundredAndTenMilliseconds"},
-            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aSessionTooYoungHasNoHistoryToJudgeNoiseBy"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aStreamThatWatchedTheScreenTooBrieflyHasNoHistoryToJudgeNoiseBy"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "eachCleanRectangleIsACandidateOnItsOwn"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "theControlPaddingScalesWithTheFrame"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aFlashThatRevertsIsNotAChange"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aPersistentChangeIsAChange"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "noChangeEventsIsNoChangeWhateverThePixelsSay"},
@@ -6943,7 +6945,8 @@
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aRunCancelledDuringTheOneShotCompareLeavesNoFrameBehind"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aClickAfterADisplayChangeLeavesNoHistoryAndDoesNotExitEarly"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartKeepsTheNoiseItHadSeenSoAVideoStillReadsAsNoise"},
-            {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartOnAQuietScreenStillExitsEarly"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartAfterAShortStreamDoesNotExitEarly"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartAfterALongStreamOnAQuietScreenStillExitsEarly"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aTwoPhaseTransitionWithAGapIsNotCutOffBetweenItsPhases"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aSteppedSpinnerOutsideTheControlDoesNotEndTheWaitWhileMoreStepsFollow"}
           ]
@@ -6953,7 +6956,10 @@
           "check": "native-DesktopFrameStoreTests",
           "acceptance": "The frame store never lets a dead stream pass as a live one: after a session ends no frame is served and no change is reported, a mark from before the end never matches the new session, history and sequence start over, and a frame unconfirmed past the limit reports no changes until the stream confirms it again. A read returns an owned copy of the delivered pixels, copied once. The wait for the next frame sees a frame that lands while it registers, returns one already in the history at once, leaves no deadline timer running after it is answered or cancelled, and is released by a session end.",
           "cases": [
-            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheAgeOfTheHistory"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheWatchedTime"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aShortStreamBeforeALongReviewHasWatchedOnlyItsOwnTime"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aChangedScaleOrDisplayOnTheSameBoundsIsNotTheSameStream"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "carriedRectanglesAreReplacedNotAccumulatedAndExpireWithTheNoiseWindow"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aRestartOnAnotherDisplayOrMuchLaterStartsTheHistoryOver"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "afterTheSessionEndsNoFrameIsServedAndNoChangeIsReported"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "endingTheSessionStartsANewOneSoAnOldMarkCanNeverMatch"},

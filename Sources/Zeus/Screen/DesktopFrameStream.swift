@@ -41,11 +41,13 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var confirmedAtMs: Double = 0
     private var displayBounds = DesktopRect(x: 0, y: 0, width: 0, height: 0)
     private var history: [DesktopFrameEvent] = []
-    /// When the change history began. A restart on the same display soon after a stop (a review card closing)
-    /// continues it, so the history's age is the stream's, not the new session's.
-    private var startedAtMs: Double?
-    /// Where the screen was changing just before the last stop: what a continued history still knows.
+    /// A restart on the same display soon after a stop (a review card closing) continues the history: the time the
+    /// stream really watched (`observedCarryMs` of the earlier sessions plus the running one) and where the
+    /// screen was changing just before the stop. The time it was stopped is blind, never counted.
+    private var sessionStartMs: Double?
+    private var observedCarryMs: Double = 0
     private var carriedNoise: [DesktopRect] = []
+    private var carriedDisplayKey = ""
     private var endedAtMs: Double?
     private static let carryLimitMs: Double = 60_000
     private static let carriedRectLimit = 64
@@ -73,15 +75,22 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
-    /// When the change history began, or `nil` before any stream. A review restart does not reset it.
-    var historyStartedAtMs: Double? { lock.withLock { startedAtMs } }
-
-    /// How long the stream has really watched the screen at `atMs`. Stub: the fix lands in the next commit.
-    func observedMs(atMs: Double) -> Double? { lock.withLock { startedAtMs.map { atMs - $0 } } }
+    /// How long the stream has really watched the screen at `atMs`: the earlier sessions of a continued history
+    /// plus the running one, never the time it was stopped. `nil` with no running session.
+    func observedMs(atMs: Double) -> Double? {
+        lock.withLock { sessionStartMs.map { observedCarryMs + max(0, atMs - $0) } }
+    }
 
     /// Where the screen was changing just before the stream last stopped, kept (rectangles only) across a restart
-    /// on the same display so a video playing before a review card still reads as noise after it.
-    func carriedNoiseRects(beforeMs: Double) -> [DesktopRect] { lock.withLock { carriedNoise } }
+    /// on the same display so a video playing before a review card still reads as noise after it. Only while the
+    /// window before `beforeMs` still reaches back before the session began: after that the session's own history
+    /// covers it.
+    func carriedNoiseRects(beforeMs: Double) -> [DesktopRect] {
+        lock.withLock {
+            guard let sessionStartMs, beforeMs < sessionStartMs + DesktopEarlySettle.noisyWindowMs else { return [] }
+            return carriedNoise
+        }
+    }
 
     /// Where the screen was already changing in the `withinMs` before `beforeMs`: the dirty rectangles of the
     /// recent frames, without the session's first frame (which covers everything by definition).
@@ -107,7 +116,7 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// can be read after it.
     @discardableResult
     func beginSession(displayBounds: DesktopRect, nowMs: Double, displayKey: String = "") -> Int {
-        reset(displayBounds: displayBounds, nowMs: nowMs)
+        reset(displayBounds: displayBounds, nowMs: nowMs, displayKey: displayKey)
         return lock.withLock { session }
     }
 
@@ -117,7 +126,7 @@ final class DesktopFrameStore: @unchecked Sendable {
         reset(displayBounds: nil, nowMs: nowMs)
     }
 
-    private func reset(displayBounds: DesktopRect?, nowMs: Double) {
+    private func reset(displayBounds: DesktopRect?, nowMs: Double, displayKey: String = "") {
         let (released, stopped): ([Waiter], [Task<Void, Never>]) = lock.withLock {
             session += 1
             sequence = 0
@@ -125,18 +134,25 @@ final class DesktopFrameStore: @unchecked Sendable {
             materialized = nil
             latestDirtyRects = []
             if displayBounds == nil {
+                if let started = sessionStartMs {
+                    observedCarryMs += max(0, nowMs - started)
+                    sessionStartMs = nil
+                }
                 let changes = history.filter { $0.mark.sequence > 1 }
                 if let last = changes.last?.atMs {
-                    carriedNoise += changes.filter { $0.atMs >= last - DesktopEarlySettle.noisyWindowMs }.flatMap(\.dirtyRects)
-                    carriedNoise = Array(carriedNoise.suffix(Self.carriedRectLimit))
+                    let tail = changes.filter { $0.atMs >= last - DesktopEarlySettle.noisyWindowMs }.flatMap(\.dirtyRects)
+                    carriedNoise = Array(tail.suffix(Self.carriedRectLimit))
                 }
                 endedAtMs = nowMs
             } else {
-                let continues = endedAtMs.map { nowMs - $0 <= Self.carryLimitMs } == true && displayBounds == self.displayBounds
+                let continues = endedAtMs.map { nowMs - $0 <= Self.carryLimitMs } == true
+                    && displayBounds == self.displayBounds && displayKey == carriedDisplayKey
                 if !continues {
-                    startedAtMs = nowMs
+                    observedCarryMs = 0
                     carriedNoise = []
                 }
+                carriedDisplayKey = displayKey
+                sessionStartMs = nowMs
                 endedAtMs = nil
             }
             history = []
@@ -493,7 +509,10 @@ final class DesktopFrameStream {
 
             // A lifecycle stop (a review opening) can land while ScreenCaptureKit is still answering.
             guard lifecycle.isRunning else { return .failed }
-            let session = store.beginSession(displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs())
+            let session = store.beginSession(
+                displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs(),
+                displayKey: "\(displayID)-\(size.width)x\(size.height)"
+            )
             let newOutput = DesktopFrameStreamOutput(store: store, session: session) { [weak self] endedSession in
                 Task { @MainActor in self?.streamEnded(session: endedSession) }
             }

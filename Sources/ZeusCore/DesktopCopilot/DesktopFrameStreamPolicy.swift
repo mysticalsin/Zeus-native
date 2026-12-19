@@ -413,22 +413,32 @@ public enum DesktopEarlySettle {
         return observedMs >= minSessionAgeMs
     }
 
-    /// How far the pressed control's frame is grown before the containment test: its focus ring and bezel repaint
-    /// just outside the Accessibility frame.
+    /// How far the pressed control's frame is grown before the containment test, in display points: its focus ring
+    /// and bezel repaint just outside the Accessibility frame. The caller scales it by the frame's pixels per point.
     public static let controlPaddingPx: Double = 8
 
     /// The part of this event's change that is a candidate, or `nil`: the event is from another session, says
     /// nowhere, lies only inside the pressed control, or touches a region that was already changing.
-    /// Each clean rectangle on its own: a confirming compare over their union could span noise between them.
-    /// Stub: the fix lands in the next commit.
+    /// Each clean part of this event's change, on its own: a confirming compare over their union could span noise
+    /// between them. A rectangle is clean when it is not inside the pressed control (grown by `controlPadding`
+    /// frame pixels: its focus ring and bezel) and touches nothing that was already changing. Empty: the event is
+    /// from another session, says nowhere, or has no clean part.
     public static func candidateRects(
         event: DesktopFrameEvent,
         inputSession: Int,
         controlRect: DesktopRect?,
         noisyRects: [DesktopRect],
         controlPadding: Double = controlPaddingPx
-    ) -> [DesktopRect] { [] }
+    ) -> [DesktopRect] {
+        guard event.mark.session == inputSession, !event.dirtyRects.isEmpty else { return [] }
+        return event.dirtyRects.filter { rect in
+            guard rect.width > 0, rect.height > 0 else { return false }
+            if let controlRect, contains(padded(controlRect, by: controlPadding), rect) { return false }
+            return !noisyRects.contains { DesktopDirtyRects.overlaps($0, rect) }
+        }
+    }
 
+    /// The union of `candidateRects`, or `nil`: the event is not a candidate.
     public static func candidateRegion(
         event: DesktopFrameEvent,
         inputSession: Int,
@@ -436,20 +446,17 @@ public enum DesktopEarlySettle {
         noisyRects: [DesktopRect],
         controlPadding: Double = controlPaddingPx
     ) -> DesktopRect? {
-        guard event.mark.session == inputSession, !event.dirtyRects.isEmpty else { return nil }
-        let clean = event.dirtyRects.filter { rect in
-            guard rect.width > 0, rect.height > 0 else { return false }
-            if let controlRect, contains(padded(controlRect), rect) { return false }
-            return !noisyRects.contains { DesktopDirtyRects.overlaps($0, rect) }
-        }
+        let clean = candidateRects(
+            event: event, inputSession: inputSession, controlRect: controlRect, noisyRects: noisyRects, controlPadding: controlPadding
+        )
         guard let first = clean.first else { return nil }
         return clean.dropFirst().reduce(first) { union($0, $1) }
     }
 
-    private static func padded(_ rect: DesktopRect) -> DesktopRect {
+    private static func padded(_ rect: DesktopRect, by pad: Double) -> DesktopRect {
         DesktopRect(
-            x: rect.x - controlPaddingPx, y: rect.y - controlPaddingPx,
-            width: rect.width + 2 * controlPaddingPx, height: rect.height + 2 * controlPaddingPx
+            x: rect.x - pad, y: rect.y - pad,
+            width: rect.width + 2 * pad, height: rect.height + 2 * pad
         )
     }
 
