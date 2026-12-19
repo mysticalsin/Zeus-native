@@ -39,7 +39,7 @@ struct AffordanceActuatorAppTests {
         }
 
         /// What the review card's Allow path would hand over: a token for exactly this plan.
-        func token(for plan: AffordancePlan) -> AffordanceApprovalToken { authority.issue(for: plan) }
+        func token(for plan: AffordancePlan) -> AffordanceApprovalToken { authority.mintAfterUserAllowed(for: plan) }
 
         func approvedDispatch(_ plan: AffordancePlan) async -> AffordanceDispatchResult {
             await actuator.dispatch(plan: plan, approval: token(for: plan))
@@ -223,7 +223,7 @@ struct AffordanceActuatorAppTests {
         let planned = plan(AffordanceIntent(name: "Save", menuPath: ["File", "Save"]), desk: desk)
         let authority = AffordanceApprovalAuthority()
         let actuator = LadderAffordanceActuator(backends: AffordanceBackends(), approvals: authority)
-        let result = await actuator.dispatch(plan: planned, approval: authority.issue(for: planned))
+        let result = await actuator.dispatch(plan: planned, approval: authority.mintAfterUserAllowed(for: planned))
         #expect(result.outcome == .unavailable)
     }
 

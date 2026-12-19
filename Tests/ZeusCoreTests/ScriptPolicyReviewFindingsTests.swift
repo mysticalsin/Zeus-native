@@ -90,20 +90,20 @@ struct ScriptPolicyReviewFindingsTests {
         let request = ScriptReviewRequest(summary: "Open", source: "set n to \"Notes\"\ntell application n to activate")
         #expect(request.hasNonLiteralTarget)
         let authority = ScriptApprovalAuthority()
-        #expect(throws: ScriptApprovalError.nonLiteralTarget) { try authority.issue(for: request) }
+        #expect(throws: ScriptApprovalError.nonLiteralTarget) { try authority.mintAfterUserAllowed(for: request) }
     }
 
     // MARK: Finding 8: the token carries the resolved targets
 
     @Test func aScriptThatAddressesAppsNeedsTheirResolvedBundleIDsBeforeATokenIsIssued() {
         let request = ScriptReviewRequest(summary: "Open", source: "tell application \"Notes\" to activate")
-        #expect(throws: ScriptApprovalError.targetsNotResolved) { try ScriptApprovalAuthority().issue(for: request) }
+        #expect(throws: ScriptApprovalError.targetsNotResolved) { try ScriptApprovalAuthority().mintAfterUserAllowed(for: request) }
     }
 
     @Test func theResolvedBundleIDsTravelInTheSignedToken() throws {
         let authority = ScriptApprovalAuthority()
         let source = "tell application \"Notes\" to activate"
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "Open", source: source, targetBundleIDs: ["com.apple.Notes"]))
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "Open", source: source, targetBundleIDs: ["com.apple.Notes"]))
         #expect(token.targetBundleIDs == ["com.apple.Notes"])
         let forged = ScriptApprovalToken(
             scriptHash: token.scriptHash, namedCapabilities: token.namedCapabilities, targetBundleIDs: ["com.apple.Terminal"],
@@ -113,7 +113,7 @@ struct ScriptPolicyReviewFindingsTests {
     }
 
     @Test func aScriptWithNoTargetNeedsNoResolvedIDs() throws {
-        let token = try ScriptApprovalAuthority().issue(for: ScriptReviewRequest(summary: "Math", source: "return 1 + 1"))
+        let token = try ScriptApprovalAuthority().mintAfterUserAllowed(for: ScriptReviewRequest(summary: "Math", source: "return 1 + 1"))
         #expect(token.targetBundleIDs.isEmpty)
     }
 }

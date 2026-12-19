@@ -126,11 +126,14 @@ struct AffordanceReviewGateAppTests {
 
     // MARK: Who may mint
 
-    /// Only the review path calls `issue`. A call from anywhere else would be a bypass of decision 4.
+    /// Only the review path mints. The method has one unmistakable name, so a whole-word scan of every source
+    /// file finds a bypass in any spelling (an extension, a protocol existential, a typealias, a method
+    /// reference, a backticked name). The gate and the two declaration files are the only places it may appear.
     @Test func onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sources = root.appendingPathComponent("Sources")
-        let allowed: Set<String> = ["ScriptApproval.swift", "AffordanceApproval.swift", "AffordanceReviewGate.swift"]
+        let mintAllowed: Set<String> = ["ScriptApproval.swift", "AffordanceApproval.swift", "AffordanceReviewGate.swift"]
+        let gateAllowed: Set<String> = ["AffordanceReviewGate.swift", "AffordanceApproval.swift"]
         var offenders: [String] = []
         let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)
         var scanned = 0
@@ -139,11 +142,11 @@ struct AffordanceReviewGateAppTests {
             scanned += 1
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
-            // `.issue` is also an ordinary property name elsewhere (a warning, a transcription issue), so a file counts
-            // only when it also touches an authority: by type, or through the gate's `approvals` and `scripts`.
-            let touchesAnAuthority = text.contains("ApprovalAuthority") || text.contains(".approvals") || text.contains(".scripts")
-            if ApprovalMintPolicy.mintsTokens(in: text), touchesAnAuthority, !allowed.contains(name) { offenders.append("\(name): mints a token") }
-            if text.contains("public func issue(") { offenders.append("\(name): issue must not be public") }
+            if ApprovalMintPolicy.mintsTokens(in: text), !mintAllowed.contains(name) { offenders.append("\(name): mints a token") }
+            if ApprovalMintPolicy.buildsAGateOrPresenter(in: text), !gateAllowed.contains(name) {
+                offenders.append("\(name): builds a review gate or its own presenter")
+            }
+            if text.contains("public func mintAfterUserAllowed") { offenders.append("\(name): the mint method must not be public") }
             if text.range(of: #"enum AffordanceApproval\b"#, options: .regularExpression) != nil || (text.contains("case approved") && name.hasPrefix("Affordance")) {
                 offenders.append("\(name): a bare approval value")
             }
@@ -152,7 +155,7 @@ struct AffordanceReviewGateAppTests {
         #expect(offenders.isEmpty, "\(offenders)")
         let script = try String(contentsOf: sources.appendingPathComponent("ZeusCore/Affordance/ScriptApproval.swift"), encoding: .utf8)
         let plan = try String(contentsOf: sources.appendingPathComponent("ZeusCore/Affordance/AffordanceApproval.swift"), encoding: .utf8)
-        #expect(script.contains("package func issue(for"))
-        #expect(plan.contains("package func issue(for"))
+        #expect(script.contains("package func mintAfterUserAllowed(for"))
+        #expect(plan.contains("package func mintAfterUserAllowed(for"))
     }
 }

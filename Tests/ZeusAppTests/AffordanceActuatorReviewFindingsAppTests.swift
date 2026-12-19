@@ -115,7 +115,7 @@ struct AffordanceActuatorReviewFindingsAppTests {
     @Test func aTokenFromAnotherAuthorityIsRefused() async {
         let rig = notesRig()
         let planned = plan(AffordanceIntent(name: "Type", typedText: "hello"), desk: rig.desk)
-        let foreign = AffordanceApprovalAuthority().issue(for: planned)
+        let foreign = AffordanceApprovalAuthority().mintAfterUserAllowed(for: planned)
         #expect(await rig.actuator.dispatch(plan: planned, approval: foreign).outcome == .refused(.approvalRejected(.badSignature)))
     }
 

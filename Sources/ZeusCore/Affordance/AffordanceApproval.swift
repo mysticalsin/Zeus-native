@@ -130,6 +130,8 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
         self.key = key
     }
 
+    package func mintAfterUserAllowed(for plan: AffordancePlan) -> AffordanceApprovalToken { issue(for: plan) }
+
     package func issue(for plan: AffordancePlan) -> AffordanceApprovalToken {
         let nonce = UUID().uuidString
         let expiresAt = now().addingTimeInterval(timeToLive)
@@ -178,4 +180,6 @@ package enum ApprovalMintPolicy {
             .joined(separator: "\n")
         return code.range(of: #"\.\s*issue\b"#, options: .regularExpression) != nil
     }
+
+    package static func buildsAGateOrPresenter(in text: String) -> Bool { false }
 }

@@ -271,7 +271,7 @@ struct MenuIndexerAppTests {
 
     @Test func theIndexIsCachedPerBundleIDAndVersion() async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) }, isSecureInputActive: { false })
         let first = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
         let second = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
         #expect(first == second)
@@ -284,7 +284,7 @@ struct MenuIndexerAppTests {
 
     @Test func aRelaunchedAppGetsAFreshWalkBecauseItsElementsAreNewProcessHandles() async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "com.example.notes", version: "1.0")
         _ = await indexer.index(pid: 11, bundleID: "com.example.notes", version: "1.0")
         #expect(walks.value == 2)
@@ -292,7 +292,7 @@ struct MenuIndexerAppTests {
 
     @Test func forceWalksAgain() async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1", force: true)
         #expect(walks.value == 2)
@@ -300,7 +300,7 @@ struct MenuIndexerAppTests {
 
     @Test func aFailedWalkIsNotCached() async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return nil })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return nil }, isSecureInputActive: { false })
         #expect(await indexer.index(pid: 10, bundleID: "a", version: "1") == nil)
         #expect(await indexer.index(pid: 10, bundleID: "a", version: "1") == nil)
         #expect(walks.value == 2)
@@ -309,7 +309,7 @@ struct MenuIndexerAppTests {
     @Test func theEnabledStateIsReReadFromTheLiveHandleNotTheCache() async {
         let walked = outcome(["Save"])
         let handle = walked.handles["menu:Save"] as? FakeMenuSource.FakeHandle
-        let indexer = MenuIndexer(walker: { _ in walked })
+        let indexer = MenuIndexer(walker: { _ in walked }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         #expect(indexer.isEnabled(pid: 10, itemID: "menu:Save") == true)
         handle?.enabled = false
@@ -323,7 +323,7 @@ struct MenuIndexerAppTests {
     }
 
     @Test func aGraphIsBuiltFromTheCachedSnapshotForTheSameKey() async {
-        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) }, isSecureInputActive: { false })
         let graph = await indexer.graph(pid: 10, bundleID: "com.example.notes", version: "2.0", userShortcutNames: ["Resize Images"])
         #expect(graph?.bundleID == "com.example.notes")
         #expect(graph?.version == "2.0")

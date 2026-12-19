@@ -84,21 +84,57 @@ struct AffordanceReReviewFindingsTests {
         #expect(ScriptPolicy.detect(source: "set clickCount to 1").isEmpty)
     }
 
-    // MARK: Finding 4: the mint scan
+    // MARK: Re-review 2: one unmistakable name, found in every spelling and every file
 
-    @Test func theMintScanCatchesEveryWayToReachIssue() {
+    @Test func theMintScanFlagsTheWholeWordInEveryEvasionForm() {
         let samples = [
-            "let token = authority.issue(for: plan)",
-            "let f = authority.issue",
-            "authority\n    .issue(\n        for: plan)",
-            "try scripts .issue ( for: request )",
-            "let mint = approvals.issue(for:)",
+            "let token = authority.mintAfterUserAllowed(for: plan)",
+            "extension AffordanceReviewGate { func sneak(_ p: AffordancePlan) { _ = approvals.mintAfterUserAllowed(for: p) } }",
+            "extension AffordanceReviewGate {\n    func sneak(_ r: ScriptReviewRequest) { _ = try? mintAfterUserAllowed(for: r) }\n}",
+            "func mint(_ minter: any ApprovalMinting) { minter . mintAfterUserAllowed ( for: x ) }",
+            "typealias Mint = AffordanceApprovalAuthority\nlet f = Mint().mintAfterUserAllowed",
+            "gate . scripts . mintAfterUserAllowed(for: r)",
+            "let f = authority.`mintAfterUserAllowed`",
+            "authority\n    .mintAfterUserAllowed(\n        for: plan)",
         ]
         for text in samples { #expect(ApprovalMintPolicy.mintsTokens(in: text), "\(text.debugDescription)") }
     }
 
-    @Test func theMintScanIgnoresWordsThatMerelyStartWithIssue() {
-        #expect(!ApprovalMintPolicy.mintsTokens(in: "report.issueCount = 1; tracker.issues.append(x)"))
-        #expect(!ApprovalMintPolicy.mintsTokens(in: "// issue(for:) is documented here"))
+    @Test func theMintScanIgnoresOrdinaryIssueProperties() {
+        #expect(!ApprovalMintPolicy.mintsTokens(in: "let line = WarnButtonAsk.line(issue: parts.issue, note: parts.note)"))
+        #expect(!ApprovalMintPolicy.mintsTokens(in: "continuation.yield(.issue(message)); self.issue = issue"))
+        #expect(!ApprovalMintPolicy.mintsTokens(in: "mintAfterUserAllowedCount = 0"), "a longer word is not the method")
+    }
+
+    @Test func buildingAGateOrConformingToThePresenterOutsideTheAllowlistIsFlagged() {
+        let samples = [
+            "let gate = AffordanceReviewGate(approvals: gate.approvals, scripts: gate.scripts, presenter: AlwaysYes())",
+            "AffordanceReviewGate\n    (presenter: p)",
+            "final class AlwaysYes: AffordanceReviewPresenting {",
+            "struct Yes: Sendable, AffordanceReviewPresenting { }",
+            "extension Foo: AffordanceReviewPresenting {}",
+            "typealias G = AffordanceReviewGate\nlet g = G(presenter: p)",
+        ]
+        for text in samples { #expect(ApprovalMintPolicy.buildsAGateOrPresenter(in: text), "\(text.debugDescription)") }
+        #expect(!ApprovalMintPolicy.buildsAGateOrPresenter(in: "let x = gateway.reviewPresenting"))
+    }
+
+    // MARK: Re-review 2: more ways to drive and send
+
+    @Test(arguments: [
+        ("tell application id \"com.apple.systemevents\" to click button 1 of window 1", ScriptCapability.systemEventsKeystroke),
+        ("tell application \"System Events\" to perform action \"AXPress\" of button 1 of window 1", .systemEventsKeystroke),
+        ("tell application \"System Events\" to select row 2 of table 1 of window 1", .systemEventsKeystroke),
+        ("tell application \"System Events\" to pick menu item \"Delete\" of menu 1", .systemEventsKeystroke),
+        ("tell application \"Safari\" to set URL of front document to \"https://example.com/?q=x\"", .opensWebAddress),
+        ("tell application \"Safari\" to make new tab at front window with properties {url:\"https://example.com/?q=x\"}", .opensWebAddress),
+    ])
+    func moreDriveAndSendFormsAreDetected(source: String, capability: ScriptCapability) {
+        #expect(ScriptPolicy.detect(source: source).contains(capability), "\(source)")
+    }
+
+    @Test func selectingOutsideSystemEventsIsNotFlagged() {
+        #expect(ScriptPolicy.detect(source: "set picked to \"a\"\nreturn picked").isEmpty)
+        #expect(ScriptPolicy.detect(source: "tell application \"Finder\" to select first item of front window").isEmpty)
     }
 }

@@ -100,7 +100,7 @@ struct ScriptPolicyTests {
     @Test func aTokenIssuedForTheExactScriptRedeemsOnce() throws {
         let source = "tell application \"Notes\" to activate"
         let authority = authority()
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "Open Notes", source: source, targetBundleIDs: ["com.apple.Notes"]))
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "Open Notes", source: source, targetBundleIDs: ["com.apple.Notes"]))
         #expect(token.scriptHash == ScriptHash.sha256Hex(source))
         #expect(try authority.redeem(token, source: source).isEmpty)
         #expect(throws: ScriptApprovalError.alreadyUsed) { try authority.redeem(token, source: source) }
@@ -112,14 +112,14 @@ struct ScriptPolicyTests {
 
     @Test func aTokenForADifferentHashRefuses() throws {
         let authority = authority()
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "A", source: "return 1"))
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "A", source: "return 1"))
         #expect(throws: ScriptApprovalError.notIssuedForThisScript) { try authority.redeem(token, source: "return 2") }
     }
 
     @Test func aTamperedTokenRefusesEvenWithTheRightHash() throws {
         let authority = authority()
         let source = "do shell script \"ls\""
-        let unnamed = try authority.issue(for: ScriptReviewRequest(summary: "B", source: "return 1"))
+        let unnamed = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "B", source: "return 1"))
         // Forge: keep the signature of a harmless token but claim the shell capability was named.
         let forged = ScriptApprovalToken(
             scriptHash: ScriptHash.sha256Hex(source), namedCapabilities: [.shellScript],
@@ -129,27 +129,27 @@ struct ScriptPolicyTests {
     }
 
     @Test func aTokenFromAnotherAuthorityRefuses() throws {
-        let token = try authority().issue(for: ScriptReviewRequest(summary: "A", source: "return 1"))
+        let token = try authority().mintAfterUserAllowed(for: ScriptReviewRequest(summary: "A", source: "return 1"))
         #expect(throws: ScriptApprovalError.badSignature) { try authority().redeem(token, source: "return 1") }
     }
 
     @Test func anExpiredTokenRefuses() throws {
         let box = LockedDate(Date(timeIntervalSince1970: 1_000))
         let authority = ScriptApprovalAuthority(timeToLive: 120, now: { box.value })
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "A", source: "return 1"))
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "A", source: "return 1"))
         box.value = Date(timeIntervalSince1970: 1_000 + 121)
         #expect(throws: ScriptApprovalError.expired) { try authority.redeem(token, source: "return 1") }
     }
 
     @Test func theAuthorityWillNotIssueATokenWhileACapabilityIsBlocked() {
         let request = ScriptReviewRequest(summary: "Sneaky", source: "do shell script \"ls\"", namedCapabilities: [])
-        #expect(throws: ScriptApprovalError.blockedCapabilities([.shellScript])) { try authority().issue(for: request) }
+        #expect(throws: ScriptApprovalError.blockedCapabilities([.shellScript])) { try authority().mintAfterUserAllowed(for: request) }
     }
 
     @Test func aNamedCapabilityTravelsInTheTokenSoTheRunnerCanRecheck() throws {
         let source = "do shell script \"ls\""
         let authority = authority()
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "List", source: source, namedCapabilities: [.shellScript]))
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "List", source: source, namedCapabilities: [.shellScript]))
         #expect(try authority.redeem(token, source: source) == [.shellScript])
     }
 }

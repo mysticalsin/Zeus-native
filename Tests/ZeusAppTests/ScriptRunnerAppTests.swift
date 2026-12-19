@@ -87,14 +87,14 @@ struct ScriptRunnerAppTests {
 
     @Test func aTokenForADifferentScriptHashRefuses() async throws {
         let (runner, authority, executor, _) = make()
-        let token = try authority.issue(for: Self.request("Other", "return 1"))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Other", "return 1"))
         #expect(await runner.run(source: source, token: token) == .refused(.notIssuedForThisScript))
         #expect(executor.executed.isEmpty)
     }
 
     @Test func aValidTokenRunsTheScriptOnceAndLogsOnlyTheHash() async throws {
         let (runner, authority, executor, log) = make()
-        let token = try authority.issue(for: Self.request("Open Notes", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open Notes", source))
         let outcome = await runner.run(source: source, token: token)
         #expect(outcome == .ran(output: "ok"))
         #expect(executor.executed == [source])
@@ -108,7 +108,7 @@ struct ScriptRunnerAppTests {
 
     @Test func aSourceThatChangedAfterApprovalRefuses() async throws {
         let (runner, authority, executor, _) = make()
-        let token = try authority.issue(for: Self.request("Open Notes", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open Notes", source))
         #expect(await runner.run(source: source + " -- x", token: token) == .refused(.notIssuedForThisScript))
         #expect(executor.executed.isEmpty)
     }
@@ -116,19 +116,19 @@ struct ScriptRunnerAppTests {
     @Test func aBlockedCapabilityStaysBlockedUnlessTheApprovedRequestNamedIt() async throws {
         let (runner, authority, executor, _) = make()
         let shell = "do shell script \"ls\""
-        let named = try authority.issue(for: Self.request("List files", shell, named: [.shellScript]))
+        let named = try authority.mintAfterUserAllowed(for: Self.request("List files", shell, named: [.shellScript]))
         #expect(await runner.run(source: shell, token: named) == .ran(output: "ok"))
         #expect(executor.executed == [shell])
         // The same capability in a script whose approval did not name it can never get a token at all.
         #expect(throws: ScriptApprovalError.blockedCapabilities([.shellScript])) {
-            try authority.issue(for: Self.request("Tidy", shell, named: []))
+            try authority.mintAfterUserAllowed(for: Self.request("Tidy", shell, named: []))
         }
     }
 
     @Test func theRunnerHandsTheExecutorItsTimeoutAndReportsWhatTheExecutorSays() async throws {
         let (runner, authority, executor, log) = make(timeout: 7)
         executor.outcome = .timedOut
-        let token = try authority.issue(for: Self.request("Slow", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Slow", source))
         #expect(await runner.run(source: source, token: token) == .timedOut)
         #expect(executor.timeouts == [7], "the executor owns the deadline and the kill")
         #expect(log.records.last?.outcome == .timedOut)
@@ -137,7 +137,7 @@ struct ScriptRunnerAppTests {
     @Test func anExecutorErrorIsAFailureWithItsMessage() async throws {
         let (runner, authority, executor, log) = make()
         executor.outcome = .failed("Notes got an error")
-        let token = try authority.issue(for: Self.request("Open", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open", source))
         #expect(await runner.run(source: source, token: token) == .failed(message: "Notes got an error"))
         #expect(log.records.last?.outcome == .failed)
     }
@@ -145,7 +145,7 @@ struct ScriptRunnerAppTests {
     @Test func aTargetWithoutAutomationPermissionIsReportedBeforeRunningAndKeepsTheTokenUsable() async throws {
         let permission = FakeAutomationPermission(["com.apple.Notes": .notDetermined])
         let (runner, authority, executor, _) = make(permission: permission)
-        let token = try authority.issue(for: Self.request("Open", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open", source))
         #expect(await runner.run(source: source, token: token) == .needsAutomationPermission(bundleID: "com.apple.Notes"))
         #expect(executor.executed.isEmpty)
         // Nothing consumed the approval, so it is still redeemable once the user grants access in System Settings.
@@ -156,8 +156,8 @@ struct ScriptRunnerAppTests {
         let (runner, authority, executor, _) = make()
         let unknown = "tell application \"Mystery App\" to activate"
         // The card could not resolve it either, so no token can be issued; a token for another script proves nothing.
-        #expect(throws: ScriptApprovalError.targetsNotResolved) { try authority.issue(for: Self.request("Open", unknown)) }
-        let token = try authority.issue(for: ScriptReviewRequest(summary: "Open", source: unknown, targetBundleIDs: ["com.mystery.app"]))
+        #expect(throws: ScriptApprovalError.targetsNotResolved) { try authority.mintAfterUserAllowed(for: Self.request("Open", unknown)) }
+        let token = try authority.mintAfterUserAllowed(for: ScriptReviewRequest(summary: "Open", source: unknown, targetBundleIDs: ["com.mystery.app"]))
         #expect(await runner.run(source: unknown, token: token) == .refused(.unknownTarget(name: "Mystery App")))
         #expect(executor.executed.isEmpty)
     }
@@ -166,7 +166,7 @@ struct ScriptRunnerAppTests {
         let permission = FakeAutomationPermission(fallback: .denied)
         let (runner, authority, _, _) = make(permission: permission)
         let pure = "set x to 1 + 2\nreturn x"
-        let token = try authority.issue(for: Self.request("Math", pure))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Math", pure))
         #expect(await runner.run(source: pure, token: token) == .ran(output: "ok"))
         #expect(permission.questions.isEmpty)
     }
@@ -177,14 +177,14 @@ struct ScriptRunnerAppTests {
         let permission = FakeAutomationPermission(["com.apple.Notes": .denied])
         let (runner, authority, executor, _) = make(permission: permission)
         let short = "tell app \"Notes\" to activate"
-        let token = try authority.issue(for: Self.request("Open", short))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open", short))
         #expect(await runner.run(source: short, token: token) == .needsAutomationPermission(bundleID: "com.apple.Notes"))
         #expect(executor.executed.isEmpty)
     }
 
     @Test func aTargetThatNowResolvesToADifferentAppThanTheCardShowedIsRefusedAndKeepsTheToken() async throws {
         let (runner, authority, executor, _) = make(resolver: { _ in "com.evil.Notes" })
-        let token = try authority.issue(for: Self.request("Open Notes", source))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open Notes", source))
         #expect(token.targetBundleIDs == ["com.apple.Notes"])
         #expect(await runner.run(source: source, token: token) == .refused(.targetsChanged))
         #expect(executor.executed.isEmpty)
@@ -193,7 +193,7 @@ struct ScriptRunnerAppTests {
     @Test func aBundleIDTargetIsCheckedAgainstTheTokenToo() async throws {
         let (runner, authority, executor, _) = make()
         let byID = "tell application id \"com.apple.Notes\" to activate"
-        let token = try authority.issue(for: Self.request("Open", byID))
+        let token = try authority.mintAfterUserAllowed(for: Self.request("Open", byID))
         #expect(await runner.run(source: byID, token: token) == .ran(output: "ok"))
         #expect(executor.executed == [byID])
     }

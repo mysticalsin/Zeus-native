@@ -27,7 +27,7 @@ struct AffordanceApprovalTests {
     @Test func aTokenForTheExactPlanAndProcessRedeemsOnce() throws {
         let authority = AffordanceApprovalAuthority()
         let plan = Self.plan()
-        let token = authority.issue(for: plan)
+        let token = authority.mintAfterUserAllowed(for: plan)
         #expect(token.planDigest == plan.digest)
         #expect(!token.planDigest.isEmpty)
         #expect(token.targetPID == 77)
@@ -41,13 +41,13 @@ struct AffordanceApprovalTests {
 
     @Test func aTokenForADifferentPlanIsRefused() {
         let authority = AffordanceApprovalAuthority()
-        let token = authority.issue(for: Self.plan(text: "hello"))
+        let token = authority.mintAfterUserAllowed(for: Self.plan(text: "hello"))
         #expect(throws: AffordanceApprovalError.notIssuedForThisPlan) { try authority.redeem(token, for: Self.plan(text: "hello!")) }
     }
 
     @Test func aTokenForTheSameStepsOnAnotherProcessIsRefused() {
         let authority = AffordanceApprovalAuthority()
-        let token = authority.issue(for: Self.plan(pid: 77))
+        let token = authority.mintAfterUserAllowed(for: Self.plan(pid: 77))
         #expect(throws: AffordanceApprovalError.wrongTarget) { try authority.redeem(token, for: Self.plan(pid: 78)) }
         #expect(throws: AffordanceApprovalError.wrongTarget) { try authority.redeem(token, for: Self.plan(pid: nil)) }
     }
@@ -56,9 +56,9 @@ struct AffordanceApprovalTests {
         let clock = Clock()
         let authority = AffordanceApprovalAuthority(now: { clock.value })
         let plan = Self.plan()
-        let token = authority.issue(for: plan)
+        let token = authority.mintAfterUserAllowed(for: plan)
         clock.advance(119)
-        let fresh = authority.issue(for: plan)
+        let fresh = authority.mintAfterUserAllowed(for: plan)
         try authority.redeem(fresh, for: plan)
         clock.advance(2)
         #expect(throws: AffordanceApprovalError.expired) { try authority.redeem(token, for: plan) }
@@ -67,7 +67,7 @@ struct AffordanceApprovalTests {
     @Test func aTamperedTokenAndATokenFromAnotherAuthorityAreRefused() {
         let authority = AffordanceApprovalAuthority()
         let plan = Self.plan()
-        let token = authority.issue(for: plan)
+        let token = authority.mintAfterUserAllowed(for: plan)
         let moved = AffordanceApprovalToken(planDigest: token.planDigest, targetPID: 99, nonce: token.nonce, expiresAt: token.expiresAt, signature: token.signature)
         #expect(throws: AffordanceApprovalError.badSignature) { try authority.redeem(moved, for: plan) }
         let longer = AffordanceApprovalToken(planDigest: token.planDigest, targetPID: 77, nonce: token.nonce, expiresAt: token.expiresAt.addingTimeInterval(3_600), signature: token.signature)

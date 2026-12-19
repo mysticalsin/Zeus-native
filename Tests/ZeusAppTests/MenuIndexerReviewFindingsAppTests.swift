@@ -20,7 +20,7 @@ struct MenuIndexerReviewFindingsAppTests {
         let indexer = MenuIndexer(walker: { _ in
             walks.increment()
             return self.outcome(["Save"], truncated: walks.value == 1)
-        })
+        }, isSecureInputActive: { false })
         let first = await indexer.index(pid: 10, bundleID: "a", version: "1")
         #expect(first?.truncated == true, "the caller still gets what was walked")
         let second = await indexer.index(pid: 10, bundleID: "a", version: "1")
@@ -31,7 +31,7 @@ struct MenuIndexerReviewFindingsAppTests {
     }
 
     @Test func forgettingAProcessDropsItsHandlesAndItsSnapshot() async {
-        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         #expect(indexer.isEnabled(pid: 10, itemID: "menu:Save") == true)
         indexer.forget(pid: 10)
@@ -40,7 +40,7 @@ struct MenuIndexerReviewFindingsAppTests {
     }
 
     @Test func forgettingOneProcessLeavesAnotherAlone() async {
-        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in self.outcome(["Save"]) }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         _ = await indexer.index(pid: 11, bundleID: "b", version: "1")
         indexer.forget(pid: 10)
@@ -52,7 +52,7 @@ struct MenuIndexerReviewFindingsAppTests {
     /// `kAXMenuOpenedNotification`). This lane does not edit R2's files, so the wiring is left to the integrator.
     @Test func aMenuChangeNotificationInvalidatesJustThatAppsIndex() async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         _ = await indexer.index(pid: 11, bundleID: "b", version: "1")
         indexer.menuDidChange(pid: 10)
@@ -65,7 +65,7 @@ struct MenuIndexerReviewFindingsAppTests {
     @Test(arguments: ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.keychainaccess", "com.apple.Passwords", "org.keepassxc.keepassxc"])
     func aPasswordAppIsNeverWalked(_ bundleID: String) async {
         let walks = WalkCounter()
-        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) })
+        let indexer = MenuIndexer(walker: { _ in walks.increment(); return self.outcome(["Save"]) }, isSecureInputActive: { false })
         #expect(MenuIndexer.isExcludedFromIndexing(bundleID: bundleID))
         #expect(await indexer.index(pid: 10, bundleID: bundleID, version: "1") == nil)
         #expect(walks.value == 0)
@@ -89,7 +89,7 @@ struct MenuIndexerReviewFindingsAppTests {
         let walked = outcome(["Save"])
         let handle = walked.handles["menu:Save"] as? FakeMenuSource.FakeHandle
         handle?.title = "Save"
-        let indexer = MenuIndexer(walker: { _ in walked })
+        let indexer = MenuIndexer(walker: { _ in walked }, isSecureInputActive: { false })
         _ = await indexer.index(pid: 10, bundleID: "a", version: "1")
         let backend = AXMenuBackend(indexer: indexer)
         let state = await backend.liveState(pid: 10, itemID: "menu:Save", path: ["File", "Save"])

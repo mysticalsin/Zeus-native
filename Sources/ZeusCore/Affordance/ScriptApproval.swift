@@ -107,6 +107,8 @@ public final class ScriptApprovalAuthority: @unchecked Sendable {
 
     /// Not public: only the review card's Allow path may mint a token (see `AffordanceReviewGate`), and a
     /// source scan in the app tests keeps every other caller out.
+    package func mintAfterUserAllowed(for request: ScriptReviewRequest) throws -> ScriptApprovalToken { try issue(for: request) }
+
     package func issue(for request: ScriptReviewRequest) throws -> ScriptApprovalToken {
         guard request.blockedCapabilities.isEmpty else { throw ScriptApprovalError.blockedCapabilities(request.blockedCapabilities) }
         guard !request.hasNonLiteralTarget else { throw ScriptApprovalError.nonLiteralTarget }

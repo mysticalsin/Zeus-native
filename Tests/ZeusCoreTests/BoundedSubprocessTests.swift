@@ -115,3 +115,27 @@ struct BoundedSubprocessProcessGroupTests {
         #expect(result.output == "hi")
     }
 }
+
+#if canImport(Darwin)
+@Suite("Bounded helper descriptors")
+struct BoundedSubprocessDescriptorTests {
+    @Test func aDescriptorTheParentLeftInheritableIsNotVisibleToTheChild() throws {
+        var fds: [Int32] = [0, 0]
+        #expect(pipe(&fds) == 0)
+        defer { close(fds[0]); close(fds[1]) }
+        // Clear close-on-exec so only the spawn policy can keep this descriptor out of the child.
+        #expect(fcntl(fds[1], F_SETFD, 0) == 0)
+        let result = BoundedSubprocess.run(
+            "/bin/sh", ["-c", "if { true >&\(fds[1]); } 2>/dev/null; then echo open; else echo closed; fi"], timeout: 3
+        )
+        #expect(result.status == 0)
+        #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "closed", "the helper must not inherit Zeus descriptors")
+    }
+
+    @Test func standardStreamsStillReachTheChildAfterEveryOtherDescriptorIsClosed() {
+        let result = BoundedSubprocess.run("/bin/sh", ["-c", "cat; echo err >&2"], input: Data("in".utf8), timeout: 3)
+        #expect(result.output == "in")
+        #expect(result.error.contains("err"))
+    }
+}
+#endif
