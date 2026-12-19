@@ -64,7 +64,8 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
     private var wireObserverStorage: (@Sendable (String) -> Void)?
 
-    /// Replaces the network connect, so a test can start a controller with no socket. Nil in production.
+    /// Test-only: replaces the network connect (after the usual disconnect), so a test can start a controller with no socket.
+    /// Nothing in production sets it.
     var connectHook: (@Sendable () -> Bool)? {
         get { lock.withLock { connectHookStorage } }
         set { lock.withLock { connectHookStorage = newValue } }
@@ -92,8 +93,8 @@ final class OpenAILiveSession: @unchecked Sendable {
         baseURL: String? = nil,
         callbacks: Callbacks
     ) -> Bool {
-        if let hook = connectHook { return hook() }
         disconnect()
+        if let hook = connectHook { return hook() }
         let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanKey.isEmpty else {
             callbacks.onEvent(.error("OpenAI API key is missing."))
@@ -163,6 +164,8 @@ final class OpenAILiveSession: @unchecked Sendable {
         guard !jpeg.isEmpty, screenAllowed() else { return }
         sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID), kind: .frame)
     }
+
+    func clearAudioInput() { sendText(OpenAILiveProtocol.audioBufferClearJSON(), kind: .text) }
 
     func deleteItem(itemID: String) {
         guard !itemID.isEmpty else { return }
@@ -275,7 +278,7 @@ final class OpenAILiveSession: @unchecked Sendable {
 @Observable
 final class OpenAILiveController {
     static let shared = OpenAILiveController()
-    /// A test's key, so a controller starts without the keychain. Nil in production.
+    /// Test-only: a key so a controller starts without the keychain. Nothing in production sets it.
     var keyOverride: String?
     /// Whether screen frames may leave on this connection right now.
     var isScreenShareAllowed: Bool { streamsScreenFrames.isAllowed }
@@ -511,6 +514,8 @@ final class OpenAILiveController {
     func closeMicrophone() {
         speechInput?.cancel()
         speechInput = nil
+        // Nothing half-heard stays on the server: it is told the audio input ended.
+        liveSession.clearAudioInput()
     }
 
     func stop(releaseLease: Bool = true) {
@@ -533,17 +538,18 @@ final class OpenAILiveController {
     }
 
     /// With the stream off, the last uploaded frame leaves the model's context (once).
-    func dropScreenFrameIfStreamOff() {}
+    func dropScreenFrameIfStreamOff() {
+        guard !streamsScreenFrames.isAllowed, let priorID = lastScreenItemID else { return }
+        liveSession.deleteItem(itemID: priorID)
+        lastScreenItemID = nil
+    }
 
     func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
         guard !jpeg.isEmpty else { return }
         // Stream off: no frame is sent, so no item is recorded. A real earlier frame is removed once; the next call has
         // nothing to delete (deleting an item the server never had is an error that tears the session down).
         guard streamsScreenFrames.isAllowed else {
-            if let priorID = lastScreenItemID {
-                liveSession.deleteItem(itemID: priorID)
-                lastScreenItemID = nil
-            }
+            dropScreenFrameIfStreamOff()
             return
         }
         screenFrameSequence &+= 1
@@ -570,7 +576,11 @@ final class OpenAILiveController {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
                 // Stream off (also switched off mid-session): nothing is captured, let alone sent.
-                guard self.streamsScreenFrames.isAllowed else { try? await Task.sleep(for: frameInterval); continue }
+                guard self.streamsScreenFrames.isAllowed else {
+                    self.dropScreenFrameIfStreamOff()
+                    try? await Task.sleep(for: frameInterval)
+                    continue
+                }
                 let shot = await ScreenCapture.captureAll().first
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }

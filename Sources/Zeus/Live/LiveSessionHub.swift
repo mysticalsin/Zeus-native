@@ -96,7 +96,8 @@ final class LiveSessionHub {
         controller.onSessionActiveChanged = { [weak self] active in
             if active { self?.sessionBegan() } else { self?.sessionEnded() }
         }
-        // Copilot's own sessions follow Live's switch for as long as a Live session is active.
+        // Copilot's own sessions follow Live's switch for as long as a Live session is active. One started during Live stays
+        // tied to that switch after Live ends (the safe direction: it can only send less, never more).
         DesktopCopilotAgent.shared.liveScreenGate = { [weak controller] in (controller?.isActive ?? false) ? allowance : nil }
         controller.onAnswerCard = { text in LiveAnswerCardPanel.shared.show(text: text) }
         let card = LiveAnswerCardPanel.shared

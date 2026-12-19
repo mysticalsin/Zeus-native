@@ -45,7 +45,8 @@ final class GeminiLiveSession: @unchecked Sendable {
     }
     private var wireObserverStorage: (@Sendable (String) -> Void)?
 
-    /// Replaces the network connect, so a test can start a controller with no socket. Nil in production.
+    /// Test-only: replaces the network connect (after the usual disconnect), so a test can start a controller with no socket.
+    /// Nothing in production sets it.
     var connectHook: (@Sendable () -> Bool)? {
         get { lock.withLock { connectHookStorage } }
         set { lock.withLock { connectHookStorage = newValue } }
@@ -70,8 +71,8 @@ final class GeminiLiveSession: @unchecked Sendable {
         slidingWindowCompression: Bool = false,
         callbacks: Callbacks
     ) -> Bool {
-        if let hook = connectHook { return hook() }
         disconnect()
+        if let hook = connectHook { return hook() }
         guard let request = GeminiLiveProtocol.webSocketRequest(apiKey: apiKey) else {
             callbacks.onError("Gemini API key is missing.")
             return false
@@ -107,6 +108,8 @@ final class GeminiLiveSession: @unchecked Sendable {
         let pcm = PCM16.encode(samples16k)
         sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm), kind: .audio)
     }
+
+    func endAudioStream() { sendText(GeminiLiveProtocol.audioStreamEndJSON(), kind: .text) }
 
     func sendImageFrame(jpeg: Data) {
         guard !jpeg.isEmpty, screenAllowed() else { return }
@@ -236,7 +239,7 @@ final class GeminiLiveSession: @unchecked Sendable {
 @Observable
 final class GeminiLiveController {
     static let shared = GeminiLiveController()
-    /// A test's key, so a controller starts without the keychain. Nil in production.
+    /// Test-only: a key so a controller starts without the keychain. Nothing in production sets it.
     var keyOverride: String?
     /// Whether screen frames may leave on this connection right now.
     var isScreenShareAllowed: Bool { streamsScreenFrames.isAllowed }
@@ -511,6 +514,8 @@ final class GeminiLiveController {
     func closeMicrophone() {
         speechInput?.cancel()
         speechInput = nil
+        // Nothing half-heard stays on the server: it is told the audio input ended.
+        liveSession.endAudioStream()
     }
 
     func stop(releaseLease: Bool = true) {
