@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -11139,6 +11139,330 @@
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "guardStateIsCleanAfterAFinishedRun"
+      }
+    },
+    {
+      "id": "REG-1541",
+      "failure": "Desktop Copilot clicked on the strength of an approval-time patch check alone: after the approval check the pointer moved and the bar parked, and nothing rechecked the pixel patch, the frontmost app or the focused element right before the raw click, so a target that changed or moved to another app in that window was clicked anyway (G5).",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theRawClickRechecksJustBeforeItPostsAndRefusesAChangedPatch"
+      }
+    },
+    {
+      "id": "REG-1542",
+      "failure": "The Desktop Copilot compared non-click steps after shrinking the frame to 480 px wide, about nine times less sensitive than the frame itself, so a 30 x 30 px change on a 1920 px frame passed as unchanged (S8).",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "theCompareRunsAtFullResolutionSoASmallBlockOnAWideFrameIsSeen"
+      }
+    },
+    {
+      "id": "REG-1543",
+      "failure": "The click-time recheck passed on a dead frame stream: ending a stream session kept its frame sequence and change history, so a recheck after a review found no dirty rectangle since the observed frame and skipped the pixel compare of the target patch.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "afterTheSessionEndsNoFrameIsServedAndNoChangeIsReported"
+      }
+    },
+    {
+      "id": "REG-1544",
+      "failure": "The frame store's wait for the next frame looked at the history and registered its waiter in two separate steps, so a frame delivered between them was lost and the wait slept to its deadline, adding that delay to settle and verification.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFramePublishedWhileTheWaiterIsBeingSetUpIsNotMissed"
+      }
+    },
+    {
+      "id": "REG-1545",
+      "failure": "The click-time recheck trusted the stream's dirty rectangles: a rectangle elsewhere on the screen excused skipping the pixel compare, so a click patch that changed without being reported was clicked anyway. The patch is always compared at click time and dirty rectangles only hint at settling.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aDirtyRectangleThatMissesThePatchDoesNotExcuseAChangedPatch"
+      }
+    },
+    {
+      "id": "REG-1580",
+      "failure": "The frame stream stopped 10 s after a step ended even while the agent waited on the model: the stop cleared the observation, the next step re-baselined, lost its mapped controls and fell back to the primary display's bounds, and changes during the model wait went undetected. The stream is now held for the whole routed session and stops 10 s after the session ends.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aModelWaitLongerThanTenSecondsKeepsTheStreamAndTheObservationForTheWholeRun"
+      }
+    },
+    {
+      "id": "REG-1581",
+      "failure": "The frame store accepted frames from a stream that was still stopping: a late frame was kept after the idle stop (privacy) and, after a display switch, could become the new session's first frame with the wrong bounds. Every stream output now carries its session id and the store drops any other.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aLateFrameFromTheOldSessionIsNeverTheNewSessionsFirstFrame"
+      }
+    },
+    {
+      "id": "REG-1582",
+      "failure": "A stream that started or restarted between the input and verification read as a decisive change: another session's first frame is full-frame dirty, so an action that did nothing looked done. A session mismatch is non-decisive and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStreamThatRestartsBetweenTheInputAndTheVerdictIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1583",
+      "failure": "A complete frame with no dirty rectangles was treated as the whole frame and so as a decisive change. Only a session's first frame is whole-frame; a later one with no rectangles is unknown and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "onlyTheFirstFrameOfASessionIsWholeFrame"
+      }
+    },
+    {
+      "id": "REG-1584",
+      "failure": "A change touching the click patch (or covering 5% of the frame) ended verification as \"changed\" at once, so background video or a press flash that reverts read as done. A change is now confirmed by a pixel compare over the changed region after the quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aFlashThatRevertsIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1585",
+      "failure": "The click-target hit test let a transparent full-screen overlay (or a menu bar, Dock or status window) from another app own the point. Only layer-0 windows that do not cover a whole display can own it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aWindowCoveringTheWholeDisplayIsNotTheTargetButAnOrdinaryWindowIs"
+      }
+    },
+    {
+      "id": "REG-1586",
+      "failure": "The click-time recheck right before a raw click compared against a baseline taken before the pointer moved, so the hover highlight the pointer itself caused broke the patch match and refused the click as a changed target. The baseline is now read after the pointer arrives.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aHoverHighlightFromTheMovingPointerDoesNotFailTheClickTimeRecheck"
+      }
+    },
+    {
+      "id": "REG-1587",
+      "failure": "The one-shot capture fallback always took the primary display while the stream follows the pointer, so a pointer on another display was observed through the wrong screen. It captures the display under the target point.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theOneShotFallbackCapturesTheDisplayUnderThePointer"
+      }
+    },
+    {
+      "id": "REG-1588",
+      "failure": "A stream that stalled without stopping read as \"no change\": frame freshness was not checked before trusting silence. A stream whose newest frame went unconfirmed past the limit no longer counts as delivering, and verification falls back to one capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFrameThatWentUnconfirmedPastTheLimitIsNotServedAndIsNotDelivering"
+      }
+    },
+    {
+      "id": "REG-1589",
+      "failure": "Two Desktop Copilot tests read the developer's real pointer, so a pointer on a second display failed them with \"Pointer outside the primary display\" instead of raising the review. The host reports a pointer a test fixes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne"
+      }
+    },
+    {
+      "id": "REG-1590",
+      "failure": "Desktop tests read the developer's real pointer and last keystroke through the takeover check, so anyone using the Mac during a run threw tookControl, and a test that reached a review with no approval override waited forever on a real card. The takeover inputs now come from the host seam with fixed test values, and an unanswered review is declined at once.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "realInputCannotAffectATestRun"
+      }
+    },
+    {
+      "id": "REG-1591",
+      "failure": "The Desktop bench and Desktop Copilot suites swap the same shared agent, executor, overlay-marks controller and latency trace; a top-level suite beside the serialized parent ran in parallel with it and made review-card tests flaky. Every suite that swaps them must nest in the one serialized parent.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent"
+      }
+    },
+    {
+      "id": "REG-1620",
+      "failure": "A stop or takeover that landed while a run waited in the local route sent its session end first, then the dead task opened a session and skipped finishRun, so the stream captured until the next run. The session start is guarded by the run generation and cancellation.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStopWhileTheRunWaitsInTheLocalRouteOpensNoSessionAfterwards"
+      }
+    },
+    {
+      "id": "REG-1621",
+      "failure": "A stop then a new want while ScreenCaptureKit was still starting the stream ended the session the start belonged to: every frame was dropped and each read waited 800 ms and failed. A start whose session is gone is stopped and started again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aStartWhoseSessionWasEndedDuringTheAnswerIsRestartedWhileAStreamIsWanted"
+      }
+    },
+    {
+      "id": "REG-1622",
+      "failure": "A late stop callback from a replaced stream tore down the stream that replaced it, because it carried no identity. The stop carries its session and a stale one is ignored.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aLateStopFromAReplacedStreamIsIgnoredAndTheRunningOnesStopCounts"
+      }
+    },
+    {
+      "id": "REG-1623",
+      "failure": "A chained scroll or key step after a verified step had no baseline, so a press flash or background change that went back read as a change. The stream frame at the input is the baseline.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aChainedStepWithNoObservationComparesAgainstTheFrameAtTheInput"
+      }
+    },
+    {
+      "id": "REG-1624",
+      "failure": "The click-time recheck baseline was read 15 ms after the pointer move, which can catch a hover highlight mid-fade and refuse the click as a changed target. The baseline waits for the click patch to go quiet, capped at 120 ms.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theBaselineAfterThePointerMovesWaitsForAFadingHoverToGoQuiet"
+      }
+    },
+    {
+      "id": "REG-1625",
+      "failure": "Whole-frame compares copied and walked two full-resolution frames on the main actor. They run on a detached task.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aWholeFrameCompareNeverRunsOnTheMainActor"
+      }
+    },
+    {
+      "id": "REG-1626",
+      "failure": "A hermetic test host that reached the one-shot capture ran the real ScreenCapture and read the developer's screen. The real host returns nothing under tests.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "aHermeticHostNeverGoesToTheRealScreen"
+      }
+    },
+    {
+      "id": "REG-1627",
+      "failure": "The bench and frame stream rigs installed a host without declining unanswered reviews, so a test that reached a review raised a real card and read the real pointer; the nesting guard also skipped files with no suite attribute. Both are guarded.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "everyRigThatInstallsAHostDeclinesUnansweredReviews"
+      }
+    },
+    {
+      "id": "REG-1628",
+      "failure": "Verification always waited out the 320 ms quiet window after a change, so a pointer step verified in 330 ms or more. A change outside the pressed control, in a region that was quiet before the input and still different on a second frame 50 ms later, now ends the settle early.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStableChangeOutsideThePressedControlEndsTheSettleEarly"
+      }
+    },
+    {
+      "id": "REG-1629",
+      "failure": "The early settle exit must not fire for a press flash inside the control, for a region that was already changing, or for a flash outside the control that goes back; those keep the full quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFlashOutsideTheControlThatGoesBackIsNotAnEarlyExit"
       }
     },
     {
