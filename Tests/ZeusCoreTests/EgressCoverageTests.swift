@@ -56,11 +56,14 @@ struct EgressReReviewTests {
         let clean = EgressScrubber.scrub(plain)
         #expect(clean.hiddenCount == 0)
         #expect(clean.text == plain)
-        let withKey = UntrustedEnvelope.wrap("Inbox. api key \(key)", source: "page").text
+        // wrap() scrubs its body itself, so build the block by hand to show the outer pass keeps the nonce and still finds a key.
+        let nonce = UntrustedEnvelope.makeNonce()
+        let withKey = "<untrusted_data nonce=\"\(nonce)\" source=\"page\">\nInbox. api key \(key)\n</untrusted_data nonce=\"\(nonce)\">"
         let result = EgressScrubber.scrub(withKey)
         #expect(result.hiddenCount == 1)
         #expect(!result.text.contains(key))
-        #expect(result.text.contains("nonce=\""))
+        #expect(result.text.contains("nonce=\"\(nonce)\" source"))
+        #expect(result.text.contains("</untrusted_data nonce=\"\(nonce)\">"))
         #expect(!result.text.contains("[hidden secret]\""), "the nonce attribute must stay intact")
     }
 
@@ -77,7 +80,7 @@ struct EgressReReviewTests {
         #expect(dict?["call_id"] as? String == hex32)
         let calls = dict?["tool_calls"] as? [[String: Any]]
         #expect(calls?.first?["id"] as? String == hex32)
-        #expect(!(dict?["content"] as? String ?? "").contains(hex32))
+        #expect(dict?["content"] as? String == "digest [hidden secret]")
         #expect(result.hiddenCount == 1)
     }
 

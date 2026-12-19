@@ -1212,7 +1212,9 @@ final class DesktopCopilotAgent {
         maxTokens: Int? = nil,
         disableThinking: Bool = false
     ) async throws -> ChatCompletionTurn {
-        let messages = EgressGuard.cleanChatMessages(messages, engine: "desktop-copilot")
+        // A local gateway (LM Studio on loopback) keeps the text on this Mac.
+        let messages = AnyLLMEndpointPolicy.isLoopback(endpoint.url.host ?? "") ? messages
+            : EgressGuard.cleanChatMessages(messages, engine: "desktop-copilot")
         var body: [String: Any] = [
             "model": endpoint.model,
             "messages": messages,

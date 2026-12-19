@@ -26,7 +26,8 @@ public enum SecretPatterns {
     public static let assignmentKeyName = #"[A-Za-z0-9_]{0,40}?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret[_-]?access[_-]?key|secret[_-]?key|secret|private[_-]?key|credentials?|password|passwd|authorization|license[_-]?key|licence)"#
 
     /// A run of 32 or more hex digits: an MD5 or SHA digest used as a key, a session id, a webhook secret.
-    public static let longHex = #"\b[A-Fa-f0-9]{32,}\b"#
+    /// The per-request envelope nonce (`nonce="..."`, see `UntrustedEnvelope`) is not a secret and is skipped.
+    public static let longHex = #"(?<!nonce=")\b[A-Fa-f0-9]{32,}\b"#
 
     // MARK: Rules
 
@@ -70,6 +71,9 @@ public enum SecretPatterns {
 
     /// Quoted and unquoted forms of "name = value" for one kind of name. A quoted value is hidden inside its quotes,
     /// so `{"password":"x"}` stays valid JSON. An unquoted value must look like a secret, not like code.
+    /// Accepted cost: a quoted value after a label is hidden with no shape check (`"password": "Mot de passe"` goes),
+    /// because a real password can look like anything. Known limits: JSON serialised three times, and quoted values
+    /// over 200 characters, are not matched.
     private static func assignmentRules(name: String) -> [Rule] {
         [
             rule(.labelledSecret, name + assignSeparator + quoted, group: 2, insensitive: true),
@@ -98,11 +102,12 @@ public enum SecretPatterns {
         rule(.token, #"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{4,}"#),
         rule(.token, #"\bbearer[ \t]+([A-Za-z0-9._~+/=\-]{20,})"#, group: 1, insensitive: true),
         // user:password@host in a URL: only the password goes, so the host stays readable.
-        rule(.token, #"\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@"'\[\]]+:([^\s/@"'\[\]]{1,100})@"#, group: 1),
+        rule(.token, #"\b[A-Za-z][A-Za-z0-9+.\-]{0,20}://[^\s/:@"'\[\]]{1,100}:([^\s/@"'\[\]]{1,100})@"#, group: 1),
         // A long hex string is a credential; a 40-digit one is far more often a git commit, and needs a digit and a letter.
         rule(.token, longHex, accepts: isHexCredential),
-        rule(.privateKey, #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)"#),
-        rule(.privateKey, #"-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|\z)"#),
+        // A key block goes whole when it ends; one that never ends hides at most 4 KB, so a cut-off paste does not eat the document.
+        rule(.privateKey, #"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]{0,4096}?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]{0,4096})"#),
+        rule(.privateKey, #"-----BEGIN PGP PRIVATE KEY BLOCK-----(?:[\s\S]{0,4096}?-----END PGP PRIVATE KEY BLOCK-----|[\s\S]{0,4096})"#),
     ]
 
     // Names with an identifier prefix (OPENAI_API_KEY=, DB_PASSWORD=, bare token=) and the human labels (in four languages).
