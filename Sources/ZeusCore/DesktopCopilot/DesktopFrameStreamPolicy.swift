@@ -398,6 +398,16 @@ public enum DesktopEarlySettle {
     /// How far back "already changing" looks before the input.
     public static let noisyWindowMs: Double = 1_500
 
+    /// The quiet a step must show before the screen counts as done, when more steps follow it (they baseline
+    /// the screen this one left). Stub: the fix lands in the next commit.
+    public static func confirmDelayMs(hasMoreSteps: Bool) -> Double { confirmDelayMs }
+
+    /// A session shorter than this has not seen enough of the screen to say where it was already changing.
+    public static let minSessionAgeMs: Double = 500
+
+    /// Whether the change history before the input covers the noisy window. Stub: the fix lands in the next commit.
+    public static func historyCoversNoise(sessionStartedAtMs: Double?, inputAtMs: Double) -> Bool { true }
+
     /// The part of this event's change that is a candidate, or `nil`: the event is from another session, says
     /// nowhere, lies only inside the pressed control, or touches a region that was already changing.
     public static func candidateRegion(
@@ -421,7 +431,7 @@ public enum DesktopEarlySettle {
             && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
     }
 
-    private static func union(_ a: DesktopRect, _ b: DesktopRect) -> DesktopRect {
+    public static func union(_ a: DesktopRect, _ b: DesktopRect) -> DesktopRect {
         let x0 = min(a.x, b.x), y0 = min(a.y, b.y)
         return DesktopRect(x: x0, y: y0, width: max(a.x + a.width, b.x + b.width) - x0, height: max(a.y + a.height, b.y + b.height) - y0)
     }

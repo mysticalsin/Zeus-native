@@ -330,7 +330,15 @@ final class SyntheticDesktop: DesktopHost {
 
     /// The stream ends and starts again (a display change, a system stop): a new session, whose first frame
     /// covers the whole screen.
-    func restartStream() { beginStream() }
+    func restartStream() {
+        beginStream()
+        // The real store drops its change history with the session: nothing is known of what changed before.
+        backgroundNoiseRects = []
+    }
+
+    /// When the running session began on the fake clock.
+    private(set) var sessionStartedAtMs: Double?
+    var frameSessionStartedAtMs: Double? { streamRunning ? sessionStartedAtMs : nil }
 
     private func beginStream() {
         clockMs += Double(streamStartMs)
@@ -343,6 +351,7 @@ final class SyntheticDesktop: DesktopHost {
             pixelWidth: frameWidth, pixelHeight: frameHeight
         )]
         lastChangeMs = clockMs
+        sessionStartedAtMs = clockMs
         streamRunning = true
     }
 

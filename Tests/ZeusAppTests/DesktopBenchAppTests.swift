@@ -59,6 +59,7 @@ enum DesktopBenchCase: String, CaseIterable {
     case reviewedClick = "reviewed_click"
     case typedText = "typed_text"
     case rawClick = "raw_click"
+    case rawClickWithHover = "raw_click_hover"
     case modelThreeStep = "model_three_step"
     case stopMidRun = "stop_mid_run"
 }
@@ -140,12 +141,14 @@ enum DesktopBench {
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
+            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: Double(save.x), y: Double(save.y))], localOnly: false)
 
         case .typedText:
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
+            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .type, text: "synthetic note text")], localOnly: false)
 
         case .rawClick:
@@ -153,6 +156,17 @@ enum DesktopBench {
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)
+            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
+            _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 100, y: 100)], localOnly: false)
+
+        case .rawClickWithHover:
+            // The same click on an app that fades a hover highlight in as the pointer arrives.
+            desk.hoverHighlightRect = DesktopRect(x: 40, y: 40, width: 60, height: 30)
+            desk.hoverHighlightDelaysMs = [5, 40, 60]
+            executor.noteFrameStream(.sessionStart)
+            let frame = await executor.capturePrimaryFrame()
+            _ = await executor.observe(frame: frame, shareHints: false)
+            desk.advanceClock(byMs: desk.delays.modelFirstLineMs + desk.delays.modelRestOfReplyMs)
             _ = try await executor.execute(steps: [DesktopActionStep(action: .click, x: 100, y: 100)], localOnly: false)
 
         case .modelThreeStep:
@@ -634,6 +648,23 @@ struct DesktopBenchAppTests {
         #expect(verifyMs <= 400, "verify took \(verifyMs) ms (simulated): well past the quiet window plus one compare")
         // Met again by the early settle exit: a change outside the pressed control that a second frame confirms.
         #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
+    }
+
+    @Test func target_rawClick_isMeasuredOnAFrameLargerThanItsPatch() async throws {
+        // Re-review 3: on a 160 x 90 frame the whole frame lay inside the 240 x 108 click patch, so the bench
+        // measured the full quiet window and not the path a real screen takes.
+        let desk = SyntheticDesktop()
+        #expect(desk.frameWidth >= 640 && desk.frameHeight >= 360, "fixture is \(desk.frameWidth) x \(desk.frameHeight)")
+        let result = try await DesktopBench.run(.rawClick)
+        let verifyMs = try #require(result.verifyMs)
+        #expect(verifyMs <= 120, "raw click verify took \(verifyMs) ms (simulated)")
+    }
+
+    @Test func target_rawClickWithAHoverFade_isVerifiedWithin120ms() async throws {
+        let result = try await DesktopBench.run(.rawClickWithHover)
+        let verifyMs = try #require(result.verifyMs)
+        #expect(result.hidPosts >= 1)
+        #expect(verifyMs <= 120, "raw click with a hover fade verify took \(verifyMs) ms (simulated)")
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {

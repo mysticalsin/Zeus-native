@@ -436,4 +436,26 @@ struct DesktopEarlySettleTests {
         #expect(DesktopEarlySettle.confirmDelayMs == 50)
         #expect(DesktopEarlySettle.noisyWindowMs == 1_500)
     }
+
+    @Test func aFocusRingOrBezelAroundTheControlIsStillTheControl() {
+        // Re-review 3: the control rect is the Accessibility frame; its focus ring and bezel repaint just outside it.
+        let ring = DesktopRect(x: 94, y: 96, width: 90, height: 38)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([ring]), inputSession: 1, controlRect: control, noisyRects: []) == nil)
+        let farAway = DesktopRect(x: 60, y: 96, width: 90, height: 38)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([farAway]), inputSession: 1, controlRect: control, noisyRects: []) == farAway)
+    }
+
+    @Test func aStepThatHasMoreStepsAfterItWaitsForAQuietOfAboutOneHundredAndTenMilliseconds() {
+        // Re-review 3: the next step baselines what this one left, so a half-drawn screen must not end the wait.
+        let more = DesktopEarlySettle.confirmDelayMs(hasMoreSteps: true)
+        #expect(more >= 100 && more <= 120, "\(more)")
+        #expect(DesktopEarlySettle.confirmDelayMs(hasMoreSteps: false) == 50)
+    }
+
+    @Test func aSessionTooYoungHasNoHistoryToJudgeNoiseBy() {
+        // Re-review 3: a review restarts the stream, so the first moments of a session know nothing of the screen.
+        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: 1_000, inputAtMs: 1_100) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: 1_000, inputAtMs: 1_600))
+        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: nil, inputAtMs: 1_600) == false)
+    }
 }

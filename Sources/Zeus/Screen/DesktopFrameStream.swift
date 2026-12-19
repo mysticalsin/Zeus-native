@@ -41,6 +41,7 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var confirmedAtMs: Double = 0
     private var displayBounds = DesktopRect(x: 0, y: 0, width: 0, height: 0)
     private var history: [DesktopFrameEvent] = []
+    private var startedAtMs: Double?
     private var waiters: [Waiter] = []
     /// The deadline timer of each registered waiter. A timer is cancelled the moment its waiter is answered.
     private var timers: [UInt64: Task<Void, Never>] = [:]
@@ -64,6 +65,9 @@ final class DesktopFrameStore: @unchecked Sendable {
     }
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
+
+    /// When the running session began, or `nil` once it ended. The change history starts there.
+    var sessionStartedAtMs: Double? { lock.withLock { startedAtMs } }
 
     /// Where the screen was already changing in the `withinMs` before `beforeMs`: the dirty rectangles of the
     /// recent frames, without the session's first frame (which covers everything by definition).
@@ -107,6 +111,7 @@ final class DesktopFrameStore: @unchecked Sendable {
             materialized = nil
             latestDirtyRects = []
             history = []
+            startedAtMs = displayBounds == nil ? nil : nowMs
             if let displayBounds { self.displayBounds = displayBounds }
             confirmedAtMs = nowMs
             let pending = waiters
@@ -346,6 +351,8 @@ final class DesktopFrameStream {
     /// True while frames flow, so a caller can wait on change events instead of sleeping.
     var deliversEvents: Bool { stream != nil && store.isDelivering(nowMs: Self.nowMs()) }
     var currentMark: DesktopFrameMark { store.currentMark }
+
+    var sessionStartedAtMs: Double? { store.sessionStartedAtMs }
 
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
         store.recentDirtyRects(beforeMs: beforeMs, withinMs: withinMs)

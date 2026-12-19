@@ -505,6 +505,7 @@ struct DesktopFrameStreamAppTests {
     @Test func aStableChangeOutsideThePressedControlEndsTheSettleEarly() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
             await observe(executor)
+            ageTheStream(desk)
             var output: DesktopCopilotExecutor.ExecutionOutput?
             var clickPostedAtMs = 0.0
             desk.onPost = { event in if case .click = event { clickPostedAtMs = desk.nowMs() } }
@@ -547,6 +548,102 @@ struct DesktopFrameStreamAppTests {
             let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [emptyAreaClick]) }
             #expect(waited >= 300, "the second frame showed the screen back as it was, so it kept waiting: \(waited) ms")
             #expect(output?.unverified == true, "the flash went back: nothing changed")
+        }
+    }
+
+    // MARK: Re-review 3
+
+    /// A run has been going for a while: the model's turn sits between the first look and the first input.
+    private func ageTheStream(_ desk: SyntheticDesktop) { desk.advanceClock(byMs: 600) }
+
+    private final class OnceFlag: @unchecked Sendable { var fired = false }
+
+    /// Cancels the run once, from inside the first whole-frame compare: the suspension where an epoch is lost.
+    private func cancelDuringTheNextCompare() {
+        let flag = OnceFlag()
+        DesktopCopilotExecutor.testingAfterCompare = {
+            guard !flag.fired else { return }
+            flag.fired = true
+            await MainActor.run { DesktopCopilotExecutor.shared.cancel() }
+        }
+    }
+
+    @Test func aRunCancelledDuringTheVerifyCompareLeavesTheGuardUntouched() async throws {
+        defer { DesktopCopilotExecutor.testingAfterCompare = nil }
+        // The flash lies inside the pressed control, so there is no early exit: the one compare is the verdict's.
+        try await withDesk(configure: {
+            $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.reactionDirtyRect = DesktopRect(x: 100, y: 60, width: 40, height: 20)
+            $0.frameFillSequence = [40, 90, 40, 40]
+            $0.reactionDelaysMs = [10, 30]
+        }) { desk, executor in
+            await observe(executor)
+            cancelDuringTheNextCompare()
+            _ = try? await executor.execute(steps: [emptyAreaClick])
+            #expect(executor.guardState == DesktopActionGuardState(), "a cancelled run wrote its verdict into the guard")
+            #expect(!executor.hasObservationState)
+        }
+    }
+
+    @Test func aRunCancelledDuringTheOneShotCompareLeavesNoFrameBehind() async throws {
+        defer { DesktopCopilotExecutor.testingAfterCompare = nil }
+        try await withDesk(configure: { $0.streamUnavailable = true }) { desk, executor in
+            await observe(executor)
+            cancelDuringTheNextCompare()
+            _ = try? await executor.execute(steps: [emptyAreaClick])
+            #expect(!executor.hasObservationState, "a cancelled run wrote a frame into the cache after cancel()")
+            #expect(executor.guardState == DesktopActionGuardState())
+        }
+    }
+
+    @Test func aClickRightAfterAStreamRestartDoesNotExitEarly() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            await observe(executor)
+            desk.markScreenNoisy()
+            ageTheStream(desk)
+            // A review card closed: the stream is a new session and its history knows nothing of the video.
+            desk.restartStream()
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited >= 300, "no history to tell noise from a reaction, yet the wait ended after \(waited) ms")
+        }
+    }
+
+    /// Posts of the first click and of the step after it, on the fake clock.
+    private func gapBetweenTheClickAndTheNextStep(_ desk: SyntheticDesktop, _ executor: DesktopCopilotExecutor) async throws -> Double {
+        var clickAt: Double?
+        var nextAt: Double?
+        desk.onPost = { event in
+            switch event {
+            case .click where clickAt == nil: clickAt = desk.nowMs()
+            case .scroll where nextAt == nil: nextAt = desk.nowMs()
+            default: break
+            }
+        }
+        _ = try await executor.execute(steps: [emptyAreaClick, scroll])
+        return try #require(nextAt) - #require(clickAt)
+    }
+
+    @Test func aTwoPhaseTransitionWithAGapIsNotCutOffBetweenItsPhases() async throws {
+        try await withDesk(configure: {
+            configureOutsideTheClickPatch($0)
+            $0.reactionDelaysMs = [10, 80]
+        }) { desk, executor in
+            await observe(executor)
+            ageTheStream(desk)
+            let gap = try await gapBetweenTheClickAndTheNextStep(desk, executor)
+            #expect(gap >= 180, "the second phase landed at 80 ms; the next step must start 100 ms after it, not \(gap) ms after the click")
+        }
+    }
+
+    @Test func aSteppedSpinnerOutsideTheControlDoesNotEndTheWaitWhileMoreStepsFollow() async throws {
+        try await withDesk(configure: {
+            configureOutsideTheClickPatch($0)
+            $0.reactionDelaysMs = [10, 80, 150, 220]
+        }) { desk, executor in
+            await observe(executor)
+            ageTheStream(desk)
+            let gap = try await gapBetweenTheClickAndTheNextStep(desk, executor)
+            #expect(gap >= 320, "the last step of the spinner drew at 220 ms; the next step started \(gap) ms after the click")
         }
     }
 

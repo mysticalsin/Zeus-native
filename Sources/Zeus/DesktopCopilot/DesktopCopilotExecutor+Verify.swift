@@ -331,6 +331,9 @@ extension DesktopCopilotExecutor {
     }
 
     #if DEBUG
+    /// Test seam: runs after a whole-frame compare finished and before its caller resumes. A test cancels the
+    /// run here, which is the suspension where a caller can lose its epoch.
+    nonisolated(unsafe) static var testingAfterCompare: (@Sendable () async -> Void)?
     /// Test seam: where the whole-frame compares ran, so a test can see none of them held the main actor.
     nonisolated(unsafe) static var testingCompareThreads: (onMain: Int, offMain: Int) = (0, 0)
     #endif
@@ -338,11 +341,15 @@ extension DesktopCopilotExecutor {
     /// `frameCompare` for a whole frame: two full-resolution frames are copied and walked, which must not hold the
     /// main actor while the run waits on it.
     static func frameCompareOffMain(old: FrameSnapshot, new: FrameSnapshot, region: DesktopRect?) async -> DesktopFrameCompare.Result {
-        await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) {
             let result = frameCompare(old: old, new: new, region: region)
             noteCompareThread()
             return result
         }.value
+        #if DEBUG
+        await testingAfterCompare?()
+        #endif
+        return result
     }
 
     /// Sync on purpose: `Thread.isMainThread` cannot be read from an async context.
