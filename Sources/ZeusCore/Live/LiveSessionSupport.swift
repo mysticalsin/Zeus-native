@@ -198,6 +198,15 @@ public struct LiveTalkKeyLatch: Equatable, Sendable {
     /// True when the release belongs to Live. Clears the latch.
     public mutating func release(microphoneOpen: Bool) -> Bool {
         defer { ownedByLive = false }
-        return microphoneOpen
+        return ownedByLive
     }
+}
+
+/// Whether this connection may send screen images, asked at each send rather than fixed at start, so switching Live stream
+/// off mid-session stops the next frame. A boolean literal is a fixed answer (a plain voice session says `true`).
+public struct LiveScreenAllowance: ExpressibleByBooleanLiteral, Sendable {
+    private let read: @Sendable () -> Bool
+    public init(booleanLiteral value: Bool) { read = { value } }
+    public init(_ read: @escaping @Sendable () -> Bool) { self.read = read }
+    public var isAllowed: Bool { read() }
 }

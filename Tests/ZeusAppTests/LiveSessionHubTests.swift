@@ -8,6 +8,7 @@ final class RecordingFallbackSurface: LiveFallbackSurface {
     private(set) var visible = false
     private(set) var history: [Bool] = []
     func setVisible(_ visible: Bool) {
+        guard visible != self.visible || history.isEmpty && visible else { return }
         self.visible = visible
         history.append(visible)
     }
@@ -83,6 +84,21 @@ extension DesktopCopilotAppTests {
             rig.hub.controller.start(source: .shortcut)
             #expect(await liveWaitUntil { !rig.backend.startCalls.isEmpty })
             #expect(rig.backend.startCalls == [.init(withMicrophone: true, streamsScreen: true)])
+        }
+
+        @Test func switchingLiveStreamOffMidSessionStopsTheScreenShareAtOnce() async throws {
+            let rig = try Rig()
+            defer { rig.finish() }
+            rig.hub.controller.start(source: .shortcut)
+            #expect(await liveWaitUntil { !rig.backend.startCalls.isEmpty })
+            #expect(rig.backend.screenAllowance.isAllowed, "stream on at the start")
+            var values = LiveSettingsStore.load(from: rig.defaults)
+            values.liveStream = false
+            LiveSettingsStore.save(values, to: rig.defaults)
+            #expect(!rig.backend.screenAllowance.isAllowed, "the open connection sees the switch at its next send")
+            values.liveStream = true
+            LiveSettingsStore.save(values, to: rig.defaults)
+            #expect(rig.backend.screenAllowance.isAllowed)
         }
 
         @Test func startingInTextKeepsTheScreenStreamButOpensNoMicrophone() async throws {

@@ -497,6 +497,14 @@
       "scope": "The real fallback strip panel for a Live session with no visible notch strip: raised once per show instead of once per poll, and placed again when the displays change. No focus, no capture, no real content."
     },
     {
+      "id": "native-LiveScreenGateTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveScreenGateTests",
+      "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+      "scope": "The Gemini and OpenAI Live sessions at their one send function: with Live stream off no image payload leaves on any path (periodic frame, text with image, tool result), and the setting is read at each send, so a mid-session switch takes effect. A recording observer, no socket, screen or network."
+    },
+    {
       "id": "native-LiveSnapshotTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -4233,6 +4241,10 @@
             {
               "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
               "function": "theFallbackStripHangsFromTheTopAndDropsBelowAnOpenNotchPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theTalkKeyReleaseGoesToTheSamePathThePressTook"
             }
           ]
         },
@@ -4304,6 +4316,10 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
               "function": "theMicrophoneIsOpenOnlyInAVoiceSessionThatHasConnected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aTransportThatStaysDeadEndsTheSessionAfterABoundedWait"
             }
           ]
         },
@@ -4330,6 +4346,41 @@
             {
               "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
               "function": "aDisplayChangePlacesAVisibleStripAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "theOpenPanelDepthIsTheRealPanelHeightNotTheWholeCanvas"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveScreenGateTests",
+          "check": "native-LiveScreenGateTests",
+          "acceptance": "With Live stream off no screenshot reaches the model on any path of a Gemini or OpenAI Live session (periodic frame, Copilot text-with-image turn, tool result), and switching the setting mid-session takes effect at the next send.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiSendsNoImageOnAnyPathWhileLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiSendsImagesWhileLiveStreamIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiHonoursTheSettingChangedMidSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAISendsNoImageOnAnyPathWhileLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAISendsImagesWhileLiveStreamIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIHonoursTheSettingChangedMidSession"
             }
           ]
         },
@@ -4482,6 +4533,10 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
               "function": "theHoldersCanBeReadWithoutLiveForTheChordLiveMustStayOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "switchingLiveStreamOffMidSessionStopsTheScreenShareAtOnce"
             }
           ]
         },
@@ -4527,10 +4582,6 @@
             },
             {
               "file": "Tests/ZeusAppTests/LiveLintTests.swift",
-              "function": "bothVoiceControllersKeepTheScreenShareOffWhenLiveStreamIsOff"
-            },
-            {
-              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
               "function": "theAnswerCardNeverReachesForATestingSeamAndPlacesThroughTheAvoidList"
             },
             {
@@ -4540,10 +4591,6 @@
             {
               "file": "Tests/ZeusAppTests/LiveLintTests.swift",
               "function": "theSettingsCardOffersNothingItDoesNotWire"
-            },
-            {
-              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
-              "function": "neitherToolPathSendsAScreenshotWhenLiveStreamIsOff"
             },
             {
               "file": "Tests/ZeusAppTests/LiveLintTests.swift",

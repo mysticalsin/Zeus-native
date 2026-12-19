@@ -101,20 +101,9 @@ struct LiveLintTests {
 
     @Test func toolResponsesAndToolOutputsThatCarryAScreenshotCountAsFrames() throws {
         let gemini = try Self.source("Sources/Zeus/Voice/GeminiLiveSession.swift")
-        #expect(gemini.contains("kind: (inlineJPEG?.isEmpty ?? true) ? .text : .frame"))
+        #expect(gemini.contains("kind: (image?.isEmpty ?? true) ? .text : .frame"))
         let openAI = try Self.source("Sources/Zeus/Voice/OpenAILiveSession.swift")
         #expect(openAI.contains("let kind: LiveTransportMeter.Kind = (jpeg?.isEmpty ?? true) ? .text : .frame"))
-    }
-
-    @Test func bothVoiceControllersKeepTheScreenShareOffWhenLiveStreamIsOff() throws {
-        for name in ["GeminiLiveSession", "OpenAILiveSession"] {
-            let text = try Self.source("Sources/Zeus/Voice/\(name).swift")
-            #expect(text.contains("streamsScreen: Bool = true"), "\(name): start takes the flag")
-            #expect(text.contains("streamsScreenFrames = streamsScreen"), "\(name): start stores it")
-            #expect(text.contains("guard streamsScreenFrames else { return }"), "\(name): the share loop honours it")
-        }
-        let hub = try Self.source("Sources/Zeus/Live/LiveVoiceTransport.swift")
-        #expect(hub.contains("streamsScreen: streamsScreen"), "the transport forwards the flag to both backends")
     }
 
     @Test func theAnswerCardNeverReachesForATestingSeamAndPlacesThroughTheAvoidList() throws {
@@ -143,15 +132,6 @@ struct LiveLintTests {
     }
 
     // MARK: Re-review
-
-    @Test func neitherToolPathSendsAScreenshotWhenLiveStreamIsOff() throws {
-        for name in ["GeminiLiveSession", "OpenAILiveSession"] {
-            let text = try Self.source("Sources/Zeus/Voice/\(name).swift")
-            #expect(text.contains("LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: "), "\(name) must filter the tool screenshot")
-            #expect(!text.contains("inlineJPEG: result.freshJPEG"), "\(name) passes the raw screenshot to the tool response")
-            #expect(!text.contains("jpeg: result.freshJPEG"), "\(name) passes the raw screenshot to the tool output")
-        }
-    }
 
     @Test func noToolOutputIsBuiltWithAnImageWhenTheFilterSaysNone() {
         let jpeg = Data(repeating: 0xAB, count: 64)

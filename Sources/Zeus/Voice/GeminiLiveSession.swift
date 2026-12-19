@@ -100,7 +100,7 @@ final class GeminiLiveSession: @unchecked Sendable {
     }
 
     func sendImageFrame(jpeg: Data) {
-        guard !jpeg.isEmpty else { return }
+        guard !jpeg.isEmpty, screenAllowed() else { return }
         sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg), kind: .frame)
     }
 
@@ -113,13 +113,17 @@ final class GeminiLiveSession: @unchecked Sendable {
     func sendTextWithImage(_ text: String, jpeg: Data, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
+        // Stream off: the words still go, the picture does not (a Copilot run reusing a text-only Live session).
+        guard screenAllowed() else { return sendTextTurn(clean, endOfTurn: endOfTurn) }
         sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn), kind: .frame)
     }
 
     func sendToolResponse(id: String, name: String, output: String, inlineJPEG: Data? = nil, silent: Bool = false) {
-        // A tool response that carries a fresh screenshot is a screen upload, and the badge has to say so.
-        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: inlineJPEG, silent: silent),
-                 kind: (inlineJPEG?.isEmpty ?? true) ? .text : .frame)
+        // A tool response that carries a fresh screenshot is a screen upload, and the badge has to say so. With the stream
+        // off the screenshot is dropped here, at the last step, whatever the caller handed in.
+        let image = LiveToolImagePolicy.image(inlineJPEG, streamsScreen: screenAllowed())
+        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: image, silent: silent),
+                 kind: (image?.isEmpty ?? true) ? .text : .frame)
     }
 
     func disconnect() {
@@ -253,7 +257,7 @@ final class GeminiLiveController {
     var isRunning: Bool { state == .connecting || state == .live }
 
     /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
-    @ObservationIgnored private var streamsScreenFrames = true
+    @ObservationIgnored private var streamsScreenFrames: LiveScreenAllowance = true
 
     /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
     @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
@@ -278,7 +282,7 @@ final class GeminiLiveController {
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
         agentOwned: Bool = false,
-        streamsScreen: Bool = true
+        streamsScreen: LiveScreenAllowance = true
     ) -> Result<String, ZeusMessageError> {
         guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
             stop(releaseLease: true)
@@ -297,6 +301,7 @@ final class GeminiLiveController {
         leaseToken = claim.token
         stop(releaseLease: false)
         streamsScreenFrames = streamsScreen
+        liveSession.screenAllowed = { streamsScreen.isAllowed }
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -407,7 +412,7 @@ final class GeminiLiveController {
                             id: id,
                             name: name,
                             output: result.output,
-                            inlineJPEG: LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: controller.streamsScreenFrames),
+                            inlineJPEG: LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: controller.streamsScreenFrames.isAllowed),
                             silent: result.silent
                         )
                     }
@@ -509,7 +514,6 @@ final class GeminiLiveController {
         screenShareTask?.cancel()
         screenShareTask = nil
         // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
-        guard streamsScreenFrames else { return }
         let env = ProcessInfo.processInfo.environment
         let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }
@@ -520,6 +524,8 @@ final class GeminiLiveController {
             while !Task.isCancelled {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                // Stream off (also switched off mid-session): nothing is captured, let alone sent.
+                guard self.streamsScreenFrames.isAllowed else { try? await Task.sleep(for: frameInterval); continue }
                 let shot = await ScreenCapture.captureAll().first
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }

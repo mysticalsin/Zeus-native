@@ -15,6 +15,8 @@ final class FakeLiveBackend: LiveSessionBackend {
     var becomesLiveOnStart = true
     private(set) var startCalls: [StartCall] = []
     private(set) var stopCount = 0
+    /// The allowance the session was opened with, asked later, as a voice session asks it at each send.
+    private(set) var screenAllowance: LiveScreenAllowance = true
     private(set) var sent: [String] = []
     private var input: (@MainActor (String, Bool) -> Void)?
     private var turn: (@MainActor () -> Void)?
@@ -24,8 +26,9 @@ final class FakeLiveBackend: LiveSessionBackend {
         turn = onTurnComplete
     }
     func unbind() { input = nil; turn = nil }
-    func start(withMicrophone: Bool, streamsScreen: Bool) -> Bool {
-        startCalls.append(StartCall(withMicrophone: withMicrophone, streamsScreen: streamsScreen))
+    func start(withMicrophone: Bool, streamsScreen: LiveScreenAllowance) -> Bool {
+        screenAllowance = streamsScreen
+        startCalls.append(StartCall(withMicrophone: withMicrophone, streamsScreen: streamsScreen.isAllowed))
         if startResult, becomesLiveOnStart { isLive = true }
         return startResult
     }

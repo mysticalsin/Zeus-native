@@ -146,7 +146,7 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
 
     func sendImageFrame(jpeg: Data, label: String? = nil, itemID: String? = nil) {
-        guard !jpeg.isEmpty else { return }
+        guard !jpeg.isEmpty, screenAllowed() else { return }
         sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID), kind: .frame)
     }
 
@@ -166,6 +166,8 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
 
     func sendToolOutputWithImage(callID: String, output: String, jpeg: Data?, label: String? = nil, itemID: String? = nil) {
+        // With the stream off the screenshot is dropped here, at the last step, whatever the caller handed in.
+        let jpeg = LiveToolImagePolicy.image(jpeg, streamsScreen: screenAllowed())
         // A tool output that carries a fresh screenshot is a screen upload, and the badge has to say so.
         let kind: LiveTransportMeter.Kind = (jpeg?.isEmpty ?? true) ? .text : .frame
         for payload in OpenAILiveProtocol.toolOutputWithImageEvents(callID: callID, output: output, jpeg: jpeg, label: label, itemID: itemID) {
@@ -311,7 +313,7 @@ final class OpenAILiveController {
     var isRunning: Bool { state == .connecting || state == .live }
 
     /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
-    @ObservationIgnored private var streamsScreenFrames = true
+    @ObservationIgnored private var streamsScreenFrames: LiveScreenAllowance = true
 
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
@@ -333,7 +335,7 @@ final class OpenAILiveController {
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
         agentOwned: Bool = false,
-        streamsScreen: Bool = true
+        streamsScreen: LiveScreenAllowance = true
     ) -> Result<String, ZeusMessageError> {
         guard let resolvedKey = OpenAILiveKey.resolved() else {
             stop(releaseLease: true)
@@ -353,6 +355,7 @@ final class OpenAILiveController {
         leaseToken = claim.token
         stop(releaseLease: false)
         streamsScreenFrames = streamsScreen
+        liveSession.screenAllowed = { streamsScreen.isAllowed }
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -522,7 +525,6 @@ final class OpenAILiveController {
         screenShareTask?.cancel()
         screenShareTask = nil
         // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
-        guard streamsScreenFrames else { return }
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
         let frameInterval = activeDesktopProfile?.openAIFrameInterval ?? DesktopLiveSessionProfile.openAIIdleFrameInterval
@@ -531,6 +533,8 @@ final class OpenAILiveController {
             while !Task.isCancelled {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                // Stream off (also switched off mid-session): nothing is captured, let alone sent.
+                guard self.streamsScreenFrames.isAllowed else { try? await Task.sleep(for: frameInterval); continue }
                 let shot = await ScreenCapture.captureAll().first
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
@@ -649,7 +653,7 @@ final class OpenAILiveController {
                 )
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live else { return }
                 var nextItemID: String?
-                let toolImage = LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: self.streamsScreenFrames)
+                let toolImage = LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: self.streamsScreenFrames.isAllowed)
                 if let jpeg = toolImage {
                     self.screenFrameSequence &+= 1
                     let itemID = "zeus_screen_\(gen)_\(self.screenFrameSequence)"

@@ -11,8 +11,8 @@ protocol LiveSessionBackend: AnyObject {
     var lastReply: String { get }
     func bind(onInput: @escaping @MainActor (String, Bool) -> Void, onTurnComplete: @escaping @MainActor () -> Void)
     func unbind()
-    /// Starts the connection. `streamsScreen` false means no screen frame is ever sent on it.
-    func start(withMicrophone: Bool, streamsScreen: Bool) -> Bool
+    /// Starts the connection. `streamsScreen` is asked at every send: while it says no, no screen frame leaves on this connection.
+    func start(withMicrophone: Bool, streamsScreen: LiveScreenAllowance) -> Bool
     func stop()
     func send(_ text: String)
 }
@@ -31,7 +31,7 @@ final class GeminiLiveBackend: LiveSessionBackend {
         controller.onLiveInputTranscript = nil
         controller.onLiveTurnComplete = nil
     }
-    func start(withMicrophone: Bool, streamsScreen: Bool) -> Bool {
+    func start(withMicrophone: Bool, streamsScreen: LiveScreenAllowance) -> Bool {
         if case .success = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: withMicrophone,
                                             streamsScreen: streamsScreen) { return true }
         return false
@@ -54,7 +54,7 @@ final class OpenAILiveBackend: LiveSessionBackend {
         controller.onLiveInputTranscript = nil
         controller.onLiveTurnComplete = nil
     }
-    func start(withMicrophone: Bool, streamsScreen: Bool) -> Bool {
+    func start(withMicrophone: Bool, streamsScreen: LiveScreenAllowance) -> Bool {
         if case .success = controller.start(withMicrophone: withMicrophone, streamsScreen: streamsScreen) { return true }
         return false
     }
@@ -94,7 +94,7 @@ final class LiveVoiceTransport: LiveTransport {
         self.connectPolls = connectPolls
     }
 
-    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: Bool) async -> Bool {
+    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: LiveScreenAllowance) async -> Bool {
         watcher?.cancel()
         backend?.unbind()
         let chosen = chooseBackend()

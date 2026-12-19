@@ -46,6 +46,8 @@ final class LiveSessionController {
     private var pendingInitialRequest: String?
     /// Set while `performApprovedStep` ran and the review refused it.
     private var approvalRefused = false
+    /// Read live by the voice sessions at every send. Nil means the setting as it was when the connection opened.
+    private let screenAllowed: (@Sendable () -> Bool)?
 
     static let meterIntervalMs = 250.0
     static let liveHoldMs = 500.0
@@ -54,7 +56,9 @@ final class LiveSessionController {
 
     init(transport: any LiveTransport, run: any LiveRunControl, cursor: any LiveCursorControl,
          earcons: any LiveEarconPlaying, clock: any LiveClock,
-         settings: @escaping @MainActor () -> LiveSettingsValues, modelBytes: @escaping @MainActor () -> Int) {
+         settings: @escaping @MainActor () -> LiveSettingsValues, modelBytes: @escaping @MainActor () -> Int,
+         screenAllowed: (@Sendable () -> Bool)? = nil) {
+        self.screenAllowed = screenAllowed
         self.transport = transport
         self.run = run
         self.cursor = cursor
@@ -301,10 +305,22 @@ final class LiveSessionController {
         case .armErrorTimer(let seconds):
             errorTimer?.cancel()
             errorTimer = clock.schedule(afterMs: seconds * 1_000) { [weak self] in
-                // A dead transport stays on the error, where Retry reconnects: Listening would be said to nobody.
-                guard let self, transportConnected else { return }
+                guard let self else { return }
+                // A dead transport stays on the error, where Retry reconnects: Listening would be said to nobody. That wait
+                // is bounded: after the grace the session ends, so a mic and a badge never wait on a socket that is gone.
+                guard transportConnected else { return endDeadTransportAfterGrace() }
                 dispatch(.errorTimeout)
             }
+        }
+    }
+
+    static let deadTransportGraceMs: Double = 120_000
+
+    private func endDeadTransportAfterGrace() {
+        errorTimer?.cancel()
+        errorTimer = clock.schedule(afterMs: Self.deadTransportGraceMs) { [weak self] in
+            guard let self, isActive, !transportConnected else { return }
+            stop(source: .stopButton)
         }
     }
 
@@ -329,7 +345,7 @@ final class LiveSessionController {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let opened = await transport.open(startIn: values.startIn, withMicrophone: withMicrophone,
-                                              streamsScreen: values.liveStream)
+                                              streamsScreen: LiveScreenAllowance(screenAllowed ?? { [live = values.liveStream] in live }))
             // A session that ended while the socket was opening must not come back to life.
             guard number == sessionNumber, state.isActive else {
                 if opened { transport.close() }

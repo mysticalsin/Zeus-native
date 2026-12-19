@@ -84,8 +84,25 @@ final class NotchController {
     /// How far down from the top of the screen the open notch panel reaches, for surfaces that must sit below it. Zero while
     /// the notch is closed.
     var openPanelDepth: CGFloat {
-        guard model.presentation != .closed, let window else { return 0 }
-        return window.frame.height
+        // The window is a 470 pt canvas that spans past the panel; what hangs under the notch is the open shape alone.
+        guard model.presentation != .closed, let screen = screen ?? NSScreen.main else { return 0 }
+        if model.presentation == .peek { return NotchView.peekSize(model: model, footprint: footprint).height }
+        return openPanelSize(on: screen).height
+    }
+
+    /// The size of the open panel on a display. One place, so the hover zone and the surfaces
+    /// that sit under it agree.
+    private func openPanelSize(on screen: NSScreen) -> CGSize {
+        let barHeight = max(footprint.layoutSize.height, 30)
+        if topBar != nil {
+            return NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
+                                             extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
+                                             home: topBar?.selectedTab == .home,
+                                             homeStrip: topBar?.homeExtraHeight ?? 0,
+                                             footprint: footprint, screenHeight: screen.frame.height)
+        }
+        let rows = CGFloat(max(model.sessions.count, 1))
+        return CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
     }
 
     func liveStripHoverChanged(_ hovering: Bool) {
@@ -792,18 +809,7 @@ final class NotchController {
             let mouse = NSEvent.mouseLocation
             let top = screen.frame.maxY
             let centre = anchorFrame(screen)
-            let barHeight = max(footprint.layoutSize.height, 30)
-            let size: CGSize
-            if topBar != nil {
-                size = NotchView.topBarPanelSize(barHeight: barHeight, hasApproval: model.approval != nil,
-                                                 extra: model.approval?.extraHeight(barHeight: barHeight) ?? 0,
-                                                 home: topBar?.selectedTab == .home,
-                                                 homeStrip: topBar?.homeExtraHeight ?? 0,
-                                                 footprint: footprint, screenHeight: screen.frame.height)
-            } else {
-                let rows = CGFloat(max(model.sessions.count, 1))
-                size = CGSize(width: 560, height: barHeight + 34 + rows * 62 + (model.approval != nil ? 110 : 0))
-            }
+            let size = openPanelSize(on: screen)
             // Glance-like slack: a little room past the sides and bottom before it closes.
             let outside = abs(mouse.x - centre.midX) > size.width / 2 + 36 || mouse.y < top - size.height - 48
             let over = topBar != nil

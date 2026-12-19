@@ -47,7 +47,7 @@ protocol LiveTransport: AnyObject {
     /// What Zeus said in the turn that just ended, as text.
     var onReplyText: (@MainActor (String) -> Void)? { get set }
     /// Opens the connection. False when it could not open.
-    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: Bool) async -> Bool
+    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: LiveScreenAllowance) async -> Bool
     func close()
     func sendText(_ text: String)
     /// Ends the current audio turn now (push-to-talk key-up).

@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// event and hold tick, so they are stored here and never worked out in the key path (no access check, no Carbon call).
     private var cachedTalkChord: Shortcut?
     private var cachedSecondTalkKey: Shortcut?
+    /// Which path took the talk key at the press, so the release goes to the same one.
+    private var talkKeyLatch = LiveTalkKeyLatch()
     private var cancelTalkChordVoiceOverWatch: (() -> Void)?
     private var demo: DemoDirector!
     private var voice: VoiceTurnController!
@@ -1120,15 +1122,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The monitor plays the installed talk cues. This path does not also play listenStart.
             hotkey.onPress = { [weak self] in
                 // Inside a Live session the microphone is already open: the key only marks where the turn ends.
-                if LiveSessionHub.shared.controller.microphoneOpen { return false }
-                return self?.talkKeyPressed(builtinCue: false) ?? false
+                guard let self else { return false }
+                if talkKeyLatch.press(microphoneOpen: LiveSessionHub.shared.controller.microphoneOpen) { return false }
+                return self.talkKeyPressed(builtinCue: false)
             }
             // Right Option shows the bar at the key-down. The microphone still opens in talkKeyPressed, when the hold
             // has stayed alone through the typing window.
             hotkey.onHoldAppear = { [weak self] in self?.buddy.call() }
             hotkey.onHoldHide = { [weak self] in self?.buddy.releaseUnansweredCall() }
             hotkey.onRelease = { [weak self] in
-                if LiveSessionHub.shared.controller.microphoneOpen {
+                // The release goes where the press went, even if a session opened or ended while the key was down.
+                if self?.talkKeyLatch.release(microphoneOpen: LiveSessionHub.shared.controller.microphoneOpen) == true {
                     LiveSessionHub.shared.controller.pushToTalkReleased()
                     return
                 }

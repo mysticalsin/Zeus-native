@@ -89,7 +89,9 @@ final class LiveSessionHub {
         let controller = LiveSessionController(
             transport: transportFactory(), run: runControl, cursor: driver, earcons: LiveEarconPlayer(),
             clock: SystemLiveClock(), settings: { [defaults] in LiveSettingsStore.load(from: defaults) },
-            modelBytes: { DesktopCopilotExecutor.shared.counters.bytesUploaded })
+            modelBytes: { DesktopCopilotExecutor.shared.counters.bytesUploaded },
+            screenAllowed: { [box = UncheckedDefaults(defaults)] in
+                box.defaults.object(forKey: LiveSettingsStore.Key.liveStream) as? Bool ?? true })
         controller.onSessionActiveChanged = { [weak self] active in
             if active { self?.sessionBegan() } else { self?.sessionEnded() }
         }
@@ -291,7 +293,6 @@ final class LiveSessionHub {
     private func watchSurface() {
         surfaceWatcher?.cancel()
         surfaceWatcher = Task { @MainActor [weak self] in
-            var lastNeed = false
             while !Task.isCancelled {
                 guard let self else { return }
                 let strip = controller.strip
@@ -299,11 +300,8 @@ final class LiveSessionHub {
                     stripVisible: strip.isVisible, notchAttached: notch != nil,
                     notchClosed: notch?.model.presentation == .closed)
                 fallbackStrip.setTopInset(notch?.openPanelDepth ?? 0)
-                // The surface hears about a change, not every poll.
-                if needs != lastNeed {
-                    fallbackStrip.setVisible(needs)
-                    lastNeed = needs
-                }
+                // setVisible is idempotent, so it is simply told each poll.
+                fallbackStrip.setVisible(needs)
                 if !strip.isVisible, !controller.isActive { return }
                 try? await Task.sleep(for: .milliseconds(120))
             }
@@ -323,4 +321,10 @@ private final class LiveCursorDriverProxy: LiveCursorControl {
 
 extension LiveSessionHub {
     fileprivate var cursorDriverForProxy: LiveCursorDriver? { cursorDriver }
+}
+
+/// UserDefaults is documented thread-safe; the voice session reads the stream switch from its own queue.
+private struct UncheckedDefaults: @unchecked Sendable {
+    let defaults: UserDefaults
+    init(_ defaults: UserDefaults) { self.defaults = defaults }
 }

@@ -31,10 +31,10 @@ final class FakeLiveTransport: LiveTransport {
 
     init(log: LiveTestLog) { self.log = log }
 
-    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: Bool) async -> Bool {
+    func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: LiveScreenAllowance) async -> Bool {
         log.add("transport.open")
         openCount += 1
-        lastOpenStreamsScreen = streamsScreen
+        lastOpenStreamsScreen = streamsScreen.isAllowed
         lastOpenWithMicrophone = withMicrophone
         return openResult
     }
