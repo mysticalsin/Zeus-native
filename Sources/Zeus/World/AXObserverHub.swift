@@ -166,7 +166,17 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
         // The app may have quit while its notifications were being registered, and its termination notice may have
         // come before the entry existed: nothing would ever remove this one.
         if !backend.isAlive(pid: pid) {
-            stopObserving(pid: pid)
+            // Never attached, so no callback can be running. A termination that removed the entry first owns the
+            // teardown.
+            let ours = lock.withLock { () -> Bool in
+                guard entries[pid] === session else { return false }
+                entries[pid] = nil
+                return true
+            }
+            if ours {
+                session.unregisterAll()
+                session.releaseContext()
+            }
             return false
         }
         // Attached under the table lock, only if the entry is still this session. A termination on main removes the

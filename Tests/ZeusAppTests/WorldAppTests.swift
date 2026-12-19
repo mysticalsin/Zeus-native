@@ -101,15 +101,14 @@ struct WorldAppTests {
         let desk = SyntheticDesktop()
         let snapshot = try #require(await desk.accessibilitySnapshot())
         let target = DesktopControlTarget(windowID: snapshot.windowID, control: snapshot.controls[0])
-        await desk.world.invalidate(pid: nil)
-        #expect(!(await desk.accessibilityPress(target)), "authorizeDispatch refuses an invalidated window, so nothing is pressed")
-        #expect(desk.pressedControlIDs.isEmpty)
-        _ = await desk.accessibilitySnapshot()
         desk.identityOverride = { _ in false }
         #expect(!(await desk.accessibilityPress(target)), "a failed identity recheck presses nothing")
+        #expect(desk.pressedControlIDs.isEmpty)
         desk.identityOverride = nil
-        #expect(await desk.accessibilityPress(target))
+        await desk.world.invalidate(pid: nil)
+        #expect(await desk.accessibilityPress(target), "an invalidated window re-walks once, then the recheck decides")
         #expect(desk.pressedControlIDs == [target.control.id])
+        #expect(desk.accessibilityWalkCount == 2)
     }
 
     @Test func anIdThatWasNeverWalkedIsRefused() async throws {
