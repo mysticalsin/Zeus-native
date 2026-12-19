@@ -26,8 +26,9 @@ public enum SecretPatterns {
     public static let assignmentKeyName = #"[A-Za-z0-9_]{0,40}?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret[_-]?access[_-]?key|secret[_-]?key|secret|private[_-]?key|credentials?|password|passwd|authorization|license[_-]?key|licence)"#
 
     /// A run of 32 or more hex digits: an MD5 or SHA digest used as a key, a session id, a webhook secret.
-    /// The per-request envelope nonce (`nonce="..."`, see `UntrustedEnvelope`) is not a secret and is skipped.
-    public static let longHex = #"(?<!nonce=")\b[A-Fa-f0-9]{32,}\b"#
+    /// The per-request envelope nonce is not a secret and is skipped, but only where it really is one: right after
+    /// `<untrusted_data nonce="` or `</untrusted_data nonce="`, exactly 32 digits, then the closing quote.
+    public static let longHex = #"(?:(?<!<untrusted_data nonce=")(?<!</untrusted_data nonce=")|(?![A-Fa-f0-9]{32}"))\b[A-Fa-f0-9]{32,}\b"#
 
     // MARK: Rules
 
@@ -197,12 +198,14 @@ public enum SecretPatterns {
     }
 
     /// Every secret in the text, sorted, with overlapping spans merged so each secret counts once.
-    public static func spans(in text: String) -> [SecretSpan] {
+    /// `skipLongHex` leaves out the long-hex rule only, for protocol ids such as a tool-call id.
+    public static func spans(in text: String, skipLongHex: Bool = false) -> [SecretSpan] {
         guard !text.isEmpty else { return [] }
         let ns = text as NSString
         let whole = NSRange(location: 0, length: ns.length)
         var found: [SecretSpan] = []
         for rule in rules {
+            if skipLongHex, rule.regex.pattern == longHex { continue }
             for match in rule.regex.matches(in: text, options: [], range: whole) {
                 let range = match.range(at: rule.group)
                 guard range.location != NSNotFound, range.length > 0 else { continue }

@@ -12,8 +12,8 @@ public enum EgressScrubber {
     public static let withheld = "[message withheld: it could not be checked for secrets]"
 
     /// The text with every secret replaced by `marker`, and how many were hidden.
-    public static func scrub(_ text: String) -> (text: String, hiddenCount: Int) {
-        let spans = SecretPatterns.spans(in: text)
+    public static func scrub(_ text: String, skipLongHex: Bool = false) -> (text: String, hiddenCount: Int) {
+        let spans = SecretPatterns.spans(in: text, skipLongHex: skipLongHex)
         guard !spans.isEmpty else { return (text, 0) }
         let result = NSMutableString(string: text)
         for span in spans.reversed() {
@@ -40,7 +40,7 @@ public enum EgressScrubber {
     /// Keys are kept and numbers, booleans and null are unchanged. A value of any other type is turned into
     /// text and scrubbed, so nothing unknown passes through unchecked. Only a base64 `data:` payload (an inline
     /// image) is skipped, and only when the whole string is that payload.
-    private static let protocolKeys: Set<String> = ["id", "tool_call_id", "call_id", "name", "role", "type"]
+    private static let protocolKeys: Set<String> = ["id", "tool_call_id", "call_id", "role", "type"]
 
     public static func scrubJSON(_ value: Any) -> (value: Any, hiddenCount: Int) {
         switch value {
@@ -60,11 +60,12 @@ public enum EgressScrubber {
             var hidden = 0
             var cleaned: [String: Any] = [:]
             for (key, item) in dictionary {
-                // Protocol fields (tool-call ids, role, type, function name) are identifiers the provider must get back
-                // unchanged; a 32-hex tool-call id is not a credential.
-                if protocolKeys.contains(key), let text = item as? String, text.utf8.count <= 256,
-                   !text.contains(where: \.isWhitespace) {
-                    cleaned[key] = text
+                // Protocol ids (tool-call ids, role, type) are still scrubbed, except for the long-hex rule: a 32-hex
+                // tool-call id is an identifier the provider must get back unchanged, not a credential.
+                if protocolKeys.contains(key), let text = item as? String {
+                    let result = scrub(text, skipLongHex: true)
+                    hidden += result.hiddenCount
+                    cleaned[key] = result.text
                     continue
                 }
                 let result = scrubJSON(item)

@@ -1301,9 +1301,13 @@ final class DesktopCopilotAgent {
         return content
     }
 
-    /// STUB for the red run: follows redirects like URLSession.shared.
+    /// A loopback gateway gets the unscrubbed body, so it must never be redirected off this Mac: that call goes through
+    /// the transport that returns a redirect as a response. Any other endpoint was scrubbed and uses the shared session.
     nonisolated static func liveTransport(_ request: URLRequest) async throws -> (Data, URLResponse) {
-        try await URLSession.shared.data(for: request)
+        if AnyLLMEndpointPolicy.isLoopback(request.url?.host ?? "") {
+            return try await AnyLLMHTTPTransport.data(for: request)
+        }
+        return try await URLSession.shared.data(for: request)
     }
 
     private func performHTTP(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {

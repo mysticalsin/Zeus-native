@@ -27,9 +27,9 @@ never in the product UI.
   stable marker. Each translated file carries a header saying so. Reimplemented from the idea, not translated:
   the untrusted-data envelope in `UntrustedEnvelope.swift` follows the `_untrusted` wrapper idea in
   `server/assistant_tools.py`.
-- Not taken: OpenUltron's environment-variable secret list, its tool loop, telemetry, message senders and every
-  other module, and the assets and models its NOTICE credits to others (the head scan, three.js and the
-  WeSpeaker speaker model).
+- Not taken from the scrub's own source files (`security/credential_stripper.py`, `server/ultron_safety.py`,
+  `server/assistant_tools.py`): OpenUltron's environment-variable secret list, its tool loop, telemetry and message
+  senders.
 - The parts of OpenUltron's NOTICE file that pertain to this derivative (the WeSpeaker model is credited
   below), as the license requires (section 4(d)), and its LICENSE, which carries
   "Copyright 2025 The OpenJarvis Authors":

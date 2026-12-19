@@ -143,7 +143,7 @@ struct EgressReReviewTests {
         let nonce = UntrustedEnvelope.makeNonce()
         let real = "<untrusted_data nonce=\"\(nonce)\" source=\"page\">x</untrusted_data nonce=\"\(nonce)\">"
         #expect(EgressScrubber.scrub(real).hiddenCount == 0)
-        let longer = String(repeating: "c", count: 40)
+        let longer = String(repeating: "c1", count: 24)
         #expect(EgressScrubber.scrub("<untrusted_data nonce=\"\(longer)\" source=\"page\">").hiddenCount == 1)
         #expect(EgressScrubber.scrub("page text: nonce=\"\(nonce)\"").hiddenCount == 1, "a bare nonce= is page text")
         #expect(EgressScrubber.scrub("<other nonce=\"\(nonce)\">").hiddenCount == 1)
