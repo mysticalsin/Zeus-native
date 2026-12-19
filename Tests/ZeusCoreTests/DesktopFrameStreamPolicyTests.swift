@@ -454,8 +454,8 @@ struct DesktopEarlySettleTests {
 
     @Test func aSessionTooYoungHasNoHistoryToJudgeNoiseBy() {
         // Re-review 3: a review restarts the stream, so the first moments of a session know nothing of the screen.
-        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: 1_000, inputAtMs: 1_100) == false)
-        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: 1_000, inputAtMs: 1_600))
-        #expect(DesktopEarlySettle.historyCoversNoise(sessionStartedAtMs: nil, inputAtMs: 1_600) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: 1_000, inputAtMs: 1_100) == false)
+        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: 1_000, inputAtMs: 1_600))
+        #expect(DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: nil, inputAtMs: 1_600) == false)
     }
 }

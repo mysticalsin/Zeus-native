@@ -54,7 +54,8 @@ final class SyntheticDesktop: DesktopHost {
     var delays = SimulatedDelays()
 
     // MARK: Frames
-    /// One gray level per frame. The image is 160 x 90, so each capture costs a real but small JPEG encode.
+    /// One gray level per frame. The image is 640 x 360 by default: larger than the 240 x 108 patch a raw click
+    /// compares, so a bench case measures the real path and not a frame that is all patch.
     var frameFillSequence: [UInt8] = [40, 90, 140, 190, 230]
     private(set) var frameIndex = 0
     private(set) var captureCount = 0
@@ -88,8 +89,8 @@ final class SyntheticDesktop: DesktopHost {
     /// a change outside a click patch leaves the patch's pixels as they were.
     var regionPainting = false
     /// Frame size in pixels. Set before the first read.
-    var frameWidth = 160
-    var frameHeight = 90
+    var frameWidth = 640
+    var frameHeight = 360
     /// Frames older than the limit are refused when set: the stream stopped confirming them.
     var streamStalled = false
     /// No stream can be had (no permission, ScreenCaptureKit failed): the one-shot capture is the fallback.
@@ -162,6 +163,8 @@ final class SyntheticDesktop: DesktopHost {
         idleStops = 0
         latestFrameReads = 0
         streamRunning = false
+        historyStartedAtMs = nil
+        lastStopMs = nil
         frameSequence = 0
         lifecycle = DesktopFrameStreamLifecycle()
         captureCount = 0
@@ -312,7 +315,9 @@ final class SyntheticDesktop: DesktopHost {
         lifecycleNotes.append(event)
         switch lifecycle.handle(event, nowMs: clockMs) {
         case .start where !streamUnavailable: beginStream()
-        case .stop: streamRunning = false
+        case .stop:
+            streamRunning = false
+            lastStopMs = clockMs
         default: break
         }
     }
@@ -323,22 +328,25 @@ final class SyntheticDesktop: DesktopHost {
     func tickStream() {
         if lifecycle.tick(nowMs: clockMs) == .stop {
             streamRunning = false
+            lastStopMs = clockMs
             idleStops += 1
             idleStopHandler?()
         }
     }
 
-    /// The stream ends and starts again (a display change, a system stop): a new session, whose first frame
-    /// covers the whole screen.
-    func restartStream() {
+    /// The stream ends and starts again: a new session, whose first frame covers the whole screen.
+    /// A review card closed (`keepingHistory`, the default: the history carries over, as the real store's does on
+    /// the same display) or the display changed (the history is gone, and nothing is known of what changed before).
+    func restartStream(keepingHistory: Bool = true) {
+        lastStopMs = keepingHistory ? clockMs : nil
         beginStream()
-        // The real store drops its change history with the session: nothing is known of what changed before.
-        backgroundNoiseRects = []
+        if !keepingHistory { backgroundNoiseRects = [] }
     }
 
-    /// When the running session began on the fake clock.
-    private(set) var sessionStartedAtMs: Double?
-    var frameSessionStartedAtMs: Double? { streamRunning ? sessionStartedAtMs : nil }
+    /// When the change history began on the fake clock. A restart soon after a stop continues it.
+    private(set) var historyStartedAtMs: Double?
+    private var lastStopMs: Double?
+    var frameHistoryStartedAtMs: Double? { streamRunning ? historyStartedAtMs : nil }
 
     private func beginStream() {
         clockMs += Double(streamStartMs)
@@ -351,7 +359,8 @@ final class SyntheticDesktop: DesktopHost {
             pixelWidth: frameWidth, pixelHeight: frameHeight
         )]
         lastChangeMs = clockMs
-        sessionStartedAtMs = clockMs
+        if historyStartedAtMs == nil || !(lastStopMs.map { clockMs - $0 <= 60_000 } ?? false) { historyStartedAtMs = clockMs }
+        lastStopMs = nil
         streamRunning = true
     }
 
@@ -459,7 +468,7 @@ final class SyntheticDesktop: DesktopHost {
 
     // MARK: JPEG
 
-    static func makeImage(fill: UInt8, width: Int = 160, height: Int = 90) -> CGImage? {
+    static func makeImage(fill: UInt8, width: Int = 640, height: Int = 360) -> CGImage? {
         var pixels = [UInt8](repeating: fill, count: width * height * 4)
         for index in stride(from: 3, to: pixels.count, by: 4) { pixels[index] = 255 }
         return pixels.withUnsafeMutableBytes { raw in
@@ -470,7 +479,7 @@ final class SyntheticDesktop: DesktopHost {
         }
     }
 
-    static func encodeJPEG(fill: UInt8, width: Int = 160, height: Int = 90) -> Data? {
+    static func encodeJPEG(fill: UInt8, width: Int = 640, height: Int = 360) -> Data? {
         guard let image = makeImage(fill: fill, width: width, height: height) else { return nil }
         return encodeJPEG(image)
     }

@@ -983,5 +983,21 @@ class DeclaredTestCacheTests(unittest.TestCase):
             self.assertEqual(c.declared_tests(path), ("test_one",))
 
 
+class RegressionsJsonEscapeTests(unittest.TestCase):
+    """qa/regressions.json keeps the unicode escapes both merge parents wrote: a merge that rewrites the file
+    with ensure_ascii=False turns them into raw characters."""
+
+    def setUp(self):
+        self.text = (c.ROOT / "qa/regressions.json").read_text(encoding="utf-8")
+
+    def test_the_two_escaped_sequences_are_kept(self):
+        self.assertIn("another conversation\\u2019s private history", self.text)
+        self.assertIn("at or above 95\\u00b0C still accepted", self.text)
+
+    def test_no_raw_non_ascii_character_replaced_an_escape(self):
+        raw = sorted({ch for ch in self.text if ord(ch) > 127})
+        self.assertEqual(raw, [], "regressions.json holds raw non-ASCII characters: %r" % raw)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

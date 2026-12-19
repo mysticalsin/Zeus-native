@@ -504,8 +504,7 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aStableChangeOutsideThePressedControlEndsTheSettleEarly() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
-            await observe(executor)
-            ageTheStream(desk)
+            await observeInARoutedRun(executor, desk)
             var output: DesktopCopilotExecutor.ExecutionOutput?
             var clickPostedAtMs = 0.0
             desk.onPost = { event in if case .click = event { clickPostedAtMs = desk.nowMs() } }
@@ -553,8 +552,13 @@ struct DesktopFrameStreamAppTests {
 
     // MARK: Re-review 3
 
-    /// A run has been going for a while: the model's turn sits between the first look and the first input.
-    private func ageTheStream(_ desk: SyntheticDesktop) { desk.advanceClock(byMs: 600) }
+    /// A routed run that has been going for a while: the stream is up from the first look, and the model's turn
+    /// sits between that look and the first input.
+    private func observeInARoutedRun(_ executor: DesktopCopilotExecutor, _ desk: SyntheticDesktop) async {
+        executor.noteFrameStream(.sessionStart)
+        await observe(executor)
+        desk.advanceClock(byMs: 600)
+    }
 
     private final class OnceFlag: @unchecked Sendable { var fired = false }
 
@@ -596,15 +600,37 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aClickRightAfterAStreamRestartDoesNotExitEarly() async throws {
+    @Test func aClickAfterADisplayChangeLeavesNoHistoryAndDoesNotExitEarly() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
-            await observe(executor)
+            await observeInARoutedRun(executor, desk)
             desk.markScreenNoisy()
-            ageTheStream(desk)
-            // A review card closed: the stream is a new session and its history knows nothing of the video.
-            desk.restartStream()
+            // The display changed: a new stream whose history knows nothing of the video.
+            desk.restartStream(keepingHistory: false)
             let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
             #expect(waited >= 300, "no history to tell noise from a reaction, yet the wait ended after \(waited) ms")
+        }
+    }
+
+    @Test func aReviewRestartKeepsTheNoiseItHadSeenSoAVideoStillReadsAsNoise() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            await observeInARoutedRun(executor, desk)
+            desk.markScreenNoisy()
+            // A review card closed: the stream is a new session, and the rectangles it saw before are kept.
+            desk.restartStream()
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited >= 300, "a change where a video was playing ended the wait after \(waited) ms")
+        }
+    }
+
+    @Test func aReviewRestartOnAQuietScreenStillExitsEarly() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            await observeInARoutedRun(executor, desk)
+            desk.restartStream()
+            var clickAt = 0.0
+            desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
+            _ = try await executor.execute(steps: [emptyAreaClick])
+            let verifyMs = desk.nowMs() - clickAt
+            #expect(verifyMs < 100, "a reviewed click on a quiet screen took \(verifyMs) ms to verify")
         }
     }
 
@@ -628,8 +654,7 @@ struct DesktopFrameStreamAppTests {
             configureOutsideTheClickPatch($0)
             $0.reactionDelaysMs = [10, 80]
         }) { desk, executor in
-            await observe(executor)
-            ageTheStream(desk)
+            await observeInARoutedRun(executor, desk)
             let gap = try await gapBetweenTheClickAndTheNextStep(desk, executor)
             #expect(gap >= 180, "the second phase landed at 80 ms; the next step must start 100 ms after it, not \(gap) ms after the click")
         }
@@ -640,8 +665,7 @@ struct DesktopFrameStreamAppTests {
             configureOutsideTheClickPatch($0)
             $0.reactionDelaysMs = [10, 80, 150, 220]
         }) { desk, executor in
-            await observe(executor)
-            ageTheStream(desk)
+            await observeInARoutedRun(executor, desk)
             let gap = try await gapBetweenTheClickAndTheNextStep(desk, executor)
             #expect(gap >= 320, "the last step of the spinner drew at 220 ms; the next step started \(gap) ms after the click")
         }

@@ -89,6 +89,39 @@ struct DesktopFrameStoreTests {
         #expect(await store.latestFrame(maxAgeMs: 250, nowMs: DesktopFrameStream.nowMs()) == nil)
     }
 
+    // MARK: A review restart keeps where the screen was changing (rectangles only)
+
+    private let video = DesktopRect(x: 10, y: 5, width: 30, height: 20)
+
+    /// A stream that ran for `ranMs` and showed a video, then stopped at `stoppedAtMs`.
+    private func storeThatSawAVideo(startedAtMs: Double, stoppedAtMs: Double) -> DesktopFrameStore {
+        let store = DesktopFrameStore()
+        let session = store.beginSession(displayBounds: bounds, nowMs: startedAtMs)
+        store.publish(buffer: buffer(), dirtyRects: [], nowMs: startedAtMs + 5, session: session)
+        store.publish(buffer: buffer(gray: 90), dirtyRects: [video], nowMs: stoppedAtMs - 100, session: session)
+        store.endSession(nowMs: stoppedAtMs)
+        return store
+    }
+
+    @Test func aRestartOnTheSameDisplayKeepsTheRectanglesAndTheAgeOfTheHistory() {
+        let store = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
+        _ = store.beginSession(displayBounds: bounds, nowMs: 9_000)
+        #expect(store.carriedNoiseRects == [video], "a review card closed and the video it covered was forgotten")
+        #expect(store.historyStartedAtMs == 1_000, "the history is the stream's, not the new session's")
+        #expect(store.recentDirtyRects(beforeMs: 10_000, withinMs: 1_500).isEmpty, "no frame of the old session is served")
+    }
+
+    @Test func aRestartOnAnotherDisplayOrMuchLaterStartsTheHistoryOver() {
+        let moved = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
+        _ = moved.beginSession(displayBounds: DesktopRect(x: 1440, y: 0, width: 1920, height: 1080), nowMs: 9_000)
+        #expect(moved.carriedNoiseRects.isEmpty, "rectangles of another display mean nothing here")
+        #expect(moved.historyStartedAtMs == 9_000)
+        let late = storeThatSawAVideo(startedAtMs: 1_000, stoppedAtMs: 3_000)
+        _ = late.beginSession(displayBounds: bounds, nowMs: 3_000 + 61_000)
+        #expect(late.carriedNoiseRects.isEmpty)
+        #expect(late.historyStartedAtMs == 64_000)
+    }
+
     @Test func aLateFrameFromTheOldSessionIsNeverTheNewSessionsFirstFrame() {
         let store = DesktopFrameStore()
         let oldSession = store.beginSession(displayBounds: bounds, nowMs: DesktopFrameStream.nowMs())

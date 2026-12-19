@@ -31,7 +31,8 @@ extension DesktopCopilotExecutor {
         var cursor = mark
         var events: [DesktopFrameEvent] = []
         // A change outside the pressed control, in a region that was quiet before the input, waits for one more
-        // frame `confirmDelayMs` later; if that frame still differs from the baseline there, the action is done.
+        // frame `confirmDelayMs` after the LAST such change; if that frame still differs from the baseline over the
+        // union of the changed regions, the action is done. Every new candidate re-arms the wait.
         var pendingConfirm: (atMs: Double, region: DesktopRect)?
         func absorb(_ event: DesktopFrameEvent) {
             cursor = event.mark
@@ -42,7 +43,8 @@ extension DesktopCopilotExecutor {
                let region = DesktopEarlySettle.candidateRegion(
                    event: event, inputSession: mark.session, controlRect: earlyExit.controlRect, noisyRects: earlyExit.noisyRects
                ) {
-                pendingConfirm = (event.atMs + DesktopEarlySettle.confirmDelayMs, region)
+                let merged = pendingConfirm.map { DesktopEarlySettle.union($0.region, region) } ?? region
+                pendingConfirm = (event.atMs + earlyExit.confirmDelayMs, merged)
             }
         }
         while true {
@@ -81,13 +83,17 @@ extension DesktopCopilotExecutor {
         let baseline: FrameSnapshot
         let controlRect: DesktopRect?
         let noisyRects: [DesktopRect]
+        /// How long after the last candidate change the screen must have stayed quiet outside the control.
+        let confirmDelayMs: Double
     }
 
     /// One frame, read now: does it still differ from the baseline where the change was reported?
     private func earlyExitConfirmed(_ earlyExit: EarlyExit, region: DesktopRect, token: UInt64) async -> Bool {
         guard let current = await capturePrimaryFrame(actionPath: true, near: nil),
               token == epoch, !Task.isCancelled else { return false }
-        return await Self.frameCompareOffMain(old: earlyExit.baseline, new: current, region: region) == .different
+        let result = await Self.frameCompareOffMain(old: earlyExit.baseline, new: current, region: region)
+        // The compare is a suspension: a run cancelled during it must not report anything.
+        return token == epoch && !Task.isCancelled && result == .different
     }
 
     /// The pressed control in frame pixels: its Accessibility frame, or the click patch for a raw click.
@@ -133,11 +139,15 @@ extension DesktopCopilotExecutor {
         var verdictIsIn = false
         if host.frameStreamDeliversEvents {
             var earlyExit: EarlyExit?
-            if let baseline {
+            // A session that just started (a review closed and the stream came back) has no history of what was
+            // already changing, so a change after the input cannot be told from noise: wait the full quiet window.
+            if let baseline,
+               DesktopEarlySettle.historyCoversNoise(historyStartedAtMs: host.frameHistoryStartedAtMs, inputAtMs: inputAtMs) {
                 earlyExit = EarlyExit(
                     baseline: baseline,
                     controlRect: Self.pressedControlRect(step: step, target: pressedControl, frame: baseline),
-                    noisyRects: host.recentChangeRegions(beforeMs: inputAtMs, withinMs: DesktopEarlySettle.noisyWindowMs)
+                    noisyRects: host.recentChangeRegions(beforeMs: inputAtMs, withinMs: DesktopEarlySettle.noisyWindowMs),
+                    confirmDelayMs: DesktopEarlySettle.confirmDelayMs(hasMoreSteps: hasMore)
                 )
             }
             let report = try await settleAfterAction(profile: profile, since: mark, startedAtMs: inputAtMs, token: token, earlyExit: earlyExit)
@@ -171,7 +181,9 @@ extension DesktopCopilotExecutor {
                 throw DesktopExecutorError.unsupported("No current screen. Paused.")
             }
             guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-            changed = await Self.frameCompareOffMain(old: baseline, new: nextFrame, region: nil) == .different
+            let verdict = await Self.frameCompareOffMain(old: baseline, new: nextFrame, region: nil)
+            guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+            changed = verdict == .different
             freshFrameCache = nextFrame
             cachedObservation = (nextFrame, nil)
             observationIsStale = false
@@ -197,7 +209,9 @@ extension DesktopCopilotExecutor {
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         let region = DesktopChangeVerdict.compareRegion(events: report.events, inputSession: mark.session)
-        return DesktopChangeVerdict.screenChanged(sawChange: true, compare: await Self.frameCompareOffMain(old: baseline, new: current, region: region))
+        let compare = await Self.frameCompareOffMain(old: baseline, new: current, region: region)
+        guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+        return DesktopChangeVerdict.screenChanged(sawChange: true, compare: compare)
     }
 
     // MARK: - Click-Time Recheck (G5)

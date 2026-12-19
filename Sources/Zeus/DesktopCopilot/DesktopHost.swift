@@ -62,7 +62,7 @@ protocol DesktopHost: AnyObject {
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect]
     /// When the running stream session began on the host clock, or `nil` with no session. Its change history
     /// starts there: a restarted stream has seen nothing of what was changing before.
-    var frameSessionStartedAtMs: Double? { get }
+    var frameHistoryStartedAtMs: Double? { get }
     /// The process that owns the topmost window under `point` (Quartz space), Zeus's own windows excluded, as
     /// they are not in a stream frame. `nil` when nothing else is there.
     func targetOwnerProcessID(at point: DesktopPoint) -> Int32?
@@ -144,8 +144,8 @@ final class SystemDesktopHost: DesktopHost {
         await DesktopFrameStream.shared.nextEvent(after: mark, deadlineMs: deadlineMs)
     }
 
-    var frameSessionStartedAtMs: Double? {
-        Self.isRunningUnderTests ? nil : DesktopFrameStream.shared.sessionStartedAtMs
+    var frameHistoryStartedAtMs: Double? {
+        Self.isRunningUnderTests ? nil : DesktopFrameStream.shared.historyStartedAtMs
     }
 
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {

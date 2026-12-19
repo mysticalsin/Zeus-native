@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -11463,6 +11463,114 @@
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
         "function": "aFlashOutsideTheControlThatGoesBackIsNotAnEarlyExit"
+      }
+    },
+    {
+      "id": "REG-1630",
+      "failure": "A run cancelled during the verify compare still wrote its verdict into the guard: the off-main compare is a suspension, and nothing rechecked the epoch after it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aRunCancelledDuringTheVerifyCompareLeavesTheGuardUntouched"
+      }
+    },
+    {
+      "id": "REG-1631",
+      "failure": "A run cancelled during the one-shot compare wrote the frame it had read back into the observation cache after cancel() cleared it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aRunCancelledDuringTheOneShotCompareLeavesNoFrameBehind"
+      }
+    },
+    {
+      "id": "REG-1632",
+      "failure": "A click right after a stream restart took the early settle exit with no history of what was already changing: a video elsewhere ended the wait. A review restart keeps the rectangles it had seen; a history younger than 500 ms (a display change) keeps the full quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aClickAfterADisplayChangeLeavesNoHistoryAndDoesNotExitEarly"
+      }
+    },
+    {
+      "id": "REG-1633",
+      "failure": "The early settle exit re-armed its 50 ms wait for every candidate, so a two-phase transition with a gap longer than that ended early and the next chained step baselined a half-drawn screen. A step with more steps after it waits for a 110 ms quiet.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aTwoPhaseTransitionWithAGapIsNotCutOffBetweenItsPhases"
+      }
+    },
+    {
+      "id": "REG-1634",
+      "failure": "A stepped spinner outside the control ended the early settle exit between steps when more steps followed; the confirming compare covers the union of the changed regions.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aSteppedSpinnerOutsideTheControlDoesNotEndTheWaitWhileMoreStepsFollow"
+      }
+    },
+    {
+      "id": "REG-1635",
+      "failure": "The focus ring and bezel of the pressed control repaint just outside its Accessibility frame and were counted as a change elsewhere; the control rect is padded by 8 px before the containment test.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aFocusRingOrBezelAroundTheControlIsStillTheControl"
+      }
+    },
+    {
+      "id": "REG-1636",
+      "failure": "The bench fixture frame was smaller than the click patch, so raw_click measured the full quiet window instead of the path a real screen takes; the fixture is 640 x 360 and a hover-fade case was added.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch"
+      }
+    },
+    {
+      "id": "REG-1637",
+      "failure": "A merge rewrote qa/regressions.json with ensure_ascii=False and turned two unicode escapes both parents had into raw characters.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_the_two_escaped_sequences_are_kept"
+      }
+    },
+    {
+      "id": "REG-1638",
+      "failure": "A review card stops the stream and its restart dropped the change history, so a reviewed click had no record of a video playing before it; a restart on the same display soon after keeps the rectangles (no pixels) and the history's age.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheAgeOfTheHistory"
       }
     },
     {

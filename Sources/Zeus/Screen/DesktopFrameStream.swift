@@ -41,7 +41,14 @@ final class DesktopFrameStore: @unchecked Sendable {
     private var confirmedAtMs: Double = 0
     private var displayBounds = DesktopRect(x: 0, y: 0, width: 0, height: 0)
     private var history: [DesktopFrameEvent] = []
+    /// When the change history began. A restart on the same display soon after a stop (a review card closing)
+    /// continues it, so the history's age is the stream's, not the new session's.
     private var startedAtMs: Double?
+    /// Where the screen was changing just before the last stop: what a continued history still knows.
+    private var carriedNoise: [DesktopRect] = []
+    private var endedAtMs: Double?
+    private static let carryLimitMs: Double = 60_000
+    private static let carriedRectLimit = 64
     private var waiters: [Waiter] = []
     /// The deadline timer of each registered waiter. A timer is cancelled the moment its waiter is answered.
     private var timers: [UInt64: Task<Void, Never>] = [:]
@@ -66,8 +73,12 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
-    /// When the running session began, or `nil` once it ended. The change history starts there.
-    var sessionStartedAtMs: Double? { lock.withLock { startedAtMs } }
+    /// When the change history began, or `nil` before any stream. A review restart does not reset it.
+    var historyStartedAtMs: Double? { lock.withLock { startedAtMs } }
+
+    /// Where the screen was changing just before the stream last stopped, kept (rectangles only) across a restart
+    /// on the same display so a video playing before a review card still reads as noise after it.
+    var carriedNoiseRects: [DesktopRect] { lock.withLock { carriedNoise } }
 
     /// Where the screen was already changing in the `withinMs` before `beforeMs`: the dirty rectangles of the
     /// recent frames, without the session's first frame (which covers everything by definition).
@@ -99,8 +110,8 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     /// The stream is gone. A dead stream proves nothing: the session moves on, so no mark taken before can match
     /// again, and the frame, its sequence and the change history are dropped with it.
-    func endSession() {
-        reset(displayBounds: nil, nowMs: 0)
+    func endSession(nowMs: Double = DesktopFrameStream.nowMs()) {
+        reset(displayBounds: nil, nowMs: nowMs)
     }
 
     private func reset(displayBounds: DesktopRect?, nowMs: Double) {
@@ -110,8 +121,22 @@ final class DesktopFrameStore: @unchecked Sendable {
             latestBuffer = nil
             materialized = nil
             latestDirtyRects = []
+            if displayBounds == nil {
+                let changes = history.filter { $0.mark.sequence > 1 }
+                if let last = changes.last?.atMs {
+                    carriedNoise += changes.filter { $0.atMs >= last - DesktopEarlySettle.noisyWindowMs }.flatMap(\.dirtyRects)
+                    carriedNoise = Array(carriedNoise.suffix(Self.carriedRectLimit))
+                }
+                endedAtMs = nowMs
+            } else {
+                let continues = endedAtMs.map { nowMs - $0 <= Self.carryLimitMs } == true && displayBounds == self.displayBounds
+                if !continues {
+                    startedAtMs = nowMs
+                    carriedNoise = []
+                }
+                endedAtMs = nil
+            }
             history = []
-            startedAtMs = displayBounds == nil ? nil : nowMs
             if let displayBounds { self.displayBounds = displayBounds }
             confirmedAtMs = nowMs
             let pending = waiters
@@ -352,10 +377,10 @@ final class DesktopFrameStream {
     var deliversEvents: Bool { stream != nil && store.isDelivering(nowMs: Self.nowMs()) }
     var currentMark: DesktopFrameMark { store.currentMark }
 
-    var sessionStartedAtMs: Double? { store.sessionStartedAtMs }
+    var historyStartedAtMs: Double? { store.historyStartedAtMs }
 
     func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
-        store.recentDirtyRects(beforeMs: beforeMs, withinMs: withinMs)
+        store.recentDirtyRects(beforeMs: beforeMs, withinMs: withinMs) + store.carriedNoiseRects
     }
 
     func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {

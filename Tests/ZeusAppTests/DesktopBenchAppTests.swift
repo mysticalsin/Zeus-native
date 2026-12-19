@@ -163,6 +163,9 @@ enum DesktopBench {
             // The same click on an app that fades a hover highlight in as the pointer arrives.
             desk.hoverHighlightRect = DesktopRect(x: 40, y: 40, width: 60, height: 30)
             desk.hoverHighlightDelaysMs = [5, 40, 60]
+            // The app answers the click somewhere else on screen (a panel opening), as a real one does.
+            desk.regionPainting = true
+            desk.reactionDirtyRect = DesktopRect(x: 300, y: 200, width: 100, height: 60)
             executor.noteFrameStream(.sessionStart)
             let frame = await executor.capturePrimaryFrame()
             _ = await executor.observe(frame: frame, shareHints: false)

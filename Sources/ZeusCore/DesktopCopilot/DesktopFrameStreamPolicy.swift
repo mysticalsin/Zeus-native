@@ -398,15 +398,23 @@ public enum DesktopEarlySettle {
     /// How far back "already changing" looks before the input.
     public static let noisyWindowMs: Double = 1_500
 
-    /// The quiet a step must show before the screen counts as done, when more steps follow it (they baseline
-    /// the screen this one left). Stub: the fix lands in the next commit.
-    public static func confirmDelayMs(hasMoreSteps: Bool) -> Double { confirmDelayMs }
+    /// The quiet a step must show before the screen counts as done. When more steps follow it they baseline the
+    /// screen this one left, so a two-phase transition or a stepped spinner (gaps of 50 to 100 ms) must not be
+    /// taken for finished: the wait is doubled.
+    public static func confirmDelayMs(hasMoreSteps: Bool) -> Double { hasMoreSteps ? 110 : confirmDelayMs }
 
     /// A session shorter than this has not seen enough of the screen to say where it was already changing.
     public static let minSessionAgeMs: Double = 500
 
-    /// Whether the change history before the input covers the noisy window. Stub: the fix lands in the next commit.
-    public static func historyCoversNoise(sessionStartedAtMs: Double?, inputAtMs: Double) -> Bool { true }
+    /// Whether the session had run long enough before the input to know where the screen was already changing.
+    public static func historyCoversNoise(historyStartedAtMs: Double?, inputAtMs: Double) -> Bool {
+        guard let historyStartedAtMs else { return false }
+        return inputAtMs - historyStartedAtMs >= minSessionAgeMs
+    }
+
+    /// How far the pressed control's frame is grown before the containment test: its focus ring and bezel repaint
+    /// just outside the Accessibility frame.
+    public static let controlPaddingPx: Double = 8
 
     /// The part of this event's change that is a candidate, or `nil`: the event is from another session, says
     /// nowhere, lies only inside the pressed control, or touches a region that was already changing.
@@ -419,11 +427,18 @@ public enum DesktopEarlySettle {
         guard event.mark.session == inputSession, !event.dirtyRects.isEmpty else { return nil }
         let clean = event.dirtyRects.filter { rect in
             guard rect.width > 0, rect.height > 0 else { return false }
-            if let controlRect, contains(controlRect, rect) { return false }
+            if let controlRect, contains(padded(controlRect), rect) { return false }
             return !noisyRects.contains { DesktopDirtyRects.overlaps($0, rect) }
         }
         guard let first = clean.first else { return nil }
         return clean.dropFirst().reduce(first) { union($0, $1) }
+    }
+
+    private static func padded(_ rect: DesktopRect) -> DesktopRect {
+        DesktopRect(
+            x: rect.x - controlPaddingPx, y: rect.y - controlPaddingPx,
+            width: rect.width + 2 * controlPaddingPx, height: rect.height + 2 * controlPaddingPx
+        )
     }
 
     private static func contains(_ outer: DesktopRect, _ inner: DesktopRect) -> Bool {
