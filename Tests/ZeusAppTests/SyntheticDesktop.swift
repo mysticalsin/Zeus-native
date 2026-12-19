@@ -89,6 +89,8 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var syntheticInputNotes = 0
     private(set) var accessibilityCancelCount = 0
     private(set) var accessibilityInvalidateCount = 0
+    /// Runs on every action-path sleep, so a test can have the app change mid-dwell.
+    var onSleep: (() async -> Void)?
 
     // MARK: Menu bar, notifications, Apple Events
     var menuBar: [MenuItem] = [
@@ -157,6 +159,7 @@ final class SyntheticDesktop: DesktopHost {
         accessibilityWalkCount = 0
         syntheticInputNotes = 0
         accessibilityCancelCount = 0
+        accessibilityInvalidateCount = 0
         needsWorldReset = true
     }
 
@@ -282,6 +285,7 @@ final class SyntheticDesktop: DesktopHost {
         guard !Task.isCancelled else { return }
         sleepRequestsMs.append(milliseconds)
         advanceClock(byMs: milliseconds)
+        await onSleep?()
         await Task.yield()
     }
 

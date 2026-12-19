@@ -108,6 +108,8 @@ struct LiveHostTapTests {
     @Test func theCursorReachesTheTargetOfEveryCommittedStepAtWatch() async {
         let (tap, desk, sink) = rig(speed: .watch)
         for control in desk.controls {
+            // A press resolves against the world model: read it first (each press invalidates it).
+            _ = await tap.accessibilitySnapshot()
             _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: control))
             let center = CGPoint(x: control.x + control.width / 2, y: 900 - (control.y + control.height / 2))
             #expect(sink.position == center, "the cursor ended on \(control.id)")
@@ -119,15 +121,34 @@ struct LiveHostTapTests {
 
     @Test func watchWaitsForTheGlideAndTheDwellBeforeAnAXPress() async {
         let (tap, desk, sink) = rig(speed: .watch)
+        _ = await tap.accessibilitySnapshot()
         _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
         let glideMs = sink.plans[0].glide.durationMs
         #expect(desk.sleepRequestsMs == [glideMs + 150])
         #expect(glideMs >= 450 && glideMs <= 900)
     }
 
+    @Test func aValueChangeDuringTheWatchDwellStillLetsThePressLandThroughAReWalk() async {
+        let (tap, desk, _) = rig(speed: .watch)
+        let control = desk.controls[0]
+        _ = await tap.accessibilitySnapshot()
+        await desk.runLoopTurn()
+        let walksBefore = desk.accessibilityWalkCount
+        // The app says something changed while the cursor is still dwelling on the control.
+        desk.onSleep = {
+            desk.emit(.valueChanged("note-body"))
+            await desk.runLoopTurn()
+        }
+        let pressed = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: control))
+        #expect(pressed, "the press lands: the map is read again, the same control is still there")
+        #expect(desk.pressedControlIDs == [control.id])
+        #expect(desk.accessibilityWalkCount > walksBefore, "it landed through a re-walk, not the stale map")
+    }
+
     @Test func defaultAndFastestNeverSleepBeforeAnAction() async {
         for speed in [LiveCursorSpeed.standard, .fastest] {
             let (tap, desk, _) = rig(speed: speed)
+            _ = await tap.accessibilitySnapshot()
             _ = await tap.accessibilityPress(DesktopControlTarget(windowID: desk.windowID, control: desk.controls[0]))
             #expect(desk.sleepRequestsMs.isEmpty, "\(speed)")
         }

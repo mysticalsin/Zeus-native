@@ -4400,6 +4400,10 @@
             {
               "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
               "function": "aKilledTapThrowsCancelledInsteadOfDroppingTheEventSilently"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "aValueChangeDuringTheWatchDwellStillLetsThePressLandThroughAReWalk"
             }
           ]
         },

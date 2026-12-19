@@ -514,7 +514,8 @@ final class GeminiLiveController {
     func closeMicrophone() {
         speechInput?.cancel()
         speechInput = nil
-        // Nothing half-heard stays on the server: it is told the audio input ended.
+        // The server is told the audio stream ended (audioStreamEnd), so its voice detection closes the turn it was hearing.
+        // Gemini has no buffer-clear event; this ends the stream, it does not discard what was heard.
         liveSession.endAudioStream()
     }
 
