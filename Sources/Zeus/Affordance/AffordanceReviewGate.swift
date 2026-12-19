@@ -11,7 +11,7 @@ protocol AffordanceReviewPresenting: AnyObject {
 /// text of what it covers and pressed Allow: the plan's review lines (every typed text, URL, name and
 /// parameter), or a script's plain-words summary followed by its complete source. Anything the card could not
 /// show in full, a script that does something it does not name, and a script aimed at a computed app name get no
-/// card and no token. The two `issue(for:)` methods are `package` access; a source scan in the app tests keeps
+/// card and no token. The two `mintAfterUserAllowed(for:)` methods are `package` access; a whole-word source scan in the app tests keeps
 /// this file the only caller.
 @MainActor
 final class AffordanceReviewGate {
@@ -38,7 +38,7 @@ final class AffordanceReviewGate {
         guard await presenter.present(title: "Allow this?", fullText: plan.reviewLines.joined(separator: "\n"), cannotUndo: cannotUndo) else {
             return nil
         }
-        return approvals.issue(for: plan)
+        return approvals.mintAfterUserAllowed(for: plan)
     }
 
     /// nil when the script is blocked, has a computed target, or the user declined.
@@ -46,7 +46,7 @@ final class AffordanceReviewGate {
         guard request.blockedCapabilities.isEmpty, !request.hasNonLiteralTarget else { return nil }
         let text = request.plainWordsSummary + "\n\n" + request.source
         guard await presenter.present(title: "Run this script?", fullText: text, cannotUndo: request.cannotUndo) else { return nil }
-        return try? scripts.issue(for: request)
+        return try? scripts.mintAfterUserAllowed(for: request)
     }
 }
 

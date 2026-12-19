@@ -11,6 +11,11 @@ import Glibc
 ///
 /// `ownProcessGroup` starts the helper as the leader of a new process group and, on a timeout or failure,
 /// signals the whole group, so helpers the child started (an `osascript` that ran `do shell script`) die with it.
+/// A descendant that leaves the group on purpose (`setsid`, or `set -m` in a shell) escapes the group kill; that
+/// is accepted because such a script needs the shell capability, which the review card names.
+///
+/// On Darwin the child starts with every descriptor closed except stdin, stdout and stderr
+/// (`POSIX_SPAWN_CLOEXEC_DEFAULT`), so a helper never inherits a descriptor the app left inheritable.
 public enum BoundedSubprocess {
     private static let launchLock = NSLock()
     public struct Result: Sendable {
@@ -216,10 +221,15 @@ public enum BoundedSubprocess {
             posix_spawn_file_actions_adddup2(&actions, stderr, 2)
             posix_spawnattr_init(&attributes)
             defer { posix_spawnattr_destroy(&attributes) }
+            var flags: Int32 = 0
             if ownProcessGroup {
-                posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+                flags |= Int32(POSIX_SPAWN_SETPGROUP)
                 posix_spawnattr_setpgroup(&attributes, 0)
             }
+            #if canImport(Darwin)
+            flags |= Int32(POSIX_SPAWN_CLOEXEC_DEFAULT)
+            #endif
+            posix_spawnattr_setflags(&attributes, Int16(flags))
             let argv: [UnsafeMutablePointer<CChar>?] = ([executable] + arguments).map { strdup($0) } + [nil]
             defer { for pointer in argv { free(pointer) } }
             let variables = environment.map { $0.map { "\($0.key)=\($0.value)" } } ?? ProcessInfo.processInfo.environment.map { "\($0.key)=\($0.value)" }

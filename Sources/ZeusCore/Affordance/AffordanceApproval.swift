@@ -130,9 +130,7 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
         self.key = key
     }
 
-    package func mintAfterUserAllowed(for plan: AffordancePlan) -> AffordanceApprovalToken { issue(for: plan) }
-
-    package func issue(for plan: AffordancePlan) -> AffordanceApprovalToken {
+    package func mintAfterUserAllowed(for plan: AffordancePlan) -> AffordanceApprovalToken {
         let nonce = UUID().uuidString
         let expiresAt = now().addingTimeInterval(timeToLive)
         let digest = plan.digest
@@ -169,17 +167,25 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 }
 #endif
 
-/// The rule that keeps token minting in one place: any source that reaches `issue` outside the gate and the two
-/// authorities is a bypass of the review card.
+/// The rules that keep token minting in one place. The minting method has one unmistakable name, so a whole-word
+/// scan of every source file finds a bypass in any spelling: an extension of the gate in another file, a protocol
+/// existential, a typealias, a method reference, a backticked name, an implicit `self` call. Only the gate file and
+/// the two declaration files may contain it.
 package enum ApprovalMintPolicy {
-    /// True when the text reaches `issue` in any spelling: a call, a method reference (`let f = authority.issue`),
-    /// or a call split across lines. Comment lines are ignored.
+    /// True when the text contains the minting method's name as a whole word.
     package static func mintsTokens(in text: String) -> Bool {
-        let code = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        return code.range(of: #"\.\s*issue\b"#, options: .regularExpression) != nil
+        text.range(of: #"\bmintAfterUserAllowed\b"#, options: .regularExpression) != nil
     }
 
-    package static func buildsAGateOrPresenter(in text: String) -> Bool { false }
+    /// True when the text builds a review gate, aliases the gate type, or conforms to the presenter protocol. A
+    /// gate built with a presenter that always says yes would mint tokens without the name appearing at all
+    /// (`AffordanceReviewGate(approvals: gate.approvals, scripts: gate.scripts, presenter: AlwaysYes())`).
+    package static func buildsAGateOrPresenter(in text: String) -> Bool {
+        let patterns = [
+            #"\bAffordanceReviewGate\s*\("#,
+            #"\btypealias\s+\w+\s*=\s*AffordanceReviewGate\b"#,
+            #"\bAffordanceReviewPresenting\b"#,
+        ]
+        return patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
 }

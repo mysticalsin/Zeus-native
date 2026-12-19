@@ -11287,7 +11287,7 @@
     },
     {
       "id": "REG-1601",
-      "failure": "A timed-out osascript child left the processes it started running, and ran with Zeus own environment.",
+      "failure": "A timed-out osascript child left the processes it started running (except one that deliberately leaves its group with setsid, which needs the shell capability the card names), ran with Zeus own environment, and inherited Zeus descriptors.",
       "features": [
         "F09"
       ],

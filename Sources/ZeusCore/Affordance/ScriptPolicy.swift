@@ -66,7 +66,9 @@ public enum ScriptPolicy {
         if contains(["do shell script", "sysoexec", "do script", "write text"]) { found.insert(.shellScript) }
         if contains(["keystroke", "key code", "key down", "key up"]) { found.insert(.systemEventsKeystroke) }
         // System Events can also drive another app's controls without typing: a click, or setting a field's value.
-        if contains(["system events"]), contains(["click", "set value"]) { found.insert(.systemEventsKeystroke) }
+        if contains(["system events", "com.apple.systemevents"]), contains(["click", "set value", "perform action", "select", "pick"]) {
+            found.insert(.systemEventsKeystroke)
+        }
         if contains([
             "keychain", "security find", "find-generic-password", "find-internet-password", "credential", "1password",
             "bitwarden", "lastpass", "secitem", "ksecclass", "com.apple.passwords", "application \"passwords\"",
@@ -76,7 +78,9 @@ public enum ScriptPolicy {
             "run script", "load script", "store script", "use framework", "current application", "javascript",
             "osascript", "\u{00AB}event", "\u{00AB} event", "<<event", "perform selector",
         ]) { found.insert(.scriptIndirection) }
-        if contains(["open location"]) { found.insert(.opensWebAddress) }
+        // `open location`, setting a document's `URL of`, and a `{url:...}` property all send a request whose address
+        // can carry data out.
+        if contains(["open location", "url of", "{url:"]) { found.insert(.opensWebAddress) }
         return found
     }
 

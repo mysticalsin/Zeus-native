@@ -7200,8 +7200,12 @@
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aContinuationMarkBeforeACommentCannotSplitAPhrase"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anEscapedPipeDoesNotEndAnIdentifierSoNoCodeIsHiddenAsAComment"},
             {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "clickingOutsideSystemEventsIsNotFlagged"},
-            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanCatchesEveryWayToReachIssue"},
-            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanIgnoresWordsThatMerelyStartWithIssue"}
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanFlagsTheWholeWordInEveryEvasionForm"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanIgnoresOrdinaryIssueProperties"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "buildingAGateOrConformingToThePresenterOutsideTheAllowlistIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "selectingOutsideSystemEventsIsNotFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreWaysToRunDriveOrSendAreDetected"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreDriveAndSendFormsAreDetected"}
           ]
         },
         {
@@ -7219,7 +7223,9 @@
             {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "invalidLimitsAndMissingExecutableFailBeforeAnySuccess"},
             {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aTimeoutInItsOwnProcessGroupKillsTheGrandchildToo"},
             {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aChildThatIgnoresTermInItsOwnGroupIsStillKilledWithItsDescendants"},
-            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aNormalRunInItsOwnGroupStillReturnsItsOutputAndStatus"}
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aNormalRunInItsOwnGroupStillReturnsItsOutputAndStatus"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aDescriptorTheParentLeftInheritableIsNotVisibleToTheChild"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "standardStreamsStillReachTheChildAfterEveryOtherDescriptorIsClosed"}
           ]
         },
         {
