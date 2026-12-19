@@ -23,12 +23,18 @@ struct BrainRequestEgressTests {
 
     @Test func everyTextFieldLosesItsSecretsAndTheCountAddsUp() {
         let (clean, hidden) = request().egressScrubbed()
-        let all = [clean.transcript, clean.axSummary ?? "", clean.systemPrompt, clean.activeTab?.selection ?? "",
-                   clean.activeTab?.text ?? "", clean.activeTab?.controls?.joined() ?? "",
-                   clean.activeTab?.elements?.map(\.text).joined() ?? "", clean.history.map(\.user).joined()]
+        var all: [String] = [clean.transcript, clean.systemPrompt]
+        all.append(clean.axSummary ?? "")
+        all.append(clean.activeTab?.selection ?? "")
+        all.append(clean.activeTab?.text ?? "")
+        all.append(clean.activeTab?.controls?.joined() ?? "")
+        all.append(clean.activeTab?.elements?.map(\.text).joined() ?? "")
+        all.append(clean.history.map(\.user).joined())
+        let secrets: [String] = [key, "4111", "482913", "hunter2", "90817265", "4821"]
         for text in all {
-            #expect(!text.contains(key) && !text.contains("4111") && !text.contains("482913") && !text.contains("hunter2")
-                    && !text.contains("90817265") && !text.contains("4821"))
+            for secret in secrets {
+                #expect(!text.contains(secret), "a secret survived the scrub")
+            }
         }
         #expect(hidden == 8)
         #expect(clean.activeTab?.extract == "plain text")
