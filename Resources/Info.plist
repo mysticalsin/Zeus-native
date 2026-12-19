@@ -47,7 +47,7 @@
 	<key>NSFocusStatusUsageDescription</key>
 	<string>ZEUS checks whether a Focus is on so it can hold its morning brief and nudges until you are free.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>ZEUS shows today's reminders in the notch.</string>
+	<string>ZEUS shows today's reminders in the notch and, when you ask, creates reminders with alarms.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

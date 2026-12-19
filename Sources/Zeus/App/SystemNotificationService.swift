@@ -231,7 +231,9 @@ private final class UserNotificationCenterClient: NSObject, SystemNotificationCl
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner])
+        // The timer's notification is for a closed notch or a background app; while Zeus runs, the notch cue and its sound
+        // already announce the timer, so a banner and a second sound would double it.
+        completionHandler(notification.request.identifier == ReminderRunner.timerNotificationID ? [] : [.banner])
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
