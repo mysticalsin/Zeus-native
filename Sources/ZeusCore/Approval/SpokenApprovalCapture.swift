@@ -11,8 +11,12 @@ public enum SpokenApprovalCapture {
     }
 
     /// Whether that spoken answer may resolve the card on screen now.
-    public static func applies(capturedCardID: String?, displayedCardID: String?) -> Bool {
-        guard let capturedCardID, let displayedCardID else { return false }
-        return capturedCardID == displayedCardID
+    ///
+    /// `voice` is what Voice ID thought of the speaker. `nil` means Voice ID is not in play (off, or nothing
+    /// enrolled) and the rule is exactly the one above. Once it is in play only a match may resolve the card: a
+    /// mismatch or an unjudged clip (too short, no model, a failed model) leaves the card for a click.
+    public static func applies(capturedCardID: String?, displayedCardID: String?, voice: VoiceIDVerdict? = nil) -> Bool {
+        guard let capturedCardID, let displayedCardID, capturedCardID == displayedCardID else { return false }
+        return VoiceIDPolicy.approvalAdmits(voice)
     }
 }
