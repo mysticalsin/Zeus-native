@@ -182,3 +182,22 @@ public enum LiveStripPlacement {
         return CGRect(x: visibleFrame.midX - width / 2, y: visibleFrame.maxY - height - 8 - inset, width: width, height: height)
     }
 }
+
+/// Which path took the talk key at the press, so the release goes to the same path even if the microphone changed
+/// in between (a session that ended or opened while the key was down).
+public struct LiveTalkKeyLatch: Equatable, Sendable {
+    public private(set) var ownedByLive = false
+    public init() {}
+
+    /// True when Live takes this press (the microphone is open).
+    public mutating func press(microphoneOpen: Bool) -> Bool {
+        ownedByLive = microphoneOpen
+        return ownedByLive
+    }
+
+    /// True when the release belongs to Live. Clears the latch.
+    public mutating func release(microphoneOpen: Bool) -> Bool {
+        defer { ownedByLive = false }
+        return microphoneOpen
+    }
+}

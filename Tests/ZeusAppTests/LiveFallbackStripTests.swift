@@ -31,4 +31,15 @@ struct LiveFallbackStripTests {
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         #expect(strip.placeCount == hidden, "a hidden strip is left alone")
     }
+
+    /// The strip must clear the open panel's real content, not the whole screen-sized canvas the panel window spans.
+    @Test func theOpenPanelDepthIsTheRealPanelHeightNotTheWholeCanvas() {
+        guard NSScreen.main != nil else { return }
+        let notch = NotchController()
+        #expect(notch.openPanelDepth == 0, "closed: nothing to clear")
+        notch.model.presentation = .panel
+        let depth = notch.openPanelDepth
+        #expect(depth > 0, "an open panel has a depth")
+        #expect(depth < 400, "the panel window's whole canvas (470 pt) is not the panel: \(depth)")
+    }
 }

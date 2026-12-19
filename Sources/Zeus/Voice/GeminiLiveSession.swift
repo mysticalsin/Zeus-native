@@ -30,6 +30,21 @@ final class GeminiLiveSession: @unchecked Sendable {
     private var closed = true
     private var generation: UInt64 = 0
 
+    /// Whether a screen image may leave on this connection, asked at the moment of each send so a change of the setting
+    /// mid-session counts at once. Zeus Live with "Live stream" off answers false.
+    var screenAllowed: @Sendable () -> Bool {
+        get { lock.withLock { screenAllowedStorage } }
+        set { lock.withLock { screenAllowedStorage = newValue } }
+    }
+    private var screenAllowedStorage: @Sendable () -> Bool = { true }
+
+    /// Sees every payload at the one send function, after the screen gate and before the socket. Nil in production.
+    var wireObserver: (@Sendable (String) -> Void)? {
+        get { lock.withLock { wireObserverStorage } }
+        set { lock.withLock { wireObserverStorage = newValue } }
+    }
+    private var wireObserverStorage: (@Sendable (String) -> Void)?
+
     deinit {
         disconnect()
     }
@@ -129,6 +144,7 @@ final class GeminiLiveSession: @unchecked Sendable {
 
     /// The one place a message leaves for the network, so the one place the privacy badge's byte counter is fed.
     private func sendText(_ text: String, kind: LiveTransportMeter.Kind) {
+        wireObserver?(text)
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
             return (socket, generation)

@@ -687,4 +687,18 @@ struct LiveSessionControllerTests {
         #expect(typed.controller.isActive)
         #expect(typed.controller.microphoneOpen == false, "a text session has no microphone, so it must not swallow the talk key")
     }
+
+    // MARK: Re-review 2: a dead transport ends the session after a bounded wait
+
+    @Test func aTransportThatStaysDeadEndsTheSessionAfterABoundedWait() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.transport.onClosed?()
+        #expect(rig.controller.strip.phase == .error)
+        rig.clock.advance(byMs: 60_000)
+        #expect(rig.controller.isActive, "still waiting for Retry a minute in")
+        rig.clock.advance(byMs: 120_000)
+        #expect(rig.controller.isActive == false, "an error on a dead connection must not hold the strip and the keys forever")
+    }
 }
