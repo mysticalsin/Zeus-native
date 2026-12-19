@@ -33,12 +33,22 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "timed-reminders": (
+        core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
+        tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),
+    ),
     "desktop-copilot": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift", "Mac/DriveTypingFlow.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopInputSeamCoreTests"),
+    ),
+    "world-model": (
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
+             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
@@ -424,6 +434,14 @@ GROUPS = {
     "weather-agenda-bar": (
         core("TopBar/Weather.swift", "TopBar/WeatherAgendaBarLayout.swift"),
         tests("WeatherAgendaBarLayoutTests"),
+    ),
+    # Voice ID: the voiceprint, the threshold and verdict, the speech-seconds gate and the enrolment plan, plus how a
+    # verdict reaches a spoken approval. Foundation only. Synthetic vectors and generated tones: no model, no microphone.
+    "voice-id": (
+        core("VoiceID/VoicePrint.swift", "VoiceID/VoiceIDPolicy.swift", "VoiceID/SpeechSeconds.swift",
+             "VoiceID/VoiceEnrollmentPlan.swift", "VoiceID/VoiceIDTrim.swift", "Approval/SpokenApprovalCapture.swift",
+             "Approval/SpokenApprovalCaptureBox.swift"),
+        tests("VoiceIDTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
     ),
     # Foundation only. The approval gate for Touch ID, Optic ID, or Apple Watch. No LocalAuthentication sheet,
     # no camera, no password, and no stored biometric.

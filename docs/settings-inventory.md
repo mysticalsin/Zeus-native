@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 393 of 393 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 393 in scope). 382 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 394 of 394 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 394 in scope). 383 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 342.
+**Before this round:** has 19, partial 27, missing 343.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -283,6 +283,7 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 |---|---|---|---|---|---|---|---|---|
 | Fast path | Fast path (instant commands) | toggle | - | Simple commands run the moment you finish speaking; off sends everything to the AI. | missing | live | `fastPath.enabled` | Zeus addition. Jev is on the Engine page. |
 | Hey Zeus | Listen for "Hey Zeus" | toggle | - | Say it, then your request. Off until you turn it on. | missing | custom | `voice.heyZeus` | Zeus addition. Hand-built card on Voice. Stored under wake.enabled (default off). |
+| Voice ID | Only answer to my voice | toggle | - | Hey Zeus and spoken approvals answer to your enrolled voice. It is a filter, not a lock. Off until you turn it on and enroll. | missing | custom | `voiceid.enabled` | Zeus addition (OpenUltron port U1). Hand-built card on Voice. The voiceprint stays on this Mac. An import never turns it on. |
 | Talk to Zeus | Talk shortcut | recorder | - | Hold Control + Option, or Control + Option + Space, to talk, let go to send. Point at something while you hold and Zeus sees what you mean. | missing | custom | `voice.talkKey` | Zeus addition. Recorder on Shortcuts. Earlier auto-written defaults move to Control + Option once; a key you record is kept. |
 | Talk to Zeus | Second talk key | recorder | - | Hold Right Option alone to talk, let go to send. Double-tap to keep listening. Turn it off or record another key. | missing | custom | `voice.secondTalkKey` | Zeus addition. Recorder on Shortcuts. Stored under talk.secondShortcut only when you record or turn it off. The default gives way to a key you chose for pointing, dictation or Polyglot, and to Chat on Option-Space. |
 | Talk to Zeus | Microphone | menu | - | What Zeus listens on when you talk. Automatic uses the system input, so a connected headset wins. This Mac’s microphone keeps a Bluetooth headset from switching mode. Dictation has its own. | missing | custom | `talk.microphone` | Zeus addition. Pop-up on Voice, next to the talk key. A specific input is stored as device:<uid> on this Mac and is not exported or imported. |

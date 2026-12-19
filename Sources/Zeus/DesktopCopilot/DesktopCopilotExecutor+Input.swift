@@ -52,7 +52,7 @@ extension DesktopCopilotExecutor {
                     DesktopAXScanner.shared.clear()
                     return .cancelled
                 }
-                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer()) {
+                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: self.host.pointerLocation()) {
                     DesktopAXScanner.shared.clear()
                     return .tookControl(.pointerMoved)
                 }
@@ -92,6 +92,8 @@ extension DesktopCopilotExecutor {
         }
         counters.hidPosts += posted.hidPosts
         counters.pointerMoves += posted.pointerMoves
+        // The app changed and may have said nothing: the world model must not serve the map from before it.
+        if posted.hidPosts > 0 { host.noteSyntheticInput() }
     }
 
     static func executorError(for refusal: DesktopInputRefusal) -> DesktopExecutorError {
@@ -112,6 +114,7 @@ extension DesktopCopilotExecutor {
         }
         counters.hidPosts += posted.hidPosts
         counters.pointerMoves += posted.pointerMoves
+        if posted.hidPosts > 0 { host.noteSyntheticInput() }
     }
 
     // MARK: - Stop and takeover
