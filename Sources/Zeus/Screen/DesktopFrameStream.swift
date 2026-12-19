@@ -44,7 +44,10 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// A restart on the same display soon after a stop (a review card closing) continues the history: the time the
     /// stream really watched (`observedCarryMs` of the earlier sessions plus the running one) and where the
     /// screen was changing just before the stop. The time it was stopped is blind, never counted.
+    /// When the running session's first frame arrived: the watched segment opens there, not when the stream was
+    /// asked to start (start-up is blind too).
     private var sessionStartMs: Double?
+    private var sessionIsRunning = false
     private var observedCarryMs: Double = 0
     private var carriedNoise: [DesktopRect] = []
     private var carriedDisplayKey = ""
@@ -79,10 +82,9 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// plus the running one, never the time it was stopped. `nil` with no running session.
     func observedMs(atMs: Double) -> DesktopStreamObserved? {
         lock.withLock {
-            sessionStartMs.map {
-                let total = observedCarryMs + max(0, atMs - $0)
-                return DesktopStreamObserved(totalMs: total, sessionMs: total)
-            }
+            guard sessionIsRunning else { return nil }
+            let session = sessionStartMs.map { max(0, atMs - $0) } ?? 0
+            return DesktopStreamObserved(totalMs: observedCarryMs + session, sessionMs: session)
         }
     }
 
@@ -92,7 +94,8 @@ final class DesktopFrameStore: @unchecked Sendable {
     /// covers it.
     func carriedNoiseRects(beforeMs: Double) -> [DesktopRect] {
         lock.withLock {
-            guard let sessionStartMs, beforeMs < sessionStartMs + DesktopEarlySettle.noisyWindowMs else { return [] }
+            // Before the session's first frame nothing of its own covers the window.
+            if let sessionStartMs, beforeMs >= sessionStartMs + DesktopEarlySettle.noisyWindowMs { return [] }
             return carriedNoise
         }
     }
@@ -143,6 +146,7 @@ final class DesktopFrameStore: @unchecked Sendable {
                     observedCarryMs += max(0, nowMs - started)
                     sessionStartMs = nil
                 }
+                sessionIsRunning = false
                 let changes = history.filter { $0.mark.sequence > 1 }
                 if let last = changes.last?.atMs {
                     let tail = changes.filter { $0.atMs >= last - DesktopEarlySettle.noisyWindowMs }.flatMap(\.dirtyRects)
@@ -157,7 +161,8 @@ final class DesktopFrameStore: @unchecked Sendable {
                     carriedNoise = []
                 }
                 carriedDisplayKey = displayKey
-                sessionStartMs = nowMs
+                sessionStartMs = nil
+                sessionIsRunning = true
                 endedAtMs = nil
             }
             history = []
@@ -183,6 +188,7 @@ final class DesktopFrameStore: @unchecked Sendable {
         let published: (DesktopFrameEvent, [Waiter], [Task<Void, Never>])? = lock.withLock {
             guard producedBy == session else { return nil }
             sequence += 1
+            if sequence == 1 { sessionStartMs = nowMs }
             let rects = sequence == 1 ? whole : dirtyRects
             latestBuffer = buffer
             materialized = nil

@@ -90,6 +90,10 @@ final class SyntheticDesktop: DesktopHost {
     /// Off (default): every repaint changes the whole image. On: a repaint changes only its painted region, so
     /// a change outside a click patch leaves the patch's pixels as they were.
     var regionPainting = false
+    /// The first frame read after a stream (re)starts takes this long: ScreenCaptureKit's first frame is slow. A
+    /// clicked step reviews first, which restarts the stream, so its recheck read is where this lands.
+    var postRestartFirstReadMs = 0
+    private var firstReadPending = false
     /// Frame size in pixels. Set before the first read.
     var frameWidth = 640
     var frameHeight = 360
@@ -384,6 +388,7 @@ final class SyntheticDesktop: DesktopHost {
         if !(lastStopMs.map { clockMs - $0 <= 60_000 } ?? false) { observedCarryMs = 0 }
         sessionStartMs = clockMs
         lastStopMs = nil
+        firstReadPending = true
         streamRunning = true
     }
 
@@ -402,6 +407,11 @@ final class SyntheticDesktop: DesktopHost {
         applyDueRepaints()
         guard streamRunning, !streamUnavailable, !streamStalled, frameSequence > 0 else { return nil }
         latestFrameReads += 1
+        if firstReadPending {
+            firstReadPending = false
+            advanceClock(byMs: postRestartFirstReadMs)
+            applyDueRepaints()
+        }
         let image: CGImage
         if let cached = imageCache[frameIndex] {
             image = cached

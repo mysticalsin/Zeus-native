@@ -11634,6 +11634,54 @@
       }
     },
     {
+      "id": "REG-1644",
+      "failure": "The watched segment opened at beginSession, before ScreenCaptureKit returned and before any frame, so every restart counted start-up as watched and a few restarts passed the 500 ms floor on a handful of frames. It opens at the session's first frame.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "repeatedRestartsWithSlowStartUpDoNotPassTheFloorOnFewFrames"
+      }
+    },
+    {
+      "id": "REG-1645",
+      "failure": "Carried watched time alone satisfied the gate, though noise that started during the blind gap is in neither the carried rectangles nor the new session's history. The running session must have watched at least 150 ms itself.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "carriedTimeAloneDoesNotCoverNoiseThatStartedDuringTheBlindGap"
+      }
+    },
+    {
+      "id": "REG-1646",
+      "failure": "The per-rectangle confirm was guarded only in the policy function: an executor that compared over the union of the rectangles still passed. The app-level guard repaints something unreported between two reported rectangles.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "twoReportedRectanglesAreConfirmedEachOnItsOwnNotOverTheirUnion"
+      }
+    },
+    {
+      "id": "REG-1647",
+      "failure": "The scaled control padding was guarded only in the policy function: an executor passing the unscaled 8 px still passed. The app-level guard uses a 1.5x frame with a focus ring 10 pixels outside the button.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFocusRingOnAScaledFrameIsStillTheControl"
+      }
+    },
+    {
       "id": "REG-1560",
       "failure": "A broken or missing speaker model, or too little speech, would have made Voice ID block the wake word, so Hey Zeus went deaf instead of failing open.",
       "features": [

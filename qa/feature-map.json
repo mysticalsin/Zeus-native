@@ -6875,6 +6875,7 @@
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aStreamThatWatchedTheScreenTooBrieflyHasNoHistoryToJudgeNoiseBy"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "eachCleanRectangleIsACandidateOnItsOwn"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "theControlPaddingScalesWithTheFrame"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "carriedTimeAloneDoesNotCoverNoiseThatStartedDuringTheBlindGap"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aFlashThatRevertsIsNotAChange"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "aPersistentChangeIsAChange"},
             {"file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift", "function": "noChangeEventsIsNoChangeWhateverThePixelsSay"},
@@ -6947,6 +6948,8 @@
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartKeepsTheNoiseItHadSeenSoAVideoStillReadsAsNoise"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartAfterAShortStreamDoesNotExitEarly"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aReviewRestartAfterALongStreamOnAQuietScreenStillExitsEarly"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "twoReportedRectanglesAreConfirmedEachOnItsOwnNotOverTheirUnion"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aFocusRingOnAScaledFrameIsStillTheControl"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aTwoPhaseTransitionWithAGapIsNotCutOffBetweenItsPhases"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift", "function": "aSteppedSpinnerOutsideTheControlDoesNotEndTheWaitWhileMoreStepsFollow"}
           ]
@@ -6958,6 +6961,8 @@
           "cases": [
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheWatchedTime"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aShortStreamBeforeALongReviewHasWatchedOnlyItsOwnTime"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "repeatedRestartsWithSlowStartUpDoNotPassTheFloorOnFewFrames"},
+            {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "theRunningSessionsOwnWatchedTimeIsReportedApartFromTheCarriedTime"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aChangedScaleOrDisplayOnTheSameBoundsIsNotTheSameStream"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "carriedRectanglesAreReplacedNotAccumulatedAndExpireWithTheNoiseWindow"},
             {"file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift", "function": "aRestartOnAnotherDisplayOrMuchLaterStartsTheHistoryOver"},
@@ -7004,7 +7009,7 @@
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_oneCapturePerStep"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_verifiedWithin120ms"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch"},
-            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_rawClickWithAHoverFade_isVerifiedWithin120ms"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_noJPEGDecodeOnTheActionPath"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_noFixedSleeps"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_doneIsBackedByAPredicate"},

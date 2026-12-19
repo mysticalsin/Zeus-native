@@ -411,10 +411,11 @@ public enum DesktopEarlySettle {
     public static let minSessionObservedMs: Double = 150
 
     /// Whether the stream has watched the screen long enough to know where it was already changing. The time it
-    /// was stopped (a review card open) is not watched time. Stub: the session minimum lands in the next commit.
+    /// was stopped (a review card open) is not watched time, and the running session must have watched a little
+    /// itself.
     public static func historyCoversNoise(_ observed: DesktopStreamObserved?) -> Bool {
         guard let observed else { return false }
-        return observed.totalMs >= minSessionAgeMs
+        return observed.totalMs >= minSessionAgeMs && observed.sessionMs >= minSessionObservedMs
     }
 
     /// How far the pressed control's frame is grown before the containment test, in display points: its focus ring

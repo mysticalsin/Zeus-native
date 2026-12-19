@@ -500,6 +500,8 @@ struct DesktopFrameStreamAppTests {
     private func configureOutsideTheClickPatch(_ desk: SyntheticDesktop) {
         desk.frameWidth = 1280; desk.frameHeight = 720; desk.regionPainting = true
         desk.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
+        // The click's review restarts the stream; its first frame read is slow, so the new session has watched a while.
+        desk.postRestartFirstReadMs = 200
     }
 
     @Test func aStableChangeOutsideThePressedControlEndsTheSettleEarly() async throws {
@@ -640,7 +642,6 @@ struct DesktopFrameStreamAppTests {
         try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
             await observeInARoutedRun(executor, desk)
             desk.restartStream(blindMs: 2_000)
-            desk.advanceClock(byMs: 300)
             var clickAt = 0.0
             desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
             _ = try await executor.execute(steps: [emptyAreaClick])
@@ -654,6 +655,7 @@ struct DesktopFrameStreamAppTests {
         // rectangles; those two went back. Over their union the frame differs, over each of them it does not.
         try await withDesk(configure: {
             $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
+            $0.postRestartFirstReadMs = 200
             $0.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
             $0.reactionExtraDirtyRects = [DesktopRect(x: 1_200, y: 600, width: 40, height: 20)]
             $0.reactionPaintedRect = DesktopRect(x: 1_100, y: 600, width: 40, height: 20)
@@ -672,6 +674,7 @@ struct DesktopFrameStreamAppTests {
         // pixels outside the Save button's frame.
         try await withDesk(configure: {
             $0.frameWidth = 2_160; $0.frameHeight = 1_350; $0.regionPainting = true
+            $0.postRestartFirstReadMs = 200
             // Save is 80 x 30 points at (120, 120): 120 x 45 pixels at (180, 180).
             $0.reactionDirtyRect = DesktopRect(x: 170, y: 170, width: 140, height: 65)
         }) { desk, executor in

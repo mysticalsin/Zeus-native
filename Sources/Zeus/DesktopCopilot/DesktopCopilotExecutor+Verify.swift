@@ -31,8 +31,8 @@ extension DesktopCopilotExecutor {
         var cursor = mark
         var events: [DesktopFrameEvent] = []
         // A change outside the pressed control, in a region that was quiet before the input, waits for one more
-        // frame `confirmDelayMs` after the LAST such change; if that frame still differs from the baseline over the
-        // union of the changed regions, the action is done. Every new candidate re-arms the wait.
+        // frame `confirmDelayMs` after the LAST such change; if that frame still differs from the baseline in any of
+        // the changed regions (each compared on its own), the action is done. Every new candidate re-arms the wait.
         var pendingConfirm: (atMs: Double, regions: [DesktopRect])?
         func absorb(_ event: DesktopFrameEvent) {
             cursor = event.mark
