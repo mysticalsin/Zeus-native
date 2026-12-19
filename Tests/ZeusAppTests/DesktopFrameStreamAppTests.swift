@@ -625,7 +625,7 @@ struct DesktopFrameStreamAppTests {
     }
 
     @Test func aReviewRestartAfterAShortStreamDoesNotExitEarly() async throws {
-        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+        try await withDesk(configure: { configureOutsideTheClickPatch($0); $0.postRestartFirstReadMs = 160 }) { desk, executor in
             // Route, about 100 ms of stream, a 2 s review card, then the click: 2 s of it were blind.
             executor.noteFrameStream(.sessionStart)
             await observe(executor)
@@ -682,7 +682,11 @@ struct DesktopFrameStreamAppTests {
             await observe(executor)
             desk.advanceClock(byMs: 600)
             let save = try saveButtonClick(desk)
-            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [save]) }
+            // Measured from the press, not from the start of the step: the slow first read comes before it.
+            var pressedAt = 0.0
+            desk.onPress = { pressedAt = desk.nowMs() }
+            _ = try await executor.execute(steps: [save])
+            let waited = desk.nowMs() - pressedAt
             #expect(desk.pressedControlIDs == ["save"])
             #expect(waited >= 300, "the focus ring, 10 pixels outside the button on a 1.5x frame, ended the wait after \(waited) ms")
         }

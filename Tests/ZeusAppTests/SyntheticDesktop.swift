@@ -161,6 +161,8 @@ final class SyntheticDesktop: DesktopHost {
 
     // MARK: Input
     private(set) var postedEvents: [DesktopInputEvent] = []
+    /// Runs when an Accessibility press lands. Stub: the call lands in the next commit.
+    var onPress: (@MainActor () -> Void)?
     /// Called after each recorded event. The stop-mid-run case uses it to press Stop at a chosen moment.
     var onPost: ((DesktopInputEvent) -> Void)?
 

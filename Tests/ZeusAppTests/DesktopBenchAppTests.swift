@@ -407,6 +407,13 @@ struct DesktopBenchAppTests {
         #expect(result.fixedSleepMs == 12, "the 12 ms between text chunks stays until L3; review and settle no longer sleep")
         #expect(result.reviews == 1)
         #expect(result.hidPosts == 1)
+        // Typed text is reviewed, and the review restarts the stream: the new session has not watched 150 ms at
+        // the input, so no early settle exit and the keyboard's full 160 ms quiet window runs (about 158 ms).
+        let verifyMs = try #require(result.verifyMs)
+        #expect(verifyMs <= Int(DesktopLatencyBudget.verifyKeyboard.p95Ms), "typed text verify took \(verifyMs) ms (simulated)")
+        withKnownIssue("a reviewed typing step gets no early settle exit: its restarted stream has watched under 150 ms") {
+            #expect(DesktopLatencyBudget.verifyKeyboard.isMet(by: Double(verifyMs)), "typed text verify took \(verifyMs) ms (simulated)")
+        }
     }
 
     @Test func baseline_modelThreeStep_bufferedReplyCostsFourModelCallsAndOneCapturePerStepPlusFirst() async throws {
@@ -700,6 +707,9 @@ struct DesktopBenchAppTests {
         let result = try await DesktopBench.run(.rawClick)
         let verifyMs = try #require(result.verifyMs)
         #expect(verifyMs <= 400, "raw click verify took \(verifyMs) ms (simulated)")
+        withKnownIssue("a reviewed click gets no early settle exit: its restarted stream has watched under 150 ms") {
+            #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "raw click verify took \(verifyMs) ms (simulated)")
+        }
     }
 
     @Test func target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow() async throws {
@@ -707,6 +717,9 @@ struct DesktopBenchAppTests {
         let verifyMs = try #require(result.verifyMs)
         #expect(result.hidPosts >= 1)
         #expect(verifyMs <= 400, "raw click with a hover fade verify took \(verifyMs) ms (simulated)")
+        withKnownIssue("a reviewed click gets no early settle exit: its restarted stream has watched under 150 ms") {
+            #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "raw click with a hover fade verify took \(verifyMs) ms (simulated)")
+        }
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {
