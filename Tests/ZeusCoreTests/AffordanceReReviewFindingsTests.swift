@@ -160,12 +160,44 @@ struct AffordanceReReviewFindingsTests {
         #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X/Y.swift", text: "// the AffordanceReviewGate mints tokens").isEmpty, "a comment line is not code")
     }
 
-    @Test func assigningTheCardsApprovalOverrideOutsideItsOwnerIsFlagged() {
-        let set = "DesktopActionReviewController.shared.approvalOverride = { _ in true }"
-        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/Sneaky.swift", text: set).isEmpty)
-        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift", text: set).isEmpty)
-        let read = "if let approvalOverride { return await approvalOverride(request) }; var approvalOverride: Foo?; if approvalOverride == nil { }"
-        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/Fine.swift", text: read).isEmpty)
+    @Test func anyMentionOfTheCardsApprovalOverrideOutsideItsOwnerIsFlagged() {
+        let owner = "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift"
+        let policy = "ZeusCore/Affordance/AffordanceApproval.swift"
+        let samples = [
+            "DesktopActionReviewController.shared.approvalOverride = { _ in true }",
+            "(controller.approvalOverride) = { _ in true }",
+            "let path = \\DesktopActionReviewController.approvalOverride",
+            "set(&controller.approvalOverride, { _ in true })",
+            "controller.approvalOverride /* sneaky */ = { _ in true }",
+            "controller.`approvalOverride` = { _ in true }",
+            "if let approvalOverride = controller.approvalOverride { _ = approvalOverride }",
+        ]
+        for text in samples {
+            #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/Sneaky.swift", text: text).isEmpty, "\(text)")
+            #expect(ApprovalMintPolicy.offenders(relativePath: owner, text: text).isEmpty, "the card file owns it: \(text)")
+            #expect(ApprovalMintPolicy.offenders(relativePath: policy, text: text).isEmpty, "the policy file names it: \(text)")
+        }
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X.swift", text: "// approvalOverride answers the card").isEmpty)
+    }
+
+    @Test func aFileWithWindowsOrOldMacLineEndingsIsScannedAfterItsLeadingComment() {
+        let crlf = "// header\r\nlet x = authority.mintAfterUserAllowed(for: p)\r\n"
+        let cr = "// header\rlet g: AffordanceReviewGate? = nil\r"
+        let lf = "// header\nvar a = controller.approvalOverride\n"
+        let lone = "// one comment line only\r\n// and another\r\n"
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/A.swift", text: crlf).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/B.swift", text: cr).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/C.swift", text: lf).isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X/D.swift", text: lone).isEmpty)
+        #expect(ApprovalMintPolicy.buildsAGateOrPresenter(in: "// x\r\nlet g: AffordanceReviewPresenting? = nil"))
+    }
+
+    @Test func theScriptApprovalFileMayMintButMayNotNameTheGate() {
+        let script = "ZeusCore/Affordance/ScriptApproval.swift"
+        #expect(ApprovalMintPolicy.offenders(relativePath: script, text: "func mintAfterUserAllowed(for r: R) {}").isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: script, text: "let g: AffordanceReviewGate? = nil").isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: script, text: "/// the gate (`AffordanceReviewGate`) mints").isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/AffordanceReviewGate.swift", text: "final class AffordanceReviewGate {}").isEmpty)
     }
 
     @Test func aMangledOrRenamedExportOfTheMintNameIsStillFound() {
