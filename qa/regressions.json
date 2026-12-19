@@ -11142,6 +11142,30 @@
       }
     },
     {
+      "id": "REG-1533",
+      "failure": "A held Accessibility element id could be pressed after its window had changed or been replaced by a later walk, and the per-turn walk was repeated even when nothing had changed.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelTests.swift",
+        "function": "anIdFromAnEarlierWalkIsRefusedBeforeAnyCheck"
+      }
+    },
+    {
+      "id": "REG-1534",
+      "failure": "Numbered navigation had no expiry or review rule: a numbered pick could outlive its 20 s refs or run without review.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift",
+        "function": "aPickReturnsAClickAtTheBadgeAndIsAlwaysReviewed"
+      }
+    },
+    {
       "id": "REG-1560",
       "failure": "A broken or missing speaker model, or too little speech, would have made Voice ID block the wake word, so Hey Zeus went deaf instead of failing open.",
       "features": [
