@@ -487,14 +487,55 @@ struct DesktopFrameStreamAppTests {
         }
     }
 
-    @Test func aSmallChangeAwayFromTheClickPatchWaitsForQuietToo() async throws {
+    // MARK: Early settle exit
+
+    private func configureOutsideTheClickPatch(_ desk: SyntheticDesktop) {
+        desk.frameWidth = 1280; desk.frameHeight = 720; desk.regionPainting = true
+        desk.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
+    }
+
+    @Test func aStableChangeOutsideThePressedControlEndsTheSettleEarly() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            await observe(executor)
+            var output: DesktopCopilotExecutor.ExecutionOutput?
+            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(output?.unverified == false)
+            #expect(waited < 150, "change at 10 ms and a second frame 50 ms later, not the 320 ms quiet window: \(waited) ms")
+            #expect(executor.counters.actionPathFrameReads <= 4, "the confirming frame is the one read verification needs anyway")
+        }
+    }
+
+    @Test func aChangeOnlyInsideThePressedControlKeepsTheFullQuietWindow() async throws {
         try await withDesk(configure: {
             $0.frameWidth = 1280; $0.frameHeight = 720; $0.regionPainting = true
-            $0.reactionDirtyRect = DesktopRect(x: 1_000, y: 600, width: 40, height: 20)
+            $0.reactionDirtyRect = DesktopRect(x: 100, y: 60, width: 40, height: 20)
         }) { desk, executor in
             await observe(executor)
             let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
-            #expect(waited >= 300, "it waits for quiet (\(waited) ms)")
+            #expect(waited >= 300, "a press flash is inside the control and may still go back: \(waited) ms")
+        }
+    }
+
+    @Test func aChangeInARegionThatWasAlreadyChangingKeepsTheFullQuietWindow() async throws {
+        try await withDesk(configure: { configureOutsideTheClickPatch($0) }) { desk, executor in
+            desk.markScreenNoisy()
+            await observe(executor)
+            let waited = try await elapsedMs(desk) { _ = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited >= 300, "the screen was already changing there, so a change says nothing yet: \(waited) ms")
+        }
+    }
+
+    @Test func aFlashOutsideTheControlThatGoesBackIsNotAnEarlyExit() async throws {
+        try await withDesk(configure: {
+            configureOutsideTheClickPatch($0)
+            $0.frameFillSequence = [40, 90, 40, 40]
+            $0.reactionDelaysMs = [10, 30]
+        }) { desk, executor in
+            await observe(executor)
+            var output: DesktopCopilotExecutor.ExecutionOutput?
+            let waited = try await elapsedMs(desk) { output = try await executor.execute(steps: [emptyAreaClick]) }
+            #expect(waited >= 300, "the second frame showed the screen back as it was, so it kept waiting: \(waited) ms")
+            #expect(output?.unverified == true, "the flash went back: nothing changed")
         }
     }
 

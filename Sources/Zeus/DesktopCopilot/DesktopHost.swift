@@ -57,6 +57,9 @@ protocol DesktopHost: AnyObject {
     func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame?
     /// The next frame change after `mark`, or `nil` at `deadlineMs` on the host clock. Metadata only.
     func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent?
+    /// Where the screen was already changing in the `withinMs` before `beforeMs` (frame pixels): a video, a
+    /// spinner, a clock. A change there says nothing about an action.
+    func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect]
     /// The process that owns the topmost window under `point` (Quartz space), Zeus's own windows excluded, as
     /// they are not in a stream frame. `nil` when nothing else is there.
     func targetOwnerProcessID(at point: DesktopPoint) -> Int32?
@@ -136,6 +139,11 @@ final class SystemDesktopHost: DesktopHost {
 
     func nextFrameEvent(after mark: DesktopFrameMark, deadlineMs: Double) async -> DesktopFrameEvent? {
         await DesktopFrameStream.shared.nextEvent(after: mark, deadlineMs: deadlineMs)
+    }
+
+    func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
+        guard !Self.isRunningUnderTests else { return [] }
+        return DesktopFrameStream.shared.recentChangeRegions(beforeMs: beforeMs, withinMs: withinMs)
     }
 
     func targetOwnerProcessID(at point: DesktopPoint) -> Int32? {

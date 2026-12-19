@@ -388,3 +388,24 @@ public enum DesktopFrameStreamSessionGuard {
         hasStream && endedSession == currentSession
     }
 }
+
+/// When a change is a reason to stop waiting for the quiet window. A change that lies outside the pressed control,
+/// in a region that was not already changing before the input, is the action's own result, not a press flash or
+/// background noise; the caller still confirms it with a second frame before it believes it.
+public enum DesktopEarlySettle {
+    /// How long after the change the confirming frame is read.
+    public static let confirmDelayMs: Double = 50
+    /// How far back "already changing" looks before the input.
+    public static let noisyWindowMs: Double = 1_500
+
+    /// The part of this event's change that is a candidate, or `nil`: the event is from another session, says
+    /// nowhere, lies only inside the pressed control, or touches a region that was already changing.
+    public static func candidateRegion(
+        event: DesktopFrameEvent,
+        inputSession: Int,
+        controlRect: DesktopRect?,
+        noisyRects: [DesktopRect]
+    ) -> DesktopRect? {
+        nil
+    }
+}

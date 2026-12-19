@@ -394,6 +394,16 @@ final class SyntheticDesktop: DesktopHost {
         }
     }
 
+    func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
+        eventLog.filter { $0.mark.sequence > 1 && $0.atMs < beforeMs && $0.atMs >= beforeMs - withinMs }.flatMap(\.dirtyRects)
+    }
+
+    /// The screen was already changing everywhere before the input (a video): a repaint with the whole frame dirty.
+    func markScreenNoisy() {
+        injectRepaint(dirtyRect: DesktopRect(x: 0, y: 0, width: Double(frameWidth), height: Double(frameHeight)))
+        clockMs += 100
+    }
+
     func targetOwnerProcessID(at point: DesktopPoint) -> Int32? { targetOwnerPID }
     func focusedElementIdentity() -> Int? { focusedIdentity }
 

@@ -384,3 +384,56 @@ struct DesktopFrameStreamSessionGuardTests {
         #expect(!DesktopFrameStreamSessionGuard.endedStreamIsTheRunningOne(endedSession: 4, currentSession: 4, hasStream: false))
     }
 }
+
+@Suite("Desktop early settle")
+struct DesktopEarlySettleTests {
+    private let control = DesktopRect(x: 100, y: 100, width: 80, height: 30)
+
+    private func event(_ rects: [DesktopRect], session: Int = 1, sequence: UInt64 = 5) -> DesktopFrameEvent {
+        DesktopFrameEvent(mark: DesktopFrameMark(session: session, sequence: sequence), atMs: 10, dirtyRects: rects, pixelWidth: 1280, pixelHeight: 720)
+    }
+
+    @Test func aChangeOutsideTheControlInAQuietRegionIsACandidate() {
+        let away = DesktopRect(x: 600, y: 300, width: 200, height: 100)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([away]), inputSession: 1, controlRect: control, noisyRects: []) == away)
+    }
+
+    @Test func aChangeOnlyInsideTheControlIsNot() {
+        let inside = DesktopRect(x: 110, y: 105, width: 20, height: 10)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([inside]), inputSession: 1, controlRect: control, noisyRects: []) == nil)
+    }
+
+    @Test func aChangeThatReachesOutsideTheControlIsACandidateEvenIfItStartsInside() {
+        let reaching = DesktopRect(x: 90, y: 90, width: 300, height: 200)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([reaching]), inputSession: 1, controlRect: control, noisyRects: []) == reaching)
+    }
+
+    @Test func aRegionThatWasAlreadyChangingIsNot() {
+        let away = DesktopRect(x: 600, y: 300, width: 200, height: 100)
+        let video = DesktopRect(x: 550, y: 250, width: 400, height: 300)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([away]), inputSession: 1, controlRect: control, noisyRects: [video]) == nil)
+    }
+
+    @Test func onlyTheCleanPartOfAMixedEventCounts() {
+        let clean = DesktopRect(x: 10, y: 600, width: 100, height: 50)
+        let noisy = DesktopRect(x: 600, y: 300, width: 200, height: 100)
+        let video = DesktopRect(x: 550, y: 250, width: 400, height: 300)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([clean, noisy]), inputSession: 1, controlRect: control, noisyRects: [video]) == clean)
+    }
+
+    @Test func withNoPressedControlAnyCleanChangeCounts() {
+        let away = DesktopRect(x: 600, y: 300, width: 200, height: 100)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([away]), inputSession: 1, controlRect: nil, noisyRects: []) == away)
+    }
+
+    @Test func anEventWithNoRectanglesOrFromAnotherSessionIsNot() {
+        let away = DesktopRect(x: 600, y: 300, width: 200, height: 100)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([]), inputSession: 1, controlRect: control, noisyRects: []) == nil)
+        #expect(DesktopEarlySettle.candidateRegion(event: event([away], session: 2), inputSession: 1, controlRect: control, noisyRects: []) == nil)
+    }
+
+    @Test func theConfirmingFrameComesFiftyMillisecondsLaterAndNoiseLooksBackOneAndAHalfSeconds() {
+        #expect(DesktopEarlySettle.confirmDelayMs == 50)
+        #expect(DesktopEarlySettle.noisyWindowMs == 1_500)
+    }
+}

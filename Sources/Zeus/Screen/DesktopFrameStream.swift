@@ -65,6 +65,16 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
+    /// Where the screen was already changing in the `withinMs` before `beforeMs`: the dirty rectangles of the
+    /// recent frames, without the session's first frame (which covers everything by definition).
+    func recentDirtyRects(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
+        lock.withLock {
+            history
+                .filter { $0.mark.sequence > 1 && $0.atMs < beforeMs && $0.atMs >= beforeMs - withinMs }
+                .flatMap(\.dirtyRects)
+        }
+    }
+
 
     /// True while frames flow: a frame is held and the stream confirmed it recently. A stalled stream that is
     /// not stopped delivers nothing, so its silence proves nothing about the screen.
@@ -336,6 +346,10 @@ final class DesktopFrameStream {
     /// True while frames flow, so a caller can wait on change events instead of sleeping.
     var deliversEvents: Bool { stream != nil && store.isDelivering(nowMs: Self.nowMs()) }
     var currentMark: DesktopFrameMark { store.currentMark }
+
+    func recentChangeRegions(beforeMs: Double, withinMs: Double) -> [DesktopRect] {
+        store.recentDirtyRects(beforeMs: beforeMs, withinMs: withinMs)
+    }
 
     func latestFrame(maxAgeMs: Double) async -> DesktopStreamFrame? {
         await store.latestFrame(maxAgeMs: maxAgeMs, nowMs: Self.nowMs())

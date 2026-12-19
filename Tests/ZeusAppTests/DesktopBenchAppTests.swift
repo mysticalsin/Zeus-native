@@ -632,9 +632,8 @@ struct DesktopBenchAppTests {
         let result = try await DesktopBench.run(.reviewedClick)
         let verifyMs = try #require(result.verifyMs)
         #expect(verifyMs <= 400, "verify took \(verifyMs) ms (simulated): well past the quiet window plus one compare")
-        withKnownIssue("Verification now waits out the 320 ms quiet window before the confirming compare (re-review 5)") {
-            #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
-        }
+        // Met again by the early settle exit: a change outside the pressed control that a second frame confirms.
+        #expect(DesktopLatencyBudget.verifyPointer.isMet(by: Double(verifyMs)), "verify took \(verifyMs) ms (simulated)")
     }
 
     @Test func target_reviewedClick_noJPEGDecodeOnTheActionPath() async throws {
