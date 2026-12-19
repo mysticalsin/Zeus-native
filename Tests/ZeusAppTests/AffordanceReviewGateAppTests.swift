@@ -139,7 +139,10 @@ struct AffordanceReviewGateAppTests {
             scanned += 1
             let text = try String(contentsOf: url, encoding: .utf8)
             let name = url.lastPathComponent
-            if ApprovalMintPolicy.mintsTokens(in: text), !allowed.contains(name) { offenders.append("\(name): mints a token") }
+            // `.issue` is also an ordinary property name elsewhere (a warning, a transcription issue), so a file counts
+            // only when it also touches an authority: by type, or through the gate's `approvals` and `scripts`.
+            let touchesAnAuthority = text.contains("ApprovalAuthority") || text.contains(".approvals") || text.contains(".scripts")
+            if ApprovalMintPolicy.mintsTokens(in: text), touchesAnAuthority, !allowed.contains(name) { offenders.append("\(name): mints a token") }
             if text.contains("public func issue(") { offenders.append("\(name): issue must not be public") }
             if text.range(of: #"enum AffordanceApproval\b"#, options: .regularExpression) != nil || (text.contains("case approved") && name.hasPrefix("Affordance")) {
                 offenders.append("\(name): a bare approval value")
