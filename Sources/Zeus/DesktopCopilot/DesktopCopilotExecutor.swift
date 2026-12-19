@@ -102,6 +102,45 @@ final class DesktopCopilotExecutor {
     /// Test seam, compiled out of release builds: nothing shipped can swap the host.
     func testingInstallHost(_ newHost: any DesktopHost) { host = newHost }
     #endif
+    /// Wraps the current host in a decorator that forwards to it (the Live cursor tap). The decorator is built from
+    /// the host it wraps, so it can observe and pace calls but never replaces the machine underneath. Returns the
+    /// host that was wrapped; hand the decorator to `removeHostDecorator` to undo.
+    func installHostDecorator(_ make: (any DesktopHost) -> any DesktopHost) -> any DesktopHost {
+        let wrapped = host
+        host = make(wrapped)
+        return wrapped
+    }
+
+    /// Takes the decorator off again, wherever it sits in the chain, and puts back what it wraps right now (its own
+    /// `wrappedHost`, never a host remembered from install time, which goes stale when something below it changes).
+    /// The outermost host is swapped back; a decorator buried under a later one is unlinked from the one above it by
+    /// identity. Either way it ends up out of the chain, never left installed and killed.
+    func removeHostDecorator(_ decorator: any DesktopHostDecorating) {
+        let wrapped = decorator.wrappedHost
+        if host === decorator {
+            host = wrapped
+            return
+        }
+        var link: any DesktopHost = host
+        while let decorating = link as? any DesktopHostDecorating {
+            if decorating.wrappedHost === decorator {
+                decorating.wrappedHost = wrapped
+                return
+            }
+            link = decorating.wrappedHost
+        }
+    }
+
+    /// Whether `candidate` is anywhere in the host chain.
+    func hostChainContains(_ candidate: any DesktopHost) -> Bool {
+        var link: any DesktopHost = host
+        while true {
+            if link === candidate { return true }
+            guard let decorating = link as? any DesktopHostDecorating else { return false }
+            link = decorating.wrappedHost
+        }
+    }
+
     /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
     var counters = DesktopRunCounters()
 

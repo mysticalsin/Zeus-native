@@ -59,7 +59,10 @@ enum TilingKeyClash {
         }
 
         /// `answerKeysOn` is the "Answer permissions from the keyboard" setting.
-        @MainActor static func live(answerKeysOn: Bool = SettingsStore.shared.bool("shortcut.answerKeys")) -> Keys {
+        /// `liveShortcut` is the key Zeus Live registered, if any. Its code is a raw one (it moves with the free
+        /// candidates), so the letter scan cannot see it and it is listed here by what was actually registered.
+        @MainActor static func live(answerKeysOn: Bool = SettingsStore.shared.bool("shortcut.answerKeys"),
+                                    liveShortcut: Shortcut? = LiveSessionHub.shared.registeredShortcutValue) -> Keys {
             let dictation = DictationSettings.shared
             let extras = ExtraPreferences.shared
             let polyglot = PolyglotSettings.shared
@@ -78,7 +81,8 @@ enum TilingKeyClash {
                         dictationToggles: dictation.enabled && dictation.selectedBehavior == .pressToToggle,
                         others: presets.compactMap { name, preset in
                             preset.tilingShortcut.map { TileBaseConflicts.NamedShortcut(name: name, shortcut: $0) }
-                        } + [prompterPause] + (answerKeysOn ? approvalAnswers : []),
+                        } + [prompterPause] + (answerKeysOn ? approvalAnswers : [])
+                            + (liveShortcut.map { [TileBaseConflicts.NamedShortcut(name: LiveSessionHub.holderName, shortcut: $0)] } ?? []),
                         talkChord: TalkChordRouting.current(heard: heard, shared: dictation.enabled && Preferences.shared.pushToTalk == dictation.key).chord,
                         secondTalk: SecondTalkRouting.current().key)
         }

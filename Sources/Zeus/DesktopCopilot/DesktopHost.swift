@@ -13,6 +13,13 @@ struct DesktopRawCapture: @unchecked Sendable {
     let jpegEncodes: Int
 }
 
+/// A host that wraps another and forwards to it (the Zeus Live cursor tap). The chain is walkable so a decorator
+/// can be unlinked by identity even when a later one has been put on top of it.
+@MainActor
+protocol DesktopHostDecorating: DesktopHost {
+    var wrappedHost: any DesktopHost { get set }
+}
+
 /// One input the executor asks the system to post. Values only, so a recording poster can compare them.
 enum DesktopInputEvent: Equatable, Sendable {
     case mouseMove(to: DesktopPoint)

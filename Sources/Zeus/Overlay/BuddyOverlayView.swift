@@ -29,7 +29,14 @@ struct BuddyOverlayView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(Theme.bolt.opacity(marker.ringOpacity), lineWidth: CGFloat(marker.ringWidth))
                         .frame(width: ring.width, height: ring.height)
-                        .shadow(color: Theme.bolt.opacity(ringGlow > 0 ? 0.8 : 0), radius: CGFloat(ringGlow))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .inset(by: -(CGFloat(marker.ringWidth) / 2 + 0.5))
+                                .stroke(LiveRimStyle.outerLight.opacity(ringGlow > 0 ? 1 : 0), lineWidth: 1))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .inset(by: CGFloat(marker.ringWidth) / 2 + 0.5)
+                                .stroke(LiveRimStyle.innerDark.opacity(ringGlow > 0 ? 1 : 0), lineWidth: 1))
                         .offset(x: origin.x, y: origin.y)
                 }
 
@@ -38,7 +45,7 @@ struct BuddyOverlayView: View {
                     Circle()
                         .stroke(Theme.bolt, lineWidth: 2)
                         .frame(width: diameter, height: diameter)
-                        .shadow(color: Theme.bolt.opacity(0.8), radius: 6)
+                        .overlay(Circle().inset(by: -2).stroke(LiveRimStyle.outerLight, lineWidth: 1))
                         .opacity(0.9 * (1 - model.strikeProgress))
                         .offset(x: strike.x - diameter / 2, y: strike.y - diameter / 2)
                 }
@@ -60,7 +67,6 @@ struct BuddyOverlayView: View {
                     AvatarView(state: AvatarStatus.shared.current, size: SparkView.avatarSize, paused: !(model.sparkVisible && model.hasAppeared))
                         .rotationEffect(.degrees(model.mode == .flying ? model.rotation : 0))
                         .scaleEffect(model.scale)
-                        .shadow(color: Theme.bolt.opacity(0.55), radius: model.glow)
                         .opacity(model.sparkVisible && model.hasAppeared ? 1 : 0)
                         .animation(Motion.reducible(.easeIn(duration: model.hasAppeared ? 0.25 : 2)), value: model.sparkVisible)
                         .animation(Motion.reducible(.easeIn(duration: 2)), value: model.hasAppeared)
@@ -91,6 +97,9 @@ struct BuddyOverlayView: View {
             }
             .accessibilityHidden(true)
             .allowsHitTesting(false)
+
+            // Zeus Live: the cursor, its effects and the HID edge rim.
+            LiveCursorLayer(visuals: model.live, screenFrame: screenFrame)
 
             if let ring = model.ringFrame, stepHere,
                let spoken = model.walkthroughStepLabel, model.onWalkthroughActivate != nil {
@@ -132,8 +141,7 @@ struct SparkView: View {
         BoltShape()
             .fill(Theme.bolt)
             .frame(width: Self.size, height: Self.size)
-            .shadow(color: Theme.bolt.opacity(0.9), radius: 4 + (scale - 1) * 20)
-            .shadow(color: Theme.bolt.opacity(0.45), radius: 10)
+            .overlay(BoltShape().stroke(LiveRimStyle.outerLight, lineWidth: 1))
             .rotationEffect(.degrees(rotation))
             .scaleEffect(scale)
     }
@@ -189,7 +197,6 @@ struct SpinnerView: View {
                         )
                         .frame(width: 14, height: 14)
                         .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 0.8) / 0.8 * 360))
-                        .shadow(color: Theme.sky.opacity(0.6), radius: 4)
                 }
             }
         }
@@ -242,7 +249,7 @@ struct BubbleView: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background(Theme.bolt, in: RoundedRectangle(cornerRadius: Theme.bubbleRadius, style: .continuous))
-            .shadow(color: Theme.bolt.opacity(0.5), radius: 8)
+            .overlay(RoundedRectangle(cornerRadius: Theme.bubbleRadius, style: .continuous).strokeBorder(LiveRimStyle.outerLight, lineWidth: 1))
             .fixedSize()
     }
 }
