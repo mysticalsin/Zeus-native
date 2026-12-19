@@ -261,6 +261,9 @@ final class DesktopCopilotAgent {
 
             // The agent routes a desktop run that will look at the screen: the only thing that asks for the frame
             // stream. A local command or a conversation-only reply never gets here, and a key press never starts it.
+            // A stop or a takeover that landed while the task waited in tryLocalOrPoint already sent its
+            // sessionEnd; opening a session now would leave a stream nothing will ever end.
+            guard self.runGeneration == gen, !Task.isCancelled else { return self.statusText }
             self.executor.noteFrameStream(.sessionStart)
 
             let reply: String

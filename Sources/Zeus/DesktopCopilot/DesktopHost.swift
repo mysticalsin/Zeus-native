@@ -95,6 +95,8 @@ final class SystemDesktopHost: DesktopHost {
     private(set) var realCaptureCount = 0
 
     func captureDisplayFrame(containing point: DesktopPoint) async -> DesktopRawCapture? {
+        // A test never looks at the developer's real screen, whatever permission the Mac has granted.
+        guard !Self.isRunningUnderTests else { return nil }
         realCaptureCount += 1
         let shots = await ScreenCapture.captureAll()
         let displays = shots.map { DesktopCopilotExecutor.quartzBounds(for: $0.displayFrame) }

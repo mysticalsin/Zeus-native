@@ -65,6 +65,7 @@ final class DesktopFrameStore: @unchecked Sendable {
 
     var hasFrame: Bool { lock.withLock { latestBuffer != nil } }
 
+
     /// True while frames flow: a frame is held and the stream confirmed it recently. A stalled stream that is
     /// not stopped delivers nothing, so its silence proves nothing about the screen.
     func isDelivering(nowMs: Double) -> Bool {
@@ -260,9 +261,9 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
     private let store: DesktopFrameStore
     /// The store session this output was created for. Frames it hands in carry it, so a late one is dropped.
     private let session: Int
-    private let onStopped: @Sendable () -> Void
+    private let onStopped: @Sendable (Int) -> Void
 
-    init(store: DesktopFrameStore, session: Int, onStopped: @escaping @Sendable () -> Void) {
+    init(store: DesktopFrameStore, session: Int, onStopped: @escaping @Sendable (Int) -> Void) {
         self.store = store
         self.session = session
         self.onStopped = onStopped
@@ -293,7 +294,7 @@ private final class DesktopFrameStreamOutput: NSObject, SCStreamOutput, SCStream
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         NSLog("[ZEUS] desktop frame stream stopped: %@", String(describing: error))
-        onStopped()
+        onStopped(session)
     }
 }
 
@@ -391,7 +392,18 @@ final class DesktopFrameStream {
         startFailed && Self.nowMs() - lastFailedStartMs < Self.retryBackoffMs
     }
 
+    private enum StartOutcome { case started, failed, superseded }
+
     private func startCapture() async -> Bool {
+        var outcome = await startCaptureOnce()
+        // A stop followed by a new want during ScreenCaptureKit's answer ends the session this start belongs to:
+        // its frames would all be dropped, so it is stopped and started again once.
+        if outcome == .superseded, lifecycle.isRunning { outcome = await startCaptureOnce() }
+        return outcome == .started
+    }
+
+    private func startCaptureOnce() async -> StartOutcome {
+        func failed(_ reason: String) -> StartOutcome { _ = self.fail(reason); return .failed }
         let ownPID = ProcessInfo.processInfo.processIdentifier
         func refusal(shareable: [Int32]?) -> DesktopFrameStreamStartRule.Refusal? {
             DesktopFrameStreamStartRule.refusal(
@@ -401,21 +413,21 @@ final class DesktopFrameStream {
                 shareableProcessIDs: shareable
             )
         }
-        if let refused = refusal(shareable: nil) { return fail("not started: \(refused)") }
+        if let refused = refusal(shareable: nil) { return failed("not started: \(refused)") }
         guard let screen = Self.screenUnderPointer(), let displayID = screen.displayID,
               let size = ScreenCaptureSizing.pixelSize(
                   displayWidth: Double(screen.frame.width), displayHeight: Double(screen.frame.height),
                   backingScale: Double(screen.backingScaleFactor)
-              ) else { return fail("no display under the pointer") }
+              ) else { return failed("no display under the pointer") }
         let overlayIDs = GuidanceOverlayRegistry.shared.windowIDs
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-                return fail("display \(displayID) is not shareable")
+                return failed("display \(displayID) is not shareable")
             }
             // Zeus's windows must stay out of every frame. Without Zeus among the shareable applications they could
             // not be left out, so no stream starts and the one-shot capture is used instead.
-            if let refused = refusal(shareable: content.applications.map { $0.processID }) { return fail("not started: \(refused)") }
+            if let refused = refusal(shareable: content.applications.map { $0.processID }) { return failed("not started: \(refused)") }
             let ownApps = content.applications.filter { $0.processID == ownPID }
             let exceptedIDs = GuidanceCaptureFilter.exceptedContentWindows(candidates: Array(overlayIDs), overlayIDs: overlayIDs)
             let excepted = content.windows.filter { exceptedIDs.contains(Int($0.windowID)) }
@@ -431,26 +443,34 @@ final class DesktopFrameStream {
             configuration.queueDepth = 5
 
             // A lifecycle stop (a review opening) can land while ScreenCaptureKit is still answering.
-            guard lifecycle.isRunning else { return false }
+            guard lifecycle.isRunning else { return .failed }
             let session = store.beginSession(displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs())
-            let newOutput = DesktopFrameStreamOutput(store: store, session: session) { [weak self] in
-                Task { @MainActor in self?.streamEnded() }
+            let newOutput = DesktopFrameStreamOutput(store: store, session: session) { [weak self] endedSession in
+                Task { @MainActor in self?.streamEnded(session: endedSession) }
             }
             let newStream = SCStream(filter: filter, configuration: configuration, delegate: newOutput)
             try newStream.addStreamOutput(newOutput, type: .screen, sampleHandlerQueue: DispatchQueue(label: "com.zeus.desktop-frame-stream", qos: .userInitiated))
             try await newStream.startCapture()
-            guard lifecycle.isRunning else {
+            switch DesktopFrameStreamSessionGuard.verdictAfterStart(
+                lifecycleIsRunning: lifecycle.isRunning, startedSession: session, currentSession: store.currentMark.session
+            ) {
+            case .keep:
+                break
+            case .stop:
                 try? await newStream.stopCapture()
                 store.endSession()
-                return false
+                return .failed
+            case .restart:
+                try? await newStream.stopCapture()
+                return .superseded
             }
             stream = newStream
             output = newOutput
             streamedDisplayID = displayID
             startFailed = false
-            return true
+            return .started
         } catch {
-            return fail(String(describing: error))
+            return failed(String(describing: error))
         }
     }
 
@@ -471,8 +491,11 @@ final class DesktopFrameStream {
     }
 
     /// ScreenCaptureKit ended the stream by itself. It is not running any more, and a later read may start it again.
-    private func streamEnded() {
-        guard stream != nil else { return }
+    private func streamEnded(session endedSession: Int) {
+        // A late stop from a stream that was replaced says nothing about the one running now.
+        guard DesktopFrameStreamSessionGuard.endedStreamIsTheRunningOne(
+            endedSession: endedSession, currentSession: store.currentMark.session, hasStream: stream != nil
+        ) else { return }
         stream = nil
         output = nil
         streamedDisplayID = nil

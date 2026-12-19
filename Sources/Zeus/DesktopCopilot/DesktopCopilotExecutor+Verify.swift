@@ -62,7 +62,8 @@ extension DesktopCopilotExecutor {
         hasMore: Bool,
         token: UInt64,
         since mark: DesktopFrameMark,
-        inputAtMs: Double
+        inputAtMs: Double,
+        baselineAtInput: FrameSnapshot? = nil
     ) async throws -> String? {
         guard !localOnly, step.action.isMutating else {
             VoiceLatency.shared.mark(.settleDone)
@@ -70,7 +71,7 @@ extension DesktopCopilotExecutor {
             return nil
         }
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-        let baseline = observationIsStale ? nil : cachedObservation?.frame
+        let baseline = (observationIsStale ? nil : cachedObservation?.frame) ?? baselineAtInput
         var profile = DesktopSettleProfile.profile(for: step.action)
         if DesktopCopilotSettings.shared.slowerMouseMovement { profile = profile.withMinimum(atLeast: 250) }
 
@@ -177,12 +178,50 @@ extension DesktopCopilotExecutor {
     /// A hover highlight the pointer caused is then part of the baseline instead of a false "target changed".
     /// The change window this leaves open (the pointer's arrival to this read, one fixed wait) is covered by the
     /// app and focus identity compared at the recheck, and by the approval-time compare before the move.
-    func baselineAfterPointerMove(step: DesktopActionStep, before: FrameSnapshot, streamAvailable: Bool, token: UInt64) async throws -> FrameSnapshot {
+    func baselineAfterPointerMove(
+        step: DesktopActionStep,
+        before: FrameSnapshot,
+        streamAvailable: Bool,
+        movedAt stamp: (mark: DesktopFrameMark, atMs: Double),
+        token: UInt64
+    ) async throws -> FrameSnapshot {
+        if streamAvailable, host.frameStreamDeliversEvents {
+            try await waitForClickPatchToGoQuiet(step: step, frame: before, movedAt: stamp, token: token)
+        }
         let moved = await capturePrimaryFrame(actionPath: true, useStream: streamAvailable, near: Self.targetPoint(for: step, bounds: before.displayBounds))
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         guard let moved else { throw refuseTarget() }
         return moved
     }
+
+    /// A hover highlight can fade in over many frames, so the baseline read right after the pointer arrives may
+    /// catch it half-way and the recheck would then see the rest as a changed target. Waits, driven by frame
+    /// changes, until the click patch has been still for `hoverQuietMs`, at most `hoverCapMs` after the move. An
+    /// app with no hover feedback never fires an event, so this returns at once for it.
+    func waitForClickPatchToGoQuiet(
+        step: DesktopActionStep,
+        frame: FrameSnapshot,
+        movedAt stamp: (mark: DesktopFrameMark, atMs: Double),
+        token: UInt64
+    ) async throws {
+        let patch = Self.clickPatchRect(for: step, pixelWidth: frame.width, pixelHeight: frame.height)
+        var cursor = stamp.mark
+        var lastChangeMs: Double?
+        while true {
+            guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
+            let capMs = stamp.atMs + Self.hoverCapMs
+            let deadlineMs = min(capMs, (lastChangeMs ?? host.nowMs()) + Self.hoverQuietMs)
+            if host.nowMs() >= deadlineMs { return }
+            guard let event = await host.nextFrameEvent(after: cursor, deadlineMs: deadlineMs) else { return }
+            cursor = event.mark
+            guard event.atMs >= stamp.atMs else { continue }
+            let touchesPatch = patch.map { event.dirtyRects.isEmpty || DesktopDirtyRects.intersects(event.dirtyRects, $0) } ?? true
+            if touchesPatch { lastChangeMs = event.atMs }
+        }
+    }
+
+    static let hoverQuietMs: Double = 40
+    static let hoverCapMs: Double = 120
 
     /// Where the step aims, in Quartz space, or `nil` for a step with no point.
     static func targetPoint(for step: DesktopActionStep, bounds: DesktopRect) -> DesktopPoint? {
@@ -219,7 +258,7 @@ extension DesktopCopilotExecutor {
     }
 
     /// Region hash first, then a full-resolution compare. `region` is in frame pixels, `nil` for the whole frame.
-    static func frameCompare(old: FrameSnapshot, new: FrameSnapshot, region: DesktopRect?) -> DesktopFrameCompare.Result {
+    nonisolated static func frameCompare(old: FrameSnapshot, new: FrameSnapshot, region: DesktopRect?) -> DesktopFrameCompare.Result {
         if old.cgImage === new.cgImage { return .identical }
         if old.mark != .none, old.mark == new.mark { return .identical }
         guard old.width == new.width, old.height == new.height else { return .different }
@@ -237,9 +276,11 @@ extension DesktopCopilotExecutor {
     /// `frameCompare` for a whole frame: two full-resolution frames are copied and walked, which must not hold the
     /// main actor while the run waits on it.
     static func frameCompareOffMain(old: FrameSnapshot, new: FrameSnapshot, region: DesktopRect?) async -> DesktopFrameCompare.Result {
-        let result = frameCompare(old: old, new: new, region: region)
-        noteCompareThread()
-        return result
+        await Task.detached(priority: .userInitiated) {
+            let result = frameCompare(old: old, new: new, region: region)
+            noteCompareThread()
+            return result
+        }.value
     }
 
     /// Sync on purpose: `Thread.isMainThread` cannot be read from an async context.
@@ -249,7 +290,7 @@ extension DesktopCopilotExecutor {
         #endif
     }
 
-    static func pixelPlane(of image: CGImage, crop: CGRect?) -> DesktopPixelPlane? {
+    nonisolated static func pixelPlane(of image: CGImage, crop: CGRect?) -> DesktopPixelPlane? {
         let target: CGImage
         if let crop {
             guard let cropped = image.cropping(to: crop) else { return nil }
@@ -261,7 +302,7 @@ extension DesktopCopilotExecutor {
         return DesktopPixelPlane(width: target.width, height: target.height, rgba: bytes)
     }
 
-    static func rgbaBytes(of image: CGImage, width: Int, height: Int) -> [UInt8]? {
+    nonisolated static func rgbaBytes(of image: CGImage, width: Int, height: Int) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let ok = bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Bool in

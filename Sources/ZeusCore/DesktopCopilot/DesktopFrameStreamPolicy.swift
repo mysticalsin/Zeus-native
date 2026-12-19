@@ -380,10 +380,11 @@ public enum DesktopFrameStreamStartVerdict: Equatable, Sendable {
 
 public enum DesktopFrameStreamSessionGuard {
     public static func verdictAfterStart(lifecycleIsRunning: Bool, startedSession: Int, currentSession: Int) -> DesktopFrameStreamStartVerdict {
-        .keep
+        guard lifecycleIsRunning else { return .stop }
+        return startedSession == currentSession ? .keep : .restart
     }
 
     public static func endedStreamIsTheRunningOne(endedSession: Int, currentSession: Int, hasStream: Bool) -> Bool {
-        hasStream
+        hasStream && endedSession == currentSession
     }
 }

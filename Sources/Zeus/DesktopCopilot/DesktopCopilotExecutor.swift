@@ -364,6 +364,12 @@ final class DesktopCopilotExecutor {
             // after it. Taken again right before each real input.
             var input = inputStamp()
             var recheckBaseline: FrameSnapshot?
+            // A chained step has no observed frame to compare against (the last step's verdict made it stale):
+            // the stream frame as the input goes out is the baseline, so a flash that goes back reads as no change.
+            var baselineAtInput: FrameSnapshot?
+            if !localOnly, step.action.isMutating, observationIsStale || cachedObservation == nil, host.frameStreamDeliversEvents {
+                baselineAtInput = await capturePrimaryFrame(actionPath: true, near: cachedObservation.flatMap { Self.targetPoint(for: step, bounds: $0.frame.displayBounds) })
+            }
             var observedIdentity = DesktopTargetIdentity()
             var streamAvailable = true
 
@@ -453,7 +459,7 @@ final class DesktopCopilotExecutor {
             }
 
             if pressedHeadless {
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -504,7 +510,7 @@ final class DesktopCopilotExecutor {
                 try await openAppOrFolder(step.text ?? "")
                 counters.focusChanges += 1
                 VoiceLatency.shared.mark(.inputPosted)
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -537,6 +543,7 @@ final class DesktopCopilotExecutor {
                     let targetPt = DesktopCoordinateSpace.screenPoint(normalizedX: nx, normalizedY: ny, in: bounds)
                     let startPt = lastPointer
                     let frames = slow ? 16 : 1
+                    let movedAt = inputStamp()
                     for i in 1...frames {
                         try checkTakeover()
                         let t = Double(i) / Double(frames)
@@ -555,7 +562,7 @@ final class DesktopCopilotExecutor {
                         // The hover highlight the pointer just caused is part of how the target looks now: the
                         // click-time recheck compares against the screen as it is with the pointer there.
                         if !localOnly, let before = recheckBaseline {
-                            recheckBaseline = try await baselineAfterPointerMove(step: step, before: before, streamAvailable: streamAvailable, token: token)
+                            recheckBaseline = try await baselineAfterPointerMove(step: step, before: before, streamAvailable: streamAvailable, movedAt: (movedAt.mark, movedAt.atMs), token: token)
                         }
                     }
                 }
@@ -632,7 +639,7 @@ final class DesktopCopilotExecutor {
             }
 
             VoiceLatency.shared.mark(.inputPosted)
-            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs),
+            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput),
                !fb.isEmpty {
                 feedbackParts.append(fb)
             }

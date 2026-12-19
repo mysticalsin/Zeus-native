@@ -32,6 +32,7 @@ struct DesktopFrameStreamAppTests {
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
         executor.counters = DesktopRunCounters()
+        review.testingDeclinesWithoutOverride = true
         review.approvalOverride = { _ in true }
         defer {
             executor.cancel()
@@ -41,6 +42,7 @@ struct DesktopFrameStreamAppTests {
             executor.physicalPointerEnabledOverride = nil
             executor.onParkWindowIfCovering = nil
             review.approvalOverride = nil
+            review.testingDeclinesWithoutOverride = false
             DesktopOverlayMarksController.shared.clear()
         }
         try await body(desk, executor)
@@ -679,9 +681,12 @@ struct DesktopFrameStreamAppTests {
             let agent = DesktopCopilotAgent.shared
             desk.modelReplies = DesktopBench.threeScrollsThenDone
             // "point to ..." asks Accessibility and finds nothing, so the run goes on to the model after this read.
+            // The run tries the local route twice: once before its task exists and once inside it. The stop lands
+            // on the second, while the task is waiting there.
+            var snapshots = 0
             desk.onAccessibilitySnapshot = {
-                desk.onAccessibilitySnapshot = nil
-                agent.stop()
+                snapshots += 1
+                if snapshots == 2 { agent.stop() }
             }
             _ = await agent.run("point to the Nonexistent button", fromVoice: false)
             #expect(!desk.lifecycleNotes.contains(.sessionStart), "the dead task opened a session nothing will end")

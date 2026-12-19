@@ -92,6 +92,7 @@ enum DesktopBench {
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
         executor.counters = DesktopRunCounters()
+        review.testingDeclinesWithoutOverride = true
         review.approvalOverride = { _ in
             reviews += 1
             return true
@@ -105,6 +106,7 @@ enum DesktopBench {
             executor.screenPermissionOverride = nil
             executor.physicalPointerEnabledOverride = nil
             review.approvalOverride = nil
+            review.testingDeclinesWithoutOverride = false
             latency.elapsedMsOverride = nil
             latency.emitOverride = nil
             DesktopOverlayMarksController.shared.clear()
@@ -233,6 +235,7 @@ enum DesktopBench {
         executor.screenPermissionOverride = { true }
         executor.physicalPointerEnabledOverride = { true }
         executor.counters = DesktopRunCounters()
+        review.testingDeclinesWithoutOverride = true
         review.approvalOverride = { _ in true }
         let clockStartMs = desk.clockMs
         latency.elapsedMsOverride = { Int(desk.clockMs - clockStartMs) }
@@ -246,6 +249,7 @@ enum DesktopBench {
             executor.screenPermissionOverride = nil
             executor.physicalPointerEnabledOverride = nil
             review.approvalOverride = nil
+            review.testingDeclinesWithoutOverride = false
             latency.elapsedMsOverride = nil
             latency.emitOverride = nil
             DesktopOverlayMarksController.shared.clear()
