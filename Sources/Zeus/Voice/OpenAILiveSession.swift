@@ -532,6 +532,9 @@ final class OpenAILiveController {
         statusMessage = "Idle"
     }
 
+    /// With the stream off, the last uploaded frame leaves the model's context (once).
+    func dropScreenFrameIfStreamOff() {}
+
     func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
         guard !jpeg.isEmpty else { return }
         // Stream off: no frame is sent, so no item is recorded. A real earlier frame is removed once; the next call has

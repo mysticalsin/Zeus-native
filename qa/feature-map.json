@@ -4413,6 +4413,18 @@
             {
               "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
               "function": "aCopilotSessionStartedWhileLiveIsActiveInheritsLivesSwitch"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiClosingTheMicrophoneEndsTheAudioStream"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIClosingTheMicrophoneClearsTheServerAudioBuffer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "theShareLoopOffBranchDeletesTheLastUploadedFrameOnce"
             }
           ]
         },
@@ -4569,6 +4581,10 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
               "function": "switchingLiveStreamOffMidSessionStopsTheScreenShareAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "thePollClosesTheMicrophoneWhenTheStreamSwitchGoesOff"
             }
           ]
         },

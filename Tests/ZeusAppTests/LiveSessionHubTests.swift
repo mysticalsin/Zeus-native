@@ -101,6 +101,18 @@ extension DesktopCopilotAppTests {
             #expect(rig.backend.screenAllowance.isAllowed)
         }
 
+        @Test func thePollClosesTheMicrophoneWhenTheStreamSwitchGoesOff() async throws {
+            let rig = try Rig()
+            defer { rig.finish() }
+            rig.hub.controller.start(source: .shortcut)
+            #expect(await liveWaitUntil { !rig.backend.startCalls.isEmpty })
+            #expect(rig.backend.microphoneClosedCount == 0)
+            var values = LiveSettingsStore.load(from: rig.defaults)
+            values.liveStream = false
+            LiveSettingsStore.save(values, to: rig.defaults)
+            #expect(await liveWaitUntil { rig.backend.microphoneClosedCount == 1 }, "the hub's poll closes the mic with no other trigger")
+        }
+
         @Test func startingInTextKeepsTheScreenStreamButOpensNoMicrophone() async throws {
             let rig = try Rig { $0.startIn = .text }
             defer { rig.finish() }

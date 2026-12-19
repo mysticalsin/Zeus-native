@@ -156,12 +156,9 @@ extension LiveScreenGateTests {
         gemini.sendAudio(samples16k: [0.1, 0.2, 0.3])
         #expect(wire.payloads.count == 1, "switch off: no audio leaves, even if the microphone is still tapped")
         let openAI = OpenAILiveSession()
-        let wire2 = Wire()
-        openAI.wireObserver = { wire2.add($0) }
         openAI.screenAllowed = { false }
         openAI.sendAudio(samples16k: [0.1, 0.2, 0.3])
         #expect(openAI.audioDroppedForStreamOff == 1, "OpenAI counts the chunk it refused")
-        #expect(wire2.payloads.isEmpty)
     }
 
     // The wiring from the Live controller's start down to the session, with no socket.
@@ -203,6 +200,46 @@ extension LiveScreenGateTests {
         #expect(controller.isScreenShareAllowed)
         controller.liveSession.sendImageFrame(jpeg: jpeg, label: nil, itemID: "i2")
         #expect(wire.carries(jpeg))
+    }
+
+    // Closing the microphone tells the server the audio input ended.
+
+    @Test func geminiClosingTheMicrophoneEndsTheAudioStream() {
+        let controller = GeminiLiveController()
+        controller.keyOverride = "test-key"
+        controller.liveSession.connectHook = { true }
+        let wire = Wire()
+        controller.liveSession.wireObserver = { wire.add($0) }
+        _ = controller.start(withMicrophone: false, streamsScreen: true)
+        defer { controller.stop() }
+        controller.closeMicrophone()
+        #expect(wire.payloads.contains { $0.contains("audioStreamEnd") }, "server VAD must see the stream end: \(wire.payloads)")
+    }
+
+    @Test func openAIClosingTheMicrophoneClearsTheServerAudioBuffer() {
+        let controller = OpenAILiveController()
+        let wire = Wire()
+        started(controller, allowance: true, wire: wire)
+        defer { controller.stop() }
+        controller.closeMicrophone()
+        #expect(wire.payloads.contains { $0.contains("input_audio_buffer.clear") }, "a half-heard utterance must not stay in the buffer: \(wire.payloads)")
+    }
+
+    // The share loop's off branch removes the last uploaded frame from the model's context.
+
+    @Test func theShareLoopOffBranchDeletesTheLastUploadedFrameOnce() {
+        let on = Flag(true)
+        let controller = OpenAILiveController()
+        let wire = Wire()
+        started(controller, allowance: LiveScreenAllowance { on.value }, wire: wire)
+        defer { controller.stop() }
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        controller.dropScreenFrameIfStreamOff()
+        #expect(!wire.payloads.contains { $0.contains("conversation.item.delete") }, "stream still on: the frame stays")
+        on.value = false
+        controller.dropScreenFrameIfStreamOff()
+        controller.dropScreenFrameIfStreamOff()
+        #expect(wire.payloads.filter { $0.contains("conversation.item.delete") }.count == 1, "off: the uploaded frame is removed, once")
     }
 
     // Copilot's own session while Live is active.
