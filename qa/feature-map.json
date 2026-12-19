@@ -151,6 +151,14 @@
       "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift"
     },
     {
+      "id": "native-TopBarTimerRingTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "scope": "TopBarModel with an injected timer-ring controller and a fake notifier; no UNUserNotificationCenter.",
+      "suite": "TopBarTimerRingTests",
+      "file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift"
+    },
+    {
       "id": "native-EngineBrandLogoTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -771,6 +779,13 @@
       "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
+      "id": "portable-timed-reminders",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "timed-reminders",
+      "scope": "Timed reminders and timers portable core (written fresh for Zeus, no OpenUltron code): the English and French reminder time reader (at 7, at 7pm, at 19h, in 20 minutes, in an hour, tomorrow, tonight, weekday names) against a fake clock with roll-forward, midnight, daylight-saving and time zone rows; the plan that picks a timed reminder, a timer or today's untimed to-do and the confirmation said back; and the runner that saves through a fake Reminders store and a fake notifier, asks for access only on first real use and reports a denial. No EventKit, no UserNotifications, no OS prompt, no real clock."
+    },
+    {
       "id": "portable-desktop-copilot",
       "kind": "portable",
       "tier": "contract",
@@ -928,6 +943,13 @@
       "suite": "PointingOverlayTests",
       "file": "Tests/ZeusAppTests/PointingOverlayTests.swift",
       "scope": "Production ink overlay panels in this process: never key or main, ignore the mouse, nonactivating, excluded from capture, removed on hide. No capture, key tap or permission."
+    },
+    {
+      "id": "missing-timed-reminders-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On an owner-run Mac: the first timed reminder shows the macOS Reminders consent sheet once, a refusal is spoken with the Settings path, an allowed reminder lands in the default list with its alarm and fires at the due time, and a timer rings as a notification after the notch is closed.",
+      "reason": "The EventKit store and the UserNotifications timer are native and run against the real OS only. The portable and native-ZeusCoreTests proofs use fakes; no physical Mac executor is connected to CI."
     },
     {
       "id": "missing-pointing-device",
@@ -6582,6 +6604,105 @@
               "function": "emptySpaceAroundTheModelIsDraggableAndTheModelIsNot"
             }
           ]
+        },
+        {
+          "id": "F09.timed-reminders",
+          "check": "portable-timed-reminders",
+          "acceptance": "ReminderParse reads English and French reminder requests against a fake clock: at 7 takes the next 7:00 or 19:00 still ahead, at 7pm and at 19h are fixed, in 20 minutes and in an hour count from now, tomorrow, tonight and weekday names resolve in the given time zone, a past time today rolls to its next occurrence, midnight and month ends roll the date, and daylight-saving days keep wall-clock days and elapsed hours. A day with no clock is a date, not a timed reminder, and words without a time return no due date. ReminderPlan chooses a timed reminder, a timer (set a timer for 10 minutes, minuteur 10 minutes) or today's untimed to-do and says the confirmation back in the language of the request. ReminderRunner saves a timed reminder with its title, due date and an alarm at the due time through the store, schedules one local notification for a timer, asks for Reminders access only when a timed reminder is about to be saved, reports a denied or restricted answer and a failed save, and leaves the untimed path alone.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "englishClockTimesPickTheNextOccurrenceStillAhead"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aPastTimeTodayRollsToTheNextOccurrence"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "relativeTimesCountFromNow"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "daysAndDayPartsGetTheirOwnDefaultHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "midnightAndTheCalendarEdges"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "daylightSavingDaysKeepWallClockForDaysAndElapsedTimeForHours"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aTimeInTheSkippedSpringHourStillLandsAheadOnTheRightDay"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "theTimeZoneDecidesWhatSevenMeans"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "frenchPhrasesGiveTheSameAnswers"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "wordsWithoutATimeComeBackWithoutADueDate"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aDayWithoutAClockIsADateNotATimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "notAReminderOrNoTaskIsNil"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "aTimedRequestBecomesATimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "aTimerRequestBecomesATimer"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "noTimeKeepsTodaysTodoBehaviour"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "nothingElseIsOurs"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theConfirmationNamesTheTaskAndTheTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theFrenchConfirmationIsFrench"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theTimerConfirmationSaysTheLength"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimedReminderIsSavedWithItsTitleDueDateAndAnAlarmAtTheDueTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "accessIsAskedOnlyWhenARealReminderIsAboutToBeSaved"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "accessAlreadyGrantedIsNotAskedAgain"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aDeniedAnswerSavesNothingAndExplainsHowToTurnItOn"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aRestrictedMacSaysSoInsteadOfAskingForSettings"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theDenialIsSaidInFrenchForAFrenchRequest"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aSaveThatFailsIsReportedNotClaimed"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimerPlanTouchesNoStoreAndReportsNothing"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theUntimedPathDoesNotTouchTheStore"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberAfterAtInsideTheTaskIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareNumberStillCountsAtTheEdgesOfTheSentence"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormInsideATitleIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAMarkerOrADayStillCounts"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "tonightAtTwelveIsMidnightAndTonightAtTwoFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anExplicitTodayAlreadyPastFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "inTwoDaysAtNineKeepsTheClock"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aTrailingMinuteCountAfterAnHourIsTaken"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aQuestionAfterTheLeadIsNotAReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareHourOnALaterDayFallsThroughUnlessItIsAMorningHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "frenchHFormsAreTwentyFourHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "nextFridayWhenFridayIsStillThisWeekFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAPartOfTheDayUsesThePartTable"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "pourOnlyMarksALongHFormOrOneWithMinutes"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aMorningHFormAlreadyPastTodayGivesNoTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberBeforeToAndMoreQuestionWordsGiveNoTime"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-intent",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "FastIntent routes the timed forms (remind me to call Mom at 7, remind me in 20 minutes, rappelle-moi dans 20 minutes de ...) to the reminder plan, gives minuteur 10 minutes a timer, and leaves plain remind me to X, a day with no clock and every existing to-do phrase exactly as before. An engine that files a timed reminder under to-dos still gets the timed reminder.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timedEnglishRequestsRouteToTheReminderPlan"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timedFrenchRequestsRouteToTheReminderPlan"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theUntimedFormsAreUnchanged"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timerPhrasesGiveATimer"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theReminderHasItsOwnIntentLabelAndStaysOutOfTheEngineLabels"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "anEngineThatCallsATimedReminderATodoStillGetsTheTimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "aQuestionAfterTheLeadStaysOutOfTheReminderIntent"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theIntentTakesItsLocaleFromTheCaller"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The timer's local notification follows the notch timer from one place: a new timer schedules one ring at its end, +5 min moves it, pause cancels and resume schedules the remaining time, stop or a focus round cancels it, a focus round or idle timer never rings, denied notifications or a notifier that throws schedule nothing and say nothing, and a timer plan itself reports no notification problem.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNewPlainTimerSchedulesOneRingAtItsEnd"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "plusFiveMinutesMovesTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "pauseCancelsAndResumeSchedulesTheRemainingTime"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "stopCancels"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "startingAFocusRoundOverATimerCancelsTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aFocusRoundOrAnIdleTimerNeverRings"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theControllerFollowsTheTimerThroughPlusFivePauseAndStop"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "deniedNotificationsScheduleNothingAndSayNothing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNotifierThatThrowsDoesNotStopLaterChanges"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleForgetsWhatWasScheduled"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring-wiring",
+          "check": "native-TopBarTimerRingTests",
+          "acceptance": "Changing the notch timer in TopBarModel (start, +5 min, stop) moves the timer notification through the controller injected into the model, so deleting the wiring fails a test.",
+          "cases": [
+              {"file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift", "function": "theNotchTimerMovesTheNotificationThroughItsInjectedController"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-device",
+          "check": "missing-timed-reminders-device",
+          "acceptance": "On an owner-run Mac the first timed reminder shows the macOS Reminders consent sheet once, a refusal is spoken with the Settings path, an allowed reminder appears in the default list with its alarm and fires at the due time, and a timer rings as a local notification with the notch closed.",
+          "cases": []
         },
         {
           "id": "F09.desktop-copilot",
