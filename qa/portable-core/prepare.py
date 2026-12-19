@@ -44,6 +44,12 @@ GROUPS = {
              "DesktopCopilot/DesktopRunCounters.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
     ),
+    "world-model": (
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
+             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
+    ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
              "Visualize/VisualizeExpr.swift", "Visualize/VisualizeSceneIR.swift",
