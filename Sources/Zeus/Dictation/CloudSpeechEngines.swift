@@ -66,6 +66,7 @@ final class OpenAITranscribeEngine: TranscriptionEngine, @unchecked Sendable {
     func transcribe(samples: [Float], hints: [String], language: String?) async throws -> String {
         guard !samples.isEmpty else { throw TranscriptionError.noSpeech }
         guard let key = CloudKeys.key(for: kind) else { throw CloudTranscriptionError.missingKey(OpenAITranscription.provider) }
+        let hints = hints.map { EgressScrubber.outbound($0) }
         let wav = PCM16.wav(samples)
         guard wav.count < 25_000_000 else { throw CloudTranscriptionError.server(OpenAITranscription.provider, "The recording is over 25 MB.") }
         let request = OpenAITranscription.request(wav: wav, apiKey: key, prompt: DictationVocabularyPrompt.whisperPrompt(terms: hints),
@@ -122,7 +123,7 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         let mode: GeminiTranscription.Mode = diarize
             ? .verbatim(diarize: true, wordTimestamps: true)
             : (smartMode ? .smart(sourceText: sourceText) : .verbatim())
-        let vocab = DictationVocabularyPrompt.cloudKeywords(hints)
+        let vocab = DictationVocabularyPrompt.cloudKeywords(hints.map { EgressScrubber.outbound($0) })
         guard let request = GeminiTranscription.makeRequest(
             wav: wav,
             apiKey: key,
@@ -165,7 +166,7 @@ final class ElevenLabsScribeEngine: StreamingTranscriptionEngine, @unchecked Sen
     func prepare(progress: (@Sendable (Double) -> Void)?) async throws {}
 
     func openStream(hints: [String], language: String?) -> any TranscriptionStream {
-        ElevenLabsStream(apiKey: CloudKeys.key(for: kind), language: language, keyterms: hints)
+        ElevenLabsStream(apiKey: CloudKeys.key(for: kind), language: language, keyterms: hints.map { EgressScrubber.outbound($0) })
     }
 
     /// A recording that already ended (history, files, voice turns): stream it all, then commit.

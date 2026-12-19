@@ -27,7 +27,17 @@ enum ClaudeRewriter {
         }
     }
 
+    /// True when the prompt holds a secret. The rewrite is then skipped and the words go in as they were heard, so a
+    /// `[hidden secret]` marker is never pasted into the user's document. Only a count is recorded, never a value.
+    /// (A visible badge for the ledger is not built yet.)
+    static func withholds(_ prompt: String) -> Bool {
+        let hidden = EgressScrubber.scrub(prompt).hiddenCount
+        if hidden > 0 { EgressLedger.shared.record(hidden: hidden) }
+        return hidden > 0
+    }
+
     static func rewrite(_ prompt: String, timeout: TimeInterval = RewriterStream.timeout) async throws -> String {
+        guard !withholds(prompt) else { throw Failure.failed("The text holds a secret, so it was not sent to a model.") }
         if let provider = await selectFastHTTPProvider() {
             do {
                 let text = try await rewriteWithHTTP(provider: provider, prompt: prompt, timeout: min(timeout, 15))
@@ -142,7 +152,7 @@ enum ClaudeRewriter {
                                 if process.isRunning { process.terminate() }
                                 throw CancellationError()
                             }
-                            input.fileHandleForWriting.write(Data(prompt.utf8))
+                            input.fileHandleForWriting.write(Data(EgressGuard.cleanText(prompt, engine: "claude-rewrite").utf8))
                             try? input.fileHandleForWriting.close()
                             do {
                                 try RewriterStream.waitUntilStopped(isRunning: { process.isRunning }, timeout: timeout) {
