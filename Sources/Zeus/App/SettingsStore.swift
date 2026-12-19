@@ -336,7 +336,7 @@ final class SettingsStore {
         "lights.liveSpectrum", "lights.shortcutPeeks", "lights.hud.replaceSystem", "present.physicalPointer",
         "notify.system", "notify.replaceBanners", "notify.mirror", "general.showInScreenSharing", "general.launchAtLogin",
         "lights.airDrop", "lights.screenshot", "lights.earbuds", "lights.focus", "earbuds.listeningMode", "about.autoUpdate",
-        "face.presence", "privacy.biometricApproval", "audio.equaliser", "camera.preview",
+        "face.presence", "privacy.biometricApproval", "voiceid.enabled", "audio.equaliser", "camera.preview",
         "talk.seeScreen", "talk.drawOnScreen", "pointing.enabled", "pointing.sendScreenshot", "pointing.textEntry", "pointing.dictationFnControl",
         "pointing.memory.enabled", "annotate.enabled",
         "dictation.enabled", "prompter.followPresentation", "prompter.followAdvances",
