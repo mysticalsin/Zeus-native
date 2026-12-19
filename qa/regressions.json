@@ -2339,7 +2339,7 @@
     },
     {
       "id": "REG-194",
-      "failure": "A rejected Chat switch could leave another conversation\u2019s private history active for submission under the newly selected Chat.",
+      "failure": "A rejected Chat switch could leave another conversation’s private history active for submission under the newly selected Chat.",
       "features": [
         "F09"
       ],
@@ -10255,7 +10255,7 @@
     },
     {
       "id": "REG-1459",
-      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95\u00b0C still accepted a manual RPM.",
+      "failure": "Automatic fan restore cleared only the mode byte and left the force bit set, a failed force-mask read wrote a zero mask, or a proximity reading at or above 95°C still accepted a manual RPM.",
       "features": [
         "F09"
       ],
@@ -11463,6 +11463,114 @@
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
         "function": "aFlashOutsideTheControlThatGoesBackIsNotAnEarlyExit"
+      }
+    },
+    {
+      "id": "REG-1560",
+      "failure": "A broken or missing speaker model, or too little speech, would have made Voice ID block the wake word, so Hey Zeus went deaf instead of failing open.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aBrokenEmbedderNeverBlocksTheWakeWord"
+      }
+    },
+    {
+      "id": "REG-1561",
+      "failure": "A spoken yes from another voice, or one Voice ID could not judge, resolved the review card instead of leaving it for a click, or the verdict never reached the card decision in the turn controller (the wiring, not just the policy).",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
+      }
+    },
+    {
+      "id": "REG-1562",
+      "failure": "A spoken yes in a clip too short to judge passed Voice ID, so a short answer skipped the filter.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aShortYesIsUnjudgedSoTheCardStays"
+      }
+    },
+    {
+      "id": "REG-1563",
+      "failure": "A clip of room noise or under 0.8 s of speech was sent to the speaker model and scored as a voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+        "function": "underEightTenthsOfSpeechIsUnjudgedAndTheModelIsNeverAsked"
+      }
+    },
+    {
+      "id": "REG-1564",
+      "failure": "The voiceprint file could be left readable by other accounts, or survive Forget.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "forgetWipesTheVaultAndTheFileIsGone"
+      }
+    },
+    {
+      "id": "REG-1565",
+      "failure": "Turning Voice ID off still delayed the wake word or asked the model.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "withTheSwitchOffTheWakeWordProceedsAtOnceAndTheModelIsNeverAsked"
+      }
+    },
+    {
+      "id": "REG-1566",
+      "failure": "A wake verdict was kept as ambient state, so a stale match from one wake could approve a review card in a later turn, and an injected wake skipped the filter.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
+      }
+    },
+    {
+      "id": "REG-1567",
+      "failure": "A cold or hung speaker model on the wake path had no deadline and made Hey Zeus deaf.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
+      }
+    },
+    {
+      "id": "REG-1568",
+      "failure": "The voiceprint was stored as plain JSON with no integrity, so an edited file was accepted and the template landed in backups.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
       }
     }
   ]

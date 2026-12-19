@@ -210,6 +210,8 @@ final class WakeWordController {
                 controller.evaluate()
             }
         }
+        // Before the microphone opens, so the first wake after launch is judged like any other.
+        VoiceIDGate.shared.arm()
         do {
             try listener.start()
             self.listener = listener
@@ -246,11 +248,27 @@ final class WakeWordController {
     }
 
     private func handleWakeFromListener(_ request: String) {
-        guard listener != nil else { return }
-        woke(request)
+        guard let listener else { return }
+        routeWake(request, audio: listener.voiceIDTap.snapshot(), listener: listener)
     }
 
-    private func woke(_ request: String) {
+    /// Every wake, from the microphone or injected, passes Voice ID here (off by default): only a clear mismatch is
+    /// ignored. Off, unjudged, too slow or a broken model all wake. The verdict goes with this wake to its turn.
+    private func routeWake(_ request: String, audio: [Float]?, listener: WakeWordListener?, done: (@MainActor (Bool) -> Void)? = nil) {
+        VoiceIDGate.shared.filterWake(audio: audio, proceed: { [weak self] wake in
+            guard let self, self.listener === listener else { done?(false); return }
+            self.woke(request, voice: wake)
+            done?(true)
+        }, rejected: { [weak self] in
+            guard let self, self.listener === listener else { done?(false); return }
+            defer { done?(false) }
+            VoiceLog.log("wake", "voice id: not the owner's voice, ignored")
+            self.stopListener()
+            self.evaluate()
+        })
+    }
+
+    private func woke(_ request: String, voice wake: VoiceIDGate.WakeVerdict? = nil) {
         stopListener()
         cooldownUntil = Date().addingTimeInterval(1.5)
         if request.isEmpty {
@@ -258,7 +276,7 @@ final class WakeWordController {
         } else {
             VoiceLog.logContent("wake", request, prefix: "heard, request ")
         }
-        voice?.wakeTurn(request: request)
+        voice?.wakeTurn(request: request, voice: wake)
         evaluate()
     }
 
@@ -273,7 +291,14 @@ final class WakeWordController {
             evaluate()
             return nil
         }
-        woke(request)
+        // No audio to judge, so Voice ID has no opinion: the wake opens and any spoken approval waits for a click.
+        let woke = await withCheckedContinuation { (finished: CheckedContinuation<Bool, Never>) in
+            routeWake(request, audio: nil, listener: nil) { finished.resume(returning: $0) }
+        }
+        guard woke else {
+            evaluate()
+            return "error: the wake was dropped because the listener restarted; try again"
+        }
         for _ in 0..<400 {
             if !voice.turnRunning, !voice.isListening { break }
             try? await Task.sleep(for: .milliseconds(50))

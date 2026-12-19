@@ -233,6 +233,7 @@ o(S,'Beamer','Beamer: light the notch when control crosses','toggle','-','A Zeus
 S='voice'
 o(S,'Fast path','Fast path (instant commands)','toggle','-','Simple commands run the moment you finish speaking; off sends everything to the AI.','missing','fastPath.enabled','toggle',[],'true','live','Zeus addition. Jev is on the Engine page.')
 o(S,'Hey Zeus','Listen for "Hey Zeus"','toggle','-','Say it, then your request. Off until you turn it on.','missing','voice.heyZeus','toggle',[],'false','custom','Zeus addition. Hand-built card on Voice. Stored under wake.enabled (default off).')
+o(S,'Voice ID','Only answer to my voice','toggle','-','Hey Zeus and spoken approvals answer to your enrolled voice. It is a filter, not a lock. Off until you turn it on and enroll.','missing','voiceid.enabled','toggle',[],'false','custom','Zeus addition (OpenUltron port U1). Hand-built card on Voice. The voiceprint stays on this Mac. An import never turns it on.')
 o(S,'Talk to Zeus','Talk shortcut','recorder','-','Hold Control + Option, or Control + Option + Space, to talk, let go to send. Point at something while you hold and Zeus sees what you mean.','missing','voice.talkKey','choice',[],'','custom','Zeus addition. Recorder on Shortcuts. Earlier auto-written defaults move to Control + Option once; a key you record is kept.')
 o(S,'Talk to Zeus','Second talk key','recorder','-','Hold Right Option alone to talk, let go to send. Double-tap to keep listening. Turn it off or record another key.','missing','voice.secondTalkKey','choice',[],'Right Option','custom','Zeus addition. Recorder on Shortcuts. Stored under talk.secondShortcut only when you record or turn it off. The default gives way to a key you chose for pointing, dictation or Polyglot, and to Chat on Option-Space.')
 o(S,'Talk to Zeus','Microphone','menu','-','What Zeus listens on when you talk. Automatic uses the system input, so a connected headset wins. This Mac\u2019s microphone keeps a Bluetooth headset from switching mode. Dictation has its own.','missing','talk.microphone','choice',['Automatic','This Mac\u2019s microphone'],'Automatic','custom','Zeus addition. Pop-up on Voice, next to the talk key. A specific input is stored as device:<uid> on this Mac and is not exported or imported.')
@@ -463,7 +464,7 @@ def validate_table():
     for row in R:
         if row[11] != 'excluded':
             by_id.setdefault(row[7], row)  # Same first-row-wins rule as write_swift.
-    opt_in = ('voice.answers', 'voice.heyZeus', 'wake.ignoreMicConflicts',
+    opt_in = ('voice.answers', 'voice.heyZeus', 'voiceid.enabled', 'wake.ignoreMicConflicts',
               'lights.liveSpectrum', 'audio.equaliser', 'general.showInScreenSharing',
               'present.physicalPointer', 'explanation.enabled',
               'pointing.sendScreenshot', 'pointing.textEntry', 'pointing.dictationFnControl', 'talk.drawOnScreen',
