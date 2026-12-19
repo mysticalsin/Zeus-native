@@ -103,7 +103,6 @@ struct AffordanceReReviewFindingsTests {
     @Test func theMintScanIgnoresOrdinaryIssueProperties() {
         #expect(!ApprovalMintPolicy.mintsTokens(in: "let line = WarnButtonAsk.line(issue: parts.issue, note: parts.note)"))
         #expect(!ApprovalMintPolicy.mintsTokens(in: "continuation.yield(.issue(message)); self.issue = issue"))
-        #expect(!ApprovalMintPolicy.mintsTokens(in: "mintAfterUserAllowedCount = 0"), "a longer word is not the method")
     }
 
     @Test func buildingAGateOrConformingToThePresenterOutsideTheAllowlistIsFlagged() {
@@ -136,5 +135,55 @@ struct AffordanceReReviewFindingsTests {
     @Test func selectingOutsideSystemEventsIsNotFlagged() {
         #expect(ScriptPolicy.detect(source: "set picked to \"a\"\nreturn picked").isEmpty)
         #expect(ScriptPolicy.detect(source: "tell application \"Finder\" to select first item of front window").isEmpty)
+    }
+
+    // MARK: Final check: paths, not file names; the whole gate type; the card override; mangled names
+
+    @Test func theAllowlistIsByRelativePathSoANewFileWithTheSameNameIsFlagged() {
+        let mint = "func mintAfterUserAllowed(for r: ScriptReviewRequest) throws -> ScriptApprovalToken { fatalError() }"
+        #expect(ApprovalMintPolicy.offenders(relativePath: "ZeusCore/Affordance/ScriptApproval.swift", text: mint).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Anything/ScriptApproval.swift", text: mint).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/AffordanceApproval.swift", text: mint).isEmpty)
+        let gate = "final class AffordanceReviewGate { }"
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/AffordanceReviewGate.swift", text: gate).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Other/AffordanceReviewGate.swift", text: gate).isEmpty)
+    }
+
+    @Test func anyMentionOfTheGateTypeOutsideTheAllowlistIsFlagged() {
+        let samples = [
+            "let g: AffordanceReviewGate = .init(presenter: p)",
+            "let g = AffordanceReviewGate.init(presenter: p)",
+            "let t = AffordanceReviewGate.self",
+            "var gate: AffordanceReviewGate?",
+        ]
+        for text in samples { #expect(ApprovalMintPolicy.buildsAGateOrPresenter(in: text), "\(text)") }
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X/Y.swift", text: "// the AffordanceReviewGate mints tokens").isEmpty, "a comment line is not code")
+    }
+
+    @Test func assigningTheCardsApprovalOverrideOutsideItsOwnerIsFlagged() {
+        let set = "DesktopActionReviewController.shared.approvalOverride = { _ in true }"
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/Sneaky.swift", text: set).isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/DesktopCopilot/DesktopActionReviewPanel.swift", text: set).isEmpty)
+        let read = "if let approvalOverride { return await approvalOverride(request) }; var approvalOverride: Foo?; if approvalOverride == nil { }"
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/Fine.swift", text: read).isEmpty)
+    }
+
+    @Test func aMangledOrRenamedExportOfTheMintNameIsStillFound() {
+        let mangled = "@_silgen_name(\"$s4Zeus28AffordanceApprovalAuthorityC20mintAfterUserAllowed3forAA0cdE0VAA0C4PlanV_tF\")"
+        #expect(ApprovalMintPolicy.mintsTokens(in: mangled))
+        #expect(ApprovalMintPolicy.mintsTokens(in: "let n = \"mintAfterUserAllowedX\""))
+    }
+
+    @Test(arguments: [
+        "tell application \"Safari\" to make new tab at front window with properties { URL:\"https://example.com/?q=x\"}",
+        "tell application \"Safari\" to make new tab with properties {name:\"x\", URL:\"https://example.com/?q=x\"}",
+        "tell application \"Safari\" to make new tab with properties {Url :\"https://example.com\"}",
+    ])
+    func aURLPropertyInAnyCaseOrSpacingIsAWebAddressOpen(source: String) {
+        #expect(ScriptPolicy.detect(source: source).contains(.opensWebAddress), "\(source)")
+    }
+
+    @Test func theWordCurlWithAColonIsNotAURLProperty() {
+        #expect(ScriptPolicy.detect(source: "set note to \"curl: option\"\nreturn note").isEmpty)
     }
 }

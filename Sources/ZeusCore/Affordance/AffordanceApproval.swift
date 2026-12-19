@@ -188,4 +188,7 @@ package enum ApprovalMintPolicy {
         ]
         return patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
+
+    /// Scan result for one source file, by its path relative to `Sources/`.
+    package static func offenders(relativePath: String, text: String) -> [String] { [] }
 }

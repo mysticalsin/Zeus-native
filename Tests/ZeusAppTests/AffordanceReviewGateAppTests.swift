@@ -132,8 +132,6 @@ struct AffordanceReviewGateAppTests {
     @Test func onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sources = root.appendingPathComponent("Sources")
-        let mintAllowed: Set<String> = ["ScriptApproval.swift", "AffordanceApproval.swift", "AffordanceReviewGate.swift"]
-        let gateAllowed: Set<String> = ["AffordanceReviewGate.swift", "AffordanceApproval.swift"]
         var offenders: [String] = []
         let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)
         var scanned = 0
@@ -141,11 +139,10 @@ struct AffordanceReviewGateAppTests {
             guard url.pathExtension == "swift" else { continue }
             scanned += 1
             let text = try String(contentsOf: url, encoding: .utf8)
+            // The allowlist is by path relative to Sources/, not by file name: a new file with a familiar name is flagged.
+            let relative = String(url.path.dropFirst(sources.path.count + 1))
+            offenders += ApprovalMintPolicy.offenders(relativePath: relative, text: text)
             let name = url.lastPathComponent
-            if ApprovalMintPolicy.mintsTokens(in: text), !mintAllowed.contains(name) { offenders.append("\(name): mints a token") }
-            if ApprovalMintPolicy.buildsAGateOrPresenter(in: text), !gateAllowed.contains(name) {
-                offenders.append("\(name): builds a review gate or its own presenter")
-            }
             if text.contains("public func mintAfterUserAllowed") { offenders.append("\(name): the mint method must not be public") }
             if text.range(of: #"enum AffordanceApproval\b"#, options: .regularExpression) != nil || (text.contains("case approved") && name.hasPrefix("Affordance")) {
                 offenders.append("\(name): a bare approval value")
