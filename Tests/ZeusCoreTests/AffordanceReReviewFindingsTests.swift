@@ -157,7 +157,7 @@ struct AffordanceReReviewFindingsTests {
             "var gate: AffordanceReviewGate?",
         ]
         for text in samples { #expect(ApprovalMintPolicy.buildsAGateOrPresenter(in: text), "\(text)") }
-        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X/Y.swift", text: "// the AffordanceReviewGate mints tokens").isEmpty, "a comment line is not code")
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X/Y.swift", text: "// the AffordanceReviewGate mints tokens").isEmpty == false, "a comment is scanned too: no comment-skip hole")
     }
 
     @Test func anyMentionOfTheCardsApprovalOverrideOutsideItsOwnerIsFlagged() {
@@ -177,7 +177,7 @@ struct AffordanceReReviewFindingsTests {
             #expect(ApprovalMintPolicy.offenders(relativePath: owner, text: text).isEmpty, "the card file owns it: \(text)")
             #expect(ApprovalMintPolicy.offenders(relativePath: policy, text: text).isEmpty, "the policy file names it: \(text)")
         }
-        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X.swift", text: "// approvalOverride answers the card").isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/X.swift", text: "// approvalOverride answers the card").isEmpty == false)
     }
 
     @Test func aFileWithWindowsOrOldMacLineEndingsIsScannedAfterItsLeadingComment() {
@@ -196,7 +196,7 @@ struct AffordanceReReviewFindingsTests {
         let script = "ZeusCore/Affordance/ScriptApproval.swift"
         #expect(ApprovalMintPolicy.offenders(relativePath: script, text: "func mintAfterUserAllowed(for r: R) {}").isEmpty)
         #expect(!ApprovalMintPolicy.offenders(relativePath: script, text: "let g: AffordanceReviewGate? = nil").isEmpty)
-        #expect(ApprovalMintPolicy.offenders(relativePath: script, text: "/// the gate (`AffordanceReviewGate`) mints").isEmpty)
+        #expect(ApprovalMintPolicy.offenders(relativePath: script, text: "/// the gate (`AffordanceReviewGate`) mints").isEmpty == false)
         #expect(ApprovalMintPolicy.offenders(relativePath: "Zeus/Affordance/AffordanceReviewGate.swift", text: "final class AffordanceReviewGate {}").isEmpty)
     }
 
@@ -217,5 +217,23 @@ struct AffordanceReReviewFindingsTests {
 
     @Test func theWordCurlWithAColonIsNotAURLProperty() {
         #expect(ScriptPolicy.detect(source: "set note to \"curl: option\"\nreturn note").isEmpty)
+    }
+
+    @Test func aCommentMarkerInsideABlockCommentOrAMultiLineStringHidesNothing() {
+        let blockComment = "/*\n// */ let g = AffordanceReviewGate(presenter: p)"
+        let interpolation = "let s = \"\"\"\n// \\(controller.approvalOverride = { _ in true })\n\"\"\""
+        let mint = "/*\n// */ _ = authority.mintAfterUserAllowed(for: plan)"
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/A.swift", text: blockComment).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/B.swift", text: interpolation).isEmpty)
+        #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/C.swift", text: mint).isEmpty)
+        #expect(ApprovalMintPolicy.buildsAGateOrPresenter(in: blockComment))
+        #expect(ApprovalMintPolicy.namesApprovalOverride(in: interpolation))
+    }
+
+    @Test func theUnicodeLineAndParagraphSeparatorsHideNothingEither() {
+        for separator in ["\u{2028}", "\u{2029}", "\u{0085}"] {
+            let text = "// header\(separator)let g: AffordanceReviewGate? = nil\(separator)var a = controller.approvalOverride"
+            #expect(!ApprovalMintPolicy.offenders(relativePath: "Zeus/X/Sep.swift", text: text).isEmpty, "\(separator.unicodeScalars.first!.value)")
+        }
     }
 }
