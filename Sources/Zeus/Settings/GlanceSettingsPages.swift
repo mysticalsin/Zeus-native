@@ -1507,6 +1507,7 @@ private struct VoicePage: View {
             KeyAccessLinkRow(navigation: navigation)
         }
         WakeWordCard()
+        GSVoiceIDCardHost()
         GSCard("Approval keywords") {
             GSToggleRow(symbol: "waveform", title: "Listen for approval keywords",
                         text: "This opens the microphone only while a card is waiting.", detail: "Say a keyword such as yes or no. Off until you turn it on.",

@@ -19,7 +19,7 @@ AUDIO_CALLBACK_APIS = re.compile(r"\.(?:installTap\(|recognitionTask\(with)")
 AUDITED_AUDIO_FILES = {
     "Audio/OffMainAudioCallbacks.swift", "Dictation/SpeechEngines.swift", "Polyglot/PolyglotAudio.swift",
     "Polyglot/PolyglotEngines.swift", "Scribe/ScribeLiveCapture.swift", "Voice/SpeechInput.swift",
-    "Voice/WakeWordListener.swift",
+    "Voice/WakeWordListener.swift", "VoiceID/VoiceClipRecorder.swift",
 }
 HANDLER_APIS = re.compile(r"\b(?:SFSpeechRecognizer\.requestAuthorization|INFocusStatusCenter\.default\.requestAuthorization)\s*[({]")
 
@@ -290,6 +290,10 @@ class SourceLint(unittest.TestCase):
 # Speaker recognition (docs/SPEAKER-IDENTIFICATION.md): the WeSpeaker model downloads only from an explicit click.
 SPEAKER_MODEL_FILE = "Scribe/ScribeVoiceModel.swift"
 SPEAKER_SETTINGS_FILE = "Settings/GSSpeakerRecognitionCard.swift"
+# Voice ID enrolment (docs: OpenUltron port U1) shares the model. Its download is one wrapper, reached only from the
+# enrolment the person starts with a click.
+VOICE_ID_MODEL_WRAPPER = "VoiceID/VoiceEmbedder.swift"
+VOICE_ID_ENROLMENT_FILE = "VoiceID/VoiceEnrollmentView.swift"
 SPEAKER_CORE = ROOT / "Sources/ZeusCore/Scribe"
 SPEAKER_CORE_FILES = ["ScribeVoiceEmbedding.swift", "ScribeDiarizer.swift", "ScribeSpeakerNames.swift", "ScribeSpeakerCorrection.swift",
                       "ScribeVoiceLibrary.swift", "ScribeNameSuggester.swift"]
@@ -303,9 +307,13 @@ class SpeakerRecognitionLint(unittest.TestCase):
 
     def test_download_is_reachable_only_from_the_settings_click(self):
         # The download call lives in the model file; its controller's prepare() is called by the Settings card only.
-        download = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() if str(p.relative_to(APP)) != SPEAKER_MODEL_FILE
+        download = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files() if str(p.relative_to(APP)) not in (SPEAKER_MODEL_FILE, VOICE_ID_MODEL_WRAPPER)
                     for n, line in code_lines(p) if re.search(r"SpeakerModelStore\.download\b", line)]
         self.assertEqual(download, [])
+        enrolment = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files()
+                     if str(p.relative_to(APP)) not in (VOICE_ID_MODEL_WRAPPER, VOICE_ID_ENROLMENT_FILE)
+                     for n, line in code_lines(p) if re.search(r"VoiceEmbedderLoader\.downloadModel\b", line)]
+        self.assertEqual(enrolment, [], "only the enrolment the person started may fetch the Voice ID model")
         prepare = [f"{p.relative_to(ROOT)}:{n}" for p in swift_files()
                    if str(p.relative_to(APP)) not in (SPEAKER_MODEL_FILE, SPEAKER_SETTINGS_FILE)
                    for n, line in code_lines(p) if re.search(r"SpeakerModelController\b", line)]
@@ -681,7 +689,7 @@ class Pass3VoiceTurnWiring(unittest.TestCase):
         self.assertIn("turnRun.invalidate()", body)
 
     def test_wake_turn_stops_the_previous_answer_and_its_deep_follow_up(self):
-        body = pass3_function_body(self.TEXT, "func wakeTurn(request: String)")
+        body = pass3_function_body(self.TEXT, "func wakeTurn(request: String, voice wake")
         self.assertIn("fastRace?.cancel()", body)
         self.assertIn("ahead.cancel()", body)
 
