@@ -33,6 +33,12 @@ struct EgressCoverageAppTests {
         #expect(!ClaudeRewriter.withholds("Rewrite this: see you at noon tomorrow"))
     }
 
+    private final class ResumeFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var used = false
+        func claim() -> Bool { lock.withLock { defer { used = true }; return !used } }
+    }
+
     /// A loopback server that answers every request with a redirect (or a plain 200) and counts its connections.
     private final class LoopbackServer: @unchecked Sendable {
         private let listener: NWListener
@@ -60,13 +66,11 @@ struct EgressCoverageAppTests {
 
         func start() async throws -> UInt16 {
             try await withCheckedThrowingContinuation { continuation in
-                let once = NSLock(); var done = false
+                let flag = ResumeFlag()
                 listener.stateUpdateHandler = { [listener] state in
-                    once.lock(); defer { once.unlock() }
-                    guard !done else { return }
                     switch state {
-                    case .ready: done = true; continuation.resume(returning: listener.port?.rawValue ?? 0)
-                    case .failed(let error): done = true; continuation.resume(throwing: error)
+                    case .ready: if flag.claim() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
+                    case .failed(let error): if flag.claim() { continuation.resume(throwing: error) }
                     default: break
                     }
                 }
