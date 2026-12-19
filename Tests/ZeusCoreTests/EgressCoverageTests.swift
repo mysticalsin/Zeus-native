@@ -122,4 +122,30 @@ struct EgressReReviewTests {
         let code = "password = input()"
         #expect(EgressScrubber.scrub(code).text == code)
     }
+
+    @Test func aProviderKeyInAProtocolFieldIsStillHiddenButAHexIdSurvives() {
+        let key = "sk-ant-" + String(repeating: "n", count: 30)
+        let result = EgressScrubber.scrubJSON(["name": key, "id": key, "type": "function", "tool_call_id": hex32, "role": "tool"])
+        let dict = result.value as? [String: Any]
+        #expect(dict?["name"] as? String == "[hidden secret]")
+        #expect(dict?["id"] as? String == "[hidden secret]")
+        #expect(dict?["tool_call_id"] as? String == hex32)
+        #expect(dict?["type"] as? String == "function")
+        #expect(result.hiddenCount == 2)
+    }
+
+    @Test func aFunctionNameIsScrubbedLikeAnyOtherText() {
+        let result = EgressScrubber.scrubJSON(["name": hex32])
+        #expect((result.value as? [String: Any])?["name"] as? String == "[hidden secret]", "name is not a protocol id")
+    }
+
+    @Test func theNonceExemptionNeedsTheRealEnvelopeTagAndTheExactLength() {
+        let nonce = UntrustedEnvelope.makeNonce()
+        let real = "<untrusted_data nonce=\"\(nonce)\" source=\"page\">x</untrusted_data nonce=\"\(nonce)\">"
+        #expect(EgressScrubber.scrub(real).hiddenCount == 0)
+        let longer = String(repeating: "c", count: 40)
+        #expect(EgressScrubber.scrub("<untrusted_data nonce=\"\(longer)\" source=\"page\">").hiddenCount == 1)
+        #expect(EgressScrubber.scrub("page text: nonce=\"\(nonce)\"").hiddenCount == 1, "a bare nonce= is page text")
+        #expect(EgressScrubber.scrub("<other nonce=\"\(nonce)\">").hiddenCount == 1)
+    }
 }

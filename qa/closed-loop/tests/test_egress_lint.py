@@ -82,7 +82,7 @@ SEND_SITES = {
     "ZeusCore/Insomnia/InsomniaCommands.swift": (LOCAL, "local power commands"),
     "ZeusCore/License/LicenseServerClient.swift": (LOCAL, "licence key exchange, no user text"),
 }
-SEND_PATTERN = re.compile(r"httpBody|Process\(\)|webSocketTask|oneShot\(")
+SEND_PATTERN = re.compile(r"httpBody|Process\(\)|webSocketTask|oneShot\(|upload\(for:|\.data\(for:|NWConnection|NSAppleScript|\b\w*(?:[pP]rocess|proc|child)\.run\(")
 
 
 def code(path):
@@ -198,6 +198,13 @@ class EgressCallSiteLint(unittest.TestCase):
         for name, (kind, marker) in SEND_SITES.items():
             if kind == SCRUBBED:
                 self.assertIn(marker, code(SOURCES / name), f"{name} no longer scrubs")
+
+    def test_a_loopback_gateway_call_never_follows_a_redirect(self):
+        live = body(code(COPILOT), r"static func liveTransport\([^{]*\{")
+        self.assertIn("AnyLLMHTTPTransport.data(for:", live, "a 307 would carry the unscrubbed body off this Mac")
+        perform = body(code(COPILOT), r"private func performHTTP\([^{]*\{")
+        self.assertNotIn("URLSession.shared", perform)
+        self.assertIn("liveTransport(", perform)
 
 
 if __name__ == "__main__":

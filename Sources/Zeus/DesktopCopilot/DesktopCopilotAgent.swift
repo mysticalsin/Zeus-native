@@ -1301,6 +1301,11 @@ final class DesktopCopilotAgent {
         return content
     }
 
+    /// STUB for the red run: follows redirects like URLSession.shared.
+    nonisolated static func liveTransport(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        try await URLSession.shared.data(for: request)
+    }
+
     private func performHTTP(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         executor.counters.modelCalls += 1
         executor.counters.bytesUploaded += request.httpBody?.count ?? 0
@@ -1309,7 +1314,7 @@ final class DesktopCopilotAgent {
             VoiceLatency.shared.mark(.modelReply)
             return result
         }
-        let (data, resp) = try await URLSession.shared.data(for: request)
+        let (data, resp) = try await Self.liveTransport(request)
         guard let http = resp as? HTTPURLResponse else {
             throw ZeusMessageError("Invalid network response.")
         }

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 import ZeusCore
 @testable import Zeus
@@ -30,5 +31,64 @@ struct EgressCoverageAppTests {
         #expect(ClaudeRewriter.withholds("Rewrite this: my password: hunter2 for the portal"))
         #expect(ClaudeRewriter.withholds("Rewrite this: the key is \(key)"))
         #expect(!ClaudeRewriter.withholds("Rewrite this: see you at noon tomorrow"))
+    }
+
+    /// A loopback server that answers every request with a redirect (or a plain 200) and counts its connections.
+    private final class LoopbackServer: @unchecked Sendable {
+        private let listener: NWListener
+        private let lock = NSLock()
+        private var hits = 0
+        private let location: String?
+        var count: Int { lock.withLock { hits } }
+
+        init(redirectTo location: String?) throws {
+            let parameters = NWParameters.tcp
+            parameters.requiredInterfaceType = .loopback
+            listener = try NWListener(using: parameters, on: .any)
+            self.location = location
+            listener.newConnectionHandler = { [weak self] connection in
+                connection.start(queue: .global())
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+                    guard let self else { connection.cancel(); return }
+                    self.lock.withLock { self.hits += 1 }
+                    let head = self.location.map { "HTTP/1.1 307 Temporary Redirect\r\nLocation: \($0)\r\n" } ?? "HTTP/1.1 200 OK\r\n"
+                    connection.send(content: Data((head + "Content-Length: 0\r\nConnection: close\r\n\r\n").utf8),
+                                    completion: .contentProcessed { _ in connection.cancel() })
+                }
+            }
+        }
+
+        func start() async throws -> UInt16 {
+            try await withCheckedThrowingContinuation { continuation in
+                let once = NSLock(); var done = false
+                listener.stateUpdateHandler = { [listener] state in
+                    once.lock(); defer { once.unlock() }
+                    guard !done else { return }
+                    switch state {
+                    case .ready: done = true; continuation.resume(returning: listener.port?.rawValue ?? 0)
+                    case .failed(let error): done = true; continuation.resume(throwing: error)
+                    default: break
+                    }
+                }
+                listener.start(queue: .global())
+            }
+        }
+
+        func stop() { listener.cancel() }
+    }
+
+    @Test func aLoopbackGatewayRedirectIsRefusedNotFollowed() async throws {
+        let target = try LoopbackServer(redirectTo: nil)
+        let targetPort = try await target.start()
+        let first = try LoopbackServer(redirectTo: "http://127.0.0.1:\(targetPort)/elsewhere")
+        let port = try await first.start()
+        defer { target.stop(); first.stop() }
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/chat/completions")!, timeoutInterval: 5)
+        request.httpMethod = "POST"
+        request.httpBody = Data("{\"messages\":[]}".utf8)
+        let (_, response) = try await DesktopCopilotAgent.liveTransport(request)
+        #expect((response as? HTTPURLResponse)?.statusCode == 307)
+        try await Task.sleep(nanoseconds: 400_000_000)
+        #expect(target.count == 0, "the redirect target must never receive the body")
     }
 }
