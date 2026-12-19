@@ -4320,6 +4320,14 @@
             {
               "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
               "function": "aTransportThatStaysDeadEndsTheSessionAfterABoundedWait"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "retryWhileTheReconnectIsStillOpeningDoesNotEndTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "switchingLiveStreamOffMidSessionClosesTheMicrophone"
             }
           ]
         },
@@ -4381,6 +4389,30 @@
             {
               "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
               "function": "openAIHonoursTheSettingChangedMidSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIDoesNotDeleteAScreenItemItNeverCreated"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIDeletesTheRealPriorFrameWhenTheStreamGoesOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "voiceStopsWithTheStreamSwitchOnBothBackends"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiStartCarriesTheAllowanceThroughTheBackendToTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIStartCarriesTheAllowanceThroughTheBackendToTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "aCopilotSessionStartedWhileLiveIsActiveInheritsLivesSwitch"
             }
           ]
         },

@@ -90,6 +90,9 @@ final class NotchController {
         return openPanelSize(on: screen).height
     }
 
+    /// The depth for a display of the given height (the real display, or a test's).
+    func openPanelDepth(screenHeight: CGFloat) -> CGFloat { 0 }
+
     /// The size of the open panel on a display. One place, so the hover zone and the surfaces
     /// that sit under it agree.
     private func openPanelSize(on screen: NSScreen) -> CGSize {

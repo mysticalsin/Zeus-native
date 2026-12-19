@@ -24,6 +24,9 @@ final class FakeLiveTransport: LiveTransport {
     var openResult = true
     var lastOpenStreamsScreen: Bool?
     var lastOpenWithMicrophone: Bool?
+    var microphoneClosedCount = 0
+    /// While true, `open` does not return: a connect that is still in flight.
+    var holdOpen = false
     var onInputTranscript: (@MainActor (String, Bool) -> Void)?
     var onTurnComplete: (@MainActor () -> Void)?
     var onClosed: (@MainActor () -> Void)?
@@ -36,9 +39,11 @@ final class FakeLiveTransport: LiveTransport {
         openCount += 1
         lastOpenStreamsScreen = streamsScreen.isAllowed
         lastOpenWithMicrophone = withMicrophone
+        while holdOpen { await Task.yield() }
         return openResult
     }
     func close() { log.add("transport.close"); closeCount += 1 }
+    func closeMicrophone() { microphoneClosedCount += 1 }
     func sendText(_ text: String) { sentTexts.append(text) }
     func commitAudio() { log.add("transport.commitAudio"); committedAudio += 1 }
     func reading() -> LiveTransportReading { cumulative }
@@ -137,7 +142,8 @@ struct LiveRig {
     let clock = FakeLiveClock()
     let controller: LiveSessionController
 
-    init(settings: LiveSettingsValues = LiveSettingsValues(), modelBytes: @escaping @MainActor () -> Int = { 0 }) {
+    init(settings: LiveSettingsValues = LiveSettingsValues(), modelBytes: @escaping @MainActor () -> Int = { 0 },
+         screenAllowed: (@Sendable () -> Bool)? = nil) {
         let log = log
         transport = FakeLiveTransport(log: log)
         run = FakeLiveRunControl(log: log)
@@ -145,7 +151,7 @@ struct LiveRig {
         earcons = FakeLiveEarcons(log: log)
         controller = LiveSessionController(
             transport: transport, run: run, cursor: cursor, earcons: earcons, clock: clock,
-            settings: { settings }, modelBytes: modelBytes)
+            settings: { settings }, modelBytes: modelBytes, screenAllowed: screenAllowed)
     }
 
     /// Lets the controller's start-up task (the transport open) run.
@@ -700,5 +706,51 @@ struct LiveSessionControllerTests {
         #expect(rig.controller.isActive, "still waiting for Retry a minute in")
         rig.clock.advance(byMs: 120_000)
         #expect(rig.controller.isActive == false, "an error on a dead connection must not hold the strip and the keys forever")
+    }
+
+    // MARK: Re-review 3
+
+    @Test func retryWhileTheReconnectIsStillOpeningDoesNotEndTheSession() async {
+        let rig = LiveRig()
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        rig.transport.onClosed?()
+        rig.clock.advance(byMs: 60_000)
+        rig.transport.holdOpen = true
+        rig.controller.retry()
+        await rig.settle()
+        rig.clock.advance(byMs: 130_000)
+        #expect(rig.controller.isActive, "a Retry that is still connecting must not be cut by the dead-transport timer")
+        rig.transport.holdOpen = false
+        await rig.settle()
+        #expect(rig.controller.isActive)
+    }
+
+    @Test func switchingLiveStreamOffMidSessionClosesTheMicrophone() async {
+        let on = LiveSwitch(true)
+        let rig = LiveRig(screenAllowed: { on.value })
+        rig.controller.start(source: .shortcut)
+        await rig.settle()
+        #expect(rig.controller.microphoneOpen, "voice mode starts with the microphone open")
+        rig.controller.applyLiveStreamSetting()
+        #expect(rig.controller.microphoneOpen && rig.transport.microphoneClosedCount == 0, "switch still on: nothing closes")
+        on.value = false
+        rig.controller.applyLiveStreamSetting()
+        #expect(!rig.controller.microphoneOpen, "the setting says voice and screen: off stops the voice too")
+        #expect(rig.transport.microphoneClosedCount == 1)
+        rig.controller.applyLiveStreamSetting()
+        #expect(rig.transport.microphoneClosedCount == 1, "closed once, not on every poll")
+        #expect(rig.controller.isActive, "the session itself carries on as text")
+    }
+}
+
+/// A switch a test flips while a closure that reads it is already installed.
+final class LiveSwitch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Bool
+    init(_ value: Bool) { stored = value }
+    var value: Bool {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }

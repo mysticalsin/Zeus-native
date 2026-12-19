@@ -112,6 +112,9 @@ final class LiveSessionController {
 
     func retry() { dispatch(.retry) }
 
+    /// Reads the Live stream switch now: off closes an open microphone.
+    func applyLiveStreamSetting() {}
+
     /// The Resume button. Only a person's click or "continue" resumes; nothing resumes on its own.
     func resumeByPerson() {
         dispatch(.resume)

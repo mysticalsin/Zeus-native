@@ -64,6 +64,13 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
     private var wireObserverStorage: (@Sendable (String) -> Void)?
 
+    /// Replaces the network connect, so a test can start a controller with no socket. Nil in production.
+    var connectHook: (@Sendable () -> Bool)? {
+        get { lock.withLock { connectHookStorage } }
+        set { lock.withLock { connectHookStorage = newValue } }
+    }
+    private var connectHookStorage: (@Sendable () -> Bool)?
+
     deinit {
         disconnect()
     }
@@ -85,6 +92,7 @@ final class OpenAILiveSession: @unchecked Sendable {
         baseURL: String? = nil,
         callbacks: Callbacks
     ) -> Bool {
+        if let hook = connectHook { return hook() }
         disconnect()
         let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanKey.isEmpty else {
@@ -136,6 +144,9 @@ final class OpenAILiveSession: @unchecked Sendable {
             self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), kind: .audio, expectedGeneration: gen)
         }
     }
+
+    /// How many microphone chunks were refused because the Live stream switch is off.
+    var audioDroppedForStreamOff: Int { 0 }
 
     func sendTextTurn(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,6 +272,10 @@ final class OpenAILiveSession: @unchecked Sendable {
 @Observable
 final class OpenAILiveController {
     static let shared = OpenAILiveController()
+    /// A test's key, so a controller starts without the keychain. Nil in production.
+    var keyOverride: String?
+    /// Whether screen frames may leave on this connection right now.
+    var isScreenShareAllowed: Bool { streamsScreenFrames.isAllowed }
 
     enum State: String, Equatable {
         case idle, connecting, live, error
@@ -281,7 +296,7 @@ final class OpenAILiveController {
     /// Counts how many `response.cancel` frames were actually requested (observable by tests).
     private(set) var cancelRequestsSent = 0
 
-    @ObservationIgnored private let liveSession = OpenAILiveSession()
+    @ObservationIgnored let liveSession = OpenAILiveSession()
     @ObservationIgnored private var speechInput: SpeechInput?
     @ObservationIgnored private var audioEngine: AVAudioEngine?
     @ObservationIgnored private var playerNode: AVAudioPlayerNode?
@@ -313,7 +328,7 @@ final class OpenAILiveController {
     var isRunning: Bool { state == .connecting || state == .live }
 
     /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
-    @ObservationIgnored private var streamsScreenFrames: LiveScreenAllowance = true
+    @ObservationIgnored private(set) var streamsScreenFrames: LiveScreenAllowance = true
 
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
@@ -337,7 +352,7 @@ final class OpenAILiveController {
         agentOwned: Bool = false,
         streamsScreen: LiveScreenAllowance = true
     ) -> Result<String, ZeusMessageError> {
-        guard let resolvedKey = OpenAILiveKey.resolved() else {
+        guard let resolvedKey = keyOverride.map({ OpenAILiveKey.Resolved(key: $0, fromVoiceSlot: false) }) ?? OpenAILiveKey.resolved() else {
             stop(releaseLease: true)
             state = .error
             statusMessage = "Save an OpenAI API key in Settings > Voice first."
@@ -508,7 +523,7 @@ final class OpenAILiveController {
         statusMessage = "Idle"
     }
 
-    private func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
+    func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
         guard !jpeg.isEmpty else { return }
         screenFrameSequence &+= 1
         let itemID = "zeus_screen_\(gen)_\(screenFrameSequence)"

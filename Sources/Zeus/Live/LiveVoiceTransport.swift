@@ -19,7 +19,8 @@ protocol LiveSessionBackend: AnyObject {
 
 @MainActor
 final class GeminiLiveBackend: LiveSessionBackend {
-    private var controller: GeminiLiveController { .shared }
+    private let controller: GeminiLiveController
+    init(controller: GeminiLiveController = .shared) { self.controller = controller }
     var isLive: Bool { controller.state == .live }
     var hasFailed: Bool { controller.state == .error }
     var lastReply: String { controller.lastOutputTranscript }
@@ -42,7 +43,8 @@ final class GeminiLiveBackend: LiveSessionBackend {
 
 @MainActor
 final class OpenAILiveBackend: LiveSessionBackend {
-    private var controller: OpenAILiveController { .shared }
+    private let controller: OpenAILiveController
+    init(controller: OpenAILiveController = .shared) { self.controller = controller }
     var isLive: Bool { controller.state == .live }
     var hasFailed: Bool { controller.state == .error }
     var lastReply: String { controller.lastOutputTranscript }

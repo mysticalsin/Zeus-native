@@ -56,6 +56,7 @@ struct LiveScreenGateTests {
         on.value = false
         session.sendImageFrame(jpeg: jpeg)
         session.sendToolResponse(id: "c2", name: "desktop", output: "Done", inlineJPEG: jpeg)
+        session.sendTextWithImage("and now?", jpeg: jpeg)
         #expect(!wire.payloads.dropFirst(before).contains { $0.contains(jpeg.base64EncodedString()) }, "switched off: nothing more is uploaded")
         on.value = true
         session.sendImageFrame(jpeg: jpeg)
@@ -98,6 +99,123 @@ struct LiveScreenGateTests {
         session.sendImageFrame(jpeg: jpeg, label: nil, itemID: "i2")
         session.sendToolOutputWithImage(callID: "c2", output: "Done", jpeg: jpeg, label: nil, itemID: "i3")
         #expect(!wire.payloads.dropFirst(before).contains { $0.contains(jpeg.base64EncodedString()) })
+    }
+}
+
+// MARK: Re-review 3
+
+@MainActor
+extension LiveScreenGateTests {
+    private func started(_ controller: OpenAILiveController, allowance: LiveScreenAllowance, wire: Wire) {
+        controller.keyOverride = "test-key"
+        controller.liveSession.connectHook = { true }
+        controller.liveSession.wireObserver = { wire.add($0) }
+        _ = controller.start(withMicrophone: false, streamsScreen: allowance)
+    }
+
+    @Test func openAIDoesNotDeleteAScreenItemItNeverCreated() {
+        let on = Flag(false)
+        let controller = OpenAILiveController()
+        let wire = Wire()
+        started(controller, allowance: LiveScreenAllowance { on.value }, wire: wire)
+        defer { controller.stop() }
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        #expect(!wire.payloads.contains { $0.contains("conversation.item.delete") }, "stream off: two Copilot turns delete nothing")
+        #expect(!wire.carries(jpeg))
+        on.value = true
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        #expect(!wire.payloads.contains { $0.contains("conversation.item.delete") }, "off then on: the first real frame has no prior item")
+        #expect(wire.carries(jpeg))
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        #expect(wire.payloads.filter { $0.contains("conversation.item.delete") }.count == 1, "the second real frame replaces the first")
+    }
+
+    @Test func openAIDeletesTheRealPriorFrameWhenTheStreamGoesOff() {
+        let on = Flag(true)
+        let controller = OpenAILiveController()
+        let wire = Wire()
+        started(controller, allowance: LiveScreenAllowance { on.value }, wire: wire)
+        defer { controller.stop() }
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        on.value = false
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        controller.replaceScreenFrame(jpeg: jpeg, label: nil, generation: 1)
+        #expect(wire.payloads.filter { $0.contains("conversation.item.delete") }.count == 1, "the real frame is removed once, then nothing")
+    }
+
+    @Test func voiceStopsWithTheStreamSwitchOnBothBackends() {
+        let on = Flag(true)
+        let gemini = GeminiLiveSession()
+        let wire = Wire()
+        gemini.wireObserver = { wire.add($0) }
+        gemini.screenAllowed = { on.value }
+        gemini.sendAudio(samples16k: [0.1, 0.2, 0.3])
+        #expect(wire.payloads.count == 1, "switch on: the audio chunk goes")
+        on.value = false
+        gemini.sendAudio(samples16k: [0.1, 0.2, 0.3])
+        #expect(wire.payloads.count == 1, "switch off: no audio leaves, even if the microphone is still tapped")
+        let openAI = OpenAILiveSession()
+        let wire2 = Wire()
+        openAI.wireObserver = { wire2.add($0) }
+        openAI.screenAllowed = { false }
+        openAI.sendAudio(samples16k: [0.1, 0.2, 0.3])
+        #expect(openAI.audioDroppedForStreamOff == 1, "OpenAI counts the chunk it refused")
+        #expect(wire2.payloads.isEmpty)
+    }
+
+    // The wiring from the Live controller's start down to the session, with no socket.
+
+    @Test func geminiStartCarriesTheAllowanceThroughTheBackendToTheSession() {
+        let on = Flag(false)
+        let controller = GeminiLiveController()
+        controller.keyOverride = "test-key"
+        controller.liveSession.connectHook = { true }
+        let wire = Wire()
+        controller.liveSession.wireObserver = { wire.add($0) }
+        let backend = GeminiLiveBackend(controller: controller)
+        #expect(backend.start(withMicrophone: false, streamsScreen: LiveScreenAllowance { on.value }))
+        defer { controller.stop() }
+        #expect(!controller.isScreenShareAllowed, "the controller (and its share loop) hear the stream switch")
+        controller.liveSession.sendImageFrame(jpeg: jpeg)
+        controller.liveSession.sendToolResponse(id: "c", name: "desktop", output: "Done", inlineJPEG: jpeg)
+        #expect(!wire.carries(jpeg), "the session sends no image while it is off")
+        on.value = true
+        #expect(controller.isScreenShareAllowed, "and the same closure is read live, not copied at start")
+        controller.liveSession.sendImageFrame(jpeg: jpeg)
+        #expect(wire.carries(jpeg))
+    }
+
+    @Test func openAIStartCarriesTheAllowanceThroughTheBackendToTheSession() {
+        let on = Flag(false)
+        let controller = OpenAILiveController()
+        controller.keyOverride = "test-key"
+        controller.liveSession.connectHook = { true }
+        let wire = Wire()
+        controller.liveSession.wireObserver = { wire.add($0) }
+        let backend = OpenAILiveBackend(controller: controller)
+        #expect(backend.start(withMicrophone: false, streamsScreen: LiveScreenAllowance { on.value }))
+        defer { controller.stop() }
+        #expect(!controller.isScreenShareAllowed)
+        controller.liveSession.sendImageFrame(jpeg: jpeg, label: nil, itemID: "i1")
+        #expect(!wire.carries(jpeg))
+        on.value = true
+        #expect(controller.isScreenShareAllowed)
+        controller.liveSession.sendImageFrame(jpeg: jpeg, label: nil, itemID: "i2")
+        #expect(wire.carries(jpeg))
+    }
+
+    // Copilot's own session while Live is active.
+
+    @Test func aCopilotSessionStartedWhileLiveIsActiveInheritsLivesSwitch() {
+        let off = DesktopCopilotAgent.liveScreenAllowance(gate: { LiveScreenAllowance(booleanLiteral: false) })
+        #expect(!off.isAllowed, "Live active with stream off: Copilot's own socket sends no frame either")
+        let switchable = Flag(false)
+        let live = DesktopCopilotAgent.liveScreenAllowance(gate: { LiveScreenAllowance { switchable.value } })
+        switchable.value = true
+        #expect(live.isAllowed, "and it reads Live's switch live")
+        #expect(DesktopCopilotAgent.liveScreenAllowance(gate: { nil }).isAllowed, "no Live session: unrestricted, as before")
+        #expect(DesktopCopilotAgent.liveScreenAllowance(gate: nil).isAllowed)
     }
 }
 

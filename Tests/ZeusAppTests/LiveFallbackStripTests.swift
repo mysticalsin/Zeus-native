@@ -34,11 +34,11 @@ struct LiveFallbackStripTests {
 
     /// The strip must clear the open panel's real content, not the whole screen-sized canvas the panel window spans.
     @Test func theOpenPanelDepthIsTheRealPanelHeightNotTheWholeCanvas() {
-        guard NSScreen.main != nil else { return }
+        // A given display height: the test never depends on the machine having a screen.
         let notch = NotchController()
-        #expect(notch.openPanelDepth == 0, "closed: nothing to clear")
+        #expect(notch.openPanelDepth(screenHeight: 900) == 0, "closed: nothing to clear")
         notch.model.presentation = .panel
-        let depth = notch.openPanelDepth
+        let depth = notch.openPanelDepth(screenHeight: 900)
         #expect(depth > 0, "an open panel has a depth")
         #expect(depth < 400, "the panel window's whole canvas (470 pt) is not the panel: \(depth)")
     }

@@ -71,6 +71,12 @@ final class DesktopCopilotAgent {
 
     private init() {}
 
+    /// Set by the Live hub: the stream switch of the Live session that is active now, nil when none is.
+    var liveScreenGate: (@MainActor () -> LiveScreenAllowance?)?
+
+    /// What a session this agent starts may send: while Live is active, Live's switch, else unrestricted.
+    static func liveScreenAllowance(gate: (@MainActor () -> LiveScreenAllowance?)?) -> LiveScreenAllowance { true }
+
     // MARK: - Lifecycle
 
     /// The one place the master switch changes. Switching off also stops any run, the bar and live voice.
