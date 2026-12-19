@@ -113,7 +113,11 @@ final class LiveSessionController {
     func retry() { dispatch(.retry) }
 
     /// Reads the Live stream switch now: off closes an open microphone.
-    func applyLiveStreamSetting() {}
+    func applyLiveStreamSetting() {
+        guard microphoneOpen, let allowed = screenAllowed, !allowed() else { return }
+        microphoneOpen = false
+        transport.closeMicrophone()
+    }
 
     /// The Resume button. Only a person's click or "continue" resumes; nothing resumes on its own.
     func resumeByPerson() {
@@ -322,7 +326,8 @@ final class LiveSessionController {
     private func endDeadTransportAfterGrace() {
         errorTimer?.cancel()
         errorTimer = clock.schedule(afterMs: Self.deadTransportGraceMs) { [weak self] in
-            guard let self, isActive, !transportConnected else { return }
+            // A Retry still connecting, or one that already listens, is not a dead transport.
+            guard let self, isActive, !transportConnected, !connecting, state.phase == .error else { return }
             stop(source: .stopButton)
         }
     }

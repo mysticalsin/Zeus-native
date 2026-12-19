@@ -49,6 +49,8 @@ protocol LiveTransport: AnyObject {
     /// Opens the connection. False when it could not open.
     func open(startIn: LiveStartMode, withMicrophone: Bool, streamsScreen: LiveScreenAllowance) async -> Bool
     func close()
+    /// Stops capturing the microphone; the connection stays for text.
+    func closeMicrophone()
     func sendText(_ text: String)
     /// Ends the current audio turn now (push-to-talk key-up).
     func commitAudio()

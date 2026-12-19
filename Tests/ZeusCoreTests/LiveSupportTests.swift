@@ -316,12 +316,12 @@ struct LiveSupportTests {
         var latch = LiveTalkKeyLatch()
         // Pressed with no microphone open (the normal talk path), and Live opened one while the key was down.
         let firstPress = latch.press(microphoneOpen: false)
-        let firstRelease = latch.release(microphoneOpen: true)
+        let firstRelease = latch.release()
         #expect(firstPress == false)
         #expect(firstRelease == false, "the press belonged to the talk path, so the release does too")
         // Pressed with Live's microphone open, and the session ended while the key was down.
         let secondPress = latch.press(microphoneOpen: true)
-        let secondRelease = latch.release(microphoneOpen: false)
+        let secondRelease = latch.release()
         #expect(secondPress)
         #expect(secondRelease, "the press belonged to Live, so the release does too")
         #expect(latch.ownedByLive == false, "released: nothing is latched")

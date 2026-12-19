@@ -33,6 +33,7 @@ final class FakeLiveBackend: LiveSessionBackend {
         return startResult
     }
     func stop() { stopCount += 1; isLive = false }
+    func closeMicrophone() {}
     func send(_ text: String) { sent.append(text) }
 
     func hear(_ text: String, isFinal: Bool) { input?(text, isFinal) }

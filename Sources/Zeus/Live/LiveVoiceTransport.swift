@@ -15,6 +15,8 @@ protocol LiveSessionBackend: AnyObject {
     func start(withMicrophone: Bool, streamsScreen: LiveScreenAllowance) -> Bool
     func stop()
     func send(_ text: String)
+    /// Stops capturing the microphone; the connection stays for text.
+    func closeMicrophone()
 }
 
 @MainActor
@@ -39,6 +41,7 @@ final class GeminiLiveBackend: LiveSessionBackend {
     }
     func stop() { controller.stop() }
     func send(_ text: String) { _ = controller.sendText(text) }
+    func closeMicrophone() { controller.closeMicrophone() }
 }
 
 @MainActor
@@ -62,6 +65,7 @@ final class OpenAILiveBackend: LiveSessionBackend {
     }
     func stop() { controller.stop() }
     func send(_ text: String) { _ = controller.sendText(text) }
+    func closeMicrophone() { controller.closeMicrophone() }
 }
 
 /// The real session: Gemini or OpenAI Live behind `LiveTransport`.
@@ -148,6 +152,7 @@ final class LiveVoiceTransport: LiveTransport {
     }
 
     func sendText(_ text: String) { backend?.send(text) }
+    func closeMicrophone() { backend?.closeMicrophone() }
 
     /// Both live backends run server-side voice detection, so a turn already ends where the person stops talking.
     /// Key-up has no earlier cut to send them: it moves the strip to "Thinking" at once, which is what it can honestly do.

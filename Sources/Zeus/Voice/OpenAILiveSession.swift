@@ -132,6 +132,8 @@ final class OpenAILiveSession: @unchecked Sendable {
     /// Resamples 16 kHz mic samples cleanly to 24 kHz PCM16 and appends them off the real-time audio tap thread.
     func sendAudio(samples16k: [Float]) {
         guard !samples16k.isEmpty else { return }
+        // The Live stream switch covers voice as well as screen: off, no microphone audio leaves.
+        guard screenAllowed() else { lock.withLock { audioDropped += 1 }; return }
         let activeGen: UInt64? = lock.withLock { (!closed && socket != nil) ? generation : nil }
         guard let gen = activeGen else { return }
         sendQueue.async { [weak self] in
@@ -146,7 +148,8 @@ final class OpenAILiveSession: @unchecked Sendable {
     }
 
     /// How many microphone chunks were refused because the Live stream switch is off.
-    var audioDroppedForStreamOff: Int { 0 }
+    var audioDroppedForStreamOff: Int { lock.withLock { audioDropped } }
+    private var audioDropped = 0
 
     func sendTextTurn(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -504,6 +507,12 @@ final class OpenAILiveController {
         return sendText(clean)
     }
 
+    /// Stops capturing the microphone while the connection carries on as text.
+    func closeMicrophone() {
+        speechInput?.cancel()
+        speechInput = nil
+    }
+
     func stop(releaseLease: Bool = true) {
         if releaseLease {
             LiveVoiceBackendGate.shared.release(.openAI, token: leaseToken)
@@ -525,6 +534,15 @@ final class OpenAILiveController {
 
     func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
         guard !jpeg.isEmpty else { return }
+        // Stream off: no frame is sent, so no item is recorded. A real earlier frame is removed once; the next call has
+        // nothing to delete (deleting an item the server never had is an error that tears the session down).
+        guard streamsScreenFrames.isAllowed else {
+            if let priorID = lastScreenItemID {
+                liveSession.deleteItem(itemID: priorID)
+                lastScreenItemID = nil
+            }
+            return
+        }
         screenFrameSequence &+= 1
         let itemID = "zeus_screen_\(gen)_\(screenFrameSequence)"
         if let priorID = lastScreenItemID {
@@ -539,7 +557,7 @@ final class OpenAILiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
-        // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
+        // The loop asks the Live stream switch before every capture, so it also stops when switched off mid-session.
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
         let frameInterval = activeDesktopProfile?.openAIFrameInterval ?? DesktopLiveSessionProfile.openAIIdleFrameInterval

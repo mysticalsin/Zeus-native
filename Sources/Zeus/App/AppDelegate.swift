@@ -1132,7 +1132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkey.onHoldHide = { [weak self] in self?.buddy.releaseUnansweredCall() }
             hotkey.onRelease = { [weak self] in
                 // The release goes where the press went, even if a session opened or ended while the key was down.
-                if self?.talkKeyLatch.release(microphoneOpen: LiveSessionHub.shared.controller.microphoneOpen) == true {
+                if self?.talkKeyLatch.release() == true {
                     LiveSessionHub.shared.controller.pushToTalkReleased()
                     return
                 }

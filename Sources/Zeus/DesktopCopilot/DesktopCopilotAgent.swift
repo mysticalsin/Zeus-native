@@ -75,7 +75,9 @@ final class DesktopCopilotAgent {
     var liveScreenGate: (@MainActor () -> LiveScreenAllowance?)?
 
     /// What a session this agent starts may send: while Live is active, Live's switch, else unrestricted.
-    static func liveScreenAllowance(gate: (@MainActor () -> LiveScreenAllowance?)?) -> LiveScreenAllowance { true }
+    static func liveScreenAllowance(gate: (@MainActor () -> LiveScreenAllowance?)?) -> LiveScreenAllowance {
+        gate?() ?? true
+    }
 
     // MARK: - Lifecycle
 
@@ -385,7 +387,8 @@ final class DesktopCopilotAgent {
     private func runViaGeminiLive(_ text: String, generation gen: UInt64) async -> String {
         let controller = GeminiLiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false, agentOwned: true)
+            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false, agentOwned: true,
+                                          streamsScreen: Self.liveScreenAllowance(gate: liveScreenGate))
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -408,7 +411,8 @@ final class DesktopCopilotAgent {
         guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
             return Self.liveSessionLacksToolMessage
         }
-        let frame = await executor.capturePrimaryFrame(allowCached: true)
+        // Stream off (Live's switch): no capture at all, the words go alone.
+        let frame = controller.isScreenShareAllowed ? await executor.capturePrimaryFrame(allowCached: true) : nil
         if let frame {
             _ = await executor.observe(frame: frame, shareHints: false)
             let sent = controller.sendTextWithImage(text, jpeg: frame.jpegData)
@@ -424,7 +428,8 @@ final class DesktopCopilotAgent {
     private func runViaOpenAILive(_ text: String, generation gen: UInt64) async -> String {
         let controller = OpenAILiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(withMicrophone: false, agentOwned: true)
+            let startResult = controller.start(withMicrophone: false, agentOwned: true,
+                                          streamsScreen: Self.liveScreenAllowance(gate: liveScreenGate))
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -447,7 +452,8 @@ final class DesktopCopilotAgent {
         guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
             return Self.liveSessionLacksToolMessage
         }
-        let frame = await executor.capturePrimaryFrame(allowCached: true)
+        // Stream off (Live's switch): no capture at all, the words go alone.
+        let frame = controller.isScreenShareAllowed ? await executor.capturePrimaryFrame(allowCached: true) : nil
         if let frame {
             _ = await executor.observe(frame: frame, shareHints: false)
             let sent = controller.sendTextWithImage(text, jpeg: frame.jpegData)

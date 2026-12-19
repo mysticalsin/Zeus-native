@@ -196,7 +196,7 @@ public struct LiveTalkKeyLatch: Equatable, Sendable {
     }
 
     /// True when the release belongs to Live. Clears the latch.
-    public mutating func release(microphoneOpen: Bool) -> Bool {
+    public mutating func release() -> Bool {
         defer { ownedByLive = false }
         return ownedByLive
     }

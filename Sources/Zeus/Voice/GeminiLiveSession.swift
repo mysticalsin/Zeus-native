@@ -102,7 +102,8 @@ final class GeminiLiveSession: @unchecked Sendable {
     }
 
     func sendAudio(samples16k: [Float]) {
-        guard !samples16k.isEmpty else { return }
+        // The Live stream switch covers voice as well as screen: off, no microphone audio leaves.
+        guard !samples16k.isEmpty, screenAllowed() else { return }
         let pcm = PCM16.encode(samples16k)
         sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm), kind: .audio)
     }
@@ -506,6 +507,12 @@ final class GeminiLiveController {
         return .success("Sent to Gemini Live.")
     }
 
+    /// Stops capturing the microphone while the connection carries on as text.
+    func closeMicrophone() {
+        speechInput?.cancel()
+        speechInput = nil
+    }
+
     func stop(releaseLease: Bool = true) {
         if releaseLease {
             LiveVoiceBackendGate.shared.release(.gemini, token: leaseToken)
@@ -525,7 +532,7 @@ final class GeminiLiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
-        // Zeus Live with its "Live stream" switch off is text only: no frame is ever sent on this connection.
+        // The loop asks the Live stream switch before every capture, so it also stops when switched off mid-session.
         let env = ProcessInfo.processInfo.environment
         let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }

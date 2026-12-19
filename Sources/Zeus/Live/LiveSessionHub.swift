@@ -86,15 +86,18 @@ final class LiveSessionHub {
 
     private func makeController() -> LiveSessionController {
         let driver = LiveCursorDriverProxy(hub: self)
+        let box = UncheckedDefaults(defaults)
+        let allowance = LiveScreenAllowance { box.defaults.object(forKey: LiveSettingsStore.Key.liveStream) as? Bool ?? true }
         let controller = LiveSessionController(
             transport: transportFactory(), run: runControl, cursor: driver, earcons: LiveEarconPlayer(),
             clock: SystemLiveClock(), settings: { [defaults] in LiveSettingsStore.load(from: defaults) },
             modelBytes: { DesktopCopilotExecutor.shared.counters.bytesUploaded },
-            screenAllowed: { [box = UncheckedDefaults(defaults)] in
-                box.defaults.object(forKey: LiveSettingsStore.Key.liveStream) as? Bool ?? true })
+            screenAllowed: { allowance.isAllowed })
         controller.onSessionActiveChanged = { [weak self] active in
             if active { self?.sessionBegan() } else { self?.sessionEnded() }
         }
+        // Copilot's own sessions follow Live's switch for as long as a Live session is active.
+        DesktopCopilotAgent.shared.liveScreenGate = { [weak controller] in (controller?.isActive ?? false) ? allowance : nil }
         controller.onAnswerCard = { text in LiveAnswerCardPanel.shared.show(text: text) }
         let card = LiveAnswerCardPanel.shared
         card.targetProvider = { [weak self] in
@@ -300,6 +303,8 @@ final class LiveSessionHub {
                     stripVisible: strip.isVisible, notchAttached: notch != nil,
                     notchClosed: notch?.model.presentation == .closed)
                 fallbackStrip.setTopInset(notch?.openPanelDepth ?? 0)
+                // Stream switched off mid-session: the microphone closes with the screen.
+                controller.applyLiveStreamSetting()
                 // setVisible is idempotent, so it is simply told each poll.
                 fallbackStrip.setVisible(needs)
                 if !strip.isVisible, !controller.isActive { return }
