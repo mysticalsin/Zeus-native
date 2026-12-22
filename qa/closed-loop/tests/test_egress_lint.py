@@ -107,7 +107,7 @@ SEND_SITES = {
     "ZeusCore/Insomnia/InsomniaCommands.swift": (LOCAL, "local power commands"),
     "ZeusCore/License/LicenseServerClient.swift": (LOCAL, "licence key exchange, no user text"),
 }
-SEND_PATTERN = re.compile(r"httpBody|Process\(\)|webSocketTask|oneShot\(|upload\(for:|\.data\(for:|NWConnection|NSAppleScript|\b\w*(?:[pP]rocess|proc|child)\.run\(")
+SEND_PATTERN = re.compile(r"httpBody|Process\(\)|webSocketTask|oneShot\(|posix_spawn|upload\(for:|\.data\(for:|NWConnection|NSAppleScript|\b\w*(?:[pP]rocess|proc|child)\.run\(")
 
 
 def code(path):
