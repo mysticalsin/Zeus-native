@@ -1527,7 +1527,7 @@
       "id": "native-DesktopFrameStreamAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
-      "suite": "DesktopFrameStreamAppTests",
+      "suite": "DesktopCopilotAppTests/DesktopFrameStreamAppTests",
       "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
       "scope": "Own-process frame stream, settle and click-time recheck: the real Desktop Copilot executor runs against SyntheticDesktop (scripted frames with dirty rectangles on a fake clock, a scripted target-owner app and focused element, a recording input poster). Covers the stream lifecycle the executor drives (asked for only when the agent routes a desktop run, stopped 10 s after it, stopped at once while a review card is open, the observation forgotten at the idle stop), a stale or missing stream frame replaced by one one-shot capture through the host, the recheck after review sent straight to a one-shot capture when the stream cannot come back, the approval-time and raw-click-time recheck that always compares the pixel patch plus the target-owner app and focused element, a dirty rectangle never excusing a changed patch, the full-resolution compare, settle counted from the input time, verification ended by the first decisive change with the quiet window served before the next read or input, and frame reads and JPEG encodes per step. No real display, capture, Accessibility, input posting or OS prompt."
     },
