@@ -98,6 +98,38 @@ GROUPS = {
              "Whiteboard/WhiteboardOverlaySession.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests", "ExplainWalkthroughCaptureShareTests", "WhiteboardSceneTests"),
     ),
+    # "Show" contracts (G0). The later packages share the two contract files. A file that does not
+    # exist yet is not listed: each package appends its own sources and tests to its group.
+    "show-contracts": (
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("ShowTypesTests", "BoardModelTests", "ShowFixtures"),
+    ),
+    "show-intent": (
+        # G1 appends: "Show/ShowIntentClassifier.swift" and tests "ShowIntentClassifierTests".
+        core("Show/ShowTypes.swift"),
+        tests("ShowTypesTests"),
+    ),
+    "show-layout": (
+        # G2 appends: "Show/BoardCompiler.swift", "Show/BoardLayouts.swift" and tests "BoardCompilerTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "show-ink": (
+        # G3 appends: "Show/InkStroke.swift", "Show/InkGlyphs.swift", "Show/InkPathParser.swift",
+        # "Show/BoardTheme.swift", "Show/BoardRenderer.swift" and tests "InkTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "show-script": (
+        # G4 appends: "Show/BoardScriptParser.swift", "Show/ShowLint.swift", "Show/ShowRepair.swift",
+        # "Show/ShowPrompt.swift", "Show/FactCard.swift", "Show/BuiltinBoards.swift" and tests "BoardScriptTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "voice-effect-spec": (
+        core("Voice/VoiceEffectSpec.swift"),
+        tests("VoiceEffectSpecTests"),
+    ),
     "voice-path-seams": (
         core("Voice/VoicePathSeam.swift"),
         tests("VoicePathSeamTests"),
