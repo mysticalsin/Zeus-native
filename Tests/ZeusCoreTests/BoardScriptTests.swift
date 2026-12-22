@@ -75,7 +75,8 @@ struct BoardScriptParserTests {
         let out = parse([full])
         #expect(out.beats == ["one", "two"])
         #expect(out.script?.title == "Air pushes the car up")
-        let cut = parse([String(full.prefix(full.count - 60))])
+        let second = try #require(full.range(of: #""two""#))
+        let cut = parse([String(full[..<second.lowerBound])])
         #expect(cut.beats == ["one"])
     }
 
@@ -300,7 +301,8 @@ struct BuiltinBoardTests {
                 #expect(!(p.system + p.user).contains("\u{2014}"))
                 var parser = BoardScriptParser()
                 _ = parser.feed(ShowPrompt.example(language: language))
-                let example = try #require(parser.finish())
+                let finished = parser.finish()
+                let example = try #require(finished)
                 #expect(ShowLint.check(example, card: nil, today: checkedDay).isEmpty)
                 #expect(parser.issues.isEmpty)
             }
