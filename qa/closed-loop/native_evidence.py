@@ -49,7 +49,9 @@ def selector(definitions):
             require(definition["module"] == "ZeusCoreTests", "only the audited Core module may run in full")
             parts.append(r"^ZeusCoreTests(?:\.|/)")
         elif definition["kind"] == "native-fixture":
-            parts.append("^" + module_for(definition) + r"\." + definition["suite"] + "/")
+            nested = definition.get("nested")
+            parts.append("^" + module_for(definition) + r"\." + definition["suite"] + "/"
+                         + ("(?!(?:" + "|".join(nested) + ")/)" if nested else ""))
     require(parts and len(parts) == len(set(parts)), "native selection is empty or duplicated")
     return "|".join(parts)
 
@@ -162,6 +164,11 @@ def discovery(path, definitions, repo=ROOT, recorded_root=None, *, _file_cache=N
                 require(ident not in functions, "duplicate compiled test ID")
                 functions[ident] = descriptor(payload, repo, recorded_root, require_cases=False, _file_cache=file_cache)
     require(functions, "selection has no compiled tests")
+    # Checked here, before any suite runs: the receipts would only fail after every partition had passed.
+    for ident in functions:
+        owners = [str(row.get("id", row.get("suite"))) for row, matcher in zip(definitions, def_matchers)
+                  if matcher.match(ident) is not None]
+        require(len(owners) == 1, f"native partitions would run a test more than once: {ident} is in {', '.join(owners)}")
     for matcher in def_matchers:
         require(any(matcher.match(ident) is not None for ident in functions), "mapped native selection has no compiled tests")
     # `list` omits implicit structs without @Suite, even though execution emits

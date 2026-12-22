@@ -254,6 +254,24 @@ def native_suite_declared(suite, text):
         return False
     return not parent or re.search(r"\b(?:extension|enum|struct|class)\s+" + parent + r"\b", text) is not None
 
+def nest_native_suites(definitions):
+    """Mark each app suite with the nested suites that have a partition of their own.
+
+    A suite selector also matches its nested suites, so without this their tests run twice.
+    A nested suite with no binding stays with its parent.
+    """
+    suites = {(row["file"].split("/")[1], row["suite"]) for row in definitions if row["kind"] == "native-fixture"}
+    result = []
+    for row in definitions:
+        if row["kind"] == "native-fixture":
+            module, prefix = row["file"].split("/")[1], row["suite"] + "/"
+            nested = sorted(suite[len(prefix):] for other, suite in suites if other == module and suite.startswith(prefix))
+            if nested:
+                row = {**row, "nested": nested}
+        result.append(row)
+    return result
+
+
 def validate_map(data, portable, root=ROOT):
     root_real = _ROOT_REAL if root == ROOT else os.path.realpath(root)
     path_cache = {}
@@ -345,6 +363,7 @@ def validate_map(data, portable, root=ROOT):
                     require(case["file"] == "qa/release-scripts/test_release_scripts.py", "release case not in mock suite")
         require(TIERS <= tiers, f"{feature['id']} needs contract, native integration, and device proof obligations")
     require(used_checks == checks.keys(), "orphan checker not used by feature map")
+    checks = {row["id"]: row for row in nest_native_suites(list(checks.values()))}
     modules = [check for check in checks.values() if check["kind"] == "native-module"]
     require(len(modules) == 1, "exactly one complete audited Core module checker is required")
     require(not any(c["kind"] == "native-fixture" and c["file"].startswith("Tests/ZeusCoreTests/") for c in checks.values()),
@@ -375,6 +394,16 @@ def validate_registry(data, checks, root=ROOT):
     return data["regressions"]
 
 
+# Swift Testing prints a declared `withKnownIssue` with the failure glyph (Xcode 26) or a heavy bar (newer).
+# Only these exact line shapes are excused. A `✘` later in the same (torn) line keeps the whole line.
+_SWIFT_NAME = r'(?:[A-Za-z_]\w*\([^\n)]*\)|"[^"\n]*")'
+_SWIFT_KNOWN_PASS = r' passed after [0-9.]+ seconds with [1-9]\d* known issues?\.'
+SWIFT_KNOWN_ISSUE_LINE = re.compile(
+    rf'^[✘━] (?:Test {_SWIFT_NAME} recorded a known issue\b[^\n✘]*'
+    rf'|(?:Test {_SWIFT_NAME}(?: with \d+ test cases?)?|Suite (?:"[^"\n]*"|[A-Za-z_]\w*)'
+    rf'|Test run with \d+ tests? in \d+ suites?){_SWIFT_KNOWN_PASS})$', re.MULTILINE)
+
+
 def swift_summary(log, returncode):
     summaries = re.findall(r"Test run with (\d+) tests? in (\d+) suites? (passed|failed)", log)
     require(returncode == 0, f"command exited {returncode}")
@@ -382,14 +411,18 @@ def swift_summary(log, returncode):
     count, suites, status = summaries[0]
     require(status == "passed" and int(count) > 0 and int(suites) > 0, "zero, failed, or skipped-only tests cannot pass")
     require(not swift_log_has_failure(log), "failure diagnostic in otherwise passing log")
-    functions = sorted(set(re.findall(
-        r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\)(?: with \d+ test cases?)? passed after", log)))
+    functions = set(re.findall(
+        r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\)(?: with \d+ test cases?)? passed after", log))
+    # A test whose only issues are declared known ones ran and passed; the event receipt says the same.
+    functions |= set(re.findall(
+        rf"^[✘━] Test ([A-Za-z_]\w*)\([^\n)]*\)(?: with \d+ test cases?)?{_SWIFT_KNOWN_PASS}$", log, re.MULTILINE))
+    functions = sorted(functions)
     require(functions, "no passed test cases")
     return int(count), int(suites), functions
 
 
 SWIFT_OUTCOME_LINE = re.compile(
-    r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?")(?: with \d+ test cases?)? (?:passed after|skipped|failed after)\b',
+    r'^(?:✔|➜|✘|━) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?")(?: with \d+ test cases?)? (?:passed after|skipped|failed after)\b',
     re.MULTILINE)
 
 
@@ -398,7 +431,8 @@ def swift_log_has_failure(log):
 
     A dropped outcome line is not this. A recorded failure must stay a failure.
     """
-    return re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log or "") is not None
+    rest = SWIFT_KNOWN_ISSUE_LINE.sub("", log or "")
+    return re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", rest) is not None
 
 
 def swift_log_complete(log):

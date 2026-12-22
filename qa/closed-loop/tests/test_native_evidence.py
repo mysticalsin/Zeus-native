@@ -159,7 +159,8 @@ class NativeEventEvidenceTests(unittest.TestCase):
                                    "line": line, "column": column}}})
         fixture = lambda ident, suite: {"id": ident, "kind": "native-fixture", "suite": suite,
                                         "file": "Tests/ZeusAppTests/NestedTests.swift"}
-        return self.definitions + [fixture("native-Parent", "Parent"), fixture("native-Child", "Parent/Child")]
+        core = [{**row, "id": "native-Core"} for row in self.definitions]
+        return core + [fixture("native-Parent", "Parent"), fixture("native-Child", "Parent/Child")]
 
     def test_a_nested_suite_bound_on_its_own_runs_in_exactly_one_partition(self):
         definitions = c.nest_native_suites(self.nested_app_suites())

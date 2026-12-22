@@ -332,7 +332,8 @@ def discover_native(args, output, source_hash, definitions):
         if not log.is_file():
             log.write_text(f"NATIVE DISCOVERY NOT EXECUTED: {error}\n")
         row["artifacts"] = [artifact(path, output) for path in (log, folder / "events.jsonl") if path.is_file()]
-    print(f"native-discovery: {row['status']}", flush=True)
+    reason = f": {row['reason']}" if row.get("reason") else ""
+    print(f"native-discovery: {row['status']}{reason}", flush=True)
     return row
 
 
