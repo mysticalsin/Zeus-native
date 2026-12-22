@@ -12220,6 +12220,18 @@
         "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
         "function": "aFocusRingOnAScaledFrameIsStillTheControl"
       }
+    },
+    {
+      "id": "REG-1670",
+      "failure": "A native check named a nested suite without its serialized parent, so its selector matched no compiled test and CI failed native discovery, leaving every partition unrun.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_every_nested_native_suite_is_mapped_with_its_parent"
+      }
     }
   ]
 }

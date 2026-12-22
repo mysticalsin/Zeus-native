@@ -626,13 +626,22 @@ struct DesktopFrameStreamAppTests {
 
     @Test func aReviewRestartAfterAShortStreamDoesNotExitEarly() async throws {
         try await withDesk(configure: { configureOutsideTheClickPatch($0); $0.watchedAfterRestartMs = 160 }) { desk, executor in
-            // Route, about 100 ms of stream, a 2 s review card, then the click: 2 s of it were blind.
+            // A short stream, a 2 s blind review card, then 160 ms watched: the new session is old enough (150 ms)
+            // but the watched total is still under 500 ms, so only the total holds the full wait.
             executor.noteFrameStream(.sessionStart)
             await observe(executor)
             desk.restartStream(blindMs: 2_000)
             var clickAt = 0.0
-            desk.onPost = { event in if case .click = event { clickAt = desk.nowMs() } }
+            var observed: DesktopStreamObserved?
+            desk.onPost = { event in
+                guard case .click = event else { return }
+                clickAt = desk.nowMs()
+                observed = desk.frameObservedMs(atMs: clickAt)
+            }
             _ = try await executor.execute(steps: [emptyAreaClick])
+            let watched = try #require(observed)
+            #expect(watched.totalMs < 500 && watched.sessionMs >= 150,
+                    "precondition: watched \(watched.totalMs) ms in all, \(watched.sessionMs) ms in this session")
             let verifyMs = desk.nowMs() - clickAt
             #expect(verifyMs >= 300, "the review time counted as watched: the wait ended after \(verifyMs) ms")
         }
