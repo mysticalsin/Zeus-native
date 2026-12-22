@@ -44,6 +44,15 @@ GROUPS = {
              "DesktopCopilot/DesktopRunCounters.swift", "Mac/DriveTypingFlow.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopInputSeamCoreTests"),
     ),
+    "affordance": (
+        core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
+             "Affordance/AffordanceRisk.swift", "Affordance/AffordanceFileOps.swift",
+             "Affordance/AppleEventTemplates.swift", "Affordance/ScriptPolicy.swift",
+             "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
+        tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
+              "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
+              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests"),
+    ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
