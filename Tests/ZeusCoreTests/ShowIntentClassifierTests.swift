@@ -107,6 +107,8 @@ struct ShowIntentClassifierTests {
         .init("how does wifi work", .explain, .board),
         .init("how does zoom lens focusing work", .explain, .board),
         .init("explain the stock market", .explain, .board),
+        .init("how do airbags deploy", .explain, .board),
+        .init("explain like i'm five how magnets work", .explain, .board),
         .init("what is the function of the liver", .explain, .board),
     ]
 
@@ -132,6 +134,7 @@ struct ShowIntentClassifierTests {
         .init("montre moi comment vole un helicoptere", .explain, .hologram, "fr"),
         .init("une boite de vitesses en 3d", .explain, .hologram, "fr"),
         .init("pourquoi y a-t-il des saisons", .explain, .board, "fr"),
+        .init("je voudrais comprendre comment marche un moteur diesel", .explain, .hologram, "fr"),
         .init("fais moi un site vitrine pour mon salon de coiffure", .build, .page, "fr"),
         .init("construis une page d'accueil pour une boulangerie", .build, .page, "fr"),
     ]
@@ -196,6 +199,11 @@ struct ShowIntentClassifierTests {
         "explain the parse function", "explain main.swift", "why are the tests failing", "why is the app crashing",
         "how does the router work in the app", "refactor the router", "ask codex to build a website",
         "code a website in zeus", "research black holes", "deep research solar panels", "create a page in notion",
+        // Work matters, status asks and places
+        "why is nothing working", "why did Sarah cancel", "why is the client unhappy", "why is revenue down", "why so serious",
+        "how does the sales pipeline look", "explain the quarterly numbers", "tell me about the Smith account",
+        "show me the org chart", "show me the dashboard", "what is the next step", "what is the latest",
+        "what's the fastest route home", "create a new page in my notebook", "show me recent activity",
         // Device commands and apps
         "open safari", "close chrome", "quit spotify", "turn the volume up", "set a timer for ten minutes",
         "play some jazz on spotify", "open a terminal", "mute", "show me the settings", "show me the battery",
@@ -305,6 +313,11 @@ struct ShowIntentClassifierTests {
         #expect(topic == "the Krebs cycle")
         let french = ShowIntentClassifier.classify("Présente-moi l'histoire de l'iPhone", active: nil)?.topic
         #expect(french == "l'histoire de l'iPhone")
+    }
+
+    @Test func walkingThroughKeepsTheQuestionWord() {
+        let found = ShowIntentClassifier.classify("walk me through how elections work", active: nil)
+        #expect(found?.topic == "how elections work")
     }
 
     @Test func freshFacts() {
