@@ -146,6 +146,31 @@ class NativeEventEvidenceTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             self.verify(rows)
 
+    def known_issue_events(self, known=True, symbol="passWithKnownIssue", ended="passWithKnownIssue"):
+        """Wire v0 as Swift Testing writes it for `withKnownIssue`."""
+        issue = self.event("issueRecorded", self.ident, symbol)
+        issue["payload"]["issue"] = {"isKnown": known}
+        return self.events()[:-3] + [issue, self.event("testEnded", self.ident, ended),
+                                     self.event("testEnded", self.suite, ended), self.event("runEnded", symbol=ended)]
+
+    def test_a_declared_known_issue_is_an_executed_pass(self):
+        metrics = self.verify(self.known_issue_events())
+        self.assertEqual([row["function"] for row in metrics["passed_cases"]], ["example"])
+
+    def test_only_a_declared_known_issue_is_excused(self):
+        unflagged = self.known_issue_events()
+        del unflagged[-4]["payload"]["issue"]["isKnown"]
+        rows = {
+            "real issue": self.known_issue_events(known=False, symbol="fail", ended="fail"),
+            "truthy but not true": self.known_issue_events(known=1),
+            "no flag": unflagged,
+            "crash after the known issue": self.known_issue_events()[:-3],
+            "failed test": self.known_issue_events(ended="fail"),
+        }
+        for name, events in rows.items():
+            with self.subTest(name), self.assertRaises(Invalid):
+                self.verify(events)
+
     def nested_app_suites(self):
         source = self.repo / "Tests/ZeusAppTests/NestedTests.swift"
         source.parent.mkdir(parents=True)
