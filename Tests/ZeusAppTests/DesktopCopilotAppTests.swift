@@ -531,7 +531,7 @@ extension DesktopCopilotAppTests {
 
     /// A Mac with no AI command line tool, no key, no endpoint and no local model: what CI runs on.
     private static func emptyMac(localServer: BrainProvider? = nil) -> RouterSettings {
-        let suite = "zeus-chat-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "zeus-chat-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return RouterSettings(defaults: defaults, detect: { [:] }, hasAnthropicKey: { false }, openAIKey: { nil },
