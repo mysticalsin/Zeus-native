@@ -1,1 +1,731 @@
 import Foundation
+
+/// Everything the paper board's intent, layout, ink, script and director packages share.
+///
+/// The model never writes board coordinates: a `BoardScript` names items, roles and relations, the
+/// compiler places them into a `BoardDrawing`, and the renderer draws that drawing. There is no
+/// behaviour here beyond validation and plain geometry.
+///
+/// Items persist: a beat adds to the sheet, and its relations and labels may name items from earlier
+/// beats. Ids are unique across a whole script (`ShowLint` checks this; decoding does not).
+
+// MARK: - Script
+
+public enum BoardLayout: String, Codable, CaseIterable, Sendable {
+    case hero, forces, cutaway, flow, cycle, timeline, compare, plot, layers, rays
+}
+
+/// The meaning colour of a mark. Red is always force, blue flow, amber energy; neutral is plain ink.
+public enum BoardRole: String, Codable, CaseIterable, Sendable { case neutral, force, flow, energy }
+
+/// How real a thing is. Every status other than `real` is shown with its own line style and words.
+public enum FactStatus: String, Codable, CaseIterable, Sendable { case real, prototype, claimed, estimate, hypothetical }
+
+/// One data value of a plot, in the plot's own units (not board coordinates).
+public struct PlotSample: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    private enum CodingKeys: String, CodingKey { case x, y }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(x: try c.showNumber(.x), y: try c.showNumber(.y))
+    }
+}
+
+public struct PlotSeries: Codable, Equatable, Sendable {
+    public var name: String
+    public var role: BoardRole
+    public var samples: [PlotSample]
+
+    public init(name: String, role: BoardRole = .neutral, samples: [PlotSample]) {
+        self.name = name
+        self.role = role
+        self.samples = samples
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, role, samples }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.showString(.name, max: ShowLimits.caption, default: "")
+        role = try c.decodeIfPresent(BoardRole.self, forKey: .role) ?? .neutral
+        samples = try c.showArray(PlotSample.self, .samples, max: ShowLimits.plotSamples, required: true)
+    }
+}
+
+public struct PlotSpec: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable { case line, bar }
+
+    public var kind: Kind
+    public var xLabel: String
+    public var yLabel: String
+    public var series: [PlotSeries]
+
+    public init(kind: Kind = .line, xLabel: String = "", yLabel: String = "", series: [PlotSeries]) {
+        self.kind = kind
+        self.xLabel = xLabel
+        self.yLabel = yLabel
+        self.series = series
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, xLabel, yLabel, series }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .line
+        xLabel = try c.showString(.xLabel, max: ShowLimits.caption, default: "")
+        yLabel = try c.showString(.yLabel, max: ShowLimits.caption, default: "")
+        series = try c.showArray(PlotSeries.self, .series, max: ShowLimits.plotSeries, required: true)
+    }
+}
+
+/// One big number with its unit and caption.
+public struct StatSpec: Codable, Equatable, Sendable {
+    public var value: Double
+    public var unit: String
+    public var caption: String
+    public var status: FactStatus
+    /// Decimal places to show, 0 to 4.
+    public var decimals: Int
+
+    public init(value: Double, unit: String = "", caption: String = "", status: FactStatus = .real, decimals: Int = 0) {
+        self.value = value
+        self.unit = unit
+        self.caption = caption
+        self.status = status
+        self.decimals = min(4, max(0, decimals))
+    }
+
+    private enum CodingKeys: String, CodingKey { case value, unit, caption, status, decimals }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(value: try c.showNumber(.value),
+                  unit: try c.showString(.unit, max: ShowLimits.unit, default: ""),
+                  caption: try c.showString(.caption, max: ShowLimits.caption, default: ""),
+                  status: try c.decodeIfPresent(FactStatus.self, forKey: .status) ?? .real,
+                  decimals: try c.decodeIfPresent(Int.self, forKey: .decimals) ?? 0)
+    }
+}
+
+/// What to draw for an item. Encoded as an object with exactly one key:
+/// `{"glyph": "sun"}`, `{"path": "M 0 0 L 100 100"}`, `{"plot": {...}}` or `{"stat": {...}}`.
+/// A path's grammar (M, L, C, Q, Z in a 0 to 100 box) is checked by the path parser, not here.
+public enum InkSource: Codable, Equatable, Sendable {
+    case glyph(String)
+    case path(String)
+    case plot(PlotSpec)
+    case stat(StatSpec)
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case glyph, path, plot, stat }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard c.allKeys.count == 1, let key = c.allKeys.first else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "ink needs exactly one of glyph, path, plot, stat"))
+        }
+        switch key {
+        case .glyph: self = .glyph(try c.showString(key, max: ShowLimits.glyphName, allowEmpty: false))
+        case .path: self = .path(try c.showString(key, max: ShowLimits.path, allowEmpty: false))
+        case .plot: self = .plot(try c.decode(PlotSpec.self, forKey: key))
+        case .stat: self = .stat(try c.decode(StatSpec.self, forKey: key))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .glyph(let name): try c.encode(name, forKey: .glyph)
+        case .path(let commands): try c.encode(commands, forKey: .path)
+        case .plot(let spec): try c.encode(spec, forKey: .plot)
+        case .stat(let spec): try c.encode(spec, forKey: .stat)
+        }
+    }
+}
+
+/// A thing on the sheet. Within a beat, earlier items matter more to the layout.
+public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var ink: InkSource
+    /// A short description, read by VoiceOver.
+    public var name: String
+    public var role: BoardRole
+    public var status: FactStatus
+    /// The word of the beat's `say` at which the item starts to appear; nil appears with the beat.
+    public var anchorWord: String?
+
+    public init(id: String, ink: InkSource, name: String = "", role: BoardRole = .neutral,
+                status: FactStatus = .real, anchorWord: String? = nil) {
+        self.id = id
+        self.ink = ink
+        self.name = name
+        self.role = role
+        self.status = status
+        self.anchorWord = anchorWord
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.showString(.id, max: ShowLimits.identifier, allowEmpty: false)
+        ink = try c.decode(InkSource.self, forKey: .ink)
+        name = try c.showString(.name, max: ShowLimits.itemName, default: "")
+        role = try c.decodeIfPresent(BoardRole.self, forKey: .role) ?? .neutral
+        status = try c.decodeIfPresent(FactStatus.self, forKey: .status) ?? .real
+        anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+    }
+}
+
+public enum BoardDirection: String, Codable, CaseIterable, Sendable { case up, down, left, right }
+
+/// A relation's kind, with the direction stated in the name for forces. `from` acts on `to`:
+/// "a `pushesDown` b" draws a force arrow on b that points down the sheet.
+public enum BoardRelationKind: String, Codable, CaseIterable, Sendable {
+    case pushesUp, pushesDown, pushesLeft, pushesRight
+    case pullsUp, pullsDown, pullsLeft, pullsRight
+    case flowsTo, causes, partOf, becomes
+
+    /// The direction the arrow must point on screen; nil when the arrow simply runs from `from` to `to`.
+    public var direction: BoardDirection? {
+        switch self {
+        case .pushesUp, .pullsUp: .up
+        case .pushesDown, .pullsDown: .down
+        case .pushesLeft, .pullsLeft: .left
+        case .pushesRight, .pullsRight: .right
+        case .flowsTo, .causes, .partOf, .becomes: nil
+        }
+    }
+
+    public var isForce: Bool { direction != nil }
+}
+
+public struct BoardRelation: Codable, Equatable, Sendable {
+    public var kind: BoardRelationKind
+    /// Item ids.
+    public var from: String
+    public var to: String
+    public var anchorWord: String?
+
+    public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil) {
+        self.kind = kind
+        self.from = from
+        self.to = to
+        self.anchorWord = anchorWord
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(BoardRelationKind.self, forKey: .kind)
+        from = try c.showString(.from, max: ShowLimits.identifier, allowEmpty: false)
+        to = try c.showString(.to, max: ShowLimits.identifier, allowEmpty: false)
+        anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+    }
+}
+
+/// Words written beside an item.
+public struct BoardLabel: Codable, Equatable, Sendable {
+    /// The id of the item the label names.
+    public var target: String
+    public var text: String
+    public var anchorWord: String?
+
+    public init(target: String, text: String, anchorWord: String? = nil) {
+        self.target = target
+        self.text = text
+        self.anchorWord = anchorWord
+    }
+
+    private enum CodingKeys: String, CodingKey { case target, text, anchorWord }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        target = try c.showString(.target, max: ShowLimits.identifier, allowEmpty: false)
+        text = try c.showString(.text, max: ShowLimits.labelText, allowEmpty: false)
+        anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+    }
+}
+
+/// The backing for a spoken or drawn number.
+public struct FactClaim: Codable, Equatable, Sendable {
+    public var value: Double
+    public var unit: String
+    public var status: FactStatus
+    /// ISO 8601 date, month or year the value was true ("2026-10"). Kept as text: no date decoding strategy.
+    public var asOf: String?
+    public var source: String?
+    /// Arithmetic that produces `value`, such as "(700/450)^4", for Swift to recompute.
+    public var expression: String?
+
+    public init(value: Double, unit: String = "", status: FactStatus, asOf: String? = nil,
+                source: String? = nil, expression: String? = nil) {
+        self.value = value
+        self.unit = unit
+        self.status = status
+        self.asOf = asOf
+        self.source = source
+        self.expression = expression
+    }
+
+    private enum CodingKeys: String, CodingKey { case value, unit, status, asOf, source, expression }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        value = try c.showNumber(.value)
+        unit = try c.showString(.unit, max: ShowLimits.unit, default: "")
+        status = try c.decode(FactStatus.self, forKey: .status)
+        asOf = try c.showOptionalString(.asOf, max: ShowLimits.asOf)
+        source = try c.showOptionalString(.source, max: ShowLimits.source)
+        expression = try c.showOptionalString(.expression, max: ShowLimits.expression)
+    }
+}
+
+/// One spoken sentence or two, and what appears while it is said.
+public struct BoardBeat: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var say: String
+    public var layout: BoardLayout
+    public var items: [BoardItem]
+    public var relations: [BoardRelation]
+    public var labels: [BoardLabel]
+    public var facts: [FactClaim]
+
+    public init(id: String, say: String, layout: BoardLayout, items: [BoardItem] = [],
+                relations: [BoardRelation] = [], labels: [BoardLabel] = [], facts: [FactClaim] = []) {
+        self.id = id
+        self.say = say
+        self.layout = layout
+        self.items = items
+        self.relations = relations
+        self.labels = labels
+        self.facts = facts
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, say, layout, items, relations, labels, facts }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.showString(.id, max: ShowLimits.identifier, allowEmpty: false)
+        say = try c.showString(.say, max: ShowLimits.say, allowEmpty: false)
+        layout = try c.decode(BoardLayout.self, forKey: .layout)
+        items = try c.showArray(BoardItem.self, .items, max: ShowLimits.items)
+        relations = try c.showArray(BoardRelation.self, .relations, max: ShowLimits.relations)
+        labels = try c.showArray(BoardLabel.self, .labels, max: ShowLimits.labels)
+        facts = try c.showArray(FactClaim.self, .facts, max: ShowLimits.facts)
+    }
+}
+
+public struct BoardScript: Codable, Equatable, Sendable {
+    public var title: String
+    public var subtitle: String
+    /// BCP 47, such as "en" or "fr".
+    public var language: String
+    public var beats: [BoardBeat]
+
+    public init(title: String, subtitle: String = "", language: String = "en", beats: [BoardBeat]) {
+        self.title = title
+        self.subtitle = subtitle
+        self.language = language
+        self.beats = beats
+    }
+
+    private enum CodingKeys: String, CodingKey { case title, subtitle, language, beats }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.showString(.title, max: ShowLimits.title, allowEmpty: false)
+        subtitle = try c.showString(.subtitle, max: ShowLimits.subtitle, default: "")
+        language = try c.showString(.language, max: ShowLimits.language, default: "en")
+        beats = try c.showArray(BoardBeat.self, .beats, max: ShowLimits.beats, required: true)
+    }
+
+    /// The way to read a whole script from a model or a file: the byte limit is checked before any
+    /// JSON is parsed. Decoding a `BoardScript` with another decoder skips that first check.
+    public static func decode(json: Data) throws -> BoardScript {
+        guard json.count <= ShowLimits.scriptBytes else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [],
+                                                    debugDescription: "script is over \(ShowLimits.scriptBytes) bytes"))
+        }
+        return try JSONDecoder().decode(BoardScript.self, from: json)
+    }
+}
+
+// MARK: - Geometry (no CoreGraphics: this compiles on Linux)
+
+/// Board coordinates are points on the virtual sheet: origin top left, x right, y down.
+public struct BoardSize: Codable, Equatable, Sendable {
+    public var width: Double
+    public var height: Double
+
+    public static let zero = BoardSize(width: 0, height: 0)
+
+    /// Non-finite or negative values become 0.
+    public init(width: Double, height: Double) {
+        self.width = width.isFinite ? max(0, width) : 0
+        self.height = height.isFinite ? max(0, height) : 0
+    }
+
+    private enum CodingKeys: String, CodingKey { case width, height }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(width: try c.showNumber(.width), height: try c.showNumber(.height))
+    }
+}
+
+public struct BoardPoint: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public static let zero = BoardPoint(x: 0, y: 0)
+
+    /// Non-finite values become 0.
+    public init(x: Double, y: Double) {
+        self.x = x.isFinite ? x : 0
+        self.y = y.isFinite ? y : 0
+    }
+
+    private enum CodingKeys: String, CodingKey { case x, y }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(x: try c.showNumber(.x), y: try c.showNumber(.y))
+    }
+}
+
+public struct BoardRect: Codable, Equatable, Sendable {
+    public var origin: BoardPoint
+    public var size: BoardSize
+
+    public static let zero = BoardRect(x: 0, y: 0, width: 0, height: 0)
+
+    public init(origin: BoardPoint, size: BoardSize) {
+        self.origin = origin
+        self.size = size
+    }
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.init(origin: BoardPoint(x: x, y: y), size: BoardSize(width: width, height: height))
+    }
+
+    public var minX: Double { origin.x }
+    public var minY: Double { origin.y }
+    public var maxX: Double { origin.x + size.width }
+    public var maxY: Double { origin.y + size.height }
+    public var width: Double { size.width }
+    public var height: Double { size.height }
+    public var midX: Double { origin.x + size.width / 2 }
+    public var midY: Double { origin.y + size.height / 2 }
+
+    /// True when the two share area; touching edges do not count.
+    public func intersects(_ other: BoardRect) -> Bool {
+        minX < other.maxX && other.minX < maxX && minY < other.maxY && other.minY < maxY
+    }
+
+    /// True when `other` lies inside, edges included.
+    public func contains(_ other: BoardRect) -> Bool {
+        other.minX >= minX && other.maxX <= maxX && other.minY >= minY && other.maxY <= maxY
+    }
+
+    private enum CodingKeys: String, CodingKey { case x, y, width, height }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(x: try c.showNumber(.x), y: try c.showNumber(.y),
+                  width: try c.showNumber(.width), height: try c.showNumber(.height))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(origin.x, forKey: .x)
+        try c.encode(origin.y, forKey: .y)
+        try c.encode(size.width, forKey: .width)
+        try c.encode(size.height, forKey: .height)
+    }
+}
+
+/// The virtual sheet every layout works on.
+public enum BoardMetrics {
+    public static let sheet = BoardSize(width: 1200, height: 750)
+    public static let margin: Double = 48
+    /// The provenance strip along the bottom edge.
+    public static let provenanceHeight: Double = 28
+}
+
+// MARK: - Text
+
+public enum BoardTextStyle: String, Codable, CaseIterable, Sendable {
+    case title, label, caption, number, unit, tag
+
+    /// Sizes in sheet points, from the design. Text is never rendered below 15.
+    public var pointSize: Double {
+        switch self {
+        case .title: 34
+        case .label: 19
+        case .caption: 16
+        case .number: 44
+        case .unit: 20
+        case .tag: 15
+        }
+    }
+
+    public var lineHeight: Double {
+        switch self {
+        case .title: 38
+        case .label: 23
+        case .caption: 23
+        case .number: 48
+        case .unit: 24
+        case .tag: 18
+        }
+    }
+}
+
+/// Measures text for the compiler. It does not wrap: lines break only at "\n", so the compiler wraps
+/// and measures what it wrapped.
+public protocol BoardTextMeasuring: Sendable {
+    func size(_ text: String, style: BoardTextStyle) -> BoardSize
+}
+
+/// A font-free measurer for tests: every character is 0.6 of the point size wide.
+public struct FixedWidthBoardTextMeasurer: BoardTextMeasuring, Equatable {
+    public var widthPerPoint: Double
+
+    public init(widthPerPoint: Double = 0.6) {
+        self.widthPerPoint = widthPerPoint
+    }
+
+    public func size(_ text: String, style: BoardTextStyle) -> BoardSize {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let longest = lines.map(\.count).max() ?? 0
+        return BoardSize(width: Double(longest) * style.pointSize * widthPerPoint,
+                         height: Double(lines.count) * style.lineHeight)
+    }
+}
+
+// MARK: - Drawing
+
+/// When one element appears. Times are seconds from the start of `beat` (a 0-based index). The
+/// compiler's `start` is its estimate; a player with real audio timing may replace it from `anchorWord`.
+public struct BoardCue: Equatable, Sendable {
+    public var beat: Int
+    public var anchorWord: String?
+    public var start: Double
+    /// How long it takes to draw or fade in.
+    public var duration: Double
+    /// The last beat the element stays on the sheet (inclusive); nil stays to the end.
+    public var lastBeat: Int?
+
+    public init(beat: Int, anchorWord: String? = nil, start: Double = 0, duration: Double = 0, lastBeat: Int? = nil) {
+        self.beat = beat
+        self.anchorWord = anchorWord
+        self.start = start
+        self.duration = duration
+        self.lastBeat = lastBeat
+    }
+
+    public var end: Double { start + duration }
+}
+
+/// An item's ink placed on the sheet: the plan's "placed strokes". The renderer turns `source` into
+/// strokes fitted inside `frame`, seeding its jitter from `id`.
+public struct BoardPlacedInk: Equatable, Sendable, Identifiable {
+    /// The item's id.
+    public var id: String
+    public var source: InkSource
+    public var frame: BoardRect
+    public var role: BoardRole
+    public var status: FactStatus
+    public var cue: BoardCue
+
+    public init(id: String, source: InkSource, frame: BoardRect, role: BoardRole = .neutral,
+                status: FactStatus = .real, cue: BoardCue) {
+        self.id = id
+        self.source = source
+        self.frame = frame
+        self.role = role
+        self.status = status
+        self.cue = cue
+    }
+}
+
+public struct BoardPlacedText: Equatable, Sendable, Identifiable {
+    public var id: String
+    /// The item it belongs to; nil for sheet furniture such as the title.
+    public var itemID: String?
+    /// Already wrapped, with "\n" between lines.
+    public var text: String
+    public var style: BoardTextStyle
+    public var frame: BoardRect
+    public var role: BoardRole
+    public var status: FactStatus
+    public var cue: BoardCue
+
+    public init(id: String, itemID: String? = nil, text: String, style: BoardTextStyle, frame: BoardRect,
+                role: BoardRole = .neutral, status: FactStatus = .real, cue: BoardCue) {
+        self.id = id
+        self.itemID = itemID
+        self.text = text
+        self.style = style
+        self.frame = frame
+        self.role = role
+        self.status = status
+        self.cue = cue
+    }
+}
+
+/// A straight arrow or leader from `from` to `to`; the head is at `to`.
+public struct BoardArrow: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var from: BoardPoint
+    public var to: BoardPoint
+    /// nil is a label's leader line, which has no head.
+    public var relation: BoardRelationKind?
+    public var fromItemID: String?
+    public var toItemID: String?
+    public var role: BoardRole
+    public var status: FactStatus
+    public var cue: BoardCue
+
+    public init(id: String, from: BoardPoint, to: BoardPoint, relation: BoardRelationKind? = nil,
+                fromItemID: String? = nil, toItemID: String? = nil, role: BoardRole = .neutral,
+                status: FactStatus = .real, cue: BoardCue) {
+        self.id = id
+        self.from = from
+        self.to = to
+        self.relation = relation
+        self.fromItemID = fromItemID
+        self.toItemID = toItemID
+        self.role = role
+        self.status = status
+        self.cue = cue
+    }
+}
+
+/// A moment in a show: `seconds` since beat `beat` (0-based) began.
+public struct BoardTime: Equatable, Sendable {
+    public static let maximumSeconds: Double = 3600
+
+    public var beat: Int
+    public var seconds: Double
+
+    /// Clamped to a beat of 0 or more and 0 to `maximumSeconds`.
+    public init(beat: Int, seconds: Double) {
+        self.beat = max(0, beat)
+        self.seconds = seconds.isFinite ? min(Self.maximumSeconds, max(0, seconds)) : 0
+    }
+
+    /// The beat with everything in it drawn.
+    public static func end(ofBeat beat: Int) -> BoardTime { BoardTime(beat: beat, seconds: maximumSeconds) }
+}
+
+/// A compiled sheet. Draw order is inks, then arrows, then texts, each in array order.
+/// Not saved: it is recompiled from the script.
+public struct BoardDrawing: Equatable, Sendable {
+    public var size: BoardSize
+    public var beatCount: Int
+    public var inks: [BoardPlacedInk]
+    public var arrows: [BoardArrow]
+    public var texts: [BoardPlacedText]
+
+    public init(size: BoardSize = BoardMetrics.sheet, beatCount: Int, inks: [BoardPlacedInk] = [],
+                arrows: [BoardArrow] = [], texts: [BoardPlacedText] = []) {
+        self.size = size
+        self.beatCount = beatCount
+        self.inks = inks
+        self.arrows = arrows
+        self.texts = texts
+    }
+}
+
+public struct BoardCompilation: Equatable, Sendable {
+    public var drawing: BoardDrawing
+    public var issues: [ShowIssue]
+
+    public init(drawing: BoardDrawing, issues: [ShowIssue] = []) {
+        self.drawing = drawing
+        self.issues = issues
+    }
+}
+
+public enum BoardThemeID: String, Codable, CaseIterable, Sendable { case day, night }
+
+// MARK: - Script stream, lint and repair
+
+/// Something wrong with a script or its drawing.
+public struct ShowIssue: Codable, Equatable, Sendable {
+    /// A string code rather than an enum, so a later package can add its own without editing this file.
+    public struct Code: RawRepresentable, Codable, Hashable, Sendable {
+        public var rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+
+        public static let malformed = Code(rawValue: "malformed")
+        public static let oversized = Code(rawValue: "oversized")
+        public static let unknownID = Code(rawValue: "unknownID")
+        public static let duplicateID = Code(rawValue: "duplicateID")
+        public static let tooManyLabels = Code(rawValue: "tooManyLabels")
+        public static let tooManyItems = Code(rawValue: "tooManyItems")
+        public static let spokenLength = Code(rawValue: "spokenLength")
+        public static let arrowDirection = Code(rawValue: "arrowDirection")
+        public static let unbackedNumber = Code(rawValue: "unbackedNumber")
+        public static let arithmetic = Code(rawValue: "arithmetic")
+        public static let badInk = Code(rawValue: "badInk")
+        public static let overlap = Code(rawValue: "overlap")
+        public static let clipped = Code(rawValue: "clipped")
+    }
+
+    public var code: Code
+    /// The broken beat, when the issue belongs to one; repair asks only for these.
+    public var beatID: String?
+    public var itemID: String?
+    public var message: String
+
+    public init(code: Code, beatID: String? = nil, itemID: String? = nil, message: String) {
+        self.code = code
+        self.beatID = beatID
+        self.itemID = itemID
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey { case code, beatID, itemID, message }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = Code(rawValue: try c.showString(.code, max: ShowLimits.identifier, allowEmpty: false))
+        beatID = try c.showOptionalString(.beatID, max: ShowLimits.identifier)
+        itemID = try c.showOptionalString(.itemID, max: ShowLimits.identifier)
+        message = try c.showString(.message, max: ShowLimits.message, default: "")
+    }
+}
+
+/// What to do about a script's issues.
+public enum RepairAction: Equatable, Sendable {
+    /// Nothing is wrong.
+    case play
+    /// Every issue can be dropped or fixed without a model.
+    case fixLocally
+    /// One model call naming only these beats.
+    case askModel(beatIDs: [String])
+    /// Play the script without these beats.
+    case playValidBeats(droppingBeatIDs: [String])
+    /// "I couldn't draw this one properly."
+    case fail
+}
+
+/// What the streaming script parser reports as text arrives.
+public enum BoardScriptEvent: Equatable, Sendable {
+    case header(title: String, subtitle: String, language: String)
+    case beat(BoardBeat)
+    /// A part of the stream that was rejected.
+    case issue(ShowIssue)
+}
