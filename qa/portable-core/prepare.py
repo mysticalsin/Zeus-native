@@ -105,9 +105,9 @@ GROUPS = {
         tests("ShowTypesTests", "BoardModelTests", "ShowFixtures"),
     ),
     "show-intent": (
-        # G1 appends: "Show/ShowIntentClassifier.swift" and tests "ShowIntentClassifierTests".
-        core("Show/ShowTypes.swift"),
-        tests("ShowTypesTests"),
+        # The classifier, plus the command parser its tests hold it against.
+        core("Show/ShowTypes.swift", "Show/ShowIntentClassifier.swift"),
+        tests("ShowTypesTests", "ShowIntentClassifierTests"),
     ),
     "show-layout": (
         # G2 appends: "Show/BoardCompiler.swift", "Show/BoardLayouts.swift" and tests "BoardCompilerTests".
