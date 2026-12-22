@@ -228,15 +228,19 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
         messages = payload.get("messages", [])
         require(type(messages) is list and all(type(m) is dict for m in messages), "event messages invalid")
         symbols = {m.get("symbol") for m in messages}
+        # A declared `withKnownIssue` is recorded with `isKnown`; an unexpected pass of one is a real issue.
+        known = kind == "issueRecorded" and type(payload.get("issue")) is dict and payload["issue"].get("isKnown") is True
         require(not symbols.intersection({"fail", "skip", "knownIssue", "issue"})
-                and kind not in {"issueRecorded", "testSkipped"}, "native event contains an issue or skipped test")
+                and kind != "testSkipped" and (known or kind != "issueRecorded"),
+                "native event contains an issue or skipped test")
+        passed = bool(symbols.intersection({"pass", "passWithKnownIssue"}))
         if kind == "runStarted":
             runs_started += 1
             require(runs_started == 1 and runs_ended == 0, "duplicate or unordered run start")
             continue
         require(runs_started == 1 and runs_ended == 0, "event outside its active run")
         if kind == "runEnded":
-            require("pass" in symbols, "native run has no successful terminal event")
+            require(passed, "native run has no successful terminal event")
             runs_ended += 1
             continue
         ident = payload.get("testID")
@@ -247,7 +251,7 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
                 require(ident not in suite_started, "duplicate suite start")
                 suite_started.add(ident)
             else:
-                require(ident in suite_started and ident not in suite_ended and "pass" in symbols, "suite did not finish successfully")
+                require(ident in suite_started and ident not in suite_ended and passed, "suite did not finish successfully")
                 suite_ended.add(ident)
             continue
         require(ident in declared, "test ran without its qualified declaration")
@@ -265,8 +269,10 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
             else:
                 require(key in case_started and key not in case_ended, "missing or duplicate parameter completion")
                 case_ended.add(key)
+        elif kind == "issueRecorded":
+            require(ident in started and ident not in ended, "known issue outside its test")
         elif kind == "testEnded":
-            require(ident in started and ident not in ended and "pass" in symbols, "test did not finish successfully")
+            require(ident in started and ident not in ended and passed, "test did not finish successfully")
             ended.add(ident)
         else:
             raise Invalid("unsupported native execution event")
