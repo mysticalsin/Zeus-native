@@ -29,6 +29,19 @@ class MatrixContractTests(unittest.TestCase):
         c.validate_registry(c.load(c.ROOT / "qa/regressions.json"), checks)
         self.assertEqual(len(self.data["features"]), 21)
 
+    def test_current_map_gives_no_native_test_to_two_partitions(self):
+        import native_evidence as native
+        checks = c.validate_map(self.data, self.portable)
+        rows = [row for row in checks.values() if row["kind"] == "native-fixture"]
+        nested = [(parent, child) for parent in rows for child in rows
+                  if child["suite"].startswith(parent["suite"] + "/")]
+        self.assertTrue(nested, "the map binds nested app suites")
+        for parent, child in nested:
+            inner = f"ZeusAppTests.{child['suite']}/example()/Fixture.swift:1:1"
+            self.assertTrue(native.selected(inner, [child]))
+            self.assertFalse(native.selected(inner, [parent]), f"{child['id']} also runs in {parent['id']}")
+            self.assertTrue(native.selected(f"ZeusAppTests.{parent['suite']}/direct()/Fixture.swift:1:1", [parent]))
+
     def test_deleting_a_checklist_item_cannot_make_full_gate_easier(self):
         self.data["features"].pop()
         with self.assertRaises(c.Invalid):
