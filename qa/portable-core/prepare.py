@@ -115,10 +115,8 @@ GROUPS = {
         tests("BoardModelTests", "ShowFixtures"),
     ),
     "show-ink": (
-        # G3 appends: "Show/InkStroke.swift", "Show/InkGlyphs.swift", "Show/InkPathParser.swift",
-        # "Show/BoardTheme.swift", "Show/BoardRenderer.swift" and tests "InkTests".
         core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
-        tests("BoardModelTests", "ShowFixtures"),
+        tests("BoardModelTests", "ShowFixtures", "InkTests"),
     ),
     "show-script": (
         # G4 appends: "Show/BoardScriptParser.swift", "Show/ShowLint.swift", "Show/ShowRepair.swift",
