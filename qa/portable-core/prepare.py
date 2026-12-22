@@ -124,7 +124,7 @@ GROUPS = {
         # G4 appends: "Show/BoardScriptParser.swift", "Show/ShowLint.swift", "Show/ShowRepair.swift",
         # "Show/ShowPrompt.swift", "Show/FactCard.swift", "Show/BuiltinBoards.swift" and tests "BoardScriptTests".
         core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
-        tests("BoardModelTests", "ShowFixtures"),
+        tests("BoardModelTests", "ShowFixtures", "BoardScriptTests"),
     ),
     "voice-effect-spec": (
         core("Voice/VoiceEffectSpec.swift"),
