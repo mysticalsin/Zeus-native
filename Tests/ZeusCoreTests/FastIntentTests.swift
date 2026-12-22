@@ -190,7 +190,7 @@ import Testing
             "what's the weather tomorrow", "close this tab", "close the window",
             "open the file I downloaded yesterday", "open Spotify and then tell me the weather", "open Slack and Mail",
             "play something relaxing and dim the lights", "quit everything", "write an email to Ana", "how do I open Spotify",
-            "tell me a joke", "stop", "open it", "what's playing", "remind me in 10 minutes to stretch",
+            "tell me a joke", "stop", "open it", "what's playing",
             "play jazz", "summarize this page", "go to sleep", "add it to my list", "", "hey zeus",
             "can you explain how timers work", "open spotify, then slack",
         ] {

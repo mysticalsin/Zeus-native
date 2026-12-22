@@ -47,6 +47,8 @@ SEND_SITES = {
     "ZeusCore/Voice/GeminiAudioStudio.swift": (SCRUBBED, "EgressScrubber.outbound("),
     "Zeus/Voice/GeminiLiveSession.swift": (UPSTREAM, "payloads come from the scrubbing ZeusCore protocol builders"),
     "Zeus/Voice/OpenAILiveSession.swift": (UPSTREAM, "payloads come from the scrubbing ZeusCore protocol builders"),
+    "Zeus/Affordance/ScriptRunner.swift": (LOCAL, "runs a reviewed AppleScript with osascript on this Mac"),
+    "Zeus/Affordance/ShortcutsBridge.swift": (LOCAL, "runs the user's own Shortcut by name on this Mac"),
     "Zeus/Brain/SpotlightClient.swift": (LOCAL, "mdfind on this Mac"),
     "Zeus/Brain/CLILocator.swift": (LOCAL, "locates installed CLIs"),
     "Zeus/App/PermissionSweepRunner.swift": (LOCAL, "permission probes"),

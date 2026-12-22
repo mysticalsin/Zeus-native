@@ -36,7 +36,7 @@ extension DesktopCopilotExecutor {
                     DesktopAXScanner.shared.clear()
                     return .cancelled
                 }
-                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: Self.currentQuartzPointer())
+                if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: expectedPointer, current: self.host.pointerLocation())
                     || (self.isBarFocused?() ?? false)
                     || self.userRecentlyTyped() {
                     DesktopAXScanner.shared.clear()

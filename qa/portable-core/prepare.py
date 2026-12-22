@@ -33,12 +33,31 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "timed-reminders": (
+        core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
+        tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),
+    ),
     "desktop-copilot": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
+    ),
+    "affordance": (
+        core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
+             "Affordance/AffordanceRisk.swift", "Affordance/AffordanceFileOps.swift",
+             "Affordance/AppleEventTemplates.swift", "Affordance/ScriptPolicy.swift",
+             "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
+        tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
+              "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
+              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests"),
+    ),
+    "world-model": (
+        core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
+             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",

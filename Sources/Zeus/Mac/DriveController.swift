@@ -556,6 +556,9 @@ final class DriveController {
     private static func post(_ event: CGEvent?) {
         event?.setIntegerValueField(.eventSourceUserData, value: DriveInputAttribution.eventTag)
         event?.post(tap: .cghidEventTap)
+        // A click, key or scroll changes the app and the app may not say so: the world model must not serve the
+        // map from before it. A bare pointer move changes nothing in the app's tree.
+        if event?.type != .mouseMoved { DesktopAXScanner.shared.noteSyntheticInput() }
     }
 
     static func appURL(named name: String) -> URL? {
