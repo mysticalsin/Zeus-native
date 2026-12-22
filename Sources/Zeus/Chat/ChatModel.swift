@@ -50,6 +50,7 @@ final class ChatModel {
     }
 
     private let store: ChatStore
+    private let router: RouterSettings
     private var turn: UUID?
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
@@ -58,8 +59,9 @@ final class ChatModel {
     /// Unsaved new chat, kept apart so an empty one never appears in history.
     private var scratch = ChatConversation()
 
-    init(store: ChatStore = .standard) {
+    init(store: ChatStore = .standard, router: RouterSettings = .shared) {
         self.store = store
+        self.router = router
         conversations = store.all()
         currentID = conversations.first?.id
     }
@@ -237,14 +239,14 @@ final class ChatModel {
         sendingID = conversation.id
         let id = conversation.id
         let taskKind = RouterTask.classify(text)
-        var candidates = RouterSettings.shared.brainEngineCandidates(
+        var candidates = router.brainEngineCandidates(
             task: taskKind,
-            hasAnthropicKey: AnthropicAPIProvider.hasKey,
+            hasAnthropicKey: router.hasAnthropicKey(),
             claude: brain,
             preferAppClaude: true
         )
         let keepsLocal = taskKind == .privateLocal
-            || RouterSettings.shared.choices[taskKind] == .engine(.ollama)
+            || router.choices[taskKind] == .engine(.ollama)
             || (!candidates.isEmpty && candidates.allSatisfy { RouterSettings.isLocalEngine($0.engine) })
         if wantsScreen, screenPermitted, !keepsLocal, !candidates.contains(where: { $0.provider.capabilities.contains(.images) }) {
             if let fallback = candidates.first?.provider ?? brain {
@@ -427,10 +429,10 @@ final class ChatModel {
             || (FeatureSettings.talkSeeScreen() && (ScreenAwareness.isScreenQuestion(text) || BrainTurnPrep.usesFrontContext(transcript: text)))
         let screenPermitted = CGPreflightScreenCaptureAccess()
         // The router picks the engine for this kind of task (Settings › Intelligence).
-        let (routed, decision) = RouterSettings.shared.provider(for: text, claude: brain)
+        let (routed, decision) = router.provider(for: text, claude: brain)
         // `provider(for:)` falls back to Claude when the picked CLI isn't installed: label the engine that really answers.
         let picked = decision.engine
-        let fellBack = picked != nil && picked != .claude && RouterSettings.shared.installed[picked!] == nil
+        let fellBack = picked != nil && picked != .claude && router.installed[picked!] == nil
         let answering = fellBack ? RouterEngine.claude : picked
         var selectedProvider = routed
         var replyEngine = answering?.rawValue

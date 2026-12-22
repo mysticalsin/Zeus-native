@@ -251,21 +251,47 @@ final class RouterSettings {
     /// Last `/api/ps` probe, taken off the critical path. False until a probe sees a loaded model, so a
     /// cold Ollama never takes a race slot or delays a turn.
     private(set) var ollamaHTTPReachable = false
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    /// What this Mac has, injectable so tests never depend on the machine they run on.
+    private let detect: () -> [RouterEngine: String]
+    let hasAnthropicKey: () -> Bool
+    private let openAIKey: () -> String?
+    /// The person's Any LLM endpoint and the key bound to it.
+    let anyLLM: () -> (config: AnyLLMConfig, key: String?)?
+    /// The local model server on this Mac (Ollama over HTTP).
+    let localServer: () -> BrainProvider?
 
-    private init() {
+    /// Looks for the executables only; nothing is launched.
+    nonisolated static func detectInstalled() -> [RouterEngine: String] {
+        let extras: [RouterEngine: [String]] = [
+            .codex: CLILocator.tools.first { $0.name == "codex" }?.extraPaths ?? [],
+        ]
+        return RouterEngine.installed(searchDirectories: CLILocator.searchDirectories, extraPaths: extras)
+    }
+
+    init(defaults: UserDefaults = .standard,
+         detect: @escaping () -> [RouterEngine: String] = { RouterSettings.detectInstalled() },
+         hasAnthropicKey: @escaping () -> Bool = { AnthropicAPIProvider.hasKey },
+         openAIKey: @escaping () -> String? = { Keychain.get(AssistantAccount.Provider.openAI.account) },
+         anyLLM: @escaping () -> (config: AnyLLMConfig, key: String?)? = {
+             (AIConnections.shared.anyLLM, AIConnections.shared.anyLLMCredential())
+         },
+         localServer: @escaping () -> BrainProvider? = { OpenAICompatProvider.ollama() }) {
+        self.defaults = defaults
+        self.detect = detect
+        self.hasAnthropicKey = hasAnthropicKey
+        self.openAIKey = openAIKey
+        self.anyLLM = anyLLM
+        self.localServer = localServer
+        exhausted = Self.loadExhausted(defaults)
         for task in RouterTask.allCases {
             choices[task] = RouterChoice(storageValue: defaults.string(forKey: "router.\(task.rawValue)"))
         }
         refresh()
     }
 
-    /// Looks for the executables only; nothing is launched.
     func refresh() {
-        let extras: [RouterEngine: [String]] = [
-            .codex: CLILocator.tools.first { $0.name == "codex" }?.extraPaths ?? [],
-        ]
-        installed = RouterEngine.installed(searchDirectories: CLILocator.searchDirectories, extraPaths: extras)
+        installed = detect()
     }
 
     func noteOllamaHTTPReachable(_ reachable: Bool) { ollamaHTTPReachable = reachable }
@@ -284,12 +310,12 @@ final class RouterSettings {
     // MARK: Out-of-quota engines
 
     /// Engines that answered "you've hit your limit", and until when Zeus routes around them.
-    private var exhausted: [RouterEngine: Date] = RouterSettings.loadExhausted() {
-        didSet { UserDefaults.standard.set(exhausted.reduce(into: [String: Date]()) { $0[$1.key.rawValue] = $1.value }, forKey: "router.exhausted") }
+    private var exhausted: [RouterEngine: Date] = [:] {
+        didSet { defaults.set(exhausted.reduce(into: [String: Date]()) { $0[$1.key.rawValue] = $1.value }, forKey: "router.exhausted") }
     }
 
-    private static func loadExhausted() -> [RouterEngine: Date] {
-        let saved = UserDefaults.standard.dictionary(forKey: "router.exhausted") as? [String: Date] ?? [:]
+    private static func loadExhausted(_ defaults: UserDefaults) -> [RouterEngine: Date] {
+        let saved = defaults.dictionary(forKey: "router.exhausted") as? [String: Date] ?? [:]
         return saved.reduce(into: [:]) { result, item in
             if let engine = RouterEngine(rawValue: item.key), item.value > Date() { result[engine] = item.value }
         }
@@ -371,7 +397,7 @@ final class RouterSettings {
     func brainEngineCandidates(task: RouterTask, hasAnthropicKey: Bool, claude: BrainProvider? = nil,
                                preferAppClaude: Bool = false)
         -> [(engine: BrainEngineID, id: String, provider: BrainProvider)] {
-        let openAI = Keychain.get(AssistantAccount.Provider.openAI.account).map { !$0.isEmpty } ?? false
+        let openAI = openAIKey().map { !$0.isEmpty } ?? false
         var ordered = BrainRoute.order(hasAnthropicKey: hasAnthropicKey, hasOpenAIKey: openAI,
                                        installed: Set(installed.keys), exhausted: Set(exhaustedEngines()))
         if claude != nil, !exhaustedEngines().contains(.claude), !ordered.contains(.claude) { ordered.append(.claude) }
@@ -400,7 +426,7 @@ final class RouterSettings {
         case .anthropicAPI:
             return ("anthropic-api", AnthropicAPIProvider())
         case .openAIAPI:
-            guard let key = Keychain.get(AssistantAccount.Provider.openAI.account), !key.isEmpty,
+            guard let key = openAIKey(), !key.isEmpty,
                   let model = ModelCap.httpModel(.openAI, tier: .fast) else { return nil }
             return ("openai", OpenAICompatProvider.openAI(model: model, key: key))
         case .codex, .gemini, .claude, .ollama, .grok, .cursorAgent:
