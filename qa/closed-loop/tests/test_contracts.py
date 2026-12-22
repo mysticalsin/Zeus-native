@@ -177,6 +177,59 @@ class EvidenceContractTests(unittest.TestCase):
             with self.assertRaises(c.Invalid):
                 c.swift_summary(text, code)
 
+    # Lines as Swift Testing prints them for a declared `withKnownIssue` (Xcode 26.3 uses the
+    # failure glyph, newer toolchains use a heavy bar).
+    @staticmethod
+    def known_issue_log(mark="✘"):
+        return (
+            f"{mark} Test target_gap() recorded a known issue at BenchTests.swift:9:5: Expectation failed: (a → 3) <= (b → 1)\n"
+            "↳ Three captures per step until L1\n"
+            f"{mark} Test target_gap() passed after 0.007 seconds with 1 known issue.\n"
+            "✔ Test baseline_counts() passed after 0.001 seconds.\n"
+            f'{mark} Suite "Desktop bench" passed after 0.304 seconds with 1 known issue.\n'
+            f"{mark} Test run with 2 tests in 1 suite passed after 0.391 seconds with 1 known issue.\n"
+        )
+
+    def test_declared_known_issue_alone_passes(self):
+        for mark in ("✘", "━"):
+            with self.subTest(mark):
+                log = self.known_issue_log(mark)
+                self.assertEqual(c.swift_summary(log, 0), (2, 1, ["baseline_counts", "target_gap"]))
+                self.assertFalse(c.swift_log_has_failure(log))
+                self.assertTrue(c.swift_log_complete(log))
+
+    def test_real_failure_beside_a_known_issue_fails(self):
+        log = self.known_issue_log()
+        rejected = {
+            "recorded issue": log + "✘ Test bad() recorded an issue at BenchTests.swift:20:5: Expectation failed: false\n",
+            "failed test": log + "✘ Test bad() failed after 0.001 seconds with 1 issue.\n",
+            "issues including known ones": log.replace(
+                "passed after 0.391 seconds with 1 known issue.",
+                "failed after 0.391 seconds with 2 issues (including 1 known issue)."),
+            "torn line hiding a failure": log.replace("(b → 1)\n", "(b → 1)✘ Test bad() failed after 0.1 seconds\n"),
+        }
+        for name, text in rejected.items():
+            with self.subTest(name):
+                self.assertTrue(c.swift_log_has_failure(text))
+                with self.assertRaises(c.Invalid):
+                    c.swift_summary(text, 0)
+
+    def test_crash_after_a_known_issue_fails(self):
+        crashed = self.known_issue_log().split("✔ Test baseline_counts")[0]
+        for code in (-11, 1, 0):
+            with self.subTest(code), self.assertRaises(c.Invalid):
+                c.swift_summary(crashed + "error: Exited with unexpected signal code 11\n", code)
+
+    def test_known_issue_that_unexpectedly_passes_fails(self):
+        log = (
+            "✘ Test target_gap() recorded an issue at BenchTests.swift:9:5: Known issue was not recorded\n"
+            "✘ Test target_gap() failed after 0.007 seconds with 1 issue.\n"
+            "✘ Test run with 1 test in 1 suite failed after 0.391 seconds with 1 issue.\n"
+        )
+        for code in (1, 0):
+            with self.subTest(code), self.assertRaises(c.Invalid):
+                c.swift_summary(log, code)
+
     def test_torn_portable_pointing_log_marks_required_cases_not_run(self):
         # Exact portable-pointing test.log from artifact 14448317026 (run 44344835181).
         # Stdout lines were torn, so the text parser never sees these pass lines.
