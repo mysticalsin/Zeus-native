@@ -587,6 +587,17 @@ extension DesktopCopilotAppTests {
         #expect(messages.count == 2)
     }
 
+    /// A key or an endpoint is enough to be a candidate, and a private task never leaves the Mac.
+    @Test func chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal() {
+        let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "zeus-chat-\(UUID().uuidString)")!
+        let router = RouterSettings(defaults: defaults, detect: { [:] }, hasAnthropicKey: { true }, openAIKey: { nil },
+                                    anyLLM: { (AnyLLMConfig(baseURL: "https://llm.example.com/v1", model: "small-model"), nil) },
+                                    localServer: { ScriptedBrain() })
+        #expect(router.hasConnectedAI)
+        #expect(router.chatCandidates(task: .quickAnswer, claude: nil).map(\.engine) == ["anthropic-api", "any-llm", "ollama"])
+        #expect(router.chatCandidates(task: .privateLocal, claude: ScriptedBrain()).map(\.engine) == ["ollama"])
+    }
+
     @Test func chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText() async throws {
         let (model, root) = try makeChat()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -365,6 +365,30 @@ final class RouterSettings {
         return (CLIEngineProvider(engine: engine, path: path), decision)
     }
 
+    /// Every brain that can answer typed chat when no command line engine was picked, best first:
+    /// keys and command line tools, the app's own provider, the Any LLM endpoint, then the local model
+    /// server. A private task, or a choice of Ollama, keeps only Ollama on this Mac.
+    func chatCandidates(task: RouterTask, claude: BrainProvider?) -> [(engine: String, provider: BrainProvider)] {
+        let choseLocal = choices[task] == .engine(.ollama)
+        let localOnly = task == .privateLocal || choseLocal
+        var result = brainEngineCandidates(task: task, hasAnthropicKey: hasAnthropicKey(), claude: claude, preferAppClaude: true)
+            .filter { $0.engine != .ollamaHTTP && (!localOnly || Self.isLocalEngine($0.engine)) }
+            .map { (engine: $0.id, provider: $0.provider) }
+        if !localOnly, let endpoint = anyLLM(), let provider = OpenAICompatProvider.anyLLM(endpoint.config, key: endpoint.key) {
+            result.append((engine: "any-llm", provider: provider))
+        }
+        if let local = localServer() {
+            result.insert((engine: RouterEngine.ollama.rawValue, provider: local), at: choseLocal ? 0 : result.count)
+        }
+        return result
+    }
+
+    /// Whether the person has connected anything at all. The local server and the app's own provider
+    /// are always offered, so neither counts.
+    var hasConnectedAI: Bool {
+        !installed.isEmpty || hasAnthropicKey() || openAIKey()?.isEmpty == false || anyLLM()?.config.isComplete == true
+    }
+
     /// Engines that run on this Mac; nothing leaves it.
     nonisolated static func isLocalEngine(_ id: BrainEngineID) -> Bool { id == .ollamaHTTP || id == .ollama }
 
