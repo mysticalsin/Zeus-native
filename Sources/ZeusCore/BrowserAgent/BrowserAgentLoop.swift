@@ -595,6 +595,11 @@ public struct BrowserAgentLoop: Sendable {
     public private(set) var lastState: String?
     public private(set) var lastURL: String?
     private var notes: [String] = []
+    public static let pausedQuestion = "You switched tabs, so I paused. Go back to it and say continue."
+    /// Hosts that open without a card: allowed sites and the browser agent's allowed domains.
+    public var allowedHosts: Set<String> = []
+    /// A research run reads public pages without a card per site, until it looks at another tab.
+    public var readsPublicPagesFreely = false
     private var staleInARow = 0
     private var rejectsInARow = 0
 

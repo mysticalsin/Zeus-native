@@ -813,6 +813,8 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
     public var lastCheckedAt: Date?
     public var lastDigest: String?
     public var lastTriggeredAt: Date?
+    /// Whether the rule held at the last check.
+    public var lastMatched: Bool?
 
     public init(id: String = UUID().uuidString, name: String, url: String, matchMode: MatchMode,
                 needle: String = "", intervalMinutes: Int = 60, enabled: Bool = false,
@@ -901,6 +903,8 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
         guard let lastCheckedAt else { return true }
         return now.timeIntervalSince(lastCheckedAt) >= TimeInterval(intervalMinutes * 60)
     }
+
+    public func shouldAlert(_ evaluation: Evaluation) -> Bool { evaluation.matched }
 
     /// Pure deterministic evaluation of fetched page plain text against this watch's match rule.
     public func evaluate(pageText: String, previousDigest: String? = nil) -> Evaluation {

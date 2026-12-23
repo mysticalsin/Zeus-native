@@ -1,0 +1,39 @@
+import Foundation
+import Testing
+@testable import ZeusCore
+
+@Suite("Link and export safety")
+struct DeepLinkAndDiagnosticsSafetyTests {
+    @Test func aLinkCannotStopOrCancelARecording() {
+        #expect(!DeepLinkGuard.allows(.dictationStop, dictating: true))
+        #expect(!DeepLinkGuard.allows(.dictationCancel, dictating: true))
+        #expect(!DeepLinkGuard.allows(.dictationToggle, dictating: true))
+        #expect(DeepLinkGuard.allows(.dictationToggle, dictating: false))
+        #expect(DeepLinkGuard.allows(.dictationStart, dictating: false))
+        #expect(DeepLinkGuard.allows(.chatNew, dictating: true))
+    }
+
+    @Test func aLinkNeverOverwritesWhatWasTyped() {
+        #expect(DeepLinkGuard.draft(prefill: "from a link", existing: "my half written message") == "my half written message")
+        #expect(DeepLinkGuard.draft(prefill: "from a link", existing: "  ") == "from a link")
+    }
+
+    @Test func linksCannotFloodStickyNotes() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let full = Array(repeating: now.addingTimeInterval(-1), count: DeepLinkGuard.noteLimit)
+        #expect(!DeepLinkGuard.allowsNote(recent: full, now: now))
+        #expect(DeepLinkGuard.allowsNote(recent: Array(full.dropLast()), now: now))
+        let old = Array(repeating: now.addingTimeInterval(-DeepLinkGuard.noteWindow - 1), count: DeepLinkGuard.noteLimit)
+        #expect(DeepLinkGuard.allowsNote(recent: old, now: now))
+    }
+
+    @Test func diagnosticsSettingsCarryNoSnippetsTilesOrProfiles() throws {
+        let export = Data(#"{"format":"zeus.settings","options":{"a":true},"dotfiles":{"snippets":[{"trigger":";iban","body":"FR76 synthetic"}],"quickPanelTiles":[1],"radialProfiles":[2]}}"#.utf8)
+        let out = DiagnosticsSettingsRedaction.strip(export)
+        let text = String(decoding: out, as: UTF8.self)
+        #expect(!text.contains("synthetic") && !text.contains(";iban") && !text.contains("dotfiles"))
+        let root = try #require(JSONSerialization.jsonObject(with: out) as? [String: Any])
+        #expect(root["options"] != nil)
+        #expect(String(decoding: DiagnosticsSettingsRedaction.strip(Data("not json".utf8)), as: UTF8.self) == "{}")
+    }
+}
