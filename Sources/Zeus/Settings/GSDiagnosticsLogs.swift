@@ -50,7 +50,7 @@ final class DiagnosticsLogModel: ObservableObject {
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev" }
 
     func export(to folder: URL) {
-        let settings = (try? SettingsStore.shared.exportJSON()) ?? Data("{}".utf8)
+        let settings = DiagnosticsSettingsRedaction.strip((try? SettingsStore.shared.exportJSON()) ?? Data("{}".utf8))
         let logs = [VoiceLog.url, VoiceLog.url.deletingPathExtension().appendingPathExtension("old.log")]
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         let input = DiagnosticsExporter.Input(version: Self.version, build: Self.build, settingsJSON: settings, logFiles: logs)
