@@ -139,6 +139,25 @@ struct DataSafetyAppTests {
         #expect(tracks.count == 1)
         let seconds = (try? await asset.load(.duration).seconds) ?? 0
         #expect(seconds > 3)
+
+        // The recovery asks the same question through the editor's loader, of this file and of a few stray bytes.
+        let resolved = try #require(realpath(f.root.path, nil))
+        defer { free(resolved) }
+        let root = String(cString: resolved)
+        RecordlyUnfinishedCapture.mark(videoPath: root + "/cut.mp4", audio: RecordlyAudioOptions())
+        try Data("\0\0\0\u{18}ftypmp42\0\0\0\0mp42isom".utf8).write(to: URL(fileURLWithPath: root + "/early.mp4"))
+        RecordlyUnfinishedCapture.mark(videoPath: root + "/early.mp4", audio: RecordlyAudioOptions())
+        let found = await RecordlyCutOffCheck.run(RecordlyCheckpointStore(mediaRoot: root, checkpointRoot: root + "/Checkpoints"))
+        #expect(found.map(\.videoPlays) == [false, true], "newest name first: early, then cut")
+    }
+
+    @Test func aCancelledRecordingLeavesNoMarker() throws {
+        let f = try fixture(); defer { f.remove() }
+        let url = f.root.appendingPathComponent("capture-1-cancelled.mp4")
+        try Data("bytes".utf8).write(to: url)
+        RecordlyUnfinishedCapture.mark(videoPath: url.path, audio: RecordlyAudioOptions())
+        RecordlyCaptureEngine.removeCapture(url)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.root.path).filter { $0.hasPrefix("capture-1-") }.isEmpty)
     }
 
     /// The microphone file is read the way the editor and the export read it, from a copy taken mid-write.

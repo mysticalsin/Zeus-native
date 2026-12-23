@@ -12689,6 +12689,54 @@
         "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
         "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
       }
+    },
+    {
+      "id": "REG-2018",
+      "failure": "A recording cut off too early to play replaced the saved project with one that could not open.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+      }
+    },
+    {
+      "id": "REG-2019",
+      "failure": "A broken cut-off recording stopped an older playable one from coming back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+      }
+    },
+    {
+      "id": "REG-2020",
+      "failure": "A cut-off recording older than the saved project replaced it.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+      }
+    },
+    {
+      "id": "REG-2021",
+      "failure": "A cancelled recording left a marker that could bring it back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aCancelledRecordingLeavesNoMarker"
+      }
     }
   ]
 }

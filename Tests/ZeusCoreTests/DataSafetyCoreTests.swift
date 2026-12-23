@@ -193,7 +193,8 @@ struct DataSafetyCoreTests {
         RecordlyUnfinishedCapture.mark(videoPath: video, audio: RecordlyAudioOptions(microphone: true), micLead: 0.25)
 
         var flow = RecordlyCheckpointFlow()
-        guard case .restored(let project, _) = flow.restoreIfNeeded(store: store) else {
+        let found = RecordlyUnfinishedCapture.found(inRoot: root).map(playing)
+        guard case .restored(let project, _) = flow.restoreIfNeeded(store: store, cutOff: found) else {
             Issue.record("The unfinished recording did not come back.")
             return
         }
@@ -203,6 +204,7 @@ struct DataSafetyCoreTests {
         #expect(flow.recoveredUnfinished)
 
         var next = RecordlyCheckpointFlow()
+        #expect(RecordlyUnfinishedCapture.found(inRoot: root).isEmpty)
         _ = next.restoreIfNeeded(store: store)
         #expect(!next.recoveredUnfinished, "a recovered recording is announced once")
         #expect(FileManager.default.fileExists(atPath: video) && FileManager.default.fileExists(atPath: mic))
@@ -223,5 +225,94 @@ struct DataSafetyCoreTests {
         #expect(flow.finalize(project: RecordlyProject(source: .display(id: 1), rawMediaPath: video),
                               mediaURL: URL(fileURLWithPath: video), store: store) == .committed)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root).filter { $0.hasSuffix(".unfinished") }.isEmpty)
+    }
+
+    private func playing(_ item: RecordlyUnfinishedCapture.Found) -> RecordlyUnfinishedCapture.Found {
+        var item = item
+        item.videoPlays = true
+        item.microphonePlays = item.project.micMediaPath != nil
+        return item
+    }
+
+    private func recordingsFolder() throws -> (root: String, store: RecordlyCheckpointStore) {
+        let raw = FileManager.default.temporaryDirectory.appendingPathComponent("cutoff-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: true)
+        let resolved = try #require(realpath(raw.path, nil))
+        defer { free(resolved) }
+        let root = String(cString: resolved)
+        return (root, RecordlyCheckpointStore(mediaRoot: root, checkpointRoot: root + "/Checkpoints"))
+    }
+
+    private func write(_ path: String) throws {
+        try Data("bytes".utf8).write(to: URL(fileURLWithPath: path))
+    }
+
+    /// A crash in the first seconds leaves bytes that are not a playable video.
+    @Test func anEarlyCrashLeavesTheSavedProjectUntouched() throws {
+        let (root, store) = try recordingsFolder()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let good = root + "/capture-1-good.mp4"
+        try write(good)
+        try store.save(RecordlyProject(createdAt: Date(timeIntervalSinceNow: -100), source: .display(id: 1),
+                                       rawMediaPath: good, trimStart: 2))
+        let early = root + "/capture-2-early.mp4"
+        let mic = root + "/capture-2-early-mic.aac"
+        try write(early)
+        try write(mic)
+        RecordlyUnfinishedCapture.mark(videoPath: early, audio: RecordlyAudioOptions(microphone: true))
+        var found = RecordlyUnfinishedCapture.found(inRoot: root)
+        try #require(found.count == 1)
+        found[0].microphonePlays = true
+
+        var flow = RecordlyCheckpointFlow()
+        guard case .restored(let project, _) = flow.restoreIfNeeded(store: store, cutOff: found) else {
+            Issue.record("The saved project did not come back.")
+            return
+        }
+        #expect(project.rawMediaPath == good && project.trimStart == 2)
+        #expect(!flow.recoveredUnfinished)
+        #expect(flow.cutOffNotice?.contains(mic) == true, "the person is told where the voice is")
+        #expect(RecordlyUnfinishedCapture.found(inRoot: root).isEmpty, "told once, not at every start")
+        #expect(FileManager.default.fileExists(atPath: early) && FileManager.default.fileExists(atPath: mic))
+    }
+
+    @Test func aBrokenNewestRecordingLetsTheOlderOneComeBack() throws {
+        let (root, store) = try recordingsFolder()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let older = root + "/capture-1-older.mp4"
+        let newest = root + "/capture-2-newest.mp4"
+        for path in [older, newest] {
+            try write(path)
+            RecordlyUnfinishedCapture.mark(videoPath: path, audio: RecordlyAudioOptions())
+        }
+        let found = RecordlyUnfinishedCapture.found(inRoot: root).map { item in
+            item.project.rawMediaPath == older ? playing(item) : item
+        }
+        var flow = RecordlyCheckpointFlow()
+        guard case .restored(let project, _) = flow.restoreIfNeeded(store: store, cutOff: found) else {
+            Issue.record("The older recording did not come back.")
+            return
+        }
+        #expect(project.rawMediaPath == older)
+    }
+
+    /// A marker left unread until after a later recording was saved must not replace that one.
+    @Test func aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt() throws {
+        let (root, store) = try recordingsFolder()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let old = root + "/capture-1-old.mp4"
+        try write(old)
+        RecordlyUnfinishedCapture.mark(videoPath: old, audio: RecordlyAudioOptions())
+        let later = root + "/capture-2-later.mp4"
+        try write(later)
+        try store.save(RecordlyProject(createdAt: Date(timeIntervalSinceNow: 100), source: .display(id: 1), rawMediaPath: later))
+        var flow = RecordlyCheckpointFlow()
+        guard case .restored(let project, _) = flow.restoreIfNeeded(
+            store: store, cutOff: RecordlyUnfinishedCapture.found(inRoot: root).map(playing)) else {
+            Issue.record("The saved project did not come back.")
+            return
+        }
+        #expect(project.rawMediaPath == later)
+        #expect(flow.cutOffNotice?.contains(old) == true)
     }
 }

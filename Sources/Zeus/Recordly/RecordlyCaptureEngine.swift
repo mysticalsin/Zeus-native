@@ -428,6 +428,12 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         return try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
     }
 
+    /// Removes the video of a recording that was cancelled or never started, and its unfinished marker.
+    static func removeCapture(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+        RecordlyUnfinishedCapture.clear(videoPath: url.path)
+    }
+
     /// Tears down one attempt's native resources and removes its partial file. Safe to repeat; a published
     /// attempt is taken exactly once, otherwise the caller's local writer is cancelled.
     @MainActor
@@ -440,10 +446,10 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             // Stopping a stream that never started throws; that is fine here.
             try? await taken.stream.stopCapture()
             Self.cancelIfLive(taken.writer)
-            try? FileManager.default.removeItem(at: taken.url)
+            Self.removeCapture(taken.url)
         } else if let writer {
             Self.cancelIfLive(writer)
-            if let url { try? FileManager.default.removeItem(at: url) }
+            if let url { Self.removeCapture(url) }
         }
     }
 
@@ -691,7 +697,9 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             ?? (taken.timeline.origin == nil ? "The recording stopped before a complete video frame arrived. Please try again." : "Export incomplete.")
         // Only a recording with no frame at all is removed.
         let kept = RecordlyPartialRecording.settle(framesWritten: taken.timeline.origin != nil, video: taken.url, mic: micURL)
-        if kept != nil {
+        if kept == nil {
+            RecordlyUnfinishedCapture.clear(videoPath: taken.url.path)
+        } else {
             try? Self.restrictFile(taken.url)
             if let micURL { try? Self.restrictFile(micURL) }
         }

@@ -467,6 +467,19 @@ public final class RecordlyValidatedMedia: @unchecked Sendable, Equatable {
 public enum RecordlyUnfinishedCapture {
     static let markerExtension = "unfinished"
 
+    /// One marked recording, with what the app's loader could open of it.
+    public struct Found: Equatable, Sendable {
+        public var project: RecordlyProject
+        public var videoPlays = false
+        public var microphonePlays = false
+    }
+
+    /// Stops a marked recording being offered again. The marker is renamed, and no recording is touched.
+    static func setAside(videoPath: String) {
+        let marker = stem(videoPath) + "." + markerExtension
+        try? FileManager.default.moveItem(atPath: marker, toPath: marker + "-set-aside")
+    }
+
     private struct Marker: Codable {
         var audio: RecordlyAudioOptions
         var micLead: Double?
@@ -481,29 +494,32 @@ public enum RecordlyUnfinishedCapture {
         try? JSONEncoder().encode(Marker(audio: audio, micLead: micLead)).write(to: url, options: .atomic)
     }
 
-    static func clear(videoPath: String) {
+    /// Forgets the marker, for a recording that was saved, discarded or cancelled.
+    public static func clear(videoPath: String) {
         try? FileManager.default.removeItem(atPath: stem(videoPath) + "." + markerExtension)
     }
 
-    /// The newest marked recording in `root` whose video has data. Reads only; no recording is ever removed here.
-    static func newest(inRoot root: String) -> RecordlyProject? {
-        func hasData(_ path: String) -> Bool {
-            ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int ?? 0) > 0
+    /// The marked recordings in `root` that left any data, newest first, dated by when their video was last written.
+    public static func found(inRoot root: String) -> [Found] {
+        func attributes(_ path: String) -> [FileAttributeKey: Any] {
+            (try? FileManager.default.attributesOfItem(atPath: path)) ?? [:]
         }
+        func hasData(_ path: String) -> Bool { (attributes(path)[.size] as? Int ?? 0) > 0 }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
-        for name in names.filter({ $0.hasSuffix("." + markerExtension) }).sorted(by: >) {
+        return names.filter { $0.hasSuffix("." + markerExtension) }.sorted(by: >).compactMap { name in
             let base = stem(root + "/" + name)
             let video = base + ".mp4"
-            guard hasData(video) else { continue }
+            let mic = base + "-mic.aac"
+            guard hasData(video) || hasData(mic) else { return nil }
             let marker = (try? Data(contentsOf: URL(fileURLWithPath: root + "/" + name)))
                 .flatMap { try? JSONDecoder().decode(Marker.self, from: $0) }
-            let mic = base + "-mic.aac"
-            var project = RecordlyProject(source: .display(id: 0), audio: marker?.audio ?? RecordlyAudioOptions(),
-                                          rawMediaPath: video, micMediaPath: hasData(mic) ? mic : nil)
+            var project = RecordlyProject(
+                createdAt: attributes(video)[.modificationDate] as? Date ?? .distantPast,
+                source: .display(id: 0), audio: marker?.audio ?? RecordlyAudioOptions(),
+                rawMediaPath: video, micMediaPath: hasData(mic) ? mic : nil)
             project.micLeadSeconds = marker?.micLead
-            return project
+            return Found(project: project)
         }
-        return nil
     }
 }
 
@@ -531,6 +547,8 @@ public struct RecordlyCheckpointFlow: Sendable {
     public private(set) var restoreAttempted = false
     /// The last restore brought back a recording that was never finished.
     public private(set) var recoveredUnfinished = false
+    /// Names the files of a cut-off recording that was not reopened.
+    public private(set) var cutOffNotice: String?
 
     public var hasPending: Bool { pending != nil }
 
@@ -559,16 +577,16 @@ public struct RecordlyCheckpointFlow: Sendable {
         pending = nil
     }
 
-    /// Restores at most once. Failures never modify the checkpoint or the media.
-    public mutating func restoreIfNeeded(store: @autoclosure () -> RecordlyCheckpointStore?) -> RestoreResult {
+    /// Restores at most once. Failures never modify the checkpoint or the media. A recording in `cutOff` replaces
+    /// the saved project only when its video plays and was written after that project was saved.
+    public mutating func restoreIfNeeded(
+        store: @autoclosure () -> RecordlyCheckpointStore?,
+        cutOff: [RecordlyUnfinishedCapture.Found] = []
+    ) -> RestoreResult {
         guard !restoreAttempted else { return .skipped }
         restoreAttempted = true
         guard let store = store() else { return .noCheckpoint }
-        // A recording cut off by a crash is newer than the saved one, so it becomes the saved one.
-        if let cutOff = RecordlyUnfinishedCapture.newest(inRoot: store.mediaRoot), (try? store.save(cutOff)) != nil {
-            RecordlyUnfinishedCapture.clear(videoPath: cutOff.rawMediaPath)
-            recoveredUnfinished = true
-        }
+        recover(cutOff, into: store)
         do {
             switch try store.load() {
             case .absent:
@@ -581,6 +599,40 @@ public struct RecordlyCheckpointFlow: Sendable {
                 "The saved recording checkpoint could not be restored (\(error.localizedDescription)) "
                     + "The checkpoint and the recording file were left untouched."
             )
+        }
+    }
+
+    private mutating func recover(_ cutOff: [RecordlyUnfinishedCapture.Found], into store: RecordlyCheckpointStore) {
+        guard !cutOff.isEmpty else { return }
+        let savedAt: Date
+        do {
+            if case .found(let saved, let media) = try store.load() {
+                media.close()
+                savedAt = saved.createdAt
+            } else {
+                savedAt = .distantPast
+            }
+        } catch {
+            return  // The saved project cannot be read, so it and the markers are left for a later start.
+        }
+        var kept: [String] = []
+        for item in cutOff {
+            let video = item.project.rawMediaPath
+            if !recoveredUnfinished, item.videoPlays, item.project.createdAt > savedAt {
+                // A save that fails leaves the saved project and the marker as they were.
+                if (try? store.save(item.project)) != nil {
+                    RecordlyUnfinishedCapture.clear(videoPath: video)
+                    recoveredUnfinished = true
+                }
+                continue
+            }
+            RecordlyUnfinishedCapture.setAside(videoPath: video)
+            if item.videoPlays { kept.append(video) }
+            if item.microphonePlays, let mic = item.project.micMediaPath { kept.append(mic) }
+        }
+        if !kept.isEmpty {
+            let files = kept.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")
+            cutOffNotice = "A recording that was cut off was not reopened. Its files are kept: \(files)"
         }
     }
 

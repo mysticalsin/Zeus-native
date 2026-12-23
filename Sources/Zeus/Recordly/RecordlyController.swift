@@ -297,6 +297,7 @@ final class RecordlyController {
     func loadSourceCatalog() async {
         if case .failed = phase { retry() }
         if displays.isEmpty { displays = displayLister.displays() }
+        await checkCutOffRecordings()
         if restoreCheckpointIfNeeded() { return }
         screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
         guard phase == .idle, sourceKind != .region else { return }
@@ -1031,11 +1032,27 @@ final class RecordlyController {
         applyCheckpointCommit(result)
     }
 
+    @ObservationIgnored private var cutOffRecordings: [RecordlyUnfinishedCapture.Found] = []
+
+    /// Opening each one takes a moment, so it happens before the restore rather than inside it.
+    private func checkCutOffRecordings() async {
+        guard phase == .idle, project == nil, !checkpointFlow.restoreAttempted,
+              let store = Self.checkpointStore() else { return }
+        cutOffRecordings = await RecordlyCutOffCheck.run(store)
+    }
+
     /// True when a restored editor or a visible failure was set, so the caller skips the provider.
     private func restoreCheckpointIfNeeded() -> Bool {
         guard phase == .idle, project == nil else { return false }
         let store = Self.checkpointStore()
-        switch checkpointFlow.restoreIfNeeded(store: store) {
+        let result = checkpointFlow.restoreIfNeeded(store: store, cutOff: cutOffRecordings)
+        if result != .skipped {
+            let recovered = checkpointFlow.recoveredUnfinished
+                ? "Zeus closed before this recording finished. The part saved until then is open here." : nil
+            let notices = [recovered, checkpointFlow.cutOffNotice].compactMap { $0 }
+            if !notices.isEmpty { recoveryNotice = notices.joined(separator: " ") }
+        }
+        switch result {
         case .skipped, .noCheckpoint:
             return false
         case .restored(let restored, let media):
@@ -1051,9 +1068,6 @@ final class RecordlyController {
                 setMicMediaAuthority(nil)
             }
             checkpointWarning = nil
-            if checkpointFlow.recoveredUnfinished {
-                recoveryNotice = "Zeus closed before this recording finished. The part saved until then is open here."
-            }
             lastMediaURL = FileManager.default.fileExists(atPath: restored.rawMediaPath)
                 ? URL(fileURLWithPath: restored.rawMediaPath)
                 : nil
@@ -1392,6 +1406,7 @@ final class RecordlyController {
             if deleteMedia, let micPath = project?.micMediaPath {
                 try? RecordlyDiscard.removeMedia(store, rawPath: micPath)
             }
+            if let path = project?.rawMediaPath { RecordlyUnfinishedCapture.clear(videoPath: path) }
         } catch {
             checkpointWarning = "The recording could not be discarded: \(error.localizedDescription)"
             isConfirmingNew = false

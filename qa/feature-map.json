@@ -3818,6 +3818,10 @@
             {
               "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
               "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aCancelledRecordingLeavesNoMarker"
             }
           ]
         },
@@ -3833,6 +3837,18 @@
             {
               "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
               "function": "aSavedRecordingLeavesNoUnfinishedMarker"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
             }
           ]
         },
