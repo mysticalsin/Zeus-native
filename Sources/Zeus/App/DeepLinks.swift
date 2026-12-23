@@ -6,9 +6,40 @@ import ZeusCore
 enum DeepLinks {
     static func handle(_ urls: [URL]) {
         for url in urls {
+            if let question = showQuestion(url) {
+                openShow(question)
+                continue
+            }
             guard let link = ZeusDeepLink.parse(url) else { continue }
             perform(link)
         }
+    }
+
+    /// Any web page can open a `zeus://` link, so a show from a link is asked for first. Tests replace this.
+    static var confirmShow: (String) -> Bool = { question in
+        let alert = NSAlert()
+        alert.messageText = "Show this?"
+        alert.informativeText = "A link asked Zeus to explain: \u{201C}\(question)\u{201D}. It may use your signed-in AI."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Show")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// `zeus://show?q=...`, with the question cleaned of control characters and bounded.
+    private static func showQuestion(_ url: URL) -> String? {
+        guard url.scheme?.lowercased() == ZeusDeepLink.scheme,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.host?.lowercased() == "show",
+              let raw = parts.queryItems?.first(where: { $0.name == "q" })?.value else { return nil }
+        let text = String(raw.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : Character($0) })
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text.count > 300 ? nil : text
+    }
+
+    private static func openShow(_ question: String) {
+        guard !CLIAccess.turnRestricted, confirmShow(question) else { return }
+        Task { _ = await ShowDirector.shared.open(question) }
     }
 
     /// Wired by the app: whether dictation is recording right now.

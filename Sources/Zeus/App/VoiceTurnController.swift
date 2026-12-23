@@ -363,6 +363,7 @@ final class VoiceTurnController {
         cancelFinishChime()
         clearDrawingForNewTurn()
         VisualizePresenter.shared.stop(hide: false)
+        ShowDirector.shared.interrupt()
         fastRace?.cancel()
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -464,6 +465,7 @@ final class VoiceTurnController {
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
         fastRace?.cancel()
         VisualizePresenter.shared.stop(hide: false)
+        ShowDirector.shared.interrupt()
         // A hands-free silence timer or wake rearm from an earlier turn must not release the key the owner is holding now.
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -734,6 +736,7 @@ final class VoiceTurnController {
         // The same interruption a key press makes: the previous answer, its deep follow-up and any speculative run stop.
         fastRace?.cancel()
         VisualizePresenter.shared.stop(hide: false)
+        ShowDirector.shared.interrupt()
         ahead.cancel()
         turnTask?.cancel()
         if let turn = currentTurn {
@@ -1122,6 +1125,7 @@ final class VoiceTurnController {
                 transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
             )
             || ScreenAwareness.isScreenQuestion(transcript)
+            || ShowIntentClassifier.classify(transcript, active: ShowDirector.shared.isActive ? .board : nil) != nil
             || BrainTurnPrep.usesFrontContext(transcript: transcript)
             || SpokenPointingAsk.blocksModel(transcript)
             || DesktopCopilotAgent.claimsTranscript(transcript, settings: DesktopCopilotAgent.shared.settings) {
@@ -1334,6 +1338,8 @@ final class VoiceTurnController {
         if let plan = fast.confirmedPlan(for: transcript) {
             return await perform(plan, engine: "Rules", transcript: transcript, finalAt: finalAt, speak: speak)
         }
+        // A page ask reads like a coding rule ("build X for Y"), so it is taken before the fast rules.
+        if let show = await runShowTurn(transcript, speak: speak, pagesOnly: true) { return show }
         switch fast.rules(transcript) {
         case .hit(let plan, let engine): return await perform(plan, engine: engine, transcript: transcript, finalAt: finalAt, speak: speak)
         case .ask(let question, let engine): return askBack(question, engine: engine, transcript: transcript, speak: speak)
@@ -1427,6 +1433,8 @@ final class VoiceTurnController {
             }
             return speakInstant(local, transcript: transcript, speak: speak)
         }
+        // Shows come before the old visualize routes. A nil answer here asks the ordinary brain for plain words.
+        if let show = await runShowTurn(transcript, speak: speak) { return show }
         let continuingWhiteboard = WhiteboardExplainProtocol.shouldContinueVisualExplain(
             transcript, hasActiveDrawing: WhiteboardExplainPresenter.shared.hasActiveSession
         )

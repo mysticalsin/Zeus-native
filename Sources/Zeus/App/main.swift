@@ -97,6 +97,7 @@ if !startupPolicy.isQA {
     if SnapshotRenderer.runIfRequested() { exit(0) }
     if MainActor.assumeIsolated({ FilmRenderer.runIfRequested() }) { exit(0) }
     if DebugCommands.runIfRequested() { app.run() }
+    if MainActor.assumeIsolated({ ShowRenderHarness.runIfRequested() }) { app.run() }
     if MainActor.assumeIsolated({ OnboardingParity.runIfRequested() || GSParity.runIfRequested() }) { app.run() }
 }
 let delegate = AppDelegate(policy: startupPolicy)

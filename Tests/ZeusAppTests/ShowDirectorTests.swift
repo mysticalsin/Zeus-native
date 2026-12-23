@@ -322,7 +322,8 @@ struct ShowDirectorTests {
         engine.feed(ShowReply.header + ShowReply.first + ShowReply.second + ShowReply.third)
         _ = await run.value
         rig.speaker.start()
-        rig.pass(0.4)
+        // Just after the first word: the pen is still on the first mark.
+        rig.pass(0.05)
         #expect(rig.director.motion == .drawing)
         rig.director.close()
         #expect(rig.director.phase == .idle)

@@ -54,7 +54,7 @@ enum DebugForward {
 /// (snapshots, the settings/onboarding parity harnesses, the offline voice self-test).
 enum InstanceGuard {
     static let exemptFlags: Set<String> = [
-        "--snapshots", "--settings-only", "--onboarding-only", "--voice-selftest", "--voice-engine-selftest",
+        "--snapshots", "--settings-only", "--onboarding-only", "--voice-selftest", "--voice-engine-selftest", "--show-render",
         "--engine-logos", "--render-film", "--pointing-selftest", "--orb-proof", "--composer-outline",
         "--jev-settings-test", "--keychain-selftest", "--keychain-import", "--jev-smoke", "--tts-sample",
         "--drive-dryrun", "--drive-snapshot", "--screen-awareness-dryrun", "--annotate-dryrun", "--agent-dryrun",
