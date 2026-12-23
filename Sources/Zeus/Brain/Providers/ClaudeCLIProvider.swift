@@ -41,7 +41,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
         // Screenshots go only to a launch that keeps them out of the saved session (`--no-session-persistence`,
         // detected directly or via `--safe-mode`). An older claude gets text and an honest note.
-        let request = TalkSightPolicy.launchRequest(original, voice: original.firstTextBudget != nil,
+        let request = TalkSightPolicy.launchRequest(EgressGuard.clean(original, engine: "claude"), voice: original.firstTextBudget != nil,
                                                     supportsNoSessionPersistence: ClaudeFlags.supportsNoSessionPersistence,
                                                     drawInstructions: ZeusPrompt.drawInstructions())
         return AsyncThrowingStream { continuation in

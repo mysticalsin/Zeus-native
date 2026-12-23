@@ -1219,6 +1219,9 @@ final class DesktopCopilotAgent {
         maxTokens: Int? = nil,
         disableThinking: Bool = false
     ) async throws -> ChatCompletionTurn {
+        // A local gateway (LM Studio on loopback) keeps the text on this Mac.
+        let messages = AnyLLMEndpointPolicy.isLoopback(endpoint.url.host ?? "") ? messages
+            : EgressGuard.cleanChatMessages(messages, engine: "desktop-copilot")
         var body: [String: Any] = [
             "model": endpoint.model,
             "messages": messages,
@@ -1305,6 +1308,15 @@ final class DesktopCopilotAgent {
         return content
     }
 
+    /// A loopback gateway gets the unscrubbed body, so it must never be redirected off this Mac: that call goes through
+    /// the transport that returns a redirect as a response. Any other endpoint was scrubbed and uses the shared session.
+    nonisolated static func liveTransport(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        if AnyLLMEndpointPolicy.isLoopback(request.url?.host ?? "") {
+            return try await AnyLLMHTTPTransport.data(for: request)
+        }
+        return try await URLSession.shared.data(for: request)
+    }
+
     private func performHTTP(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         executor.counters.modelCalls += 1
         executor.counters.bytesUploaded += request.httpBody?.count ?? 0
@@ -1313,7 +1325,7 @@ final class DesktopCopilotAgent {
             VoiceLatency.shared.mark(.modelReply)
             return result
         }
-        let (data, resp) = try await URLSession.shared.data(for: request)
+        let (data, resp) = try await Self.liveTransport(request)
         guard let http = resp as? HTTPURLResponse else {
             throw ZeusMessageError("Invalid network response.")
         }

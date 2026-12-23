@@ -105,7 +105,12 @@ public struct SystemOneClient: DecisionProvider {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        request.httpBody = try JSONEncoder().encode(body)
+        // The request carries screen state and questions to a server that may be remote: hide secrets first.
+        let encoded = try JSONEncoder().encode(body)
+        guard let object = try? JSONSerialization.jsonObject(with: encoded) else { throw DecisionError.unavailable(source.rawValue) }
+        let scrubbed = EgressScrubber.scrubJSON(object)
+        if scrubbed.hiddenCount > 0 { EgressLedger.shared.record(hidden: scrubbed.hiddenCount) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: scrubbed.value)
         let started = Date()
         let data: Data, response: URLResponse
         do { (data, response) = try await transport(request) } catch { throw DecisionError.unavailable(source.rawValue) }

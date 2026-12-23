@@ -57,8 +57,12 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
         }
     }
 
-    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        AsyncThrowingStream { continuation in
+    func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        // Only an endpoint that stays on this Mac skips the scrub, and it is judged by its address, not its id: Ollama
+        // is pinned to 127.0.0.1 (see `ollama()`), so its prompt never leaves the machine. The untrusted-text envelope in
+        // ZeusPrompt scrubs too, for every engine including this one; that is hardening of the prompt text, not egress.
+        let request = AnyLLMEndpointPolicy.isLoopback(baseURL.host ?? "") ? original : EgressGuard.clean(original, engine: "openai-compat")
+        return AsyncThrowingStream { continuation in
             guard ModelCap.gatedHTTPModel(model) != nil else {
                 continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed("That model is over the cap."))
                 return

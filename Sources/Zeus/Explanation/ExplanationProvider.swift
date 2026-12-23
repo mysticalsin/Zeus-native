@@ -93,7 +93,7 @@ final class ExplanationHTTPProvider: ExplanationModelProviding {
         guard conversation.count <= 131_072 else { throw ExplanationProviderError.invalidRequest }
         let reference = "Current scene JSON:\n\(String(decoding: sceneData, as: UTF8.self))\nConversation JSON:\n\(String(decoding: conversation, as: UTF8.self))\nRequest:\n\(input.prompt)"
             + (input.pointing.map { "\n" + PointingPrompt.contextBlock($0) } ?? "")
-        return (instructions, reference)
+        return (instructions, EgressGuard.cleanText(reference, engine: "explanation"))
     }
 
     nonisolated static func request(_ input: ExplanationModelRequest, config: AnyLLMConfig, key: String?, requireLocal: Bool = false) throws -> URLRequest {
