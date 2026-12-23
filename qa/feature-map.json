@@ -1726,6 +1726,14 @@
       "suite": "BrowserAgentV2GuardsTests",
       "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
       "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
+    },
+    {
+      "id": "native-ShowDirectorTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ShowDirectorTests",
+      "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+      "scope": "Show Director with fake speech, fake engines, an injected clock and a windowless stage; the panel content is drawn offscreen. No audio, visible window or network."
     }
   ],
   "features": [
@@ -7844,6 +7852,141 @@
             {
               "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
               "function": "repeatedWordingIsSpokenOnce"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-director",
+          "check": "native-ShowDirectorTests",
+          "acceptance": "One show at a time, synced to speech, never silent while a script is written, stoppable at once, honest when it cannot draw, never starts an agent, and asks before a link runs.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aCuratedShowPlaysEveryBeatWithNoModelAndCaptionsTheSpokenWords"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "anAuthoredShowTalksBeforeTheScriptIsFinished"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "fewerThanThreeValidBeatsIsNeverShownAsAPicture"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "anUnsourcedNumberIsNeverSpoken"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "noProviderIsHonest"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aShowRequestStandsAloneAndAsksForLittleReasoning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aFailedSheetStillCarriesItsTitle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "anEngineThatNeverAnswersIsGivenUpOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "stopSilencesWithin200ms"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "pauseResumeBackAndReplayNeedNoModel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aNewAskReplacesTheRunningShow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "closingMidDrawLeavesNothingRunning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aVoiceThatFailsStillPlaysWithCaptions"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "speechOffPlaysOnNaturalTimingAndSaysNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aShowBeingWrittenSaysAnOpenerNamingTheTopicAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "beatOneFollowsTheOpenerAndNeverTalksOverIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aScriptThatArrivesAfterTheOpenerStartsAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "curatedUnavailableAndMutedShowsSayNoOpener"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theOpenerStopsWithPauseInterruptAndClose"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "pausingOnceTheScriptIsInKeepsTheShow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theOpenerVariesAndAFailedOneDoesNotStallTheShow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "teslaShowsOnSecondTurnToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "coffeeShopNeverStartsAnAgent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aPersonalQuestionStillTakesTheOldPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aRestrictedCommandLineTurnNeverStartsAShow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theTalkKeyStopsTheShowAndTheSheetStays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aShowLinkAsksBeforeItRuns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "thePanelNeverTakesFocusAndSitsUnderTheNotch"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theRealPanelContentDrawsInEveryStateDayAndNight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theSheetPaintsAtTheScaleOfItsWidthWithoutInventedMovement"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aTimedRunHearsEveryStageOfAWrittenScene"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "theHarnessWritesOnePicturePerBeatAndAContactSheet"
             }
           ]
         }

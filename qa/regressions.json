@@ -11644,6 +11644,246 @@
         "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
         "function": "clearingStaleForgetsWhatWasScheduled"
       }
+    },
+    {
+      "id": "REG-1765",
+      "failure": "A curated show called a model, or its caption differed from the spoken words.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aCuratedShowPlaysEveryBeatWithNoModelAndCaptionsTheSpokenWords"
+      }
+    },
+    {
+      "id": "REG-1766",
+      "failure": "A script with under three valid beats was drawn as a picture.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "fewerThanThreeValidBeatsIsNeverShownAsAPicture"
+      }
+    },
+    {
+      "id": "REG-1767",
+      "failure": "A figure with no source was spoken as fact.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "anUnsourcedNumberIsNeverSpoken"
+      }
+    },
+    {
+      "id": "REG-1768",
+      "failure": "With no engine or no network a generic picture appeared instead of a plain message.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "noProviderIsHonest"
+      }
+    },
+    {
+      "id": "REG-1769",
+      "failure": "A silent engine left the show drafting forever.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "anEngineThatNeverAnswersIsGivenUpOn"
+      }
+    },
+    {
+      "id": "REG-1770",
+      "failure": "Stop left the voice or the drawing running.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "stopSilencesWithin200ms"
+      }
+    },
+    {
+      "id": "REG-1771",
+      "failure": "A replaced show kept its engine running or drew over the new one.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aNewAskReplacesTheRunningShow"
+      }
+    },
+    {
+      "id": "REG-1772",
+      "failure": "Closing mid-draw left a task, heartbeat or voice alive.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "closingMidDrawLeavesNothingRunning"
+      }
+    },
+    {
+      "id": "REG-1773",
+      "failure": "The same question showed the board only the first time.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "teslaShowsOnSecondTurnToo"
+      }
+    },
+    {
+      "id": "REG-1774",
+      "failure": "A page ask started a coding agent.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "coffeeShopNeverStartsAnAgent"
+      }
+    },
+    {
+      "id": "REG-1775",
+      "failure": "A personal question was taken over by a show.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aPersonalQuestionStillTakesTheOldPath"
+      }
+    },
+    {
+      "id": "REG-1776",
+      "failure": "A restricted command-line turn opened a show.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aRestrictedCommandLineTurnNeverStartsAShow"
+      }
+    },
+    {
+      "id": "REG-1777",
+      "failure": "A web link ran a show without asking.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aShowLinkAsksBeforeItRuns"
+      }
+    },
+    {
+      "id": "REG-1778",
+      "failure": "A show being written left the person in silence.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aShowBeingWrittenSaysAnOpenerNamingTheTopicAtOnce"
+      }
+    },
+    {
+      "id": "REG-1779",
+      "failure": "Beat one talked over the opener, or left a gap after it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "beatOneFollowsTheOpenerAndNeverTalksOverIt"
+      }
+    },
+    {
+      "id": "REG-1780",
+      "failure": "Pause, interrupt or close left the opener or the show going.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "theOpenerStopsWithPauseInterruptAndClose"
+      }
+    },
+    {
+      "id": "REG-1781",
+      "failure": "An opener was spoken for a curated, unavailable or muted show.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "curatedUnavailableAndMutedShowsSayNoOpener"
+      }
+    },
+    {
+      "id": "REG-1782",
+      "failure": "A failed opener stalled the show, or the wording never varied.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "theOpenerVariesAndAFailedOneDoesNotStallTheShow"
+      }
+    },
+    {
+      "id": "REG-1783",
+      "failure": "A failed show left a blank sheet with no title.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aFailedSheetStillCarriesItsTitle"
+      }
+    },
+    {
+      "id": "REG-1784",
+      "failure": "A show request carried the voice persona and waited on long reasoning before its first text.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ShowDirectorTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+        "function": "aShowRequestStandsAloneAndAsksForLittleReasoning"
+      }
     }
   ]
 }
