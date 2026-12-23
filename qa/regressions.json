@@ -11729,6 +11729,7 @@
         "function": "test_current_map_gives_no_native_test_to_two_partitions"
       }
     },
-    {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}}
+    {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}},
+    {"id": "REG-1698", "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "sendingAFailedQuestionAgainShowsItOnce"}}
   ]
 }

@@ -6866,6 +6866,22 @@
             },
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAFailedQuestionAgainShowsItOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAgainWithNoAIShowsTheQuestionOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "anEditedQuestionIsAddedBelowTheFailedOne"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aPartialAnswerIsNeverRemoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal"
             },
             {
