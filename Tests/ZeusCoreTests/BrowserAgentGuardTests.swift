@@ -123,25 +123,35 @@ struct BrowserAgentGuardTests {
 
     @Test func thePinFollowsOnlyTabsTheAgentOpened() {
         var pin = BrowserAgentTabPin()
-        #expect(pin.accepts(active: 1, opener: nil), "the run starts on the tab in front")
-        #expect(pin.accepts(active: 1, opener: nil))
-        #expect(!pin.accepts(active: 2, opener: nil), "a tab the person picked")
+        let answer1 = pin.accepts(active: 1, opener: nil)
+        #expect(answer1, "the run starts on the tab in front")
+        let answer2 = pin.accepts(active: 1, opener: nil)
+        #expect(answer2)
+        let answer3 = pin.accepts(active: 2, opener: nil)
+        #expect(!answer3, "a tab the person picked")
 
         pin.willClick(openTabs: [1, 2])
-        #expect(pin.accepts(active: 9, opener: 1), "a new tab from the agent's click")
+        let answer4 = pin.accepts(active: 9, opener: 1)
+        #expect(answer4, "a new tab from the agent's click")
         #expect(pin.pinned == 9)
         #expect(pin.owns(9) && pin.owns(1) && !pin.owns(2))
 
         pin.willClick(openTabs: [1, 2, 9])
-        #expect(!pin.accepts(active: 2, opener: 9), "a tab that already existed")
-        #expect(pin.accepts(active: 9, opener: nil))
-        #expect(!pin.accepts(active: 12, opener: 9), "the click is over: a later new tab is the person's")
+        let answer5 = pin.accepts(active: 2, opener: 9)
+        #expect(!answer5, "a tab that already existed")
+        let answer6 = pin.accepts(active: 9, opener: nil)
+        #expect(answer6)
+        let answer7 = pin.accepts(active: 12, opener: 9)
+        #expect(!answer7, "the click is over: a later new tab is the person's")
         pin.willClick(openTabs: [1, 2, 9])
-        #expect(!pin.accepts(active: 13, opener: 2), "opened by another tab")
+        let answer8 = pin.accepts(active: 13, opener: 2)
+        #expect(!answer8, "opened by another tab")
 
         pin.agentMoved(to: 20)
-        #expect(pin.accepts(active: 20, opener: nil))
-        #expect(!pin.accepts(active: nil, opener: nil), "a tab that cannot be identified is not the pinned one")
+        let answer9 = pin.accepts(active: 20, opener: nil)
+        #expect(answer9)
+        let answer10 = pin.accepts(active: nil, opener: nil)
+        #expect(!answer10, "a tab that cannot be identified is not the pinned one")
     }
 
     @Test func riskyWordsAreMatchedInEnglishAndFrenchWithAccentsFolded() {
