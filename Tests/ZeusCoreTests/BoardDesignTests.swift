@@ -384,6 +384,23 @@ struct BoardDesignTests {
         #expect(fixed.beats[0].labels.isEmpty)
     }
 
+    @Test func noTwoLabelsOnABuiltInBoardComeCloserThanASmallGap() {
+        for language in ["en", "fr"] {
+            for board in BuiltinBoards.all(language: language) {
+                let d = compiled(board.script).drawing
+                for beat in 0..<d.beatCount {
+                    let labels = d.texts.filter { $0.id.hasPrefix("label.") && live($0.cue, beat) }
+                    for (i, a) in labels.enumerated() {
+                        for b in labels.dropFirst(i + 1) {
+                            #expect(BoardGeometry.gap(a.frame, b.frame) >= BoardCompiler.labelGap,
+                                    "\(board.id) \(language) beat \(beat): \(a.text) / \(b.text)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test func eachTextHasOneOwnerAndStatusIsSaidOnce() throws {
         for sample in try samples() {
             let d = compiled(sample.script).drawing
