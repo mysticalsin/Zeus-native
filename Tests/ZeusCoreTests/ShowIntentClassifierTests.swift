@@ -226,6 +226,50 @@ struct ShowIntentClassifierTests {
         "show me my calendar", "why is my mac slow", "stop the timer",
     ]
 
+    /// "you" and "i" that mean anyone, not the speaker.
+    static let genericPeople: [ShowRoute] = [
+        .init("what happens when you get a vaccine", .explain, .board),
+        .init("what happens if you stop sleeping", .explain, .board),
+        .init("what happens when you hold your breath", .explain, .board),
+        .init("what happens when you're dehydrated", .explain, .board),
+        .init("how do you get a sunburn", .explain, .board),
+        .init("how do you catch a cold", .explain, .board),
+        .init("why do you get hiccups", .explain, .board),
+        .init("que se passe-t-il quand on se fait vacciner", .explain, .board, "fr"),
+        .init("que se passe-t-il si on ne dort pas", .explain, .board, "fr"),
+        .init("comment on attrape un rhume", .explain, .board, "fr"),
+        .init("how does gps know where i am", .explain, .board),
+        .init("how does a satellite know where i'm going", .explain, .board),
+        .init("explain how gps knows where i am", .explain, .board),
+        .init("comment le gps sait-il où je suis", .explain, .board, "fr"),
+        .init("why did the us leave vietnam", .explain, .board),
+        .init("what is project management", .explain, .board),
+        .init("explain how a project manager works", .explain, .board),
+    ]
+
+    static let privateOrHowTo: [String] = [
+        // How-to in an app stays a how-to, whoever "you" is
+        "how do you export a pdf in keynote", "how do you get to the settings", "how do you get a new tab",
+        "what happens when you click a link", "what happens if you delete a file", "what happens when you merge a branch",
+        "que se passe-t-il quand on supprime un fichier", "comment on exporte un pdf", "why do you think that",
+        "what happens when you tell me a secret", "what happens when you read your inbox",
+        // A question about a person and the speaker
+        "why did sarah not reply to me", "why hasn't marc answered us", "why didn't the bank call me back",
+        "why does sarah ignore me", "how did julie find me", "pourquoi Sarah ne m'a pas répondu",
+        "pourquoi Paul ne nous a pas rappelé", "explain why sarah did not reply to me",
+        // "I" that is still the speaker
+        "how does sarah know where i am", "how does my boss know where i am", "how do i know where i am",
+        // Private names
+        "tell me about project falcon", "explain project falcon", "what is deal orion", "tell me about account northwind",
+        "parle moi du projet faucon", "tell me about client acme",
+    ]
+
+    @Test(arguments: genericPeople) func genericPeopleRoutes(_ route: ShowRoute) { check(route) }
+
+    @Test(arguments: privateOrHowTo) func privateAsksStayAsToday(_ text: String) {
+        #expect(ShowIntentClassifier.classify(text, active: nil) == nil, "\(text)")
+    }
+
     private func check(_ route: ShowRoute) {
         guard let found = ShowIntentClassifier.classify(route.text, active: route.active) else {
             Issue.record("not a show: \(route.text)")
