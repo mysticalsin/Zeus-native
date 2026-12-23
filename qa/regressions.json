@@ -11644,6 +11644,7 @@
         "file": "Tests/ZeusCoreTests/TimerRingTests.swift",
         "function": "clearingStaleForgetsWhatWasScheduled"
       }
-    }
+    },
+    {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}}
   ]
 }

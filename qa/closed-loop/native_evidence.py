@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import native_app_host
 
-from contracts import (ROOT, Invalid, digest, fields, require, runnable_functions, swift_summary,
+from contracts import (ROOT, Invalid, declared_known_issues, digest, fields, require, runnable_functions, swift_summary,
                        load, source_snapshot, validate_native_build)
 
 NATIVE_KINDS = {"native-fixture", "native-module"}
@@ -201,6 +201,11 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
     require(expected, "native execution has no selected discovery identities")
     allowed_suites = {suite for suite in compiled["suites"]
                       if any(ident.startswith(suite + "/") or ident.startswith(suite + ".") for ident in expected)}
+    # Identity to declaring row: only these tests may record a known issue, and each of them must.
+    may_fail = {ident for row in definitions for ident, item in expected.items()
+                if row.get("known_issues") and selected(ident, [row])
+                and item["function"].split("(")[0] in row["known_issues"]}
+    recorded = set()
     declared, started, ended = {}, set(), set()
     case_started, case_ended = set(), set()
     suite_started, suite_ended = set(), set()
@@ -271,12 +276,16 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
                 case_ended.add(key)
         elif kind == "issueRecorded":
             require(ident in started and ident not in ended, "known issue outside its test")
+            require(ident in may_fail, "undeclared known issue: " + declared[ident]["function"])
+            recorded.add(ident)
         elif kind == "testEnded":
             require(ident in started and ident not in ended and passed, "test did not finish successfully")
             ended.add(ident)
         else:
             raise Invalid("unsupported native execution event")
     require(runs_started == runs_ended == 1, "native run is incomplete")
+    require(recorded == may_fail, "declared known issue no longer fails: "
+            + ", ".join(sorted(expected[ident]["function"] for ident in may_fail - recorded)))
     require(set(declared) == started == ended == set(expected), "compiled selected tests were omitted or did not complete")
     require(suite_started == suite_ended == allowed_suites, "selected native suite was omitted or did not complete")
     cases = {(ident, case) for ident, row in declared.items() for case in row["parameter_cases"]}
@@ -354,7 +363,7 @@ def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, 
     if native_app_host.selected(definitions):
         native_app_host.validate_artifacts(files, ident)
     metrics = execution(files[ident + "/events.jsonl"], compiled, definitions, repo, recorded_repo, _file_cache=_file_cache)
-    count, suites, _ = swift_summary(files[ident + "/test.log"].read_text(), 0)
+    count, suites, _ = swift_summary(files[ident + "/test.log"].read_text(), 0, declared_known_issues(definitions))
     require((count, suites) == (metrics["tests"], metrics["suites"]), "native summary differs from qualified execution")
     for key in ("tests", "suites", "parameter_cases", "passed_cases"):
         if key != "passed_cases":

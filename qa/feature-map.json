@@ -1521,6 +1521,13 @@
       "tier": "native-integration",
       "suite": "DesktopCopilotAppTests/DesktopBenchAppTests",
       "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+      "known_issues": [
+        "target_reviewedClick_oneCapturePerStep",
+        "target_reviewedClick_noJPEGDecodeOnTheActionPath",
+        "target_reviewedClick_noFixedSleeps",
+        "target_reviewedClick_doneIsBackedByAPredicate",
+        "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"
+      ],
       "scope": "Own-process Desktop speed bench: the real Desktop Copilot executor and agent run against SyntheticDesktop (scripted frames, AX tree, menu bar, AX notifications, Apple Event sink, recording input poster, fake clock, scripted transcript and streaming model) for six cases: local phrasebook, AX point (there is no local click-by-label route yet, so the nearest local Accessibility route is pointing), reviewed click, typed text, a three-step model run and stop mid-run. Baseline tests pin today's captures, JPEG decodes, fixed sleeps, reviews, model calls, bytes, pointer moves and the M1 to M5 metrics as the regression floor; target tests record the gap to the latency table with known issues. Capture, AX, transcript and model delays are simulated and labelled so. No real display, microphone, Accessibility, input posting, network or OS prompt."
     },
     {

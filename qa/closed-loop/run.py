@@ -22,7 +22,7 @@ import shutil
 
 from contracts import (ROOT, Invalid, case_passed, digest, evaluate_features, load,
                        manifest_matches, read_swift_testing_xunit, require, source_snapshot, swift_log_complete,
-                       swift_log_has_failure, swift_structured_results, swift_summary, swift_testing_xunit_path,
+                       swift_log_has_failure, swift_structured_results, swift_summary, declared_known_issues, swift_testing_xunit_path,
                        swift_xunit_records_failure, validate_map, validate_registry, validate_native_build)
 
 
@@ -380,7 +380,7 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         with ci_motion_profile.hosted_normal_motion(definition["id"]):
             code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
-        count, suites, _ = swift_summary(log.read_text(), code)
+        count, suites, _ = swift_summary(log.read_text(), code, declared_known_issues(selection))
         if _file_cache is not None:
             metrics = native.execution(events, compiled, selection, _file_cache=_file_cache)
         else:
