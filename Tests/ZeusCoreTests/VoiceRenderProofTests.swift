@@ -2,14 +2,23 @@ import Foundation
 import Testing
 @testable import ZeusCore
 
-/// Writes processed copies of speech files for a person to listen to later. Runs only when
-/// `ZEUS_VOICE_RENDER_DIR` names a folder holding `*-plain.wav` files (16-bit mono PCM). Plays nothing.
+/// Writes processed copies of speech files for a person to listen to later. `ZEUS_VOICE_RENDER_DIR` names
+/// a folder holding `*-plain.wav` files (16-bit mono PCM). Without it, a synthetic vowel in a temporary
+/// folder goes the same way, so the test is never skipped (the gate rejects skips). Plays nothing.
 @Suite struct VoiceRenderProofTests {
     private static let folder = ProcessInfo.processInfo.environment["ZEUS_VOICE_RENDER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
 
-    @Test(.enabled(if: folder != nil))
-    func renderBothCharactersAndPrintTheNumbers() throws {
-        let directory = URL(fileURLWithPath: try #require(Self.folder))
+    @Test func renderBothCharactersAndPrintTheNumbers() throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-voice-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let directory: URL
+        if let folder = Self.folder {
+            directory = URL(fileURLWithPath: folder)
+        } else {
+            directory = scratch
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+            try WAV.write(SyntheticVoice.vowel(), rate: 24_000, to: scratch.appendingPathComponent("vowel-plain.wav"))
+        }
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix("-plain.wav") }.sorted()
         #expect(!names.isEmpty)
         print("RENDER | file | F0 Hz | F1 Hz | F2 Hz | centroid Hz | true peak dBTP | LUFS | crest dB | ms per s of audio")
