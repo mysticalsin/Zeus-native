@@ -21,10 +21,12 @@ public enum FocusedFieldWrite {
         choice == .writeField && fieldWriteLanded
     }
 
-    /// The element a fallback write may use.
+    /// The element a fallback write may use: the field the turn started in, else the live one, and only when it
+    /// belongs to the target app and is not secure. A captured field that fails the check is not replaced by live focus.
     public static func destination<Element>(captured: Element?, live: Element?, isSecure: (Element) -> Bool,
                                             belongsToTarget: (Element) -> Bool) -> Element? {
-        live ?? captured
+        guard let element = captured ?? live, belongsToTarget(element), !isSecure(element) else { return nil }
+        return element
     }
 
     /// Words for where a finished dictation goes.
