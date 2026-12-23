@@ -2504,7 +2504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         store.actions = [
             "general.runSetup": { [weak self] in self?.showOnboarding() },
-            "about.checkNow": { UpdateCoordinator.shared.refreshBadge() },
+            "about.checkNow": { Task { await UpdateCoordinator.shared.checkNow() } },
             "voice.resetWords": {
                 for id in ["voice.approveWords", "voice.denyWords", "voice.openWords"] {
                     store.set(id, SettingsCatalog.option(id)?.defaultValue ?? "")
