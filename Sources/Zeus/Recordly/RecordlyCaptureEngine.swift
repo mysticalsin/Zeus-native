@@ -307,7 +307,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         try Self.preparePrivateDirectory(directory)
         let baseName = "capture-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString)"
         let url = directory.appendingPathComponent("\(baseName).mp4")
-        let micURL = directory.appendingPathComponent("\(baseName)-mic.m4a")
+        let micURL = Self.microphoneURL(in: directory, baseName: baseName)
         let writer = try Self.makeWriter(url: url)
 
         // From here on this attempt owns a writer (and soon a stream); any throw unwinds exactly that.
@@ -407,6 +407,20 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         // The index is written as it goes, so a recording cut off by a crash or a kill still opens.
         writer.movieFragmentInterval = CMTime(seconds: fragmentSeconds, preferredTimescale: 600)
         return writer
+    }
+
+    static func microphoneURL(in directory: URL, baseName: String) -> URL {
+        directory.appendingPathComponent("\(baseName)-mic.m4a")
+    }
+
+    static func makeMicFile(url: URL, sampleRate: Double, channels: Int) throws -> AVAudioFile {
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVEncoderBitRateKey: 128_000,
+        ]
+        return try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
     }
 
     /// Tears down one attempt's native resources and removes its partial file. Safe to repeat; a published
@@ -786,17 +800,8 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { return false }
         let outChannels = AVAudioChannelCount(min(2, Int(inputFormat.channelCount)))
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
-            AVSampleRateKey: inputFormat.sampleRate,
-            AVNumberOfChannelsKey: Int(outChannels),
-            AVEncoderBitRateKey: 128_000,
-        ]
-        guard let outFile = try? AVAudioFile(
-            forWriting: outputURL,
-            settings: settings,
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
+        guard let outFile = try? RecordlyCaptureEngine.makeMicFile(
+            url: outputURL, sampleRate: inputFormat.sampleRate, channels: Int(outChannels)
         ) else {
             return false
         }

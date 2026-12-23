@@ -175,4 +175,52 @@ struct DataSafetyCoreTests {
         #expect(DictationFnControlPreset.step(wanted: false, applied: true, current: preset, saved: other) == .write(key: other, saved: nil))
         #expect(DictationFnControlPreset.step(wanted: false, applied: false, current: other, saved: nil) == .none)
     }
+
+    // MARK: CAP-2 recovery
+
+    @Test func aRecordingLeftUnfinishedByACrashOpensOnTheNextStart() throws {
+        let raw = FileManager.default.temporaryDirectory.appendingPathComponent("unfinished-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raw) }
+        let resolved = try #require(realpath(raw.path, nil))
+        defer { free(resolved) }
+        let root = String(cString: resolved)
+        let store = RecordlyCheckpointStore(mediaRoot: root, checkpointRoot: root + "/Checkpoints")
+        let video = root + "/capture-2-fixture.mp4"
+        let mic = root + "/capture-2-fixture-mic.aac"
+        try Data("video".utf8).write(to: URL(fileURLWithPath: video))
+        try Data("voice".utf8).write(to: URL(fileURLWithPath: mic))
+        RecordlyUnfinishedCapture.mark(videoPath: video, audio: RecordlyAudioOptions(microphone: true))
+
+        var flow = RecordlyCheckpointFlow()
+        guard case .restored(let project, _) = flow.restoreIfNeeded(store: store) else {
+            Issue.record("The unfinished recording did not come back.")
+            return
+        }
+        #expect(project.rawMediaPath == video)
+        #expect(project.micMediaPath == mic)
+        #expect(flow.recoveredUnfinished)
+
+        var next = RecordlyCheckpointFlow()
+        _ = next.restoreIfNeeded(store: store)
+        #expect(!next.recoveredUnfinished, "a recovered recording is announced once")
+        #expect(FileManager.default.fileExists(atPath: video) && FileManager.default.fileExists(atPath: mic))
+    }
+
+    @Test func aSavedRecordingLeavesNoUnfinishedMarker() throws {
+        let raw = FileManager.default.temporaryDirectory.appendingPathComponent("unfinished-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raw) }
+        let resolved = try #require(realpath(raw.path, nil))
+        defer { free(resolved) }
+        let root = String(cString: resolved)
+        let store = RecordlyCheckpointStore(mediaRoot: root, checkpointRoot: root + "/Checkpoints")
+        let video = root + "/capture-3-fixture.mp4"
+        try Data("video".utf8).write(to: URL(fileURLWithPath: video))
+        RecordlyUnfinishedCapture.mark(videoPath: video, audio: RecordlyAudioOptions())
+        var flow = RecordlyCheckpointFlow()
+        #expect(flow.finalize(project: RecordlyProject(source: .display(id: 1), rawMediaPath: video),
+                              mediaURL: URL(fileURLWithPath: video), store: store) == .committed)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root).filter { $0.hasSuffix(".unfinished") }.isEmpty)
+    }
 }

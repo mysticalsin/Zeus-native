@@ -463,6 +463,12 @@ public final class RecordlyValidatedMedia: @unchecked Sendable, Equatable {
     }
 }
 
+/// A marker written beside a recording while it is captured. One left behind means Zeus stopped before saving it.
+public enum RecordlyUnfinishedCapture {
+    /// Writes the marker for `videoPath`, holding the audio choices a later start needs to reopen it.
+    public static func mark(videoPath: String, audio: RecordlyAudioOptions) {}
+}
+
 /// Pure decision seam the Controller drives: finalize+commit, retry of the same retained project, and one lazy restore.
 /// It holds no filesystem state itself; the store is passed lazily so skipped paths never resolve a root.
 public struct RecordlyCheckpointFlow: Sendable {
@@ -485,6 +491,8 @@ public struct RecordlyCheckpointFlow: Sendable {
 
     public private(set) var pending: Pending?
     public private(set) var restoreAttempted = false
+    /// The last restore brought back a recording that was never finished.
+    public private(set) var recoveredUnfinished = false
 
     public var hasPending: Bool { pending != nil }
 
