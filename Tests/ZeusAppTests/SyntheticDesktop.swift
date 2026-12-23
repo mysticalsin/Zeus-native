@@ -390,6 +390,8 @@ final class SyntheticDesktop: DesktopHost {
             rewalk: { [self] in await self.walkScriptedTree() }
         )
         guard case .allowed = decision else { return false }
+        // The real host asks the kill flag right before it presses.
+        guard !poster.gate.killFlag.isTripped else { return false }
         pressedControlIDs.append(target.control.id)
         onPress?()
         appReacts()

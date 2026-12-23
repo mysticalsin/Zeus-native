@@ -193,6 +193,29 @@ struct DesktopInputSeamCoreTests {
         #expect(outcome10 == nil)
     }
 
+    @Test func anUntaggedScrollIsATakeoverButZeusScrollsAndMomentumAreNot() {
+        var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
+        let mine = classifier.observe(.scroll(userData: own, isMomentum: false))
+        #expect(mine == nil)
+        let coasting = classifier.observe(.scroll(userData: nil, isMomentum: true))
+        #expect(coasting == nil, "momentum is the tail of a gesture that began before this run")
+        let theirs = classifier.observe(.scroll(userData: nil, isMomentum: false))
+        #expect(theirs == .scroll)
+    }
+
+    @Test func escapeRightAfterAStopIsStillZeusKeyThoughTheRunHasEnded() {
+        let state = DesktopEscapeState()
+        state.runActive = true
+        #expect(state.press(atMs: 0) == .armStop)
+        #expect(state.press(atMs: 400) == .stop)
+        state.runActive = false
+        #expect(state.isHolding(atMs: 900))
+        #expect(state.press(atMs: 900) == .swallow)
+        #expect(DesktopEscapeTracker.Outcome.swallow.consumed)
+        #expect(!state.isHolding(atMs: 1_500))
+        #expect(state.press(atMs: 1_500) == .passThrough, "after the window, Escape is the app's again")
+    }
+
     @Test func anyUntaggedClickIsATakeover() {
         var classifier = DesktopTakeoverClassifier(mode: .sensitive, initialPointer: point(100))
         let outcome11 = classifier.observe(.mouseButton(at: point(100), userData: nil))

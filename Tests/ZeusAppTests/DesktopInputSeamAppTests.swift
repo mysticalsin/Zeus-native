@@ -394,6 +394,225 @@ struct DesktopInputSeamAppTests {
         #expect(seen == [.tookControl(.key), .none, .stopped])
     }
 
+    // MARK: The monitor stays armed for the whole of execute
+
+    /// Runs `steps` and calls `interrupt` once, from inside the first post.
+    private func execute(
+        _ steps: [DesktopActionStep], on harness: InputSeamHarness, afterFirstPost interrupt: @escaping @MainActor () -> Void
+    ) async -> (any Error)? {
+        harness.desk.onPost = { [harness] _ in
+            harness.desk.onPost = nil
+            interrupt()
+        }
+        do {
+            _ = try await harness.executor.execute(steps: steps, localOnly: false)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    @Test func aClickKeyOrScrollDuringExecuteStopsZeusWithoutAPointerMove() async {
+        let inputs: [(DesktopObservedInput, DesktopTakeoverReason)] = [
+            (.mouseButton(at: DesktopPoint(x: 700, y: 450), userData: nil), .click),
+            (.key(code: 0, aimedAtZeusPanel: false, userData: nil), .key),
+            (.scroll(userData: nil, isMomentum: false), .scroll),
+        ]
+        for (input, reason) in inputs {
+            let harness = InputSeamHarness()
+            defer { harness.tearDown() }
+            await harness.observe()
+            let steps = [DesktopActionStep(action: .scroll, dy: 300), DesktopActionStep(action: .scroll, dy: -300)]
+            let error = await execute(steps, on: harness) { harness.desk.observer.emit(input) }
+            #expect(error as? DesktopExecutorError == .tookControl, "\(reason)")
+            #expect(harness.executor.takeoverState == .tookControl(reason))
+            #expect(harness.desk.postedEvents == [.scroll(dy: 300)], "\(reason): the second step never posted")
+            #expect(!harness.desk.observer.isRunning)
+        }
+    }
+
+    @Test func aKeyWhileZeusTypesStopsAfterTheCurrentChunk() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        await harness.observe()
+        let step = DesktopActionStep(action: .type, text: String(repeating: "synthetic ", count: 10))
+        let error = await execute([step], on: harness) {
+            harness.desk.observer.emit(.key(code: 0, aimedAtZeusPanel: false, userData: nil))
+        }
+        #expect(error as? DesktopExecutorError == .tookControl)
+        #expect(harness.desk.postedEvents.count == 1, "the person's key is seen inside Zeus's own typing")
+    }
+
+    @Test func theMonitorIsArmedDuringExecuteWithNoPointerPollAndDisarmedOnEveryExit() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        await harness.observe()
+        var armed: [Bool] = []
+        var polled: [Bool] = []
+        let look: @MainActor () -> Void = {
+            armed.append(harness.desk.observer.isRunning)
+            polled.append(harness.executor.takeoverPollTask != nil)
+        }
+        #expect(await execute([DesktopActionStep(action: .scroll, dy: 300)], on: harness, afterFirstPost: look) == nil)
+        #expect(!harness.desk.observer.isRunning, "disarmed after a run that finished")
+        let failed = await execute([InputSeamHarness.dragStep], on: harness) { harness.desk.driveRunning = true }
+        #expect(failed != nil)
+        #expect(!harness.desk.observer.isRunning, "disarmed after a run that threw")
+        #expect(armed == [true])
+        #expect(polled == [false], "Zeus's own moves would trip a pointer poll")
+    }
+
+    @Test func theMonitorIsDisarmedWhileTheReviewCardIsOpenAndArmedAgainAfter() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        await harness.observe()
+        var armedInReview: [Bool] = []
+        DesktopActionReviewController.shared.approvalOverride = { _ in
+            armedInReview.append(harness.desk.observer.isRunning)
+            return true
+        }
+        var armedAtPost = false
+        let error = await execute([InputSeamHarness.dragStep], on: harness) { armedAtPost = harness.desk.observer.isRunning }
+        #expect(error == nil, "\(String(describing: error))")
+        #expect(armedInReview == [false], "the person's Approve click is not a takeover")
+        #expect(armedAtPost)
+        #expect(!harness.desk.observer.isRunning)
+    }
+
+    @Test func withNoEventTapTheOldChecksRemainAndTheStatusSaysProtectionIsReduced() async throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        harness.desk.observer.available = false
+        await harness.observe()
+        var statuses: [String] = []
+        _ = try await harness.executor.execute(steps: [DesktopActionStep(action: .scroll, dy: 300)], localOnly: false) { statuses.append($0) }
+        #expect(harness.executor.executionProtectionReduced)
+        #expect(!statuses.isEmpty && statuses.allSatisfy { $0.contains(DesktopCopilotExecutor.reducedProtectionNote) })
+        #expect(harness.executor.takeoverPollTask == nil)
+        harness.desk.observer.available = true
+        statuses = []
+        _ = try await harness.executor.execute(steps: [DesktopActionStep(action: .scroll, dy: 300)], localOnly: false) { statuses.append($0) }
+        #expect(!harness.executor.executionProtectionReduced)
+        #expect(statuses.allSatisfy { !$0.contains(DesktopCopilotExecutor.reducedProtectionNote) })
+    }
+
+    // MARK: No action after a stop
+
+    @Test func aKillFlagSetByAnotherThreadStopsTheRunBeforeTheNextAction() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        await harness.observe()
+        // The Escape tap sets the flag on its own thread. The main actor has not heard of the stop yet.
+        DesktopActionReviewController.shared.approvalOverride = { _ in
+            harness.desk.poster.gate.killFlag.trip()
+            return true
+        }
+        let click = DesktopActionStep(action: .click, x: 111, y: 150)
+        for step in [click, InputSeamHarness.dragStep] {
+            await #expect(throws: DesktopExecutorError.cancelled) {
+                _ = try await harness.executor.execute(steps: [step], localOnly: false)
+            }
+            harness.desk.poster.gate.killFlag.reset()
+        }
+        #expect(harness.desk.postedEvents.isEmpty)
+        #expect(harness.desk.pressedControlIDs.isEmpty)
+    }
+
+    @Test func theRealScannerAsksTheKillFlagRightBeforeAXPress() throws {
+        var url = URL(fileURLWithPath: "\(#filePath)")
+        while url.lastPathComponent != "Tests" { url.deleteLastPathComponent() }
+        url.deleteLastPathComponent()
+        let source = try String(contentsOf: url.appendingPathComponent("Sources/Zeus/DesktopCopilot/DesktopAXScanner.swift"), encoding: .utf8)
+        let lines = source.components(separatedBy: "\n")
+        let perform = try #require(lines.firstIndex { $0.contains("AXUIElementPerformAction(") })
+        #expect(lines[perform - 1].contains("mayPress()"), "nothing may come between the check and the press")
+    }
+
+    @Test func aDragKilledMidWayIsCancelledWithEscapeAndNeverDropped() async throws {
+        let harness = try await dragInterrupted { $0.desk.poster.gate.killFlag.trip() }
+        defer { harness.tearDown() }
+        expectReleasedAtTheEnd(harness)
+        let tail = Array(harness.desk.postedEvents.suffix(2))
+        #expect(tail.first == .chord("escape"), "the app cancels the drag before the button goes up")
+        let end = DesktopCoordinateSpace.screenPoint(normalizedX: 600, normalizedY: 320, in: harness.desk.displayBounds)
+        #expect(tail.last != .mouseUp(at: end), "the item was not dropped at the target")
+    }
+
+    // MARK: Double Escape, wiring and latency
+
+    @Test func escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        let log = StopLog()
+        let controller = makeController(harness, stops: log)
+        await harness.observe()
+        var consumed: [Bool] = []
+        // No `runActiveChanged`: a live tool call executes with no agent run around it.
+        _ = await execute([DesktopActionStep(action: .scroll, dy: 300)], on: harness) {
+            #expect(harness.desk.escapeInterceptor.isRunning)
+            let now = harness.desk.nowMs()
+            consumed.append(harness.desk.escapeInterceptor.press(atMs: now))
+            consumed.append(harness.desk.escapeInterceptor.press(atMs: now + 200))
+            consumed.append(harness.desk.escapeInterceptor.press(atMs: now + 300))
+        }
+        #expect(consumed == [true, true, true])
+        #expect(harness.executor.takeoverState == .stopped)
+        #expect(log.stops == 1)
+        _ = controller
+    }
+
+    @Test func theEscapeTapStaysUntilTheStopHasSettled() async {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        let controller = makeController(harness, stops: StopLog())
+        controller.runActiveChanged(true)
+        let now = harness.desk.nowMs()
+        _ = harness.desk.escapeInterceptor.press(atMs: now)
+        _ = harness.desk.escapeInterceptor.press(atMs: now + 100)
+        controller.runActiveChanged(false)
+        #expect(harness.desk.escapeInterceptor.press(atMs: now + 200), "a repeat of the stopping press stays with Zeus")
+        for _ in 0..<20 where harness.desk.escapeInterceptor.isRunning { await Task.yield() }
+        #expect(!harness.desk.escapeInterceptor.isRunning, "the tap goes once the window is over")
+    }
+
+    @Test func theSharedStopControllerHearsTheReviewCardOpen() {
+        let harness = InputSeamHarness()
+        let controller = DesktopStopController.shared
+        controller.runActiveChanged(true)
+        defer {
+            DesktopActionReviewController.shared.onReviewingChanged?(false)
+            controller.runActiveChanged(false)
+            harness.tearDown()
+        }
+        DesktopActionReviewController.shared.onReviewingChanged?(true)
+        _ = harness.desk.escapeInterceptor.press(atMs: 0)
+        _ = harness.desk.escapeInterceptor.press(atMs: 100)
+        #expect(harness.executor.takeoverState == .none, "with a card open, Escape cancels the card and never stops")
+    }
+
+    @Test func eventArrivalToStopMeetsTheAckBudgetOnTheWallClock() async throws {
+        let harness = InputSeamHarness()
+        defer { harness.tearDown() }
+        harness.desk.useWallClock = true
+        var samplesMs: [Double] = []
+        for _ in 0..<50 {
+            harness.executor.beginUserRun()
+            await harness.observe()
+            _ = await execute([DesktopActionStep(action: .scroll, dy: 300)], on: harness) {
+                let arrivedAtMs = harness.desk.nowMs()
+                harness.desk.observer.emit(.key(code: 0, aimedAtZeusPanel: false, userData: nil), atMs: arrivedAtMs)
+                if harness.desk.poster.gate.killFlag.isTripped { samplesMs.append(harness.desk.nowMs() - arrivedAtMs) }
+            }
+        }
+        #expect(samplesMs.count == 50, "every arrival stopped a running executor")
+        samplesMs.sort()
+        let p50 = try #require(samplesMs.isEmpty ? nil : samplesMs[samplesMs.count / 2])
+        let p95 = samplesMs[Int(Double(samplesMs.count) * 0.95)]
+        print("[L3-EVENT-TO-STOP] p50_ms=\(p50) p95_ms=\(p95) n=\(samplesMs.count)")
+        #expect(p50 <= DesktopLatencyBudget.stopAck.p50Ms, "p50 \(p50) ms")
+        #expect(p95 <= DesktopLatencyBudget.stopAck.p95Ms, "p95 \(p95) ms")
+    }
+
     // MARK: Stop acknowledgement (ZEUS-LIVE-DESIGN section 6)
 
     @Test func stopRequestedIsTheEventTimeAndAckIsAfterTheKillFlagOnDistinctFakeClockTimes() throws {

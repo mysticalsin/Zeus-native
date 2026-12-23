@@ -7335,7 +7335,19 @@
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionDoesNothingWhileTheExecutorIsExecuting"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "everyPollsKeyWindowIsWiderThanItsSamplingInterval"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollTreatsAKeyFromBetweenTwoSamplesAsATakeover"},
-            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollIgnoresAKeyOlderThanItsWindow"}
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollIgnoresAKeyOlderThanItsWindow"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aClickKeyOrScrollDuringExecuteStopsZeusWithoutAPointerMove"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aKeyWhileZeusTypesStopsAfterTheCurrentChunk"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theMonitorIsArmedDuringExecuteWithNoPointerPollAndDisarmedOnEveryExit"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theMonitorIsDisarmedWhileTheReviewCardIsOpenAndArmedAgainAfter"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "withNoEventTapTheOldChecksRemainAndTheStatusSaysProtectionIsReduced"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aKillFlagSetByAnotherThreadStopsTheRunBeforeTheNextAction"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theRealScannerAsksTheKillFlagRightBeforeAXPress"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDragKilledMidWayIsCancelledWithEscapeAndNeverDropped"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeTapStaysUntilTheStopHasSettled"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theSharedStopControllerHearsTheReviewCardOpen"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventArrivalToStopMeetsTheAckBudgetOnTheWallClock"}
           ]
         },
         {
@@ -7390,7 +7402,9 @@
             {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aTapThatDidNotStartFallsBackToThePointerPoll"},
             {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateIgnoresEscapeWhileNothingRuns"},
             {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateStopsOnTheSecondPressAndCancelsAReviewOnOne"},
-            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateIsSafeToHitFromManyThreads"}
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateIsSafeToHitFromManyThreads"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "anUntaggedScrollIsATakeoverButZeusScrollsAndMomentumAreNot"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeRightAfterAStopIsStillZeusKeyThoughTheRunHasEnded"}
           ]
         },
         {
