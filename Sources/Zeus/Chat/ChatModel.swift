@@ -58,6 +58,9 @@ final class ChatModel {
     /// Unsaved new chat, kept apart so an empty one never appears in history.
     private var scratch = ChatConversation()
 
+    /// A test's stand-in for the routed engine.
+    var providerOverride: BrainProvider?
+
     init(store: ChatStore = .standard) {
         self.store = store
         conversations = store.all()
@@ -434,7 +437,7 @@ final class ChatModel {
         let picked = decision.engine
         let fellBack = picked != nil && picked != .claude && RouterSettings.shared.installed[picked!] == nil
         let answering = fellBack ? RouterEngine.claude : picked
-        var selectedProvider = routed
+        var selectedProvider = providerOverride ?? routed
         var replyEngine = answering?.rawValue
         var replyReason = fellBack ? "\(picked!.title) isn't installed, so Claude answered." : decision.reason
         // Only upgrade text-only cloud CLIs when attaching the screen. Never send .privateLocal or Ollama turns off-device.

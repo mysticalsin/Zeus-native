@@ -275,7 +275,7 @@ public enum CLIRefusal: Equatable, Sendable {
         case .unchecked: "Zeus couldn't check whether \(title) can run with its tools off, so it didn't start it. Try again."
         case .noLockdown: "\(title) can't run with its tools off, so Zeus doesn't send it questions."
         case .notChosen: "\(title) can't run with its tools off, so Zeus uses it only when you choose it in Settings › Intelligence."
-        case .screen: "\(title) can't run with its tools off, so Zeus didn't show it the screen or earlier screen answers."
+        case .screen: "\(title) can't run with its tools off, so Zeus didn't send it the screen, agent memory or answers drawn from them."
         }
     }
 }

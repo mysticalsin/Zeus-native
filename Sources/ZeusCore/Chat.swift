@@ -13,11 +13,12 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     /// Which engine wrote a reply (`RouterEngine` raw value) and why; nil in older chats.
     public var engine: String?
     public var engineReason: String?
-    /// Written by, or in answer to, a turn that carried screen, page or file content; nil when not, and in older chats.
+    /// Written by, or in answer to, a turn that carried screen, page or file content. Nil in chats saved before the
+    /// mark existed, which counts as marked.
     public var fromScreen: Bool?
 
     public init(id: UUID = UUID(), role: Role, text: String, date: Date = Date(), failed: Bool = false,
-                engine: String? = nil, engineReason: String? = nil, fromScreen: Bool? = nil) {
+                engine: String? = nil, engineReason: String? = nil, fromScreen: Bool? = false) {
         self.id = id
         self.role = role
         self.text = text
@@ -97,11 +98,11 @@ public struct ChatConversation: Codable, Equatable, Identifiable, Sendable {
             switch message.role {
             case .user:
                 pendingUser = message.text
-                pendingScreen = message.fromScreen == true
+                pendingScreen = message.fromScreen != false
             case .assistant:
                 if let user = pendingUser, !message.failed, !message.text.isEmpty {
                     pairs.append(Exchange(user: user, assistant: message.text,
-                                          fromScreen: pendingScreen || message.fromScreen == true))
+                                          fromScreen: pendingScreen || message.fromScreen != false))
                 }
                 pendingUser = nil
             }

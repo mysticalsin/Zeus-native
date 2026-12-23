@@ -108,7 +108,8 @@ public struct Exchange: Codable, Equatable, Sendable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         user = try values.decode(String.self, forKey: .user)
         assistant = try values.decode(String.self, forKey: .assistant)
-        fromScreen = try values.decodeIfPresent(Bool.self, forKey: .fromScreen) ?? false
+        // Saved before the mark existed: it may quote the screen.
+        fromScreen = try values.decodeIfPresent(Bool.self, forKey: .fromScreen) ?? true
     }
 }
 
@@ -132,7 +133,7 @@ public struct BrainRequest: Sendable {
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
     public let maxTokens: Int?
-    /// Screenshots, screen or accessibility text, page content, or an earlier answer drawn from them ride this request.
+    /// Screenshots, screen or accessibility text, page content, an agent's memory, or an earlier answer drawn from them ride this request.
     /// Such a request goes to no CLI that keeps its tools. It stays set when the pixels are dropped.
     public let carriesScreenContent: Bool
 

@@ -1390,7 +1390,7 @@ final class DesktopCopilotAgent {
         onStatusChange?(text)
     }
 
-    private func recordHistory(user: String, assistant: String) {
+    func recordHistory(user: String, assistant: String) {
         let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
         let a = assistant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !u.isEmpty, !a.isEmpty else { return }

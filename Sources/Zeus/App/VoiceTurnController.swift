@@ -69,6 +69,8 @@ final class VoiceTurnController {
     private var pressCaptureMouse: CGPoint?
     private var pressCaptureAppPID: pid_t?
 
+    /// A test's agent folder; nil uses Zeus's own.
+    var agentStoreOverride: AgentStore?
     var engineCandidatesOverride: (() -> [(engine: BrainEngineID, id: String, provider: BrainProvider)])?
 
     let brain: BrainProvider
@@ -2917,7 +2919,7 @@ final class VoiceTurnController {
                          forceSeeScreen: Bool = false,
                          allowLazyCapture: Bool = true) async -> TurnResult {
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
-        let agentStore = AgentStore()
+        let agentStore = agentStoreOverride ?? AgentStore()
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
         if let route, let note = route.remember {
             if AgentNoteDraw.hides(note) {
@@ -3010,8 +3012,11 @@ final class VoiceTurnController {
             }
         }
         let drawToken = UUID()
+        var carriesAgentMemory = false
         if let route {
-            system += "\n\n" + AgentRouter.preamble(route.agent, memory: agentStore.memory(for: route.agent))
+            let memory = agentStore.memory(for: route.agent)
+            carriesAgentMemory = !memory.promptBlock.isEmpty
+            system += "\n\n" + AgentRouter.preamble(route.agent, memory: memory)
             NSLog("[ZEUS] agent %@: routed turn", route.agent.name)
         }
         var result = TurnResult()
@@ -3026,8 +3031,9 @@ final class VoiceTurnController {
             deep: deep,
             carriesDrawImage: sight.sendsImages,
             screenReason: screenReason,
-            // Page text in the words, or a screen reading in the instructions.
-            carriesScreenContent: pageText || !awareness.promptPrefix.isEmpty
+            // Page text in the words, a screen reading in the instructions, or an agent's private memory: none of it
+            // goes to a CLI that keeps its tools.
+            carriesScreenContent: pageText || !awareness.promptPrefix.isEmpty || carriesAgentMemory
         )
         turnObserver?(TurnObservation(request: request, preferAppClaude: sight.sendsImages, shots: shots))
 
