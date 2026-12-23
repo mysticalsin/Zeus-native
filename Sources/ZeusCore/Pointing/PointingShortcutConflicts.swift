@@ -76,6 +76,7 @@ public enum DictationFnControlPreset {
     /// `applied` is what the switch read the last time this ran.
     public static func step(wanted: Bool, applied: Bool, current: String, saved: String?) -> Step {
         guard let next = next(wanted: wanted, current: current, saved: saved) else { return .none }
+        if wanted, applied { return .switchOff }
         return .write(key: next.key, saved: next.saved)
     }
 

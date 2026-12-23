@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pointingMicIndicator = MicIndicator()
     private var pointingSettingsObserver: NSObjectProtocol?
     private var tilingSettingsObserver: NSObjectProtocol?
+    private var syncingDictationPreset = false
     private var explanationQuitToken: UUID?
     /// The per-app equaliser. Built with its live ports; only the owner's switch starts it, live or as stored at launch.
     private var equaliser: EqualiserController?
@@ -79,7 +80,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// History UUID -> conversation UUID. Retained until exact deletion succeeds.
     private var failedExplanationDeletions: [UUID: UUID] = [:]
 
+    private var recordingQuitWaiting = false
+    private static let quitNoticeKey = "quit.unfinishedRecording"
+    private static let quitWaitSeconds = 60.0
+
+    /// Quit, log out and restart all come here. A live recording is finished first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if recordingQuitWaiting { return .terminateLater }
+        // A QA startup without the panel has no recorders and must not read saved meetings.
+        guard on(.notchUI) else { return terminateAfterSaves(sender) }
+        let wait = quitRecordingWait()
+        guard let reason = wait.reason else { return terminateAfterSaves(sender) }
+        recordingQuitWaiting = true
+        topBar.show(.hint(reason))
+        Task { @MainActor [weak self] in
+            guard let self else { return sender.reply(toApplicationShouldTerminate: true) }
+            await self.finishRecordings(wait)
+            self.recordingQuitWaiting = false
+            if self.terminateAfterSaves(sender) == .terminateNow { sender.reply(toApplicationShouldTerminate: true) }
+        }
+        return .terminateLater
+    }
+
+    private func quitRecordingWait() -> QuitRecordingWait {
+        let scribe = ScribeController.shared
+        return QuitRecordingWait(scribe: scribe.phase, scribeSaveFailed: scribe.completionSaveIssue != nil,
+                                 screenRecording: RecordlyController.shared.isCaptureBusy)
+    }
+
+    /// Ends both recorders and waits, for a bounded time. Zeus then quits either way, and says where
+    /// anything unfinished is (now, and again at the next launch).
+    private func finishRecordings(_ wait: QuitRecordingWait) async {
+        let scribe = ScribeController.shared
+        let screen = RecordlyController.shared
+        if wait.meeting { scribe.finishForQuit() }
+        if wait.screen { Task { await screen.finishForQuit() } }
+        let finished = await QuitRecordingWait.wait(
+            limit: Self.quitWaitSeconds, step: 0.2,
+            sleep: { try? await Task.sleep(for: .seconds($0)) },
+            done: { self.quitRecordingWait().isEmpty })
+        var notices: [String] = []
+        if !finished {
+            if scribe.phase.isActive {
+                scribe.keepTranscriptForQuit()
+                notices.append("Zeus quit before your meeting notes were ready. The transcript is under Meetings.")
+            }
+            if screen.isCaptureBusy {
+                let folder = RecordlyCheckpointStore.productionMediaRootURL()?.path ?? "the Zeus recordings folder"
+                notices.append("Zeus quit before your screen recording was finished. The partial file is in \(folder).")
+            }
+        }
+        if wait.meeting, let unsaved = scribe.unsavedMeetings.first { notices.append(unsaved.message) }
+        if wait.screen, let problem = screen.failureReason { notices.append(problem) }
+        guard !notices.isEmpty else { return }
+        let notice = notices.joined(separator: " ")
+        UserDefaults.standard.set(notice, forKey: Self.quitNoticeKey)
+        topBar.show(.hint(notice))
+        try? await Task.sleep(for: .seconds(4))
+    }
+
+    /// What the last quit could not finish, said once.
+    private func showQuitNotice() {
+        guard let notice = UserDefaults.standard.string(forKey: Self.quitNoticeKey) else { return }
+        UserDefaults.standard.removeObject(forKey: Self.quitNoticeKey)
+        topBar.show(.hint(notice))
+    }
+
+    private func terminateAfterSaves(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let chat = on(.chatWindow) ? ChatModel.shared : nil
         chat?.retryVisualConversationLinks()
         for (historyID, id) in failedExplanationDeletions where explanationDeletionTasks[historyID] == nil {
@@ -274,7 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notch.topBar = topBar
         notch.onPresentationChange = { [weak self] presentation in self?.buddy.setHiddenForPanel(presentation == .panel) }
-        if on(.notchUI) { notch.start(); DrawnNotchModel.shared.start() }
+        if on(.notchUI) { notch.start(); DrawnNotchModel.shared.start(); showQuitNotice() }
         // menuBarAppSwitcher: a short front-app readout on this same icon. A QA startup keeps the icon alone.
         if on(.menuBarAppSwitcher), let button = statusItem.button {
             let switcher = MenuBarAppSwitcherController(item: statusItem, button: button)
@@ -1700,15 +1767,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The optional Fn+Control dictation key. Off by default; turning it off restores the previous key.
     private func syncDictationPreset() {
+        // Writing the key notifies this observer again.
+        guard !syncingDictationPreset else { return }
+        syncingDictationPreset = true
+        defer { syncingDictationPreset = false }
         let defaults = UserDefaults.standard
+        let appliedKey = "dictation.fnControl.applied"
+        let wanted = PointingSettings.dictationFnControl
         let current = Shortcut.stored(ShortcutStore.loadDictation(defaults))
-        guard let step = DictationFnControlPreset.next(wanted: PointingSettings.dictationFnControl, current: current,
-                                                       saved: defaults.string(forKey: DictationFnControlPreset.savedKey)) else { return }
-        let next: Shortcut? = Shortcut.parse(step.key)
-        guard next != nil || step.key == "off" else { return }
-        if let saved = step.saved { defaults.set(saved, forKey: DictationFnControlPreset.savedKey) }
-        else { defaults.removeObject(forKey: DictationFnControlPreset.savedKey) }
-        DictationSettings.shared.key = next
+        switch DictationFnControlPreset.step(wanted: wanted, applied: defaults.bool(forKey: appliedKey), current: current,
+                                             saved: defaults.string(forKey: DictationFnControlPreset.savedKey)) {
+        case .none:
+            break
+        case .switchOff:
+            defaults.removeObject(forKey: DictationFnControlPreset.savedKey)
+            defaults.set(false, forKey: "pointing.dictationFnControl")
+            defaults.set(false, forKey: appliedKey)
+            return
+        case .write(let key, let saved):
+            let next: Shortcut? = Shortcut.parse(key)
+            guard next != nil || key == "off" else { return }
+            if let saved { defaults.set(saved, forKey: DictationFnControlPreset.savedKey) }
+            else { defaults.removeObject(forKey: DictationFnControlPreset.savedKey) }
+            DictationSettings.shared.key = next
+        }
+        if defaults.bool(forKey: appliedKey) != wanted { defaults.set(wanted, forKey: appliedKey) }
     }
 
     private func pointingController() -> PointingController {
