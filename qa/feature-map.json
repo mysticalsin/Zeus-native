@@ -8550,6 +8550,10 @@
             },
             {
               "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "anImportedFileCountsAsModelWrittenWhateverItClaims"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
               "function": "aModelWrittenGoalNamesNoSiteOnReplay"
             },
             {

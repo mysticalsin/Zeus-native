@@ -771,6 +771,8 @@ public struct BrowserAgentWorkflowStore: Sendable {
             }
             workflow.name = trimmedName
             workflow.goalTemplate = trimmedGoal
+            // A file from outside cannot vouch for who wrote its goal.
+            workflow.modelWritten = true
             if let problem = BrowserAgentWorkflow.validateSafe(workflow) {
                 throw BrowserAgentWorkflowError.containsSensitiveData(problem)
             }

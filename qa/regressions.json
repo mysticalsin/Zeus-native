@@ -12808,6 +12808,18 @@
         "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
         "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
       }
+    },
+    {
+      "id": "REG-2059",
+      "failure": "An imported workflow file could claim the person wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "anImportedFileCountsAsModelWrittenWhateverItClaims"
+      }
     }
   ]
 }
