@@ -26,15 +26,6 @@ public enum BoardCompiler {
         return max(1, smallest / style.pointSize)
     }
 
-    /// The size a style is drawn at, in sheet points, when one sheet point covers `viewScale` screen
-    /// points: never under `minimumRenderedText` on screen. Below the smallest supported sheet it stops
-    /// growing, so words still fit the frames reserved for them.
-    public static func drawnPointSize(_ style: BoardTextStyle, viewScale: Double) -> Double {
-        let smallest = minimumRenderedWidth / BoardMetrics.sheet.width
-        let scale = viewScale.isFinite && viewScale > 0 ? max(smallest, viewScale) : 1
-        return max(style.pointSize, minimumRenderedText / scale)
-    }
-
     public static func compile(_ script: BoardScript, measure: any BoardTextMeasuring) -> BoardCompilation {
         var run = BoardRun(measure: measure, french: script.language.lowercased().hasPrefix("fr"))
         let beats = Array(script.beats.prefix(ShowLimits.beats))

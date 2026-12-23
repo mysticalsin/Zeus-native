@@ -320,9 +320,9 @@ enum BoardWords {
         return text + suffix
     }
 
-    /// A figure written for people: grouped thousands, a decimal comma in French, short forms past a million.
+    /// A figure written for people: grouped thousands, a decimal comma in French, short forms past a billion.
     static func figure(_ value: Double, decimals: Int, french: Bool) -> String {
-        guard value.isFinite, abs(value) < 1e6 else { return number(value, decimals: decimals, french: french) }
+        guard value.isFinite, abs(value) < 1e9 else { return number(value, decimals: decimals, french: french) }
         let plain = String(format: "%.*f", min(4, max(0, decimals)), abs(value))
         let pieces = plain.split(separator: ".", maxSplits: 1)
         var whole = String(pieces.first ?? "0")

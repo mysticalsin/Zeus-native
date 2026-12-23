@@ -563,6 +563,14 @@ public enum BoardTextStyle: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The size this style is drawn at, in sheet points, when one sheet point covers `viewScale` screen
+    /// points: never under 15 on screen. Below the smallest supported sheet (760 wide) it stops growing,
+    /// so words still fit the frames reserved for them.
+    public func drawnPointSize(viewScale: Double) -> Double {
+        let scale = viewScale.isFinite && viewScale > 0 ? max(760.0 / 1200.0, viewScale) : 1
+        return max(pointSize, 15 / scale)
+    }
+
     public var lineHeight: Double {
         switch self {
         case .title: 38

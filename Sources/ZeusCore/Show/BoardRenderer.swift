@@ -896,7 +896,7 @@ public enum BoardRenderer {
         for item in visible {
             let text = item.text
             let frame = clamped(text.frame)
-            let drawn = BoardCompiler.drawnPointSize(text.style, viewScale: options.viewScale ?? 1)
+            let drawn = text.style.drawnPointSize(viewScale: options.viewScale ?? 1)
             let floor = drawn / text.style.pointSize
             let font = BoardFonts.font(text.style, scale: floor)
             let kern = BoardFonts.kern(text.style)

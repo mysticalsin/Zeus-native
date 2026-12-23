@@ -119,7 +119,7 @@ struct BoardDesignTests {
         for sample in try samples() {
             let d = compiled(sample.script).drawing
             for text in d.texts {
-                let size = BoardCompiler.drawnPointSize(text.style, viewScale: narrow)
+                let size = text.style.drawnPointSize(viewScale: narrow)
                 #expect(size * narrow >= BoardCompiler.minimumRenderedText - 0.01, "\(sample.name) \(text.id)")
                 // The bigger letters still fit the frame reserved for them.
                 let lines = Double(text.text.split(separator: "\n", omittingEmptySubsequences: false).count)
@@ -127,9 +127,9 @@ struct BoardDesignTests {
                 #expect(needed <= text.frame.height + 2, "\(sample.name) \(text.id)")
             }
         }
-        #expect(BoardCompiler.drawnPointSize(.label, viewScale: 1) == 19)
-        #expect(BoardCompiler.drawnPointSize(.label, viewScale: .nan) == 19)
-        #expect(BoardCompiler.drawnPointSize(.tag, viewScale: 0.001) < 24)
+        #expect(BoardTextStyle.label.drawnPointSize(viewScale: 1) == 19)
+        #expect(BoardTextStyle.label.drawnPointSize(viewScale: .nan) == 19)
+        #expect(BoardTextStyle.tag.drawnPointSize(viewScale: 0.001) < 24)
     }
 
     @Test func wordsAreNeverCutShort() throws {

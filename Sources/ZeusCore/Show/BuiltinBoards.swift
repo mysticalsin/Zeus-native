@@ -185,7 +185,7 @@ public enum BuiltinBoards {
             arrow(.pushesUp, "jets", "car", at: french ? "pousser" : "push"),
         ]
         let labels: [BoardLabel] = [
-            tag("gravity", french ? "poids : environ 2 t" : "weight: about 2 t", at: french ? "2" : "two"),
+            tag("gravity", french ? "poids : 2 t (estimation)" : "weight: 2 t (estimate)", at: french ? "2" : "two"),
             tag("jets", french ? "poussée : environ 20 kN" : "lift: about 20 kN", at: "20"),
         ]
         let facts: [FactClaim] = [
