@@ -122,8 +122,10 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
         return String(stripped.prefix(200))
     }
 
-    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        AsyncThrowingStream { continuation in
+    func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        // Codex, Gemini, Grok and Cursor Agent send the prompt to their cloud; only a local Ollama run skips the scrub.
+        let request = engine == .ollama ? original : EgressGuard.clean(original, engine: engine.rawValue)
+        return AsyncThrowingStream { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: path)
             // The prompt (memory, history, question) goes in on stdin, never argv.

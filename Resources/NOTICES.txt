@@ -18,6 +18,18 @@ never in the product UI.
   speech-seconds gate, the threshold and let-through policy, the voiceprint mean and cosine score). Each
   translated file carries a one-line header naming its source (VoicePrint.swift, VoiceIDPolicy.swift,
   SpeechSeconds.swift). No Python, weights or assets are included.
+- Also translated into Swift 6 and modified (egress secret scrub): the credential patterns of
+  `security/credential_stripper.py` (API keys, AWS, GitHub and Slack tokens, Bearer tokens) and the redaction
+  rules of `server/ultron_safety.py` (labelled password, PIN and CVV values, one-time codes beside the words
+  that name them, Luhn-checked card numbers), in `Sources/ZeusCore/Security/SecretPatterns.swift` and
+  `EgressScrubber.swift`. The Zeus versions add more provider key formats, issuer-prefix gating for card
+  numbers, merged spans so each secret counts once, a hidden-item count that never carries a value, and a
+  stable marker. Each translated file carries a header saying so. Reimplemented from the idea, not translated:
+  the untrusted-data envelope in `UntrustedEnvelope.swift` follows the `_untrusted` wrapper idea in
+  `server/assistant_tools.py`.
+- Not taken from the scrub's own source files (`security/credential_stripper.py`, `server/ultron_safety.py`,
+  `server/assistant_tools.py`): OpenUltron's environment-variable secret list, its tool loop, telemetry and message
+  senders.
 - The parts of OpenUltron's NOTICE file that pertain to this derivative (the WeSpeaker model is credited
   below), as the license requires (section 4(d)), and its LICENSE, which carries
   "Copyright 2025 The OpenJarvis Authors":

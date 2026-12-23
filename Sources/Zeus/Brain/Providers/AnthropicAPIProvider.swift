@@ -77,8 +77,9 @@ final class AnthropicAPIProvider: BrainProvider, @unchecked Sendable {
         task?.cancel()
     }
 
-    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        AsyncThrowingStream { continuation in
+    func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        let request = EgressGuard.clean(original, engine: "anthropic-api")
+        return AsyncThrowingStream { continuation in
             guard let key = Keychain.get("assistant.key.anthropic"), !key.isEmpty else {
                 continuation.finish(throwing: ProviderError.noKey)
                 return
