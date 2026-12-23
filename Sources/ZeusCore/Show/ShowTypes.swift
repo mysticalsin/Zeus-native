@@ -22,6 +22,7 @@ public enum ShowLimits {
     public static let labelsPerBeat = 2
     public static let visibleItems = 9
     public static let visibleLabels = 7
+    public static let moves = 8
     public static let plotSeries = 3
     public static let plotSamples = 64
 

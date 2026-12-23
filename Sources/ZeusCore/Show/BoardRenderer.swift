@@ -108,6 +108,9 @@ public struct BoardRenderOptions: Equatable, Sendable {
     public var dimsEarlierBeats: Bool
     /// Ids of the texts to mark with the highlighter; nil marks the newest label of the beat.
     public var highlightedTextIDs: Set<String>?
+    /// Screen points covered by one sheet point (rendered width over 1200). The text floor follows from
+    /// it. Nil means 1 for a view; `image` then uses its own scale.
+    public var viewScale: Double?
 
     public init(language: String = "en", reduceMotion: Bool = false, nib: Nib = .whileDrawing, paused: Bool = false,
                 dimsEarlierBeats: Bool = true, highlightedTextIDs: Set<String>? = nil) {
@@ -140,8 +143,6 @@ public enum BoardRenderer {
     /// Caps on what one frame draws, whatever the drawing holds.
     private static let maxElements = 256
     private static let maxPixels = 4096.0
-    /// Height kept under an item for its status word.
-    private static let tagStrip = 24.0
 
     // MARK: Entry points
 
@@ -162,45 +163,84 @@ public enum BoardRenderer {
             pen = (point, start, live)
         }
 
-        let tagged = taggedItems(drawing)
-        var tags: [(word: String, frame: BoardRect, alpha: Double)] = []
+        let recap = drawing.recapBeat == time.beat
+        if recap, let id = drawing.subjectID, let ink = drawing.inks.prefix(maxElements).first(where: { $0.id == id }),
+           isOnSheet(ink.cue, at: time) {
+            spotlight(ink, rise: rise(of: id, in: drawing, at: time, options: options), at: time, theme: theme,
+                      options: options, in: context)
+        }
 
         for ink in drawing.inks.prefix(maxElements) {
             guard isOnSheet(ink.cue, at: time) else { continue }
-            let word = tagged.contains(ink.id) ? nil : options.word(for: ink.status)
             let frame = clamped(ink.frame)
-            let art = artFrame(ink, tagged: tagged, options: options)
-            let composition = composition(for: ink, frame: art, options: options)
+            let reveal = drawing.motions.last {
+                $0.kind == .reveal && $0.cue.beat <= time.beat && $0.itemIDs.contains(ink.id)
+            }
+            var shown = ink
+            if !ink.moreWords.isEmpty {
+                let joined = time.beat >= ink.moreBeat
+                shown.words += joined ? ink.moreWords : []
+                // Before they arrive the row keeps the places it will need.
+                shown.moreWords = joined ? [] : ink.moreWords
+            }
+            let composition = composition(for: shown, frame: frame, options: options, upTo: reveal.map(\.length))
             let progress = strokeProgress(ink.cue, at: time, natural: composition.sketch.duration, options: options)
             guard progress > 0 else { continue }
-            let alpha = elementAlpha(ink.cue, at: time, dims: true, options: options)
-            paint(composition, progress: progress, alpha: alpha * (ink.status == .hypothetical ? 0.55 : 1),
-                  role: ink.role, theme: theme, in: context)
-            if ink.cue.beat == time.beat { track(composition.sketch.tip(at: progress), ink.cue.start, progress) }
-            if let word {
-                var under = frame
-                if let bottom = composition.contentBottom {
-                    under.size = BoardSize(width: frame.width, height: max(0, min(frame.maxY, bottom + 27) - frame.minY))
-                }
-                tags.append((word, under, alpha * ramp(progress, from: 0.7, over: 0.3)))
+            let alpha = elementAlpha(ink.cue, at: time, keeps: ink.id == drawing.subjectID || recap, old: 0.72,
+                                     options: options)
+            let lift = rise(of: ink.id, in: drawing, at: time, options: options)
+            let beat = pulse(of: ink.id, in: drawing, at: time, options: options)
+            context.saveGState()
+            if beat != 1 {
+                context.translateBy(x: frame.midX, y: frame.midY)
+                context.scaleBy(x: beat, y: beat)
+                context.translateBy(x: -frame.midX, y: -frame.midY)
             }
+            // The ground stays where it is; the rest may have lifted off it.
+            if !composition.grounded.sketch.marks.isEmpty {
+                paint(composition.grounded, progress: progress, alpha: alpha, role: ink.role, theme: theme, in: context)
+            }
+            context.translateBy(x: 0, y: -lift)
+            backing(ink, frame: frame, alpha: alpha * min(1, progress * 3), theme: theme, in: context)
+            paint(composition, progress: progress, alpha: alpha, role: ink.role, theme: theme, in: context)
+            context.restoreGState()
+            if ink.cue.beat == time.beat {
+                track(composition.sketch.tip(at: progress).map { BoardPoint(x: $0.x, y: $0.y - lift) }, ink.cue.start, progress)
+            }
+        }
+
+        for motion in drawing.motions.prefix(maxElements) where motion.kind == .stream || motion.kind == .scatter {
+            particles(motion, at: time, recap: recap, theme: theme, options: options, in: context)
+        }
+
+        for motion in drawing.motions.prefix(maxElements) where motion.kind == .link && motion.cue.beat <= time.beat {
+            guard let ink = drawing.inks.first(where: { motion.itemIDs.contains($0.id) && isOnSheet($0.cue, at: time) })
+            else { continue }
+            links(ink, progress: strokeProgress(motion.cue, at: time, natural: 0.8, options: options),
+                  theme: theme, in: context)
         }
 
         for arrow in drawing.arrows.prefix(maxElements) {
             guard isOnSheet(arrow.cue, at: time) else { continue }
+            let arrow = following(arrow, in: drawing, at: time, options: options)
+            let force = arrow.relation?.isForce == true
             let composition = composition(for: arrow)
             let progress = strokeProgress(arrow.cue, at: time, natural: composition.sketch.duration, options: options)
             guard progress > 0 else { continue }
-            let alpha = elementAlpha(arrow.cue, at: time, dims: true, options: options)
-            let role: BoardRole = arrow.relation?.isForce == true && arrow.role == .neutral ? .force : arrow.role
-            paint(composition, progress: progress, alpha: alpha * (arrow.status == .hypothetical ? 0.55 : 1),
-                  role: role, theme: theme, in: context)
+            let alpha = elementAlpha(arrow.cue, at: time, keeps: recap, old: force ? 0.75 : 0.5, options: options)
+            let role: BoardRole = force && arrow.role == .neutral ? .force : arrow.role
+            if force {
+                block(arrow, progress: progress, alpha: alpha, role: role, theme: theme, in: context)
+            } else {
+                paint(composition, progress: progress, alpha: alpha, role: role, theme: theme, in: context)
+                if arrow.relation == .flowsTo, progress >= 1, arrow.cue.beat == time.beat || recap, !options.reduceMotion {
+                    travellers(arrow, seconds: time.seconds, theme: theme, in: context)
+                }
+            }
             if arrow.cue.beat == time.beat { track(composition.sketch.tip(at: progress), arrow.cue.start, progress) }
         }
 
         texts(drawing, at: time, theme: theme, options: options, in: context)
-        for tag in tags { statusChip(tag.word, under: tag.frame, alpha: tag.alpha, theme: theme, in: context) }
-
         if options.paused {
             let word = options.french ? "En pause" : "Paused"
             let font = BoardFonts.sans(size: 16, weight: 600)
@@ -220,6 +260,8 @@ public enum BoardRenderer {
         let factor = min(scale, maxPixels / size.width, maxPixels / size.height)
         let width = Int((size.width * factor).rounded())
         let height = Int((size.height * factor).rounded())
+        var options = options
+        options.viewScale = options.viewScale ?? factor
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -248,10 +290,8 @@ public enum BoardRenderer {
             if let best, best.start > cue.start { return }
             best = (tip, cue.start)
         }
-        let tagged = taggedItems(drawing)
         for ink in drawing.inks.prefix(maxElements) {
-            let art = artFrame(ink, tagged: tagged, options: options)
-            consider(composition(for: ink, frame: art, options: options), ink.cue)
+            consider(composition(for: ink, frame: clamped(ink.frame), options: options), ink.cue)
         }
         for arrow in drawing.arrows.prefix(maxElements) { consider(composition(for: arrow), arrow.cue) }
         return best?.point
@@ -260,20 +300,6 @@ public enum BoardRenderer {
     /// Seconds the pen takes over an item whose cue gives no duration.
     public static func naturalDuration(for ink: BoardPlacedInk) -> Double {
         composition(for: ink, frame: clamped(ink.frame), options: BoardRenderOptions()).sketch.duration
-    }
-
-    /// Items the drawing already gives a status word.
-    private static func taggedItems(_ drawing: BoardDrawing) -> Set<String> {
-        Set(drawing.texts.filter { $0.style == .tag }.compactMap(\.itemID))
-    }
-
-    /// The item's frame, less the strip for its status word when the renderer has to write one.
-    private static func artFrame(_ ink: BoardPlacedInk, tagged: Set<String>, options: BoardRenderOptions) -> BoardRect {
-        var frame = clamped(ink.frame)
-        if !tagged.contains(ink.id), options.word(for: ink.status) != nil {
-            frame.size = BoardSize(width: frame.width, height: max(0, frame.height - tagStrip))
-        }
-        return frame
     }
 
     // MARK: Timing
@@ -296,13 +322,239 @@ public enum BoardRenderer {
         return t * t * (3 - 2 * t)
     }
 
-    private static func elementAlpha(_ cue: BoardCue, at time: BoardTime, dims: Bool,
+    /// Finished beats recede but stay readable; the subject and the closing beat stay at full strength.
+    private static func elementAlpha(_ cue: BoardCue, at time: BoardTime, keeps: Bool, old: Double,
                                      options: BoardRenderOptions) -> Double {
         if cue.beat == time.beat { return options.reduceMotion ? ramp(time.seconds, from: 0, over: 0.12) : 1 }
-        guard dims, options.dimsEarlierBeats else { return 1 }
-        if cue.beat < time.beat - 1 { return 0.38 }
+        guard !keeps, options.dimsEarlierBeats else { return 1 }
+        if cue.beat < time.beat - 1 { return old }
         let fade = options.reduceMotion ? 0.12 : 0.24
-        return 1 - 0.62 * ramp(time.seconds, from: 0, over: fade)
+        return 1 - (1 - old) * ramp(time.seconds, from: 0, over: fade)
+    }
+
+    // MARK: Movement
+
+    /// Whether the picture at `time` still changes as time passes (a loop, a rise), so a player keeps drawing.
+    public static func isAnimating(_ drawing: BoardDrawing, at time: BoardTime,
+                                   options: BoardRenderOptions = BoardRenderOptions()) -> Bool {
+        guard !options.reduceMotion else { return false }
+        let recap = drawing.recapBeat == time.beat
+        if drawing.motions.contains(where: { $0.cue.beat == time.beat || (recap && $0.kind != .rise) }) { return true }
+        return drawing.arrows.contains { $0.relation == .flowsTo && isOnSheet($0.cue, at: time)
+            && (recap || $0.cue.beat == time.beat) }
+    }
+
+    /// How far an item has lifted at `time`.
+    private static func rise(of id: String, in drawing: BoardDrawing, at time: BoardTime,
+                             options: BoardRenderOptions) -> Double {
+        var lift = 0.0
+        for motion in drawing.motions.prefix(maxElements) where motion.kind == .rise && motion.cue.beat <= time.beat
+            && motion.itemIDs.contains(id) {
+            let progress = strokeProgress(motion.cue, at: time, natural: 1.2, options: options)
+            lift = max(lift, clamped(motion.length, 400) * progress)
+        }
+        return lift
+    }
+
+    private static func pulse(of id: String, in drawing: BoardDrawing, at time: BoardTime,
+                              options: BoardRenderOptions) -> Double {
+        guard !options.reduceMotion, drawing.motions.contains(where: {
+            $0.kind == .pulse && $0.cue.beat == time.beat && $0.itemIDs.contains(id) && time.seconds >= $0.cue.start
+        }) else { return 1 }
+        return 1 + 0.035 * sin(time.seconds * 2 * .pi / 1.2)
+    }
+
+    /// A leader or flow drawn before its item rose goes with it.
+    private static func following(_ arrow: BoardArrow, in drawing: BoardDrawing, at time: BoardTime,
+                                  options: BoardRenderOptions) -> BoardArrow {
+        var arrow = arrow
+        for motion in drawing.motions.prefix(maxElements) where motion.kind == .rise && motion.cue.beat > arrow.cue.beat {
+            if let id = arrow.toItemID, motion.itemIDs.contains(id) {
+                arrow.to.y -= rise(of: id, in: drawing, at: time, options: options)
+            }
+            if arrow.relation != nil, let id = arrow.fromItemID, motion.itemIDs.contains(id) {
+                arrow.from.y -= rise(of: id, in: drawing, at: time, options: options)
+            }
+        }
+        return arrow
+    }
+
+    private static func particles(_ motion: BoardPlacedMotion, at time: BoardTime, recap: Bool, theme: BoardTheme,
+                                  options: BoardRenderOptions, in context: CGContext) {
+        guard motion.cue.beat <= time.beat, time.beat <= (motion.cue.lastBeat ?? .max) else { return }
+        let live = motion.cue.beat == time.beat || recap
+        let shown = live ? strokeProgress(motion.cue, at: time, natural: 0.5, options: options) : 1
+        guard shown > 0 else { return }
+        let origin = clamped(motion.origin)
+        let length = clamped(motion.length, 600)
+        guard length > 8 else { return }
+        let seconds = live && !options.reduceMotion ? time.seconds : 0
+        let role: BoardRole = motion.role == .neutral ? .flow : motion.role
+        let base = theme.color(for: role)
+        let alpha = (live ? 1.0 : 0.4) * shown
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setLineCap(.round)
+        context.setLineWidth(3.2)
+        if motion.kind == .stream {
+            let (ux, uy): (Double, Double) = switch motion.toward {
+            case .down: (0, 1)
+            case .up: (0, -1)
+            case .left: (-1, 0)
+            case .right: (1, 0)
+            }
+            let spacing = 24.0
+            let phase = (seconds * 80).truncatingRemainder(dividingBy: spacing)
+            for lane in [-1.0, 0, 1] {
+                var along = phase + (lane == 0 ? 8 : 0)
+                while along < length {
+                    let end = min(length, along + 12)
+                    func at(_ d: Double) -> CGPoint {
+                        let spread = lane * (7 + 13 * d / length)
+                        return CGPoint(x: origin.x + ux * d - uy * spread, y: origin.y + uy * d + ux * spread)
+                    }
+                    context.setStrokeColor(color(base, alpha: alpha * (1 - 0.6 * along / length)))
+                    context.strokeLineSegments(between: [at(along), at(end)])
+                    along += spacing
+                }
+            }
+        } else {
+            let inner = length * 0.56
+            let span = max(1, length - inner)
+            for index in 0..<16 {
+                let angle = Double(index) / 16 * 2 * .pi + 0.2
+                let offset = (seconds * 45 + Double(index * 37 % 16) / 16 * span).truncatingRemainder(dividingBy: span)
+                let start = inner + offset
+                context.setStrokeColor(color(base, alpha: alpha * (1 - 0.6 * offset / span)))
+                // Wider than tall, like the drawings it leaves.
+                context.strokeLineSegments(between: [
+                    CGPoint(x: origin.x + cos(angle) * start * 1.25, y: origin.y + sin(angle) * start * 0.8),
+                    CGPoint(x: origin.x + cos(angle) * (start + 13) * 1.25, y: origin.y + sin(angle) * (start + 13) * 0.8),
+                ])
+            }
+        }
+    }
+
+    /// Every word looking at the others: arcs over the first row, and lines from the lower rows up to
+    /// its middle tile, all clear of the letters.
+    private static func links(_ ink: BoardPlacedInk, progress: Double, theme: BoardTheme, in context: CGContext) {
+        let total = ink.words.count + ink.moreWords.count
+        let boxes = BoardPlacedInk.tiles(total, in: clamped(ink.frame)).prefix(ink.words.count)
+        let row = boxes.filter { $0.minY == boxes.first?.minY }
+        guard row.count > 1, progress > 0 else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setStrokeColor(color(theme.color(for: .flow), alpha: progress))
+        context.setLineWidth(2.4)
+        for (a, first) in row.enumerated() {
+            for second in row.dropFirst(a + 1) {
+                let rise = 12 + (second.midX - first.midX) * 0.14
+                context.move(to: CGPoint(x: first.midX, y: first.minY))
+                context.addQuadCurve(to: CGPoint(x: second.midX, y: second.minY),
+                                     control: CGPoint(x: (first.midX + second.midX) / 2, y: first.minY - rise * 2))
+            }
+        }
+        let hub = row[row.count / 2]
+        for box in boxes.dropFirst(row.count) {
+            context.move(to: CGPoint(x: box.midX, y: box.minY))
+            context.addLine(to: CGPoint(x: hub.midX, y: hub.maxY))
+        }
+        context.strokePath()
+    }
+
+    /// Dots that run along a flow arrow, showing which way things go.
+    private static func travellers(_ arrow: BoardArrow, seconds: Double, theme: BoardTheme, in context: CGContext) {
+        let path = arrow.path.prefix(6).map(clamped)
+        let legs = zip(path, path.dropFirst()).map { ($0, $1, InkGeometry.distance($0, $1)) }
+        let total = legs.reduce(0) { $0 + $1.2 }
+        guard total > 1 else { return }
+        context.setFillColor(color(theme.color(for: arrow.role)))
+        for index in 0..<3 {
+            var along = (seconds * 0.6 + Double(index) / 3).truncatingRemainder(dividingBy: 1) * 0.86 * total
+            for (a, b, length) in legs where length > 0 {
+                if along > length {
+                    along -= length
+                    continue
+                }
+                let t = along / length
+                context.fillEllipse(in: CGRect(x: a.x + (b.x - a.x) * t - 4.5, y: a.y + (b.y - a.y) * t - 4.5,
+                                               width: 9, height: 9))
+                break
+            }
+        }
+    }
+
+    /// A force is a thick block arrow: the first thing the eye finds.
+    private static func block(_ arrow: BoardArrow, progress: Double, alpha: Double, role: BoardRole, theme: BoardTheme,
+                              in context: CGContext) {
+        let from = clamped(arrow.from)
+        let full = clamped(arrow.to)
+        let length = InkGeometry.distance(from, full)
+        guard length > 1, alpha > 0 else { return }
+        let ux = (full.x - from.x) / length
+        let uy = (full.y - from.y) / length
+        let drawn = length * max(0.15, progress)
+        let head = min(drawn * 0.6, 36)
+        let wide = min(25, length * 0.3)
+        let shaft = wide * 0.45
+        func at(_ along: Double, _ side: Double) -> CGPoint {
+            CGPoint(x: from.x + ux * along - uy * side, y: from.y + uy * along + ux * side)
+        }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setFillColor(color(theme.color(for: role), alpha: alpha))
+        context.setStrokeColor(color(theme.paper, alpha: alpha))
+        context.setLineWidth(2)
+        context.setLineJoin(.round)
+        let outline = CGMutablePath()
+        outline.addLines(between: [at(0, shaft), at(drawn - head, shaft * 0.9), at(drawn - head, wide), at(drawn, 0),
+                                   at(drawn - head, -wide), at(drawn - head, -shaft * 0.9), at(0, -shaft)])
+        outline.closeSubpath()
+        context.addPath(outline)
+        context.drawPath(using: .fillStroke)
+    }
+
+    /// Paper behind what is attached, so the host's lines do not run through it; "in" gets a cutaway window.
+    private static func backing(_ ink: BoardPlacedInk, frame: BoardRect, alpha: Double, theme: BoardTheme,
+                                in context: CGContext) {
+        guard ink.attachedTo != nil, alpha > 0, frame.width > 2, frame.height > 2 else { return }
+        let inset = ink.place == .inside ? 7.0 : 1.0
+        let box = CGRect(x: frame.minX - inset, y: frame.minY - inset, width: frame.width + inset * 2,
+                         height: frame.height + inset * 2)
+        let radius = min(14, box.width / 2, box.height / 2)
+        let path = CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.addPath(path)
+        context.setFillColor(color(theme.paper, alpha: alpha * (ink.place == .inside ? 1 : 0.85)))
+        context.fillPath()
+        guard ink.place == .inside else { return }
+        context.addPath(path)
+        context.setStrokeColor(color(theme.inkSecondary, alpha: alpha * 0.8))
+        context.setLineWidth(1.4)
+        context.setLineDash(phase: 0, lengths: [6, 5])
+        context.strokePath()
+    }
+
+    /// The closing beat runs a highlighter round the whole subject.
+    private static func spotlight(_ ink: BoardPlacedInk, rise: Double, at time: BoardTime, theme: BoardTheme,
+                                  options: BoardRenderOptions, in context: CGContext) {
+        let composition = composition(for: ink, frame: clamped(ink.frame), options: options)
+        let reach = options.reduceMotion ? 1 : ramp(time.seconds, from: 0.2, over: 1.2)
+        guard reach > 0 else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: 0, y: -rise)
+        context.setStrokeColor(color(theme.highlighter ?? theme.energy, alpha: theme.highlighter == nil ? 0.35 : 0.9))
+        context.setLineWidth(13)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        for mark in composition.sketch.partial(reach).marks where mark.tone != .hatch {
+            for stroke in mark.passes.prefix(1) where stroke.points.count > 1 {
+                context.addLines(between: stroke.points.map { CGPoint(x: $0.x, y: $0.y) })
+                context.strokePath()
+            }
+        }
     }
 
     // MARK: Sheet
@@ -360,8 +612,14 @@ public enum BoardRenderer {
         /// Per mark; nil takes the element's role.
         var roles: [BoardRole?] = []
         var runs: [Run] = []
-        /// Where the drawing ends when that is well above its frame's bottom, for the status word.
-        var contentBottom: Double?
+        /// The ground the drawing stands on, which does not rise with it.
+        var groundMarks: [InkMark] = []
+
+        var grounded: Composition {
+            var result = Composition()
+            result.add(groundMarks)
+            return result
+        }
 
         mutating func add(_ marks: [InkMark], role: BoardRole? = nil) {
             sketch.marks.append(contentsOf: marks)
@@ -389,11 +647,15 @@ public enum BoardRenderer {
 
     private static let cache = CompositionCache()
 
-    static func composition(for ink: BoardPlacedInk, frame: BoardRect, options: BoardRenderOptions) -> Composition {
+    static func composition(for ink: BoardPlacedInk, frame: BoardRect, options: BoardRenderOptions,
+                            upTo: Double? = nil) -> Composition {
         let key = "\(ink.id.prefix(ShowLimits.identifier))|\(frame.minX),\(frame.minY),\(frame.width),\(frame.height)"
-            + "|\(ink.status.rawValue)|\(options.french)"
+            + "|\(ink.status.rawValue)|\(options.french)|\(upTo ?? .infinity)|\(ink.words.joined(separator: " "))"
         return cache.value(key, source: ink.source) {
             var random = InkRandom(seed: InkRandom.seed(ink.id))
+            if !ink.words.isEmpty {
+                return tileComposition(ink.words, places: ink.words.count + ink.moreWords.count, frame: frame, random: &random)
+            }
             switch ink.source {
             case .glyph(let name):
                 guard let glyph = InkGlyphs.glyph(named: name) else { return Composition() }
@@ -401,30 +663,30 @@ public enum BoardRenderer {
             case .path(let text):
                 return pathComposition(text, frame: frame, status: ink.status, random: &random)
             case .plot(let spec):
-                return plotComposition(spec, frame: frame, status: ink.status, random: &random)
-            case .stat(let spec):
-                return statComposition(spec, frame: frame, status: ink.status, options: options, random: &random)
+                return plotComposition(spec, frame: frame, status: ink.status, upTo: upTo, random: &random)
+            case .stat:
+                // A stat is all words, and the compiler places them.
+                return Composition()
             }
         }
     }
 
-    private static func pen(width: Double, status: FactStatus) -> InkPenStyle {
-        switch status {
-        case .prototype: InkPenStyle(width: width, jitter: 0.5, passes: 1, overshoot: false, dash: [8, 5])
-        case .claimed: InkPenStyle(width: width * 1.2, jitter: 0.4, passes: 1, overshoot: false, dash: [0.8, 5.5])
-        case .real, .estimate, .hypothetical: InkPenStyle(width: width)
-        }
-    }
+    /// Every drawing is solid ink: how sure a thing is, is written once as a tag.
+    private static func pen(width: Double, status: FactStatus) -> InkPenStyle { InkPenStyle(width: width) }
 
     private static func glyphComposition(_ glyph: InkGlyph, frame: BoardRect, status: FactStatus,
                                          random: inout InkRandom) -> Composition {
         var result = Composition()
+        var ground: [InkMark] = []
         let fit = glyph.fitted(in: frame)
         // Small drawings take a finer pen so their details stay open.
         let weight = min(1, max(0.55, max(fit.width, fit.height) / 170))
-        let shaded = status == .real || status == .estimate
         for part in glyph.parts {
             let commands = glyph.placed(part.commands, in: frame)
+            if InkGlyph.groundParts.contains(part.name) {
+                ground.append(contentsOf: InkPen.marks(commands, style: pen(width: 1.8, status: status), random: &random))
+                continue
+            }
             switch part.kind {
             case .main:
                 result.add(InkPen.marks(commands, style: pen(width: 2.4 * weight, status: status), random: &random))
@@ -433,15 +695,14 @@ public enum BoardRenderer {
                 style.jitter *= 0.6
                 result.add(InkPen.marks(commands, style: style, random: &random))
             case .hatch:
-                if shaded {
-                    result.add(InkPen.hatch(commands, spacing: max(4, 7 * weight), width: 1.1 * weight, random: &random))
-                }
+                result.add(InkPen.hatch(commands, spacing: max(4, 7 * weight), width: 1.1 * weight, random: &random))
             case .solid:
                 result.add(InkPen.solid(commands))
             case .void:
                 result.add(InkPen.solid(commands, tone: .void))
             }
         }
+        result.groundMarks = ground
         return result
     }
 
@@ -456,147 +717,105 @@ public enum BoardRenderer {
 
     private static func segment(_ from: BoardPoint, _ to: BoardPoint) -> [InkCommand] { [.move(from), .line(to)] }
 
-    private static func plotComposition(_ spec: PlotSpec, frame: BoardRect, status: FactStatus,
+    /// Axes, tick marks and lines only; every word of a plot is a text placed by the compiler. The frame is
+    /// the plot area, mapped with `BoardPlotScale`, so the lines meet the tick words.
+    private static func tileComposition(_ words: [String], places: Int, frame: BoardRect,
+                                        random: inout InkRandom) -> Composition {
+        var result = Composition()
+        for (word, box) in zip(words, BoardPlacedInk.tiles(places, in: frame)) {
+            let outline: [InkCommand] = [
+                .move(BoardPoint(x: box.minX, y: box.minY)), .line(BoardPoint(x: box.maxX, y: box.minY)),
+                .line(BoardPoint(x: box.maxX, y: box.maxY)), .line(BoardPoint(x: box.minX, y: box.maxY)), .close,
+            ]
+            result.add(InkPen.marks(outline, style: InkPenStyle(width: 2.2, overshoot: false), random: &random))
+            let text = String(word.prefix(10))
+            let wide = BoardFonts.width(BoardFonts.line(text, font: BoardFonts.font(.label), color: nil, kern: 0))
+            let scale = min(1, max(0.5, (box.width - 8) / max(1, wide)))
+            result.runs.append(Composition.Run(text: text, style: .label, scale: scale,
+                                               x: box.midX - wide * scale / 2, baseline: box.midY + 8 * scale,
+                                               role: .neutral))
+        }
+        return result
+    }
+
+    private static func plotComposition(_ spec: PlotSpec, frame: BoardRect, status: FactStatus, upTo: Double?,
                                         random: inout InkRandom) -> Composition {
         var result = Composition()
         let series = spec.series.prefix(ShowLimits.plotSeries).map { one in
-            (name: String(one.name.prefix(24)), role: one.role,
+            (role: one.role,
              samples: one.samples.prefix(ShowLimits.plotSamples).filter { $0.x.isFinite && $0.y.isFinite })
         }
-        let all = series.flatMap(\.samples)
-        guard !all.isEmpty, frame.width > 80, frame.height > 70 else { return result }
-        let named = series.contains { !$0.name.isEmpty }
-        let left = frame.minX + 14
-        let right = frame.maxX - (named ? min(110, frame.width * 0.22) : 12)
-        let top = frame.minY + 30
-        let bottom = frame.maxY - 28
-        let xLow = all.map(\.x).min() ?? 0
-        let xHigh = all.map(\.x).max() ?? 1
-        let yLow = min(0, all.map(\.y).min() ?? 0)
-        let yHigh = max(all.map(\.y).max() ?? 1, yLow + 1e-9)
-        let bars = spec.kind == .bar
-        let inset: Double = bars ? (right - left) / Double(2 * max(1, series.map(\.samples.count).max() ?? 1)) : 0
-        func place(_ sample: PlotSample) -> BoardPoint {
-            let tx = xHigh > xLow ? (sample.x - xLow) / (xHigh - xLow) : 0.5
-            let ty = (sample.y - yLow) / (yHigh - yLow)
-            return BoardPoint(x: left + inset + tx * (right - left - 2 * inset - 6), y: bottom - ty * (bottom - top))
-        }
+        guard series.contains(where: { !$0.samples.isEmpty }), frame.width > 80, frame.height > 70 else { return result }
+        let across = BoardPlotScale.x(spec)
+        let up = BoardPlotScale.y(spec)
+        func x(_ value: Double) -> Double { frame.minX + min(1, max(0, across.fraction(value))) * frame.width }
+        func y(_ value: Double) -> Double { frame.maxY - min(1, max(0, up.fraction(value))) * frame.height }
         let axis = InkPenStyle(width: 1.8, jitter: 0.6)
-        let zero = bottom - (0 - yLow) / (yHigh - yLow) * (bottom - top)
-        result.add(InkPen.marks(segment(BoardPoint(x: left, y: bottom + 2), BoardPoint(x: left, y: top - 12)),
+        let zero = y(min(max(0, up.lower), up.upper))
+        result.add(InkPen.marks(segment(BoardPoint(x: frame.minX, y: frame.maxY), BoardPoint(x: frame.minX, y: frame.minY)),
                                 style: axis, random: &random), role: .neutral)
-        result.add(InkPen.marks([.move(BoardPoint(x: left - 4, y: top - 5)), .line(BoardPoint(x: left, y: top - 13)),
-                                 .line(BoardPoint(x: left + 4, y: top - 5))], style: axis, random: &random), role: .neutral)
-        result.add(InkPen.marks(segment(BoardPoint(x: left - 3, y: zero), BoardPoint(x: right + 4, y: zero)),
+        result.add(InkPen.marks(segment(BoardPoint(x: frame.minX, y: zero), BoardPoint(x: frame.maxX, y: zero)),
                                 style: axis, random: &random), role: .neutral)
-        var labelYs: [Double] = []
+        for tick in up.ticks {
+            result.add(InkPen.marks(segment(BoardPoint(x: frame.minX - 4, y: y(tick)), BoardPoint(x: frame.minX, y: y(tick))),
+                                    style: axis, random: &random), role: .neutral)
+        }
+        for tick in across.ticks {
+            result.add(InkPen.marks(segment(BoardPoint(x: x(tick), y: zero), BoardPoint(x: x(tick), y: zero + 4)),
+                                    style: axis, random: &random), role: .neutral)
+        }
         for (index, one) in series.enumerated() where !one.samples.isEmpty {
-            let points = one.samples.sorted { $0.x < $1.x }.map(place)
-            if bars {
-                let slot = max(3, inset * 1.5 / Double(series.count))
-                for point in points {
-                    let x = point.x - slot * Double(series.count) / 2 + slot * Double(index)
+            var samples = one.samples.sorted { $0.x < $1.x }
+            // A line revealed so far ends exactly at the limit.
+            if let upTo, let after = samples.firstIndex(where: { $0.x > upTo }) {
+                if spec.kind == .line, after > 0, samples[after].x > samples[after - 1].x {
+                    var end = samples[after]
+                    let t = (upTo - samples[after - 1].x) / (end.x - samples[after - 1].x)
+                    end.y = samples[after - 1].y + (end.y - samples[after - 1].y) * t
+                    end.x = upTo
+                    samples = samples[..<after] + [end]
+                } else {
+                    samples = Array(samples[..<after])
+                }
+                if samples.isEmpty { continue }
+            }
+            if spec.kind == .bar {
+                let gap = samples.count > 1 ? zip(samples, samples.dropFirst()).map { $1.x - $0.x }.min() ?? 1 : 1
+                let room = across.upper > across.lower ? gap / (across.upper - across.lower) * frame.width : frame.width
+                let slot = max(3, room * 0.72 / Double(series.count))
+                for sample in samples {
+                    let left = x(sample.x) - slot * Double(series.count) / 2 + slot * Double(index)
+                    let top = y(sample.y)
                     let outline: [InkCommand] = [
-                        .move(BoardPoint(x: x, y: zero)), .line(BoardPoint(x: x, y: point.y)),
-                        .line(BoardPoint(x: x + slot * 0.82, y: point.y)), .line(BoardPoint(x: x + slot * 0.82, y: zero)),
+                        .move(BoardPoint(x: left, y: zero)), .line(BoardPoint(x: left, y: top)),
+                        .line(BoardPoint(x: left + slot * 0.86, y: top)), .line(BoardPoint(x: left + slot * 0.86, y: zero)),
                     ]
-                    result.add(InkPen.marks(outline, style: pen(width: 1.8, status: status), random: &random), role: one.role)
+                    result.add(InkPen.marks(outline, style: pen(width: 2.4, status: status), random: &random), role: one.role)
                     result.add(InkPen.hatch(outline + [.close], random: &random), role: one.role)
                 }
             } else {
+                let points = samples.map { BoardPoint(x: x($0.x), y: y($0.y)) }
                 var line: [InkCommand] = [.move(points[0])]
                 line.append(contentsOf: points.dropFirst().map { InkCommand.line($0) })
-                var style = pen(width: 2.4, status: status)
-                style.overshoot = false
+                var style = InkPenStyle(width: 3, overshoot: false)
                 // Each further series is dashed, so the lines differ without colour.
-                if index > 0, style.dash == nil { style = InkPenStyle(width: 2.4, passes: 1, overshoot: false, dash: index == 1 ? [9, 6] : [2, 5]) }
+                if index > 0 { style = InkPenStyle(width: 2.6, passes: 1, overshoot: false, dash: index == 1 ? [9, 6] : [2, 5]) }
                 result.add(InkPen.marks(line, style: style, random: &random), role: one.role)
             }
-            if !one.name.isEmpty, let last = points.last {
-                var y = max(top, min(bottom - 4, last.y + 5))
-                while labelYs.contains(where: { abs($0 - y) < 18 }) { y += 18 }
-                labelYs.append(y)
-                result.runs.append(.init(text: one.name, style: .tag, scale: 1, x: right + 10, baseline: y, role: one.role))
-            }
-        }
-        if !spec.yLabel.isEmpty {
-            result.runs.append(.init(text: String(spec.yLabel.prefix(40)), style: .tag, scale: 1, x: left + 8,
-                                     baseline: frame.minY + 15, role: nil))
-        }
-        if !spec.xLabel.isEmpty {
-            let text = String(spec.xLabel.prefix(40))
-            let line = BoardFonts.line(text, font: BoardFonts.font(.tag), color: nil, kern: 0)
-            result.runs.append(.init(text: text, style: .tag, scale: 1, x: right - BoardFonts.width(line),
-                                     baseline: bottom + 22, role: nil))
         }
         return result
     }
 
     /// A number written for people: grouped thousands, a decimal comma in French.
     static func formatted(_ value: Double, decimals: Int, french: Bool) -> String {
-        guard value.isFinite else { return "?" }
-        if abs(value) >= 1e12 { return String(format: "%.3g", value) }
-        let plain = String(format: "%.*f", min(4, max(0, decimals)), abs(value))
-        let pieces = plain.split(separator: ".", maxSplits: 1)
-        var whole = String(pieces.first ?? "0")
-        var index = whole.count - 3
-        while index > 0 {
-            whole.insert(french ? "\u{202F}" : ",", at: whole.index(whole.startIndex, offsetBy: index))
-            index -= 3
-        }
-        let fraction = pieces.count > 1 ? (french ? "," : ".") + String(pieces[1]) : ""
-        return (value < 0 ? "-" : "") + whole + fraction
-    }
-
-    private static func statComposition(_ spec: StatSpec, frame: BoardRect, status: FactStatus,
-                                        options: BoardRenderOptions, random: inout InkRandom) -> Composition {
-        var result = Composition()
-        let estimate = status == .estimate || spec.status == .estimate
-        let pieces: [(String, BoardTextStyle)] = [
-            (estimate ? (options.french ? "environ" : "about") : "", .unit),
-            (formatted(spec.value, decimals: spec.decimals, french: options.french), .number),
-            (String(spec.unit.prefix(ShowLimits.unit)), .unit),
-        ].filter { !$0.0.isEmpty }
-        func width(_ text: String, _ style: BoardTextStyle, _ scale: Double) -> Double {
-            BoardFonts.width(BoardFonts.line(text, font: BoardFonts.font(style, scale: scale), color: nil, kern: 0))
-        }
-        let gap = 8.0
-        let natural = pieces.reduce(0) { $0 + width($1.0, $1.1, 1) } + gap * Double(pieces.count - 1)
-        // Never below 15 rendered for the unit beside it.
-        let scale = natural > frame.width && natural > 0 ? max(0.75, frame.width / natural) : 1
-        var x = frame.midX - natural * scale / 2
-        let baseline = frame.midY
-        for (text, style) in pieces {
-            result.runs.append(.init(text: text, style: style, scale: scale, x: x, baseline: baseline,
-                                     role: style == .number ? .neutral : nil))
-            x += width(text, style, scale) + gap * scale
-        }
-        let half = min(frame.width, natural * scale) / 2
-        result.add(InkPen.marks([.move(BoardPoint(x: frame.midX - half, y: baseline + 10)),
-                                 .quad(control: BoardPoint(x: frame.midX, y: baseline + 7),
-                                       to: BoardPoint(x: frame.midX + half, y: baseline + 9))],
-                                style: pen(width: 2.4, status: status), random: &random))
-        var lines: [String] = []
-        for word in spec.caption.prefix(ShowLimits.caption).split(separator: " ") {
-            let joined = lines.last.map { $0 + " " + word }
-            if let joined, width(joined, .caption, 1) <= frame.width {
-                lines[lines.count - 1] = joined
-            } else {
-                lines.append(String(word))
-            }
-        }
-        for (index, text) in lines.prefix(2).enumerated() {
-            result.runs.append(.init(text: text, style: .caption, scale: 1, x: frame.midX - width(text, .caption, 1) / 2,
-                                     baseline: baseline + 34 + Double(index) * BoardTextStyle.caption.lineHeight, role: nil))
-        }
-        result.contentBottom = baseline + 18 + Double(min(2, lines.count)) * BoardTextStyle.caption.lineHeight
-        return result
+        value.isFinite ? BoardWords.figure(value, decimals: decimals, french: french) : "?"
     }
 
     private static func composition(for arrow: BoardArrow) -> Composition {
         var result = Composition()
         var random = InkRandom(seed: InkRandom.seed(arrow.id))
-        let from = clamped(arrow.from)
+        let corners = arrow.via.prefix(4).map(clamped)
+        let from = corners.last ?? clamped(arrow.from)
         let to = clamped(arrow.to)
         let length = InkGeometry.distance(from, to)
         guard length > 1 else { return result }
@@ -615,6 +834,11 @@ public enum BoardRenderer {
         }
         let head = min(length * 0.45, force ? 17.0 : 12.0)
         let shaftEnd = force ? back(head * 0.8, 0) : to
+        // Straight legs up to the last corner, then the leg that carries the head.
+        let stops = corners.isEmpty ? [] : [clamped(arrow.from)] + corners
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            result.add(InkPen.marks(segment(a, b), style: style, random: &random))
+        }
         result.add(InkPen.marks(segment(from, shaftEnd), style: style, random: &random))
         if force {
             result.add(InkPen.solid([.move(to), .line(back(head, head * 0.56)), .line(back(head * 0.74, 0)),
@@ -742,6 +966,7 @@ public enum BoardRenderer {
 
     private static func texts(_ drawing: BoardDrawing, at time: BoardTime, theme: BoardTheme,
                               options: BoardRenderOptions, in context: CGContext) {
+        let recap = drawing.recapBeat == time.beat
         var visible: [(text: BoardPlacedText, alpha: Double, entry: Double)] = []
         for text in drawing.texts.prefix(maxElements * 2) {
             guard isOnSheet(text.cue, at: time) else { continue }
@@ -752,7 +977,10 @@ public enum BoardRenderer {
             guard entry > 0 else { continue }
             // Title, subtitle and provenance stay at full strength.
             let furniture = text.itemID == nil && (text.style == .title || text.style == .caption || text.style == .tag)
-            let alpha = entry * elementAlpha(text.cue, at: time, dims: !furniture, options: options)
+            // On the closing beat the earlier words step back, so the one thing to remember stands out.
+            let about = drawing.subjectID != nil && text.itemID == drawing.subjectID
+            let keeps = furniture || (recap ? !text.id.hasPrefix("label.") : about)
+            let alpha = entry * elementAlpha(text.cue, at: time, keeps: keeps, old: recap ? 0.6 : 0.8, options: options)
             visible.append((text, alpha, entry))
         }
         let newest = visible.filter { $0.text.style == .label && $0.text.cue.beat == time.beat }
@@ -764,12 +992,17 @@ public enum BoardRenderer {
         for item in visible {
             let text = item.text
             let frame = clamped(text.frame)
-            let font = BoardFonts.font(text.style)
+            let drawn = text.style.drawnPointSize(viewScale: options.viewScale ?? 1)
+            let floor = drawn / text.style.pointSize
+            let font = BoardFonts.font(text.style, scale: floor)
             let kern = BoardFonts.kern(text.style)
             let marked = highlighted.contains(text.id)
             let tone: BoardColor = marked && theme.highlighter != nil ? theme.ink
                 : (text.style == .caption && text.role == .neutral ? theme.inkSecondary : theme.color(for: text.role))
             let leading = text.style == .title || text.style == .caption
+            if text.style == .tag, text.itemID != nil, text.id.hasPrefix("tag.") {
+                chip(frame, alpha: item.alpha, theme: theme, in: context)
+            }
             let cap = Double(CTFontGetCapHeight(font))
             let lines = String(text.text.prefix(600)).split(separator: "\n", omittingEmptySubsequences: false).prefix(12)
             var widest = 0.0
@@ -780,7 +1013,7 @@ public enum BoardRenderer {
                 let squeeze = natural > frame.width + 1 && frame.width > 0 ? max(0.8, frame.width / natural) : 1
                 let width = natural * squeeze
                 let x = leading ? frame.minX : frame.midX - width / 2
-                let baseline = frame.minY + (Double(index) + 0.5) * text.style.lineHeight + cap / 2
+                let baseline = frame.minY + (Double(index) + 0.5) * text.style.lineHeight * floor + cap / 2
                 if marked {
                     marker(x: x, width: width, baseline: baseline, cap: cap, entry: item.entry, alpha: item.alpha,
                            theme: theme, in: context)
@@ -819,24 +1052,15 @@ public enum BoardRenderer {
         }
     }
 
-    private static func statusChip(_ word: String, under frame: BoardRect, alpha: Double, theme: BoardTheme,
-                                   in context: CGContext) {
-        guard alpha > 0 else { return }
-        let font = BoardFonts.font(.tag)
-        let width = BoardFonts.width(BoardFonts.line(word, font: font, color: nil, kern: 0))
-        let box = CGRect(x: frame.midX - width / 2 - 8, y: frame.maxY - 21, width: width + 16, height: 21)
+    private static func chip(_ frame: BoardRect, alpha: Double, theme: BoardTheme, in context: CGContext) {
+        let box = CGRect(x: frame.minX - 4, y: frame.minY, width: frame.width + 8, height: frame.height)
         context.saveGState()
-        context.setFillColor(color(theme.paper, alpha: alpha))
+        defer { context.restoreGState() }
         context.setStrokeColor(color(theme.inkSecondary, alpha: alpha))
         context.setLineWidth(1.2)
-        let path = CGPath(roundedRect: box, cornerWidth: 4, cornerHeight: 4, transform: nil)
-        context.addPath(path)
-        context.fillPath()
-        context.addPath(path)
+        context.addPath(CGPath(roundedRect: box, cornerWidth: min(5, box.width / 2), cornerHeight: min(5, box.height / 2),
+                               transform: nil))
         context.strokePath()
-        context.restoreGState()
-        put(word, font: font, color: color(theme.inkSecondary, alpha: alpha), x: frame.midX - width / 2,
-            baseline: frame.maxY - 5.5, in: context)
     }
 
     private static func nib(_ pen: (point: BoardPoint, start: Double, live: Bool)?, options: BoardRenderOptions,

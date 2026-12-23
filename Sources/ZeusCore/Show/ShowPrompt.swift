@@ -98,13 +98,16 @@ public enum ShowPrompt {
 
         Output JSON only, one object per line: first {"title","subtitle","language"}, then one beat per line.
         title: a claim with a verb, not the question. subtitle: the question.
-        beat: {"id","say","layout","items","relations","labels","facts"}
+        beat: {"id","say","layout","items","relations","labels","facts","moves"}
         say: 8 to 40 words. layout: \(layouts).
-        item: {"id","ink","name","role","status","anchorWord"}. role: neutral force flow energy. status: real prototype claimed estimate hypothetical. anchorWord: a word from say.
+        item: {"id","ink","name","role","status","anchorWord","at"}. role: neutral force flow energy. status: real prototype claimed estimate hypothetical. anchorWord: a word from say. tokenBlock takes "words":[..]; a hypothetical item "premise":"5%"; a bar plot "categories":[..]; "above":PART waits over a part.
         \(ink)
         Glyph names: \(glyphs)
-        relation: {"kind","from","to"}. kind: pushesUp pushesDown pushesLeft pushesRight pullsUp pullsDown pullsLeft pullsRight flowsTo causes partOf becomes. "from" acts on "to"; the direction is how the arrow points on screen.
-        label: {"target","text"}, short.
+        Show the mechanism ON the thing: the first item of the first beat is the subject, large in the middle for the whole show. Attach pieces with at: {"item","part","place":"in"|"on"|"under"|"over"}.
+        Parts: car cabin underFront underRear rear; jetEngine fan compressor combustor turbine exhaust; cell cytoplasm nucleus; tiltedEarth north south pole.
+        move: {"target","kind":"rise"|"stream"|"scatter"|"pulse"|"vanish"|"reveal"|"link","part","upTo"}. vanish removes; reveal draws a chart to x=upTo; link joins word tiles.
+        relation: {"kind","from","to","toPart"}. from may be "gravity" or "thrust", never drawn. kind: pushesUp pushesDown pushesLeft pushesRight pullsUp pullsDown pullsLeft pullsRight flowsTo causes partOf becomes. "from" acts on "to"; the direction is how the arrow points on screen.
+        label: {"target","text","part","x"}, at most 36 characters; x puts it on a chart line.
         fact: {"value","unit","status","asOf","source","expression"}.
 
         Limits: at most \(ShowLimits.labelsPerBeat) labels per beat and \(ShowLimits.visibleItems) drawings on the sheet at once; older ones leave. Refer only to ids still on the sheet. Never give coordinates for drawings.
@@ -136,13 +139,16 @@ public enum ShowPrompt {
 
         Réponds seulement en JSON, un objet par ligne : d'abord {"title","subtitle","language":"fr"}, puis une étape par ligne.
         title : une affirmation avec un verbe, pas la question. subtitle : la question.
-        étape : {"id","say","layout","items","relations","labels","facts"}
+        étape : {"id","say","layout","items","relations","labels","facts","moves"}
         say : 8 à 40 mots. layout : \(layouts).
-        item : {"id","ink","name","role","status","anchorWord"}. role : neutral force flow energy. status : real prototype claimed estimate hypothetical. anchorWord : un mot de say.
+        item : {"id","ink","name","role","status","anchorWord","at"}. role : neutral force flow energy. status : real prototype claimed estimate hypothetical. anchorWord : un mot de say. tokenBlock prend "words":[..] ; un item hypothetical "premise":"5 %" ; un plot en barres "categories":[..] ; "above":PARTIE le place au-dessus.
         \(ink)
         Noms de glyph : \(glyphs)
-        relation : {"kind","from","to"}. kind : pushesUp pushesDown pushesLeft pushesRight pullsUp pullsDown pullsLeft pullsRight flowsTo causes partOf becomes. "from" agit sur "to" ; la direction est celle de la flèche à l'écran.
-        label : {"target","text"}, court.
+        Montre le mécanisme SUR la chose : le premier dessin de la première étape est le sujet, grand au centre tout du long. Accroche les pièces avec at : {"item","part","place":"in"|"on"|"under"|"over"}.
+        Parties : car cabin underFront underRear rear ; jetEngine fan compressor combustor turbine exhaust ; cell cytoplasm nucleus ; tiltedEarth north south pole.
+        move : {"target","kind":"rise"|"stream"|"scatter"|"pulse"|"vanish"|"reveal"|"link","part","upTo"}. vanish retire ; reveal trace jusqu'à x=upTo ; link relie les mots.
+        relation : {"kind","from","to","toPart"}. from peut être "gravity" ou "thrust", jamais dessinés. kind : pushesUp pushesDown pushesLeft pushesRight pullsUp pullsDown pullsLeft pullsRight flowsTo causes partOf becomes. "from" agit sur "to" ; la direction est celle de la flèche à l'écran.
+        label : {"target","text","part","x"}, 36 caractères au plus ; x le pose sur une courbe.
         fact : {"value","unit","status","asOf","source","expression"}.
 
         Limites : au plus \(ShowLimits.labelsPerBeat) labels par étape et \(ShowLimits.visibleItems) dessins sur la feuille à la fois ; les plus anciens partent. Ne cite que des id encore sur la feuille. Aucune coordonnée pour les dessins.

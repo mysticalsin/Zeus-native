@@ -106,6 +106,8 @@ private func shrunk(_ r: BoardRect) -> BoardRect {
 
 private let measurer = FixedWidthBoardTextMeasurer()
 
+private func root(_ ink: BoardPlacedInk) -> String { ink.attachedTo ?? ink.id }
+
 /// Every broken rule in a drawing, as words.
 private func faults(_ d: BoardDrawing) -> [String] {
     var found: [String] = []
@@ -133,7 +135,9 @@ private func faults(_ d: BoardDrawing) -> [String] {
         let texts = d.texts.filter { isVisible($0.cue, beat) }
         let arrows = d.arrows.filter { isVisible($0.cue, beat) }
         for (i, a) in inks.enumerated() {
-            for b in inks.dropFirst(i + 1) where a.frame.intersects(b.frame) { found.append("inks \(a.id) \(b.id)") }
+            for b in inks.dropFirst(i + 1) where a.frame.intersects(b.frame) && root(a) != root(b) {
+                found.append("inks \(a.id) \(b.id)")
+            }
         }
         for (i, a) in texts.enumerated() {
             for b in texts.dropFirst(i + 1) where a.frame.intersects(b.frame) { found.append("texts \(a.id) \(b.id)") }
@@ -141,12 +145,15 @@ private func faults(_ d: BoardDrawing) -> [String] {
                 let ownStat = a.itemID == ink.id && a.id.hasPrefix("stat.") && ink.frame.contains(a.frame)
                 if !ownStat { found.append("text \(a.id) on ink \(ink.id)") }
             }
-            for arrow in arrows where crosses(arrow.from, arrow.to, shrunk(a.frame)) {
+            for arrow in arrows where legs(arrow).contains(where: { crosses($0.0, $0.1, shrunk(a.frame)) }) {
                 found.append("arrow \(arrow.id) over text \(a.id)")
             }
         }
         for arrow in arrows {
-            for ink in inks where crosses(arrow.from, arrow.to, shrunk(ink.frame)) {
+            // An arrow may cross what it acts on, and whatever is attached to that.
+            let ends = Set([arrow.fromItemID, arrow.toItemID].compactMap { id in inks.first { $0.id == id }.map(root) })
+            for ink in inks where legs(arrow).contains(where: { crosses($0.0, $0.1, shrunk(ink.frame)) })
+                && !ends.contains(root(ink)) {
                 found.append("arrow \(arrow.id) over ink \(ink.id)")
             }
         }
@@ -156,6 +163,8 @@ private func faults(_ d: BoardDrawing) -> [String] {
     }
     return found
 }
+
+private func legs(_ arrow: BoardArrow) -> [(BoardPoint, BoardPoint)] { Array(zip(arrow.path, arrow.path.dropFirst())) }
 
 private func edgeDistance(_ p: BoardPoint, _ r: BoardRect) -> Double {
     let dx = max(r.minX - p.x, 0, p.x - r.maxX)
@@ -189,7 +198,9 @@ struct BoardCompilerTests {
             placedItems += result.drawing.inks.count
             askedLabels += script.beats.reduce(0) { $0 + min(2, $1.labels.count) }
             placedLabels += result.drawing.texts.filter { $0.id.hasPrefix("label.") }.count
-            asked += script.beats.reduce(0) { $0 + $1.relations.filter { $0.from != $0.to }.count }
+            // The board draws each relation once, however many beats repeat it.
+            asked += Set(script.beats.flatMap(\.relations).filter { $0.from != $0.to }
+                .map { "\($0.kind.rawValue) \($0.from) \($0.to)" }).count
             arrows += result.drawing.arrows.filter { $0.relation != nil }.count
         }
         // A compiler that drops everything would pass the rules above.
@@ -319,7 +330,8 @@ struct BoardCompilerTests {
     @Test func labelsAwayFromTheirItemGetALeader() {
         for seed in UInt64(0)..<200 {
             let d = BoardCompiler.compile(randomScript(seed), measure: measurer).drawing
-            for label in d.texts where label.id.hasPrefix("label.") {
+            // Words that point at a part or an arrow are placed by that spot, not by the item's frame.
+            for label in d.texts where label.id.hasPrefix("label.") && !label.id.hasSuffix(".part") {
                 guard let ink = d.inks.first(where: { $0.id == label.itemID }) else { continue }
                 let f = label.frame, i = ink.frame
                 let gapX = max(i.minX - f.maxX, f.minX - i.maxX, 0)

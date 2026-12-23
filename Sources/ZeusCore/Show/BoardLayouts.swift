@@ -175,9 +175,61 @@ enum BoardLayouts {
     }
 }
 
+// MARK: - The stage: one large subject that stays, with what supports it around it
+
+/// Used when a script opens with a subject (hero, forces, cutaway, cycle or rays): the subject takes the
+/// middle for the whole show, inputs stand on its left and results on its right, so it reads left to right.
+struct BoardStage {
+    var subject: BoardSlot
+    var left: [BoardSlot]
+    var right: [BoardSlot]
+
+    static let layouts: Set<BoardLayout> = [.hero, .forces, .cutaway, .cycle]
+
+    init(_ layout: BoardLayout, plot: Bool) {
+        // Each opening layout keeps its own rhythm; the reading order is the same.
+        let shape: (BoardRect, [Double]) = switch layout {
+        case .forces: (BoardRect(x: 286, y: 206, width: 628, height: 400), [186, 354, 518])
+        case .cutaway: (BoardRect(x: 282, y: 200, width: 636, height: 410), [186, 354, 518])
+        case .cycle: (BoardRect(x: 292, y: 212, width: 616, height: 392), [186, 354, 518])
+        default: (BoardRect(x: 284, y: 204, width: 632, height: 404), [186, 354, 518])
+        }
+        let area = shape.0
+        subject = plot ? BoardSlot(420, 262, 460, 290, below: 84)
+            : BoardSlot(area.minX, area.minY, area.width, area.height)
+        let rows = shape.1
+        // Top, then bottom, then between: two on a side leave room for their words.
+        let order = [rows[0], rows[2], rows[1]]
+        left = order.map { BoardSlot(48, $0, 200, 140, below: 16) }
+        right = order.map { BoardSlot(952, $0, 200, 140, below: 16) }
+    }
+}
+
 // MARK: - Geometry
 
+extension BoardRect {
+    func contains(_ p: BoardPoint) -> Bool { p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY }
+}
+
 enum BoardGeometry {
+    /// Whether a box lies inside the round outline that fits `host`.
+    static func isWithinOutline(_ box: BoardRect, of host: BoardRect, reach: Double = 0.86) -> Bool {
+        let rx = host.width / 2, ry = host.height / 2
+        guard rx > 0, ry > 0 else { return false }
+        return [(box.minX, box.minY), (box.maxX, box.minY), (box.minX, box.maxY), (box.maxX, box.maxY)].allSatisfy {
+            let dx = ($0.0 - host.midX) / rx, dy = ($0.1 - host.midY) / ry
+            return dx * dx + dy * dy <= reach
+        }
+    }
+
+    /// Whether two straight marks cross somewhere other than at their ends.
+    static func intersect(_ a: BoardPoint, _ b: BoardPoint, _ c: BoardPoint, _ d: BoardPoint) -> Bool {
+        func side(_ p: BoardPoint, _ q: BoardPoint, _ r: BoardPoint) -> Double {
+            (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        }
+        return side(a, b, c) * side(a, b, d) < -1 && side(c, d, a) * side(c, d, b) < -1
+    }
+
     static func inflate(_ r: BoardRect, _ by: Double) -> BoardRect {
         BoardRect(x: r.minX - by, y: r.minY - by, width: r.width + by * 2, height: r.height + by * 2)
     }
@@ -226,8 +278,8 @@ enum BoardGeometry {
 // MARK: - Text
 
 enum BoardWords {
-    /// Greedy word wrap using only the measurer. A word wider than the line is split with hyphens;
-    /// text past `maxLines` ends with an ellipsis. Never returns a line wider than `width`.
+    /// Greedy word wrap using only the measurer. A word wider than the line is split with hyphens. Words
+    /// are never cut short: text that needs more than `maxLines` gives "". No line is wider than `width`.
     static func wrap(_ text: String, style: BoardTextStyle, width: Double, maxLines: Int,
                      measure: any BoardTextMeasuring) -> String {
         func fits(_ line: String) -> Bool { measure.size(line, style: style).width <= width }
@@ -259,10 +311,7 @@ enum BoardWords {
             lines.append(line)
             line = ""
         }
-        if index < queue.count || !line.isEmpty, var last = lines.popLast() {
-            while !last.isEmpty, !fits(last + "…") { last.removeLast() }
-            lines.append(last + "…")
-        }
+        guard index >= queue.count, line.isEmpty else { return "" }
         return lines.joined(separator: "\n")
     }
 
@@ -291,6 +340,21 @@ enum BoardWords {
         }
         if french { text = text.replacingOccurrences(of: ".", with: ",") }
         return text + suffix
+    }
+
+    /// A figure written for people: grouped thousands, a decimal comma in French, short forms past a billion.
+    static func figure(_ value: Double, decimals: Int, french: Bool) -> String {
+        guard value.isFinite, abs(value) < 1e9 else { return number(value, decimals: decimals, french: french) }
+        let plain = String(format: "%.*f", min(4, max(0, decimals)), abs(value))
+        let pieces = plain.split(separator: ".", maxSplits: 1)
+        var whole = String(pieces.first ?? "0")
+        var index = whole.count - 3
+        while index > 0 {
+            whole.insert(french ? "\u{202F}" : ",", at: whole.index(whole.startIndex, offsetBy: index))
+            index -= 3
+        }
+        let fraction = pieces.count > 1 ? (french ? "," : ".") + String(pieces[1]) : ""
+        return (value < 0 ? "-" : "") + whole + fraction
     }
 
     static func normalized(_ text: String) -> [String] {

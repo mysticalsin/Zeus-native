@@ -28,6 +28,10 @@ public struct InkGlyph: Equatable, Sendable {
     public var parts: [InkGlyphPart]
     /// Named points in box coordinates for arrows and labels.
     public var anchors: [String: BoardPoint]
+    /// A ball in the drawing, when it has one: a line from outside stops at its surface.
+    public var disc: (centre: BoardPoint, radius: Double)? {
+        name == "tiltedEarth" ? (BoardPoint(x: 60, y: 68), 46) : nil
+    }
 
     /// The largest rectangle with the box's shape that fits in `frame`, centred.
     public func fitted(in frame: BoardRect) -> BoardRect {
@@ -47,6 +51,45 @@ public struct InkGlyph: Equatable, Sendable {
     /// A named anchor placed on the sheet.
     public func anchor(_ name: String, in frame: BoardRect) -> BoardPoint? {
         anchors[name].map { point($0, in: frame) }
+    }
+
+    /// Parts that are the ground the drawing stands on: they stay put when the rest rises.
+    public static let groundParts: Set<String> = ["road", "ground"]
+
+    /// The top of the ground line in box coordinates, when the drawing has one.
+    public var groundLine: Double? {
+        anchors["ground"]?.y
+    }
+
+    /// Where a script's named part is, in box coordinates: an anchor, a part of the drawing (its
+    /// middle), or "top", "bottom", "left", "right", "centre" of the drawing. Unknown names give nil.
+    public func location(of name: String) -> BoardPoint? {
+        let key = String(name.prefix(ShowLimits.glyphName)).lowercased()
+        if let found = anchors.first(where: { $0.key.lowercased() == key }) { return found.value }
+        var low = BoardPoint(x: .greatestFiniteMagnitude, y: .greatestFiniteMagnitude)
+        var high = BoardPoint(x: -.greatestFiniteMagnitude, y: -.greatestFiniteMagnitude)
+        for part in parts where part.name.lowercased() == key {
+            for command in part.commands {
+                let end: BoardPoint? = switch command {
+                case .move(let p), .line(let p): p
+                case .quad(_, let p): p
+                case .cubic(_, _, let p): p
+                case .close: nil
+                }
+                guard let end else { continue }
+                low = BoardPoint(x: min(low.x, end.x), y: min(low.y, end.y))
+                high = BoardPoint(x: max(high.x, end.x), y: max(high.y, end.y))
+            }
+        }
+        if low.x <= high.x { return BoardPoint(x: (low.x + high.x) / 2, y: (low.y + high.y) / 2) }
+        switch key {
+        case "top": return BoardPoint(x: box.width / 2, y: 0)
+        case "bottom": return BoardPoint(x: box.width / 2, y: box.height)
+        case "left": return BoardPoint(x: 0, y: box.height / 2)
+        case "right": return BoardPoint(x: box.width, y: box.height / 2)
+        case "centre", "center": return BoardPoint(x: box.width / 2, y: box.height / 2)
+        default: return nil
+        }
     }
 
     /// Box commands moved onto the sheet.
@@ -91,9 +134,12 @@ public enum InkGlyphs {
         "computer": "laptop", "db": "database", "packet": "networkPacket", "token": "tokenBlock",
         "tokens": "tokenBlock", "coins": "coinStack", "money": "coinStack", "growth": "growthCurve",
         "chart": "growthCurve", "home": "house", "human": "person", "magnetism": "magnet", "cog": "gear",
+        "snow": "snowball", "earthaxis": "tiltedEarth", "neuralnetwork": "network",
+        "model": "network", "vaccine": "syringe", "needle": "syringe", "antibodies": "antibody",
+        "spike": "spikeProtein", "protein": "spikeProtein",
     ]
 
-    public static let all: [InkGlyph] = vehicles + flight + nature + lifeScience + technology + things
+    public static let all: [InkGlyph] = vehicles + flight + nature + lifeScience + technology + things + teaching
 
     // MARK: - Vehicles and hardware
 
@@ -123,6 +169,8 @@ public enum InkGlyphs {
         parts.append(detail("road", "M 2 79 L 198 79"))
         return glyph("sportsCar", 200, 84, parts,
                      ["nose": (4, 50), "tail": (197, 40), "roof": (114, 13), "underside": (100, 61),
+                      "underFront": (72, 61), "underRear": (130, 61), "cabin": (142, 34), "floor": (100, 52),
+                      "front": (30, 46), "rear": (170, 48), "ground": (100, 79), "centre": (100, 40),
                       "top": (100, 8), "bottom": (100, 80)])
     }
 
@@ -351,7 +399,6 @@ public enum InkGlyphs {
             detail("low", "M 2 92 C 48 58 132 58 178 92"),
             detail("middle", "M 2 66 C 48 30 132 30 178 66"),
             detail("high", "M 2 40 C 48 2 132 2 178 40"),
-            detail("cloud", "M 62 90 C 54 90 54 81 62 81 C 62 73 75 71 78 78 C 84 73 94 77 92 83 C 100 83 100 90 93 90 Z"),
         ] + dots, ["surface": (90, 97), "top": (90, 12), "lower": (90, 76)])
     }
 
@@ -548,7 +595,7 @@ public enum InkGlyphs {
             main("vesicle", circle(46, 36, 9)),
         ]
         return glyph("cell", 180, 118, parts + dots,
-                     ["nucleus": (82, 56), "membrane": (90, 8), "mitochondrion": (134, 40)])
+                     ["nucleus": (82, 56), "membrane": (90, 8), "mitochondrion": (134, 40), "cytoplasm": (130, 82)])
     }
 
     private static var mrna: InkGlyph {
@@ -871,6 +918,107 @@ public enum InkGlyphs {
             main("bore", circle(60, 60, 6)),
             hatch("boss", circle(60, 60, 13) + circle(60, 60, 6)),
         ], ["centre": (60, 60), "top": (60, 3), "right": (117, 60)])
+    }
+
+    // MARK: - Teaching props
+
+    private static let teaching: [InkGlyph] = [balloon, snowball, tiltedEarth, network, syringe, antibody,
+                                               ribosome, spikeProtein]
+
+    private static var balloon: InkGlyph {
+        let skin: String = "M 50 4 C 80 4 94 24 94 46 C 94 72 70 88 54 92 L 46 92 C 30 88 6 72 6 46 C 6 24 20 4 50 4 Z"
+        return glyph("balloon", 100, 112, [
+            main("skin", skin),
+            main("neck", "M 46 92 L 41 104 L 59 104 L 54 92"),
+            detail("lip", "M 41 104 L 59 104"),
+            detail("shine", "M 22 38 C 24 24 34 16 46 14"),
+        ], ["mouth": (50, 106), "centre": (50, 46), "top": (50, 4)])
+    }
+
+    private static var snowball: InkGlyph {
+        // The same ball three times, bigger each time it rolls further down.
+        glyph("snowball", 180, 130, [
+            main("ground", "M 2 38 L 178 122"),
+            main("small", circle(20, 36, 10)),
+            main("middle", circle(64, 44, 22)),
+            main("ball", circle(130, 58, 42)),
+            detail("packed", "M 108 46 C 114 32 128 28 142 34 M 52 40 C 56 32 64 30 72 34"),
+            hatch("shade", circle(130, 58, 42)),
+        ], ["centre": (130, 58), "bottom": (130, 100)])
+    }
+
+    private static var tiltedEarth: InkGlyph {
+        // The axis leans 23 degrees; the north end is on top.
+        let axis: String = "M " + polar(60, 68, 62, -67) + " L " + polar(60, 68, 46, -67)
+            + " M " + polar(60, 68, 46, 113) + " L " + polar(60, 68, 62, 113)
+        let spin: String = "M " + polar(60, 68, 46, -67) + " L " + polar(60, 68, 46, 113)
+        return glyph("tiltedEarth", 120, 136, [
+            main("globe", circle(60, 68, 46)),
+            main("axis", axis),
+            detail("axisInside", spin),
+            detail("equator", "M 18 50 C 30 76 76 96 102 86"),
+            detail("tropic", "M 26 36 C 40 52 70 66 100 62"),
+            hatch("southShade", "M 24 98 C 44 116 80 118 98 98 C 80 104 46 98 24 80 Z"),
+            main("letter", lettering("N", 94, 12, 13)),
+        ], ["north": (90, 44), "south": (90, 95), "pole": (78, 26), "centre": (60, 68)])
+    }
+
+    private static var network: InkGlyph {
+        let layers: [(Double, [Double])] = [(20, [26, 60, 94]), (80, [14, 45, 76, 107]), (140, [26, 60, 94])]
+        var links = ""
+        var nodes = ""
+        for index in 0..<(layers.count - 1) {
+            for from in layers[index].1 {
+                for to in layers[index + 1].1 {
+                    links += "M \(layers[index].0 + 9) \(from) L \(layers[index + 1].0 - 9) \(to) "
+                }
+            }
+        }
+        for (x, ys) in layers { for y in ys { nodes += circle(x, y, 9) } }
+        return glyph("network", 160, 122, [main("nodes", nodes), detail("links", links)],
+                     ["input": (11, 60), "output": (149, 60), "middle": (80, 60)])
+    }
+
+    private static var syringe: InkGlyph {
+        glyph("syringe", 180, 64, [
+            main("barrel", "M 44 18 L 128 18 L 128 46 L 44 46 Z"),
+            detail("marks", "M 62 18 L 62 28 M 78 18 L 78 28 M 94 18 L 94 28 M 110 18 L 110 28"),
+            hatch("dose", "M 82 20 L 126 20 L 126 44 L 82 44 Z"),
+            main("plunger", "M 82 20 L 82 44 M 82 32 L 18 32 M 18 16 L 18 48"),
+            main("flange", "M 44 8 L 44 56"),
+            main("hub", "M 128 24 L 140 24 L 140 40 L 128 40"),
+            main("needle", "M 140 32 L 176 32"),
+        ], ["tip": (176, 32), "barrel": (90, 32)])
+    }
+
+    private static var antibody: InkGlyph {
+        glyph("antibody", 100, 110, [
+            main("body", "M 42 106 L 42 62 L 8 20 L 20 10 L 50 48 L 80 10 L 92 20 L 58 62 L 58 106 Z"),
+            detail("arms", "M 4 32 L 34 70 M 96 32 L 66 70"),
+            hatch("stem", "M 42 62 L 58 62 L 58 106 L 42 106 Z"),
+        ], ["tips": (50, 12), "stem": (50, 104)])
+    }
+
+    private static var ribosome: InkGlyph {
+        glyph("ribosome", 130, 104, [
+            main("small", oval(68, 30, 40, 22)),
+            main("large", oval(62, 74, 56, 27)),
+            hatch("shade", oval(62, 74, 56, 27)),
+            detail("tunnel", "M 40 72 C 52 62 74 62 86 72"),
+        ], ["slot": (64, 51), "exit": (110, 82), "top": (68, 8)])
+    }
+
+    private static var spikeProtein: InkGlyph {
+        // Three clubs on one stalk, standing in a membrane.
+        let middle: String = "M 36 58 C 26 34 26 6 40 6 C 54 6 54 34 44 58 Z"
+        let leftClub: String = "M 34 60 C 14 52 0 32 9 24 C 19 16 34 36 38 56 Z"
+        let rightClub: String = "M 46 60 C 66 52 80 32 71 24 C 61 16 46 36 42 56 Z"
+        return glyph("spikeProtein", 80, 112, [
+            main("head", middle + " " + leftClub + " " + rightClub),
+            hatch("shade", middle),
+            main("stalk", "M 35 60 L 34 96 M 45 60 L 46 96"),
+            main("foot", "M 4 98 L 76 98 M 4 108 L 76 108"),
+        ], ["head": (40, 28), "foot": (40, 108)])
     }
 
     // MARK: - Building blocks
