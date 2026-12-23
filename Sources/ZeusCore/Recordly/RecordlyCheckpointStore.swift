@@ -465,8 +465,46 @@ public final class RecordlyValidatedMedia: @unchecked Sendable, Equatable {
 
 /// A marker written beside a recording while it is captured. One left behind means Zeus stopped before saving it.
 public enum RecordlyUnfinishedCapture {
-    /// Writes the marker for `videoPath`, holding the audio choices a later start needs to reopen it.
-    public static func mark(videoPath: String, audio: RecordlyAudioOptions) {}
+    static let markerExtension = "unfinished"
+
+    private struct Marker: Codable {
+        var audio: RecordlyAudioOptions
+        var micLead: Double?
+    }
+
+    private static func stem(_ videoPath: String) -> String { (videoPath as NSString).deletingPathExtension }
+
+    /// Writes the marker for `videoPath`, holding what a later start needs to reopen it: the audio choices and,
+    /// once both have started, how long the microphone ran before the first video frame.
+    public static func mark(videoPath: String, audio: RecordlyAudioOptions, micLead: Double? = nil) {
+        let url = URL(fileURLWithPath: stem(videoPath) + "." + markerExtension)
+        try? JSONEncoder().encode(Marker(audio: audio, micLead: micLead)).write(to: url, options: .atomic)
+    }
+
+    static func clear(videoPath: String) {
+        try? FileManager.default.removeItem(atPath: stem(videoPath) + "." + markerExtension)
+    }
+
+    /// The newest marked recording in `root` whose video has data. Reads only; no recording is ever removed here.
+    static func newest(inRoot root: String) -> RecordlyProject? {
+        func hasData(_ path: String) -> Bool {
+            ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int ?? 0) > 0
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        for name in names.filter({ $0.hasSuffix("." + markerExtension) }).sorted(by: >) {
+            let base = stem(root + "/" + name)
+            let video = base + ".mp4"
+            guard hasData(video) else { continue }
+            let marker = (try? Data(contentsOf: URL(fileURLWithPath: root + "/" + name)))
+                .flatMap { try? JSONDecoder().decode(Marker.self, from: $0) }
+            let mic = base + "-mic.aac"
+            var project = RecordlyProject(source: .display(id: 0), audio: marker?.audio ?? RecordlyAudioOptions(),
+                                          rawMediaPath: video, micMediaPath: hasData(mic) ? mic : nil)
+            project.micLeadSeconds = marker?.micLead
+            return project
+        }
+        return nil
+    }
 }
 
 /// Pure decision seam the Controller drives: finalize+commit, retry of the same retained project, and one lazy restore.
@@ -526,6 +564,11 @@ public struct RecordlyCheckpointFlow: Sendable {
         guard !restoreAttempted else { return .skipped }
         restoreAttempted = true
         guard let store = store() else { return .noCheckpoint }
+        // A recording cut off by a crash is newer than the saved one, so it becomes the saved one.
+        if let cutOff = RecordlyUnfinishedCapture.newest(inRoot: store.mediaRoot), (try? store.save(cutOff)) != nil {
+            RecordlyUnfinishedCapture.clear(videoPath: cutOff.rawMediaPath)
+            recoveredUnfinished = true
+        }
         do {
             switch try store.load() {
             case .absent:
@@ -551,6 +594,7 @@ public struct RecordlyCheckpointFlow: Sendable {
         }
         do {
             try store.save(pending.project)
+            RecordlyUnfinishedCapture.clear(videoPath: pending.project.rawMediaPath)
             self.pending = nil
             return .committed
         } catch {

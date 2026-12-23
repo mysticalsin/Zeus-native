@@ -12665,6 +12665,30 @@
         "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
         "function": "theGapAfterAnInputChangeIsFilledWithSilence"
       }
+    },
+    {
+      "id": "REG-2016",
+      "failure": "A crash left the microphone file unreadable, so the recorded voice was lost.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+      }
+    },
+    {
+      "id": "REG-2017",
+      "failure": "A recording cut off by a crash stayed on disk but never appeared in Zeus again.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+      }
     }
   ]
 }

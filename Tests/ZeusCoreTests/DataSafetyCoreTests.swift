@@ -190,7 +190,7 @@ struct DataSafetyCoreTests {
         let mic = root + "/capture-2-fixture-mic.aac"
         try Data("video".utf8).write(to: URL(fileURLWithPath: video))
         try Data("voice".utf8).write(to: URL(fileURLWithPath: mic))
-        RecordlyUnfinishedCapture.mark(videoPath: video, audio: RecordlyAudioOptions(microphone: true))
+        RecordlyUnfinishedCapture.mark(videoPath: video, audio: RecordlyAudioOptions(microphone: true), micLead: 0.25)
 
         var flow = RecordlyCheckpointFlow()
         guard case .restored(let project, _) = flow.restoreIfNeeded(store: store) else {
@@ -199,6 +199,7 @@ struct DataSafetyCoreTests {
         }
         #expect(project.rawMediaPath == video)
         #expect(project.micMediaPath == mic)
+        #expect(project.micLeadSeconds == 0.25, "the voice stays in step with the picture")
         #expect(flow.recoveredUnfinished)
 
         var next = RecordlyCheckpointFlow()

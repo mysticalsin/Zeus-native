@@ -81,6 +81,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         var finishing = false
         var writerFailureReported = false
         var timeline = RecordlyCaptureTimeline()
+        var micLeadMarked = false
     }
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Zeus", category: "recordly")
@@ -361,6 +362,8 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
                 throw RecordlyCaptureError.writer(writer.error?.localizedDescription ?? "Writer failed.")
             }
             try Self.restrictFile(url)
+            RecordlyUnfinishedCapture.mark(videoPath: url.path, audio: RecordlyAudioOptions(
+                microphone: attemptMicRecorder != nil, systemAudio: systemAudio))
             try throwIfCancelled(attempt)
 
             let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
@@ -409,8 +412,10 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         return writer
     }
 
+    /// AAC as a plain stream (ADTS): every packet carries its own header, so a file cut off by a crash still plays.
+    /// An `.m4a` keeps its index to the end and is unreadable without it.
     static func microphoneURL(in directory: URL, baseName: String) -> URL {
-        directory.appendingPathComponent("\(baseName)-mic.m4a")
+        directory.appendingPathComponent("\(baseName)-mic.aac")
     }
 
     static func makeMicFile(url: URL, sampleRate: Double, channels: Int) throws -> AVAudioFile {
@@ -473,11 +478,25 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     // MARK: Cursor
 
+    /// Adds the microphone lead to the marker once both have started, so a cut-off recording reopens in step.
+    @MainActor
+    private func markMicLead() {
+        let known = stateLock.withLockUnchecked { () -> (video: String, audio: RecordlyAudioOptions, lead: Double)? in
+            guard let current = active, !current.micLeadMarked, let origin = current.timeline.origin,
+                  let started = current.micRecorder?.firstSampleHostTime else { return nil }
+            active?.micLeadMarked = true
+            let audio = RecordlyAudioOptions(microphone: true, systemAudio: current.audioInput != nil)
+            return (current.url.path, audio, origin - started)
+        }
+        if let known { RecordlyUnfinishedCapture.mark(videoPath: known.video, audio: known.audio, micLead: known.lead) }
+    }
+
     private func startCursorLogging() {
         cursorTimer?.invalidate()
         cursorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                self.markMicLead()
                 let hostTime = CMClockGetTime(CMClockGetHostTimeClock()).seconds
                 guard let t = self.stateLock.withLockUnchecked({
                     self.active?.timeline.elapsed(at: hostTime)

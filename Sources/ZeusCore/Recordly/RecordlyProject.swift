@@ -17,7 +17,7 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
     public var export: RecordlyExportSettings
     public var frameStyle: RecordlyFrameStyle
     public var loopCursor: Bool
-    /// Optional sibling microphone `.m4a` path recorded separately from system audio.
+    /// Optional sibling microphone audio path (`.aac`; `.m4a` in older projects), recorded separately from system audio.
     public var micMediaPath: String?
     public var audioMix: RecordlyAudioMixSettings
     public var cutRanges: [RecordlyCutRange]

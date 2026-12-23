@@ -1051,6 +1051,9 @@ final class RecordlyController {
                 setMicMediaAuthority(nil)
             }
             checkpointWarning = nil
+            if checkpointFlow.recoveredUnfinished {
+                recoveryNotice = "Zeus closed before this recording finished. The part saved until then is open here."
+            }
             lastMediaURL = FileManager.default.fileExists(atPath: restored.rawMediaPath)
                 ? URL(fileURLWithPath: restored.rawMediaPath)
                 : nil

@@ -3814,6 +3814,25 @@
             {
               "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
               "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+            }
+          ]
+        },
+        {
+          "id": "F08.unfinished-recording",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A recording cut off by a crash opens on the next start, in step; a saved one leaves no marker.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aSavedRecordingLeavesNoUnfinishedMarker"
             }
           ]
         },
