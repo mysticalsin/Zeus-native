@@ -79,6 +79,13 @@ enum DesktopBench {
     /// `meanwhile` runs once the measured turn has begun: whatever else the process does in the middle of it.
     static func run(_ benchCase: DesktopBenchCase,
                     meanwhile: (@MainActor () async -> Void)? = nil) async throws -> DesktopBenchCaseResult {
+        try await VoiceLatency.$isolated.withValue(VoiceLatency()) {
+            try await measure(benchCase, meanwhile: meanwhile)
+        }
+    }
+
+    private static func measure(_ benchCase: DesktopBenchCase,
+                                meanwhile: (@MainActor () async -> Void)?) async throws -> DesktopBenchCaseResult {
         let desk = SyntheticDesktop()
         let executor = DesktopCopilotExecutor.shared
         let agent = DesktopCopilotAgent.shared
