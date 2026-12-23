@@ -1749,6 +1749,14 @@
       "suite": "BrowserAgentV2GuardsTests",
       "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
       "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
+    },
+    {
+      "id": "native-MacToolsFixAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "MacToolsFixAppTests",
+      "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+      "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
     }
   ],
   "features": [
@@ -13509,6 +13517,124 @@
               "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
             }
           ]
+        },
+        {
+          "id": "F13.mac-tools-logic",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Guards against: Key mappings printed by hidutil read back as none, so remapping Caps Lock erased the person's own mappings. Guards against: Unreadable key mappings were treated as no mappings and overwritten. Guards against: An older privileged fan helper with no caller check could still be asked to set fan speeds. Guards against: The privileged fan helper was not tied to the account that installed it. Guards against: Containers of installed apps were offered for removal as orphaned. Guards against: Select All ticked orphaned containers, which can hold documents. Guards against: A folder written every day counted as old because only its top date was read. Guards against: Uninstalling an app also selected the files of a sibling app with a longer ID. Guards against: After Cut, a later Copy from a menu was pasted as a move. Guards against: A Cut that copied nothing still turned the next Paste into a move of older files. Guards against: With two identical monitors, both controls drove the first one. Guards against: A software shade stayed on screen after its display was unplugged. Guards against: The Settings window stood taller than a short screen. Guards against: Settings opened on the primary display instead of the one in use. Guards against: Vault search and Today stopped after 600 notes without saying so. Guards against: A search that read only part of the vault did not say so. Guards against: Research links the model cited were presented as if Zeus had checked them.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "userKeyMappingsPrintedByHidutilAreRead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "mappingsThatCannotBeUnderstoodAreNotTreatedAsNone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "anOlderHelperIsNeverAskedToDriveTheFans"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aCurrentHelperRunsOnlyForTheAccountThatInstalledIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aLiveAppsContainerIsNeverOfferedAsOrphaned"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "selectAllLeavesOrphanedContainersUnticked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aFolderInDailyUseIsNotOld"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "uninstallingAnAppLeavesItsSiblingsFilesAlone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aLaterCopyFromAMenuCancelsThePendingCut"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aCutThatCopiedNothingDoesNotMoveOlderFiles"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "theSecondOfTwoIdenticalMonitorsGetsItsOwnService"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "shadesOfUnpluggedDisplaysAreStale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "settingsNeverStandTallerThanTheScreen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "settingsOpenOnTheScreenUnderThePointer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aVaultOverSixHundredNotesIsReadInFull"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aPartialSearchSaysSo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "citedLinksAreLabelledAsNotChecked"
+            }
+          ]
+        },
+        {
+          "id": "F13.mac-tools-app",
+          "check": "native-MacToolsFixAppTests",
+          "acceptance": "Guards against: Removing or clearing clipboard entries was not saved, so deleted text returned after a relaunch. Guards against: The app launched whatever helper was installed without checking its version. Guards against: The setuid helper served any local caller and fans stayed forced after Zeus crashed. Guards against: Choosing an app in Settings moved it and its files to Trash without showing a list. Guards against: Emptying the Trash reported success when Finder automation was refused. Guards against: A failed restore on lid open was forgotten and never tried again. Guards against: A brightness key Zeus could not apply was swallowed. Guards against: Check now did nothing when automatic update checks were off. Guards against: A setting named Show Zeus next to cursor only moves the dictation recorder.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "everyHistoryChangeIsSaved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "theAppNeverLaunchesAnOlderHelperToDriveFans"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "theHelperRefusesStrangersAndItsWatchdogWaitsForZeus"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "choosingAnAppInSettingsShowsTheListAndMovesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aRefusedEmptyTrashIsNotReportedAsDone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aRestoreThatFailsIsKeptForTheNextTry"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aBrightnessKeyZeusCannotApplyReachesMacOS"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "checkNowAsksTheFeedEvenWithAutomaticChecksOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "thePointerSettingNamesWhatItMoves"
+            }
+          ]
         }
       ]
     },
@@ -14740,6 +14866,17 @@
             {
               "file": "Tests/ZeusAppTests/FlingSettingsTests.swift",
               "function": "theRowsReachTheServiceThatActsOnThem"
+            }
+          ]
+        },
+        {
+          "id": "F15.receive-errors-app",
+          "check": "native-MacToolsFixAppTests",
+          "acceptance": "Guards against: A Fling transfer that failed on the receiving side ended with no message.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aTransferThatDiesOnTheReceivingSideSaysSo"
             }
           ]
         }

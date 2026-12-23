@@ -12472,6 +12472,330 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
+    },
+    {
+      "id": "REG-2090",
+      "failure": "Key mappings printed by hidutil read back as none, so remapping Caps Lock erased the person's own mappings.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "userKeyMappingsPrintedByHidutilAreRead"
+      }
+    },
+    {
+      "id": "REG-2091",
+      "failure": "Unreadable key mappings were treated as no mappings and overwritten.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "mappingsThatCannotBeUnderstoodAreNotTreatedAsNone"
+      }
+    },
+    {
+      "id": "REG-2092",
+      "failure": "Removing or clearing clipboard entries was not saved, so deleted text returned after a relaunch.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "everyHistoryChangeIsSaved"
+      }
+    },
+    {
+      "id": "REG-2093",
+      "failure": "An older privileged fan helper with no caller check could still be asked to set fan speeds.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "anOlderHelperIsNeverAskedToDriveTheFans"
+      }
+    },
+    {
+      "id": "REG-2094",
+      "failure": "The privileged fan helper was not tied to the account that installed it.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aCurrentHelperRunsOnlyForTheAccountThatInstalledIt"
+      }
+    },
+    {
+      "id": "REG-2095",
+      "failure": "The app launched whatever helper was installed without checking its version.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "theAppNeverLaunchesAnOlderHelperToDriveFans"
+      }
+    },
+    {
+      "id": "REG-2096",
+      "failure": "The setuid helper served any local caller and fans stayed forced after Zeus crashed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "theHelperRefusesStrangersAndItsWatchdogWaitsForZeus"
+      }
+    },
+    {
+      "id": "REG-2097",
+      "failure": "Choosing an app in Settings moved it and its files to Trash without showing a list.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "choosingAnAppInSettingsShowsTheListAndMovesNothing"
+      }
+    },
+    {
+      "id": "REG-2098",
+      "failure": "Containers of installed apps were offered for removal as orphaned.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aLiveAppsContainerIsNeverOfferedAsOrphaned"
+      }
+    },
+    {
+      "id": "REG-2099",
+      "failure": "Select All ticked orphaned containers, which can hold documents.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "selectAllLeavesOrphanedContainersUnticked"
+      }
+    },
+    {
+      "id": "REG-2100",
+      "failure": "A folder written every day counted as old because only its top date was read.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aFolderInDailyUseIsNotOld"
+      }
+    },
+    {
+      "id": "REG-2101",
+      "failure": "Uninstalling an app also selected the files of a sibling app with a longer ID.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "uninstallingAnAppLeavesItsSiblingsFilesAlone"
+      }
+    },
+    {
+      "id": "REG-2102",
+      "failure": "After Cut, a later Copy from a menu was pasted as a move.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aLaterCopyFromAMenuCancelsThePendingCut"
+      }
+    },
+    {
+      "id": "REG-2103",
+      "failure": "A Cut that copied nothing still turned the next Paste into a move of older files.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aCutThatCopiedNothingDoesNotMoveOlderFiles"
+      }
+    },
+    {
+      "id": "REG-2104",
+      "failure": "Emptying the Trash reported success when Finder automation was refused.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aRefusedEmptyTrashIsNotReportedAsDone"
+      }
+    },
+    {
+      "id": "REG-2105",
+      "failure": "A failed restore on lid open was forgotten and never tried again.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aRestoreThatFailsIsKeptForTheNextTry"
+      }
+    },
+    {
+      "id": "REG-2106",
+      "failure": "A brightness key Zeus could not apply was swallowed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aBrightnessKeyZeusCannotApplyReachesMacOS"
+      }
+    },
+    {
+      "id": "REG-2107",
+      "failure": "With two identical monitors, both controls drove the first one.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "theSecondOfTwoIdenticalMonitorsGetsItsOwnService"
+      }
+    },
+    {
+      "id": "REG-2108",
+      "failure": "A software shade stayed on screen after its display was unplugged.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "shadesOfUnpluggedDisplaysAreStale"
+      }
+    },
+    {
+      "id": "REG-2109",
+      "failure": "The Settings window stood taller than a short screen.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "settingsNeverStandTallerThanTheScreen"
+      }
+    },
+    {
+      "id": "REG-2110",
+      "failure": "Settings opened on the primary display instead of the one in use.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "settingsOpenOnTheScreenUnderThePointer"
+      }
+    },
+    {
+      "id": "REG-2111",
+      "failure": "Check now did nothing when automatic update checks were off.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "checkNowAsksTheFeedEvenWithAutomaticChecksOff"
+      }
+    },
+    {
+      "id": "REG-2112",
+      "failure": "Vault search and Today stopped after 600 notes without saying so.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aVaultOverSixHundredNotesIsReadInFull"
+      }
+    },
+    {
+      "id": "REG-2113",
+      "failure": "A search that read only part of the vault did not say so.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aPartialSearchSaysSo"
+      }
+    },
+    {
+      "id": "REG-2114",
+      "failure": "Research links the model cited were presented as if Zeus had checked them.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "citedLinksAreLabelledAsNotChecked"
+      }
+    },
+    {
+      "id": "REG-2115",
+      "failure": "A Fling transfer that failed on the receiving side ended with no message.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aTransferThatDiesOnTheReceivingSideSaysSo"
+      }
+    },
+    {
+      "id": "REG-2116",
+      "failure": "A setting named Show Zeus next to cursor only moves the dictation recorder.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "thePointerSettingNamesWhatItMoves"
+      }
     }
   ]
 }
