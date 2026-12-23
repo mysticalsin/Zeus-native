@@ -33,12 +33,10 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
-    # Routine words, split UTF-8, end of an OpenAI-compatible stream, where a dictation fallback may write,
-    # and when the wake word pauses. Foundation only.
+    # Split UTF-8, the end of an OpenAI-compatible stream and where a dictation fallback may write. Foundation only.
     "voice-understanding": (
-        core("RoutineLaunchd.swift", "Routines.swift", "ModelRouter.swift", "UsageLimits.swift",
-             "Intent/Utterance.swift", "Intent/WakePhrase.swift", "Brain/OpenAICompat.swift",
-             "Brain/OpenAICompatLineBox.swift", "Brain/UTF8Chunks.swift", "Dictation/FocusedFieldWrite.swift"),
+        core("Brain/OpenAICompat.swift", "Brain/OpenAICompatLineBox.swift", "Brain/UTF8Chunks.swift",
+             "Dictation/FocusedFieldWrite.swift"),
         tests("VoiceUnderstandingFixTests"),
     ),
     "timed-reminders": (
