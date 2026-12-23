@@ -86,7 +86,7 @@ public struct WakeGate: Equatable, Sendable {
 
     /// True while Zeus itself has the microphone or is writing down what it hears.
     public static func capturing(dictation: Bool, todo: Bool, prompter: Bool, scribe: Bool, polyglot: Bool) -> Bool {
-        dictation || todo || prompter
+        dictation || todo || prompter || scribe || polyglot
     }
 
     /// nil when listening is allowed, else why not (logged and shown in Settings).

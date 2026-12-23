@@ -3,6 +3,7 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 import ScreenCaptureKit
+import ZeusObjCGuard
 
 /// 16 kHz mono samples from one input, plus a 0...1 level for the waveform.
 struct PolyglotChunk: Sendable {
@@ -44,20 +45,33 @@ final class PolyglotMicCapture: @unchecked Sendable {
         }
         // Stop was pressed while the permission sheet was up: the microphone never turns on.
         try Task.checkCancellation()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { throw PolyglotAudioError.engine("The microphone has no input.") }
-        let resampler = AudioSamples.Resampler(from: format)
-        self.resampler = resampler
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
-            let samples = resampler.convert(buffer)
-            guard !samples.isEmpty else { return }
-            onChunk(PolyglotChunk(samples: samples, level: Self.level(samples)))
+        var hasInput = false
+        try Self.guarded {
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { return }
+            hasInput = true
+            let resampler = AudioSamples.Resampler(from: format)
+            self.resampler = resampler
+            input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+                let samples = resampler.convert(buffer)
+                guard !samples.isEmpty else { return }
+                onChunk(PolyglotChunk(samples: samples, level: Self.level(samples)))
+            }
         }
-        engine.prepare()
-        do { try engine.start() } catch {
-            input.removeTap(onBus: 0)
-            throw PolyglotAudioError.engine("The microphone didn't start: \(error.localizedDescription)")
+        guard hasInput else { throw PolyglotAudioError.engine("The microphone has no input.") }
+        var startError: (any Error)?
+        do {
+            try Self.guarded {
+                engine.prepare()
+                do { try engine.start() } catch { startError = error }
+            }
+            if let startError {
+                throw PolyglotAudioError.engine("The microphone didn't start: \(startError.localizedDescription)")
+            }
+        } catch {
+            _ = ZeusCatchObjCException { engine.inputNode.removeTap(onBus: 0) }
+            throw error
         }
         running = true
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
@@ -66,7 +80,11 @@ final class PolyglotMicCapture: @unchecked Sendable {
     }
 
     /// Runs audio-engine calls that can raise an Objective-C exception when the input device changes under them.
-    static func guarded(_ body: () -> Void) throws {}
+    static func guarded(_ body: () -> Void) throws {
+        if let raised = ZeusCatchObjCException(body) {
+            throw PolyglotAudioError.engine("The microphone didn't start: \(raised)")
+        }
+    }
 
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
