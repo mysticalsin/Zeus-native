@@ -12556,6 +12556,18 @@
         "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
         "function": "theSharedStopControllerHearsTheReviewCardOpen"
       }
+    },
+    {
+      "id": "REG-1656",
+      "failure": "A drag released without Escape (Zeus active or another app in front) let go at the current point and could drop the item there.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt"
+      }
     }
   ]
 }

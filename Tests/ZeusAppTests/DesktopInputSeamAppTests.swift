@@ -453,7 +453,8 @@ struct DesktopInputSeamAppTests {
             armed.append(harness.desk.observer.isRunning)
             polled.append(harness.executor.takeoverPollTask != nil)
         }
-        #expect(await execute([DesktopActionStep(action: .scroll, dy: 300)], on: harness, afterFirstPost: look) == nil)
+        let finished = await execute([DesktopActionStep(action: .scroll, dy: 300)], on: harness, afterFirstPost: look)
+        #expect(finished == nil)
         #expect(!harness.desk.observer.isRunning, "disarmed after a run that finished")
         let failed = await execute([InputSeamHarness.dragStep], on: harness) { harness.desk.driveRunning = true }
         #expect(failed != nil)
@@ -1085,6 +1086,29 @@ struct DesktopInputSeamAppTests {
             #expect(events.contains(.chord("escape")) == c.escape, "\(c.name)")
             guard case .mouseUp = events.last else { Issue.record("\(c.name): the button must always be released"); continue }
             #expect(poster.gate.heldButton == nil && poster.gate.heldButtonFrontmostPID == nil, "\(c.name)")
+        }
+    }
+
+    @Test func aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt() throws {
+        let start = DesktopPoint(x: 1, y: 1)
+        let carried = DesktopPoint(x: 50, y: 60)
+        // Who owns the window at the start point now, and where the button must come up.
+        let cases: [(owner: pid_t?, release: DesktopPoint)] = [(nil, start), (7, start), (9, carried)]
+        for c in cases {
+            let poster = RecordingInputPoster()
+            var counters = DesktopRunCounters()
+            poster.frontmostPID = 7
+            try poster.post(.mouseDown(at: start), counters: &counters)
+            try poster.post(.mouseDragged(to: carried), counters: &counters)
+            poster.frontmostPID = 9
+            poster.windowOwnerAtPoint = c.owner
+            poster.gate.killFlag.trip()
+            let sentAbort = poster.releaseHeldButton(counters: &counters)
+            #expect(!sentAbort)
+            let events = poster.recorded.map(\.event)
+            #expect(events.last == .mouseUp(at: c.release), "owner \(String(describing: c.owner))")
+            #expect(!events.contains(.chord("escape")))
+            #expect(poster.gate.heldButton == nil && poster.gate.heldButtonOrigin == nil)
         }
     }
 

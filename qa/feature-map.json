@@ -7347,7 +7347,8 @@
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeTapStaysUntilTheStopHasSettled"},
             {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theSharedStopControllerHearsTheReviewCardOpen"},
-            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventArrivalToStopMeetsTheAckBudgetOnTheWallClock"}
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventArrivalToStopMeetsTheAckBudgetOnTheWallClock"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt"}
           ]
         },
         {

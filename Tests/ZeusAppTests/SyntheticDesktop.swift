@@ -730,11 +730,14 @@ final class RecordingInputPoster: DesktopInputPoster {
         gate.isDriveRunning = { [unowned self] in driveRunning }
         gate.frontmostPID = { [unowned self] in frontmostPID }
         gate.isZeusActive = { [unowned self] in zeusActive }
+        gate.windowOwnerPID = { [unowned self] _ in windowOwnerAtPoint }
     }
 
     /// The scripted frontmost app (a person's app, not Zeus) and whether Zeus is the active app.
     var frontmostPID: pid_t? = 4242
     var zeusActive = false
+    /// The scripted owner of the window under any point; `nil` is bare desktop.
+    var windowOwnerAtPoint: pid_t?
 
     func deliver(_ event: DesktopInputEvent, tag: Int64) throws {
         recorded.append(Recorded(event: event, tag: tag))
@@ -745,6 +748,7 @@ final class RecordingInputPoster: DesktopInputPoster {
         recorded = []
         gate.killFlag.reset()
         gate.heldButton = nil
+        windowOwnerAtPoint = nil
         secureInput = false
         driveRunning = false
         frontmostPID = 4242

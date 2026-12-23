@@ -47,6 +47,10 @@ final class DesktopInputGate {
     /// The app that was frontmost when the held button went down. The abort Escape of a drag goes only to that
     /// app: after a takeover the key window is usually the person's own app, and it must not get Zeus's key.
     var heldButtonFrontmostPID: pid_t?
+    /// Where the held button went down: what a drag carries came from here.
+    var heldButtonOrigin: DesktopPoint?
+    /// The process owning the topmost ordinary window at a point, `nil` when there is none.
+    var windowOwnerPID: (DesktopPoint) -> pid_t? = { DesktopInputGate.systemWindowOwnerPID(at: $0) }
     /// The frontmost app's process id, `nil` when the system names none.
     var frontmostPID: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     /// Whether Zeus itself is the active app.
@@ -56,6 +60,19 @@ final class DesktopInputGate {
     var isSecureInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
     /// Whether Drive (the other Zeus input driver) is running. Two drivers must never interleave events.
     var isDriveRunning: () -> Bool = { DriveController.shared.isDriving }
+
+    /// Layer 0 only, so menus, overlays and the desktop are not counted. The list is front to back.
+    nonisolated static func systemWindowOwnerPID(at point: DesktopPoint) -> pid_t? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        for window in windows where (window[kCGWindowLayer as String] as? Int) == 0 {
+            guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.contains(CGPoint(x: point.x, y: point.y)) else { continue }
+            return window[kCGWindowOwnerPID as String] as? pid_t
+        }
+        return nil
+    }
 }
 
 /// The one door every synthetic input goes through. A conformer supplies `deliver`; the policy, the tag, the
@@ -89,10 +106,12 @@ extension DesktopInputPoster {
         case .mouseDown(let point):
             gate.heldButton = point
             gate.heldButtonFrontmostPID = frontmostAtPress
+            gate.heldButtonOrigin = point
         case .mouseDragged(let point): if gate.heldButton != nil { gate.heldButton = point }
         case .mouseUp:
             gate.heldButton = nil
             gate.heldButtonFrontmostPID = nil
+            gate.heldButtonOrigin = nil
         default: break
         }
         counters.hidPosts += 1
@@ -103,15 +122,24 @@ extension DesktopInputPoster {
     /// leave a button down. A button still held here means the drag did not finish, and letting go at the last
     /// point would drop what it carries, so a tagged Escape goes first: the app cancels the drag, then the
     /// release lands on nothing. The Escape goes only while the app the drag started in is still frontmost and
-    /// Zeus is not active; otherwise the key would reach whatever the person is using now, and the button is
-    /// just released. Returns whether an Escape was sent, so the caller can count it as Zeus's own key.
+    /// Zeus is not active; otherwise the key would reach whatever the person is using now. Then the drag goes
+    /// back to where it started before the release, so what it carries lands where it came from, unless another
+    /// app's window now covers that point: a release there would drop it into that app. Returns whether an Escape was sent, so the caller can count it as Zeus's own key.
     @discardableResult
     func releaseHeldButton(counters: inout DesktopRunCounters) -> Bool {
-        guard let point = gate.heldButton else { return false }
+        guard var point = gate.heldButton else { return false }
         var sentAbortKey = false
         if let dragPID = gate.heldButtonFrontmostPID, gate.frontmostPID() == dragPID, !gate.isZeusActive() {
             // Best effort: an Escape that cannot be built or sent must not keep the button down.
             sentAbortKey = (try? post(.chord("escape"), counters: &counters, abortingDrag: true)) != nil
+        }
+        if !sentAbortKey, let origin = gate.heldButtonOrigin {
+            let owner = gate.windowOwnerPID(origin)
+            // `abortingDrag` lets this one drag event past the kill flag, as it does the Escape.
+            if owner == nil || owner == gate.heldButtonFrontmostPID,
+               (try? post(.mouseDragged(to: origin), counters: &counters, abortingDrag: true)) != nil {
+                point = origin
+            }
         }
         do {
             try post(.mouseUp(at: point), counters: &counters)
@@ -119,6 +147,7 @@ extension DesktopInputPoster {
             // The only refusal a release can get is "nothing held", and that was checked above.
             gate.heldButton = nil
             gate.heldButtonFrontmostPID = nil
+            gate.heldButtonOrigin = nil
         }
         return sentAbortKey
     }
