@@ -52,6 +52,8 @@ enum ClaudeRewriter {
     }
 
     /// Lean CLI flags: avoids hooks, plugins, MCP connectors, and session writes that stall `claude -p` for 15-45 s.
+    static func cliArguments(advertised: Set<String>?) -> [String] { cliArguments(supportsSafeMode: false, strictMCP: true) }
+
     static func cliArguments(supportsSafeMode: Bool, strictMCP: Bool) -> [String] {
         let isolation: [String]
         if supportsSafeMode {

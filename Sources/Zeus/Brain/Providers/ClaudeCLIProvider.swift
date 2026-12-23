@@ -328,6 +328,8 @@ enum ClaudeFlags {
     nonisolated(unsafe) private static var lastFailedProbe: Date?
     private static let retryCooldown: TimeInterval = 45
 
+    static var advertised: Set<String>? { nil }
+
     static func warm() {
         Task.detached { _ = enabled }
     }

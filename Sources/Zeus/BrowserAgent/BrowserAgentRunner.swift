@@ -472,7 +472,7 @@ final class BrowserAgentRunner {
     }
 
     /// One headless CLI answer, killed after `timeout` or when the run stops.
-    nonisolated static func oneShot(path: String, arguments: [String], timeout: TimeInterval = 60) async throws -> String {
+    nonisolated static func oneShot(path: String, arguments: [String], engine: RouterEngine = .claude, timeout: TimeInterval = 60) async throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments

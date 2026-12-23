@@ -120,6 +120,7 @@ public struct BrainRequest: Sendable {
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
     public let maxTokens: Int?
+    public let carriesScreenContent: Bool
 
     public init(
         turn: UUID = UUID(),
@@ -133,8 +134,10 @@ public struct BrainRequest: Sendable {
         firstTextBudget: TimeInterval? = nil,
         carriesDrawImage: Bool = false,
         screenReason: ScreenSightReason? = nil,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        carriesScreenContent: Bool = false
     ) {
+        self.carriesScreenContent = false
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
