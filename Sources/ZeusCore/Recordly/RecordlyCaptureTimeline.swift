@@ -115,6 +115,10 @@ public enum RecordlyMicSync {
         public var duration: Double
     }
 
+    public static func silentFrames(firstSample: Double, bufferStart: Double, framesWritten: Int64, sampleRate: Double) -> Int64 {
+        0
+    }
+
     public static func clip(videoStart: Double, duration: Double, lead: Double) -> Clip? {
         let offset = lead.isFinite && abs(lead) <= 60 ? lead : 0
         let start = videoStart + offset

@@ -152,4 +152,91 @@ struct TodoSyncMergeTests {
         #expect(TodoQuickAdd.parse("call Anna on sun", now: now).due != nil)
         #expect(TodoQuickAdd.parse("ship it friday", now: now).due != nil)
     }
+
+    // MARK: Daily notes: a new day is not a first connection.
+
+    private struct Days {
+        let vault: Vault
+        let connection: BrainConnection
+        let first = Date(timeIntervalSince1970: 1_800_014_400)
+        var second: Date { first.addingTimeInterval(86_400) }
+        func url(_ date: Date) throws -> URL { try #require(connection.todoURL(on: date)) }
+        func write(_ text: String, _ date: Date) throws {
+            let url = try url(date)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double.random(in: 1...1_000_000))], ofItemAtPath: url.path)
+        }
+        func read(_ date: Date) throws -> String { try String(contentsOf: url(date), encoding: .utf8) }
+    }
+
+    /// A connected daily note whose first day has been synced.
+    private func dailyVault(_ firstDay: String) throws -> (days: Days, sync: TodoSync) {
+        let vault = try makeVault()
+        let source = BrainSource(kind: .markdown, name: "Vault", path: vault.root.appendingPathComponent("vault").path)
+        let days = Days(vault: vault, connection: BrainConnection(source: source, access: .readWrite, todo: .dailyNote))
+        try days.write(firstDay, days.first)
+        var sync = TodoSync(storeFile: vault.store)
+        sync.connect(days.connection)
+        sync.pull(now: days.first)
+        return (days, sync)
+    }
+
+    @Test func aRecurringTaskFromTheTemplateStaysOpenTheNextDay() throws {
+        var (days, sync) = try dailyVault("- [ ] Water plants\n")
+        defer { try? FileManager.default.removeItem(at: days.vault.root) }
+        sync.list.toggle(sync.list.items[0].id)
+        try sync.commit(now: days.first)
+        let template = "# Today\n- [ ] Water plants\n"
+        try days.write(template, days.second)
+        sync.pull(now: days.second)
+        try sync.commit(now: days.second)
+        #expect(sync.list.items.map(\.title) == ["Water plants"])
+        #expect(sync.list.items.first?.done == false)
+        #expect(try days.read(days.second) == template)
+        #expect(try days.read(days.first) == "- [x] Water plants\n")
+    }
+
+    @Test func aNewDayCarriesUnfinishedTasksAndNotFinishedOnes() throws {
+        var (days, sync) = try dailyVault("- [x] Done thing\n- [ ] Open thing\n")
+        defer { try? FileManager.default.removeItem(at: days.vault.root) }
+        try days.write("# Today\n- [ ] Stretch\n", days.second)
+        sync.pull(now: days.second)
+        #expect(sync.list.items.map(\.title) == ["Open thing", "Stretch"])
+        #expect(try days.read(days.second) == "# Today\n- [ ] Stretch\n- [ ] Open thing\n")
+        #expect(try days.read(days.first) == "- [x] Done thing\n- [ ] Open thing\n")
+    }
+
+    @Test func aNewDayBeforeItsNoteExistsKeepsEverythingOpen() throws {
+        var (days, sync) = try dailyVault("- [x] Done thing\n- [ ] Open thing\n- [ ] Other\n")
+        defer { try? FileManager.default.removeItem(at: days.vault.root) }
+        sync.pull(now: days.second)
+        #expect(sync.list.items.count == 3)
+        #expect(!FileManager.default.fileExists(atPath: try days.url(days.second).path))
+        // Ticked in ZEUS today: it is recorded in today's note. Yesterday's finished task is not.
+        sync.list.toggle(sync.list.items[1].id)
+        try sync.commit(now: days.second)
+        #expect(sync.list.items.map(\.title) == ["Open thing", "Other"])
+        let written = try days.read(days.second)
+        #expect(written.contains("- [x] Open thing\n- [ ] Other\n"))
+        #expect(!written.contains("Done thing"))
+    }
+
+    @Test func aTickMadeInZeusBeforeTodaysNoteWasReadIsKept() throws {
+        var (days, sync) = try dailyVault("- [ ] Water plants\n")
+        defer { try? FileManager.default.removeItem(at: days.vault.root) }
+        try days.write("- [ ] Water plants\n", days.second)
+        sync.list.toggle(sync.list.items[0].id)
+        try sync.commit(now: days.second)
+        #expect(sync.list.items.map(\.done) == [true])
+        #expect(try days.read(days.second) == "- [x] Water plants\n")
+    }
+
+    @Test func theSameDayStillHonoursTicksAndDeletesFromTheDailyNote() throws {
+        var (days, sync) = try dailyVault("- [ ] A\n- [ ] B\n")
+        defer { try? FileManager.default.removeItem(at: days.vault.root) }
+        try days.write("- [x] A\n", days.first)
+        sync.pull(now: days.first)
+        #expect(sync.list.items.map(\.title) == ["A"])
+        #expect(sync.list.items.first?.done == true)
+    }
 }

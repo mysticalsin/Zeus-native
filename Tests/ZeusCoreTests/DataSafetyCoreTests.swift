@@ -73,6 +73,16 @@ struct DataSafetyCoreTests {
         #expect(!done.pages.isEmpty)
     }
 
+    // MARK: CAP-7
+
+    @Test func theGapAfterAnInputChangeIsFilledWithSilence() {
+        // 10 s of file, the next buffer captured 12.5 s after the first sample: 2.5 s are missing.
+        #expect(RecordlyMicSync.silentFrames(firstSample: 100, bufferStart: 112.5, framesWritten: 480_000, sampleRate: 48_000) == 120_000)
+        #expect(RecordlyMicSync.silentFrames(firstSample: 100, bufferStart: 109, framesWritten: 480_000, sampleRate: 48_000) == 0)
+        #expect(RecordlyMicSync.silentFrames(firstSample: 100, bufferStart: .nan, framesWritten: 0, sampleRate: 48_000) == 0)
+        #expect(RecordlyMicSync.silentFrames(firstSample: 0, bufferStart: 90_000, framesWritten: 0, sampleRate: 48_000) == 172_800_000)
+    }
+
     // MARK: CAP-4
 
     @Test func aStillCursorIsStoredAsTheStartAndEndOfTheRun() {
