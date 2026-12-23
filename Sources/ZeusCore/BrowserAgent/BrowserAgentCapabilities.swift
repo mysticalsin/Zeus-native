@@ -904,7 +904,10 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
         return now.timeIntervalSince(lastCheckedAt) >= TimeInterval(intervalMinutes * 60)
     }
 
-    public func shouldAlert(_ evaluation: Evaluation) -> Bool { evaluation.matched }
+    public func shouldAlert(_ evaluation: Evaluation) -> Bool {
+        // "contains" and "missing" describe a state: say so when it starts, not at every check.
+        evaluation.matched && (matchMode == .changed || lastMatched != true)
+    }
 
     /// Pure deterministic evaluation of fetched page plain text against this watch's match rule.
     public func evaluate(pageText: String, previousDigest: String? = nil) -> Evaluation {
