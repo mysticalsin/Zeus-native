@@ -11884,6 +11884,199 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
+    },
+    {
+      "id": "REG-2000",
+      "failure": "Quit, logout or restart ignored a live meeting or screen recording.",
+      "features": [
+        "F02",
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "quitWaitsForWhatIsStillBeingRecorded"
+      }
+    },
+    {
+      "id": "REG-2001",
+      "failure": "Connecting an empty note replaced the to-do list with nothing.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "firstSyncNeverAdoptsAnEmptyNote"
+      }
+    },
+    {
+      "id": "REG-2002",
+      "failure": "A meeting being recorded was not on disk until recording ended.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+      }
+    },
+    {
+      "id": "REG-2003",
+      "failure": "A writer failure deleted a recording that already had frames.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aFailedRecordingKeepsItsFilesOnceAFrameWasWritten"
+      }
+    },
+    {
+      "id": "REG-2004",
+      "failure": "To-do sync matched by position and overwrote edits made in the note.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRenameIsNotADeletePlusAnAdd"
+      }
+    },
+    {
+      "id": "REG-2005",
+      "failure": "A long recording's cursor log exceeded the record limit and could not be saved.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "threeHoursOfMovingCursorStillSaves"
+      }
+    },
+    {
+      "id": "REG-2006",
+      "failure": "A damaged sticky file read as empty and was overwritten.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aDamagedStickyFileIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2007",
+      "failure": "An unreadable memory page was overwritten by the compiler.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anUnreadableMemoryPageIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2008",
+      "failure": "A removed meeting could not be listed, restored or deleted.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
+      }
+    },
+    {
+      "id": "REG-2009",
+      "failure": "Exported microphone audio ignored how long it started before the video.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theMicrophoneLeadIsTakenOffTheStart"
+      }
+    },
+    {
+      "id": "REG-2010",
+      "failure": "Microphone write failures were swallowed.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+      }
+    },
+    {
+      "id": "REG-2011",
+      "failure": "The words sun and sat were read as due days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "shortDayNamesNeedByOrOn"
+      }
+    },
+    {
+      "id": "REG-2012",
+      "failure": "The Fn+Control preset overwrote a talk key the person had just recorded.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anotherKeyTurnsTheFnControlSwitchOff"
+      }
+    },
+    {
+      "id": "REG-2013",
+      "failure": "A new daily note was treated as a first connection, so a finished recurring task ticked the new day's template line.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+      }
+    },
+    {
+      "id": "REG-2014",
+      "failure": "A new daily note received every finished task from earlier days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aNewDayCarriesUnfinishedTasksAndNotFinishedOnes"
+      }
+    },
+    {
+      "id": "REG-2015",
+      "failure": "An input change mid-recording left a hole in the microphone file, so later audio played early.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theGapAfterAnInputChangeIsFilledWithSilence"
+      }
     }
   ]
 }
