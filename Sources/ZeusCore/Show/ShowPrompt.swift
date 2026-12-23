@@ -100,7 +100,7 @@ public enum ShowPrompt {
         title: a claim with a verb, not the question. subtitle: the question.
         beat: {"id","say","layout","items","relations","labels","facts","moves"}
         say: 8 to 40 words. layout: \(layouts).
-        item: {"id","ink","name","role","status","anchorWord","at"}. role: neutral force flow energy. status: real prototype claimed estimate hypothetical. anchorWord: a word from say. tokenBlock takes "words":[..]; a hypothetical item "premise":"5%"; a bar plot "categories":[..].
+        item: {"id","ink","name","role","status","anchorWord","at"}. role: neutral force flow energy. status: real prototype claimed estimate hypothetical. anchorWord: a word from say. tokenBlock takes "words":[..]; a hypothetical item "premise":"5%"; a bar plot "categories":[..]; "above":PART waits over a part.
         \(ink)
         Glyph names: \(glyphs)
         Show the mechanism ON the thing: the first item of the first beat is the subject, large in the middle for the whole show. Attach pieces with at: {"item","part","place":"in"|"on"|"under"|"over"}.
@@ -140,7 +140,7 @@ public enum ShowPrompt {
         title : une affirmation avec un verbe, pas la question. subtitle : la question.
         étape : {"id","say","layout","items","relations","labels","facts","moves"}
         say : 8 à 40 mots. layout : \(layouts).
-        item : {"id","ink","name","role","status","anchorWord","at"}. role : neutral force flow energy. status : real prototype claimed estimate hypothetical. anchorWord : un mot de say. tokenBlock prend "words":[..] ; un item hypothetical "premise":"5 %" ; un plot en barres "categories":[..].
+        item : {"id","ink","name","role","status","anchorWord","at"}. role : neutral force flow energy. status : real prototype claimed estimate hypothetical. anchorWord : un mot de say. tokenBlock prend "words":[..] ; un item hypothetical "premise":"5 %" ; un plot en barres "categories":[..] ; "above":PARTIE le place au-dessus.
         \(ink)
         Noms de glyph : \(glyphs)
         Montre le mécanisme SUR la chose : le premier dessin de la première étape est le sujet, grand au centre tout du long. Accroche les pièces avec at : {"item","part","place":"in"|"on"|"under"|"over"}.

@@ -245,10 +245,17 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
     public var words: [String]
     /// What a "What if" item supposes, such as "7%".
     public var premise: String?
+    /// How high the item stands beside the subject, from 0 (its top) to 1 (its foot): two items at
+    /// one level are joined by a level line, which may pass through the subject.
+    public var level: Double?
+    /// A part of the subject this item waits above.
+    public var above: String?
 
     public init(id: String, ink: InkSource, name: String = "", role: BoardRole = .neutral,
                 status: FactStatus = .real, anchorWord: String? = nil, at: BoardAttachment? = nil,
-                words: [String] = [], premise: String? = nil) {
+                words: [String] = [], premise: String? = nil, level: Double? = nil, above: String? = nil) {
+        self.level = level
+        self.above = above
         self.words = words
         self.premise = premise
         self.id = id
@@ -260,7 +267,7 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
         self.at = at
     }
 
-    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord, at, words, premise }
+    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord, at, words, premise, level, above }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -273,6 +280,8 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
         at = try c.decodeIfPresent(BoardAttachment.self, forKey: .at)
         words = try c.showArray(String.self, .words, max: 6).map { String($0.prefix(10)) }
         premise = try c.showOptionalString(.premise, max: 12)
+        level = try c.decodeIfPresent(Double.self, forKey: .level).flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+        above = try c.showOptionalString(.above, max: ShowLimits.glyphName)
     }
 }
 
@@ -309,12 +318,15 @@ public struct BoardRelation: Codable, Equatable, Sendable {
     public var toPart: String?
     /// The colour of a flow, when it is not the usual blue.
     public var role: BoardRole?
+    /// The word a flow back into a row of word tiles adds to it.
+    public var word: String?
 
     /// Actors a force may name that are not drawn: weight needs no drawing of the planet.
     public static let unseenActors: Set<String> = ["gravity", "thrust"]
 
     public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil, toPart: String? = nil,
-                role: BoardRole? = nil) {
+                role: BoardRole? = nil, word: String? = nil) {
+        self.word = word
         self.role = role
         self.kind = kind
         self.from = from
@@ -323,7 +335,7 @@ public struct BoardRelation: Codable, Equatable, Sendable {
         self.toPart = toPart
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord, toPart, role }
+    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord, toPart, role, word }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -333,6 +345,7 @@ public struct BoardRelation: Codable, Equatable, Sendable {
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
         toPart = try c.showOptionalString(.toPart, max: ShowLimits.glyphName)
         role = try c.decodeIfPresent(BoardRole.self, forKey: .role)
+        word = try c.showOptionalString(.word, max: 10)
     }
 }
 
@@ -674,6 +687,28 @@ public struct BoardPlacedInk: Equatable, Sendable, Identifiable {
     public var attachedTo: String?
     public var place: BoardPlace?
     public var words: [String] = []
+    /// Tiles that join the row from `moreBeat` on.
+    public var moreWords: [String] = []
+    public var moreBeat = 0
+
+    /// The word tiles in `frame`: at most three to a row, with room between the rows for links.
+    public static func tiles(_ count: Int, in frame: BoardRect) -> [BoardRect] {
+        let count = min(6, max(0, count))
+        guard count > 0 else { return [] }
+        let columns = min(3, count)
+        let rows = (count + columns - 1) / columns
+        let gap = 24.0
+        let width = min(96, (frame.width - Double(columns - 1) * 6) / Double(columns))
+        let height = min(48, (frame.height - Double(rows - 1) * gap) / Double(rows))
+        return (0..<count).map { index in
+            let row = index / columns
+            let inRow = min(columns, count - row * columns)
+            let left = frame.midX - (Double(inRow) * width + Double(inRow - 1) * 6) / 2
+            let top = frame.midY - (Double(rows) * height + Double(rows - 1) * gap) / 2
+            return BoardRect(x: left + Double(index % columns) * (width + 6), y: top + Double(row) * (height + gap),
+                             width: width, height: height)
+        }
+    }
 
     public init(id: String, source: InkSource, frame: BoardRect, role: BoardRole = .neutral,
                 status: FactStatus = .real, cue: BoardCue, attachedTo: String? = nil, place: BoardPlace? = nil) {

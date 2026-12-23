@@ -16,7 +16,7 @@ enum ShowDesignFixtures {
     {"id":"b2","say":"First a big fan and a row of spinning blades squeeze the air into a tiny space, so it becomes hot and dense.","layout":"hero",
      "labels":[{"target":"engine","part":"fan","text":"1. fan sucks air in","anchorWord":"fan"},{"target":"engine","part":"compressor","text":"2. blades squeeze it","anchorWord":"squeeze"}]},
     {"id":"b3","say":"Then fuel is sprayed into that squeezed air and burns. The gas swells violently and rushes toward the back.","layout":"hero",
-     "items":[{"id":"fuel","ink":{"glyph":"waterDrop"},"name":"Fuel","role":"energy","anchorWord":"fuel"}],
+     "items":[{"id":"fuel","ink":{"glyph":"waterDrop"},"name":"Fuel","role":"energy","anchorWord":"fuel","above":"combustor"}],
      "relations":[{"kind":"flowsTo","from":"fuel","to":"engine","toPart":"combustor","anchorWord":"sprayed"}],
      "labels":[{"target":"engine","part":"combustor","text":"3. fuel burns here","anchorWord":"burns"}]},
     {"id":"b4","say":"On the way out, the hot gas spins a turbine, and the turbine turns the fan and blades at the front.","layout":"hero",
@@ -66,12 +66,11 @@ enum ShowDesignFixtures {
      "labels":[{"target":"model","text":"each word checks the others","anchorWord":"looks"}],
      "moves":[{"target":"model","kind":"pulse","anchorWord":"layers"},{"target":"words","kind":"link","anchorWord":"looks"}]},
     {"id":"b4","say":"Out comes a score for every possible word. After the cat sat on the, the word mat scores far above banana.","layout":"hero",
-     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"next word","yLabel":"chance","categories":["mat","sofa","roof"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores for the next word","role":"energy","status":"hypothetical","premise":"62%","anchorWord":"score"}],
+     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"next word","yLabel":"example","categories":["mat","sofa","roof"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores for the next word","role":"energy","anchorWord":"score"}],
      "relations":[{"kind":"flowsTo","from":"model","to":"scores","anchorWord":"comes"}],
      "labels":[{"target":"model","text":"mat scores highest","anchorWord":"mat"}]},
     {"id":"b5","say":"It picks a word, adds it to your text, and starts over. That simple loop writes whole answers.","layout":"hero",
-     "items":[{"id":"picked","ink":{"glyph":"tokenBlock"},"name":"The chosen word","role":"energy","anchorWord":"picks","words":["MAT"]}],
-     "relations":[{"kind":"flowsTo","from":"scores","to":"picked","anchorWord":"picks"},{"kind":"flowsTo","from":"picked","to":"words","anchorWord":"adds"}],
+     "relations":[{"kind":"flowsTo","from":"scores","to":"words","word":"MAT","anchorWord":"adds"}],
      "labels":[{"target":"model","text":"guess, add, repeat","anchorWord":"loop"}],
      "moves":[{"target":"model","kind":"pulse"}]}
     ]}

@@ -49,6 +49,7 @@ private struct BoardRun {
     let french: Bool
     var inks: [BoardPlacedInk] = []
     var recapAt: Int?
+    var levelled: Set<String> = []
     /// The words being placed belong to one point of a chart.
     var onChartPoint = false
     var premises: [String: String] = [:]
@@ -245,6 +246,7 @@ private struct BoardRun {
         rises(moves)
         if beat == recapAt, stage != nil { clearForRecap(source) }
         streaming.formUnion(moves.filter { $0.kind == .stream }.map(\.target))
+        clearForForces(relations.filter { $0.kind.isForce && $0.to == subjectID })
         forceArrows(relations.filter { $0.kind.isForce })
         for (number, relation) in relations.enumerated() where !relation.kind.isForce {
             flowArrow(relation, number: number)
@@ -254,6 +256,25 @@ private struct BoardRun {
         tags(for: items)
         placeLabels(labels, needed: needed, relations: relations)
         names(for: items)
+    }
+
+    private mutating func clearForForces(_ forces: [BoardRelation]) {
+        guard stage != nil, !forces.isEmpty else { return }
+        // The closing beat shows only the forces it states.
+        if beat == recapAt {
+            for i in arrows.indices where arrows[i].cue.lastBeat == nil && arrows[i].relation?.isForce == true {
+                arrows[i].cue.lastBeat = beat - 1
+            }
+        }
+        let new = forces.contains { force in
+            !arrows.contains { $0.cue.lastBeat == nil && $0.relation == force.kind
+                && $0.fromItemID == force.from && $0.toItemID == force.to }
+        }
+        guard new else { return }
+        for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+            && !texts[i].id.hasSuffix(".value") && texts[i].cue.beat < beat {
+            retireLabel(i)
+        }
     }
 
     /// An arrow drawn over an older leader sends those words away.
@@ -393,6 +414,32 @@ private struct BoardRun {
             cell = BoardRect(x: cell.minX, y: frame.minY - headroom, width: cell.width,
                              height: frame.height + headroom + slot.below)
         }
+        if stage != nil, let subject = subjectID.flatMap(visibleInk), item.id != subject.id {
+            let host = current(subject)
+            let area = BoardLayouts.content
+            var moved: BoardRect?
+            if let part = item.above, let spot = point(part, of: subject) {
+                // Just over the subject, straight above the part it feeds.
+                let room = max(40, host.minY - (area.minY - 16) - 6)
+                let scale = min(1, room / max(1, frame.height), 90 / max(1, frame.height))
+                let size = BoardSize(width: frame.width * scale, height: frame.height * scale)
+                moved = BoardRect(x: spot.x - size.width / 2, y: max(area.minY - 16, host.minY - 6 - size.height),
+                                  width: size.width, height: size.height)
+            } else if let level = item.level {
+                var box = frame
+                box.origin.y = min(area.maxY - box.height, max(area.minY, host.minY + host.height * level - box.height / 2))
+                moved = box
+                levelled.insert(item.id)
+            }
+            if let box = moved {
+                for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+                    && texts[i].cue.beat < beat && texts[i].frame.intersects(BoardGeometry.inflate(box, 8)) {
+                    retireLabel(i)
+                }
+                frame = box
+                cell = BoardRect(x: box.minX, y: box.minY, width: box.width, height: box.height + 40)
+            }
+        }
         add(item, frame: frame, cell: cell, start: start)
     }
 
@@ -464,8 +511,10 @@ private struct BoardRun {
             let others: [BoardPoint] = glyph(of: host).map { art in
                 art.anchors.filter { $0.key != at.part }.values.map { art.point($0, in: h) }
             } ?? []
-            for _ in 0..<16 {
-                let outside = !BoardGeometry.isWithinOutline(box, of: h)
+            let walled = glyph(of: host)?.location(of: "membrane") != nil
+            for _ in 0..<30 {
+                let outside = walled ? !BoardGeometry.isWithinOutline(BoardGeometry.inflate(box, 8), of: h, reach: 0.62)
+                    : !BoardGeometry.isWithinOutline(box, of: h)
                 let hides = others.contains { box.contains($0) && BoardGeometry.distance($0, anchor) > 12 }
                 if !outside, !hides { break }
                 // Towards the middle of the host, a little smaller each time.
@@ -966,6 +1015,8 @@ private struct BoardRun {
         if streaming.contains(body.id) {
             shares = [0.86, 0.14] + shares
         }
+        // Lift stands at the nose and weight at the tail, each with open air beside it for its words.
+        if liftOf(body.id) > 0 { shares = (gravity ? [0.95, 0.86] : lifted ? [0.2] : []) + shares }
         var length = wanted
         // What is fixed to the body pulls or pushes from where it sits.
         if !push, let from, from.attachedTo == body.id, relation.toPart == nil {
@@ -1056,7 +1107,7 @@ private struct BoardRun {
     }
 
     /// A straight arrow from the source's edge to the target's edge that crosses nothing else.
-    private mutating func flowArrow(_ relation: BoardRelation, number: Int) {
+    private mutating func flowArrow(_ relation: BoardRelation, number: Int, retrying: Bool = false) {
         guard let (from, to) = endpoints(relation) else {
             rejected(relation)
             return
@@ -1066,46 +1117,129 @@ private struct BoardRun {
             && $0.fromItemID == from.id && $0.toItemID == to.id && relation.toPart == nil }) { return }
         var near: Set<String> = [from.id, to.id]
         if from.attachedTo != nil || to.attachedTo != nil { near.formUnion(family(from.id).union(family(to.id))) }
-        // A flow into a chart starts its line.
-        var chartStart: BoardPoint?
-        if relation.toPart == nil, case .plot(let spec) = to.source, to.id == subjectID {
-            chartStart = Self.chartPoint(spec, series: nil, x: -.greatestFiniteMagnitude / 2, in: to.frame)
+        // Only a flow that closes a loop may bend; every other arrow is straight.
+        let returning = reaches(to.id, from.id)
+        if returning, let word = relation.word, !to.words.isEmpty, let at = index[to.id] {
+            inks[at].moreWords = [word]
+            inks[at].moreBeat = beat
+            let tile = BoardPlacedInk.tiles(to.words.count + 1, in: current(to)).last ?? current(to)
+            if bend(relation, number: number, from: from, to: to, end: tile) { return }
         }
-        if let spot = chartStart {
-            let box = current(from)
-            let straight = [BoardGeometry.edge(of: BoardGeometry.inflate(box, 5), towards: spot), spot]
-            let elbow = [BoardPoint(x: box.midX, y: box.maxY + 5), BoardPoint(x: box.midX, y: spot.y), spot]
-            var own = near
-            own.insert(to.id)
-            for path in [straight, elbow] where isClear(path: path, ignoring: own) {
-                addArrow(relation, number: number, from: path[0], to: spot, source: from, target: to,
-                         via: Array(path.dropFirst().dropLast()))
-                return
+        if straight(relation, number: number, from: from, to: to, near: near) { return }
+        // Something that arrived this beat moves until the line is straight: the source first.
+        if !returning, moved(relation, number: number, from: from, to: to, near: near) { return }
+        if returning, bend(relation, number: number, from: from, to: to, end: current(to)) { return }
+        // Old words give way to a new arrow between their items, and only then old arrows too.
+        let before = self
+        for arrowsToo in [false, true] {
+            var cleared = false
+            for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+                && texts[i].cue.beat < beat {
+                retireLabel(i)
+                cleared = true
+            }
+            for i in arrows.indices where arrowsToo && arrows[i].cue.lastBeat == nil
+                && arrows[i].relation?.isForce == false && arrows[i].cue.beat < beat {
+                arrows[i].cue.lastBeat = beat - 1
+                cleared = true
+            }
+            if cleared, !retrying {
+                flowArrow(relation, number: number, retrying: true)
+                if arrows.contains(where: { $0.cue.lastBeat == nil && $0.relation == relation.kind
+                    && $0.fromItemID == from.id && $0.toItemID == to.id }) { return }
+                self = before
             }
         }
-        // Into a part of the subject: in from the side of the host nearest that part, never through it.
-        if let spot = point(relation.toPart, of: to), to.id == subjectID, from.attachedTo == nil {
-            near.formUnion(family(to.id))
-            if let route = entry(into: current(to), at: spot, from: current(from), ignoring: near) {
-                addArrow(relation, number: number, from: route[0], to: spot, source: from, target: to,
-                         via: Array(route.dropFirst().dropLast()))
-                return
+        issue(.overlap, beatID, to.id, "There is no clear path for this arrow.")
+    }
+
+    private mutating func moved(_ relation: BoardRelation, number: Int, from: BoardPlacedInk, to: BoardPlacedInk,
+                                near: Set<String>) -> Bool {
+        let area = BoardLayouts.content
+        for mover in [from, to] where mover.cue.beat == beat && mover.id != subjectID && mover.attachedTo == nil {
+            guard let at = index[mover.id], mover.words.isEmpty, !levelled.contains(mover.id),
+                  !texts.contains(where: { $0.itemID == mover.id }),
+                  !arrows.contains(where: { $0.fromItemID == mover.id || $0.toItemID == mover.id }),
+                  !inks.contains(where: { $0.attachedTo == mover.id }) else { continue }
+            let other = mover.id == from.id ? to : from
+            let aim = (mover.id == from.id ? chartStart(of: to, relation) ?? point(relation.toPart, of: to) : nil)?.y
+                ?? current(other).midY
+            // Level first, then a step above, below or to a side of it.
+            for offset in [0.0, -45, 45, -90, 90, -135, 135, -180, 180, -250, 250] {
+                for shift in [0.0, -70, 70, -140, 140] {
+                    var box = mover.frame
+                    box.origin.x = min(area.maxX - box.width, max(area.minX, box.minX + shift))
+                    box.origin.y = min(area.maxY - box.height, max(area.minY, aim + offset - box.height / 2))
+                    var room = Obstacles(rects: drawn(ignoring: [mover.id], inkAir: 4, textAir: 2))
+                    room.segments = segments()
+                    if room.blocks(box) { continue }
+                    let old = inks[at].frame
+                    inks[at].frame = box
+                    if straight(relation, number: number, from: mover.id == from.id ? inks[at] : from,
+                                to: mover.id == to.id ? inks[at] : to, near: near, quick: true) {
+                        cells[mover.id] = box
+                        return true
+                    }
+                    inks[at].frame = old
+                }
             }
         }
-        // Into a named part: straight from the source's edge to that spot.
-        if let spot = point(relation.toPart, of: to) {
+        return false
+    }
+
+    /// Whether flows already lead from one item to another.
+    private func reaches(_ start: String, _ goal: String) -> Bool {
+        var seen: Set<String> = [start]
+        var queue = [start]
+        while let id = queue.popLast() {
+            for arrow in arrows where arrow.relation?.isForce == false && arrow.fromItemID == id {
+                guard let next = arrow.toItemID, !seen.contains(next) else { continue }
+                if next == goal { return true }
+                seen.insert(next)
+                queue.append(next)
+            }
+        }
+        return false
+    }
+
+    /// A flow into a chart starts its line.
+    private func chartStart(of to: BoardPlacedInk, _ relation: BoardRelation) -> BoardPoint? {
+        guard relation.toPart == nil, case .plot(let spec) = to.source, to.id == subjectID else { return nil }
+        return Self.chartPoint(spec, series: nil, x: -.greatestFiniteMagnitude / 2, in: to.frame)
+    }
+
+    /// One straight line, which may cross the outline of what it points to.
+    private mutating func straight(_ relation: BoardRelation, number: Int, from: BoardPlacedInk, to: BoardPlacedInk,
+                                   near: Set<String>, quick: Bool = false) -> Bool {
+        var near = near
+        if let spot = chartStart(of: to, relation) ?? point(relation.toPart, of: to) {
             near.formUnion(family(to.id))
-            let box = current(from)
-            let start = BoardGeometry.edge(of: BoardGeometry.inflate(box, 5), towards: spot)
-            if BoardGeometry.distance(start, spot) >= 16, isClear(from: start, to: spot, ignoring: near) {
-                addArrow(relation, number: number, from: start, to: spot, source: from, target: to)
-                return
+            near.insert(to.id)
+            let start = BoardGeometry.edge(of: BoardGeometry.inflate(current(from), 5), towards: spot)
+            guard BoardGeometry.distance(start, spot) >= 16, isClear(path: [start, spot], ignoring: near) else { return false }
+            addArrow(relation, number: number, from: start, to: spot, source: from, target: to)
+            return true
+        }
+        // Two things standing at one level are joined level, through the subject if it is between them.
+        if levelled.contains(from.id), levelled.contains(to.id), let subjectID {
+            near.insert(subjectID)
+            let f = current(from), t = current(to)
+            let start = BoardPoint(x: f.midX < t.midX ? f.maxX + 5 : f.minX - 5, y: t.midY)
+            let end = BoardPoint(x: f.midX < t.midX ? t.minX - 5 : t.maxX + 5, y: t.midY)
+            if isClear(path: [start, end], ignoring: near) {
+                addArrow(relation, number: number, from: start, to: end, source: from, target: to)
+                return true
             }
         }
         // Centre to centre first, then other points of each ink.
-        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0), (-0.48, 0), (0.48, 0), (0, -0.48), (0, 0.48)]
-        for (ax, ay) in shifts {
-            for (bx, by) in shifts {
+        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0), (-0.48, 0), (0.48, 0), (0, -0.48), (0, 0.48),
+                                          (-0.4, -0.4), (0.4, -0.4), (-0.4, 0.4), (0.4, 0.4), (0, -0.15), (0, 0.15),
+                                          (-0.15, 0), (0.15, 0), (-0.48, -0.48), (0.48, -0.48), (-0.48, 0.48), (0.48, 0.48),
+                                          (-0.25, -0.48), (0.25, -0.48), (-0.25, 0.48), (0.25, 0.48)]
+        // A moved item is tried from fewer points: there are many places to try it in.
+        let points = quick ? Array(shifts.prefix(9)) : shifts
+        for (ax, ay) in points {
+            for (bx, by) in points {
                 let f = current(from)
                 let t = current(to)
                 let a = BoardPoint(x: f.midX + f.width * ax, y: f.midY + f.height * ay)
@@ -1118,7 +1252,7 @@ private struct BoardRun {
                 if !nested, BoardGeometry.crosses(start, end, f) || BoardGeometry.crosses(start, end, t) { continue }
                 if isClear(from: start, to: end, ignoring: near) {
                     addArrow(relation, number: number, from: start, to: end, source: from, target: to)
-                    return
+                    return true
                 }
             }
         }
@@ -1130,30 +1264,23 @@ private struct BoardRun {
             let end = BoardPoint(x: min(lower.maxX, max(lower.minX, start.x)), y: lower.minY - 5)
             if end.y - start.y >= 16, isClear(from: start, to: end, ignoring: near) {
                 addArrow(relation, number: number, from: start, to: end, source: from, target: to)
-                return
+                return true
             }
         }
-        // Round by the foot or the head of the sheet.
-        if let route = detour(from: current(from), to: current(to), ignoring: near) {
-            addArrow(relation, number: number, from: route[0], to: route[route.count - 1], source: from, target: to,
-                     via: Array(route.dropFirst().dropLast()))
-            return
+        return false
+    }
+
+    /// A loop's way back: round by the foot or the head of the sheet, from under the source's words.
+    private mutating func bend(_ relation: BoardRelation, number: Int, from: BoardPlacedInk, to: BoardPlacedInk,
+                               end: BoardRect) -> Bool {
+        var source = current(from)
+        for text in texts where text.cue.lastBeat == nil && text.itemID == from.id {
+            source.size.height = max(source.maxY, text.frame.maxY) - source.minY
         }
-        // Old words give way to a new arrow between their items.
-        let before = self
-        var cleared = false
-        for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
-            && texts[i].cue.beat < beat {
-            retireLabel(i)
-            cleared = true
-        }
-        if cleared {
-            flowArrow(relation, number: number)
-            if arrows.contains(where: { $0.cue.lastBeat == nil && $0.relation == relation.kind
-                && $0.fromItemID == from.id && $0.toItemID == to.id }) { return }
-            self = before
-        }
-        issue(.overlap, beatID, to.id, "There is no clear path for this arrow.")
+        guard let route = detour(from: source, to: end, ignoring: [from.id, to.id]) else { return false }
+        addArrow(relation, number: number, from: route[0], to: route[route.count - 1], source: from, target: to,
+                 via: Array(route.dropFirst().dropLast()))
+        return true
     }
 
     private func isClear(path: [BoardPoint], ignoring: Set<String>) -> Bool {
@@ -1458,7 +1585,17 @@ private struct BoardRun {
 
     /// A clear spot touching a force arrow: at its sides, or past either end.
     private func flank(_ size: BoardSize, of arrow: BoardArrow) -> BoardRect? {
-        let taken = Obstacles(rects: drawn(ignoring: [], inkAir: 0, textAir: 0) + streams(), segments: segments())
+        var taken = Obstacles(rects: drawn(ignoring: [], inkAir: 0, textAir: 0) + streams(), segments: segments())
+        if let host = arrow.toItemID.flatMap(visibleInk), liftOf(host.id) > 0 {
+            // Below the risen body is open air, although its frame still reaches the ground.
+            taken.rects = drawn(ignoring: [host.id], inkAir: 0, textAir: 0) + streams() + [current(host)]
+        }
+        for other in arrows where other.cue.lastBeat == nil && other.relation?.isForce == true {
+            let half = Self.forceHalfWidth + 4
+            taken.rects.append(BoardRect(x: min(other.from.x, other.to.x) - half, y: min(other.from.y, other.to.y),
+                                         width: abs(other.to.x - other.from.x) + half * 2,
+                                         height: abs(other.to.y - other.from.y)))
+        }
         let top = arrow.from.y < arrow.to.y ? arrow.from : arrow.to
         let foot = arrow.from.y < arrow.to.y ? arrow.to : arrow.from
         let mid = BoardPoint(x: (top.x + foot.x) / 2, y: (top.y + foot.y) / 2)

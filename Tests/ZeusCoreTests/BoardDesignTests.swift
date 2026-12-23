@@ -168,20 +168,83 @@ struct BoardDesignTests {
         #expect(gap <= 45, "beside the shaft, not across the sheet")
     }
 
-    @Test func aFlowIntoAPartComesInFromTheNearestOpenSide() throws {
-        let engine = BoardItem(id: "engine", ink: .glyph("jetEngine"))
-        let fuel = BoardItem(id: "fuel", ink: .glyph("waterDrop"))
-        let script = BoardScript(title: "Fuel burns inside the engine", beats: [
-            BoardBeat(id: "a", say: "Air goes into the engine at the front.", layout: .hero, items: [engine]),
-            BoardBeat(id: "b", say: "Fuel is sprayed into the squeezed air.", layout: .hero, items: [fuel],
-                      relations: [BoardRelation(kind: .flowsTo, from: "fuel", to: "engine", toPart: "combustor")]),
-        ])
-        let d = compiled(script).drawing
-        let arrow = try #require(d.arrows.first { $0.relation == .flowsTo })
-        let host = try #require(d.inks.first { $0.id == "engine" }).frame
-        let bend = try #require(arrow.via.last, "it does not cut across the casing")
-        #expect(abs(bend.x - arrow.to.x) < 1 || abs(bend.y - arrow.to.y) < 1)
-        #expect(abs(bend.x - arrow.to.x) < 1 && (bend.y < arrow.to.y) == (arrow.to.y - host.minY < host.maxY - arrow.to.y))
+    private func board(_ id: String, _ language: String = "en") throws -> BoardDrawing {
+        compiled(try #require(BuiltinBoards.all(language: language).first { $0.id == id }).script).drawing
+    }
+
+    private func fixture(_ name: String) throws -> BoardDrawing {
+        let found = try #require(ShowDesignFixtures.all.first { $0.name == name })
+        return compiled(try BoardScript.decode(json: Data(found.json.utf8))).drawing
+    }
+
+    private func live(_ cue: BoardCue, _ beat: Int) -> Bool { cue.beat <= beat && (cue.lastBeat ?? .max) >= beat }
+
+    @Test func onlyALoopsWayBackHasACorner() throws {
+        for sample in try samples() {
+            let d = compiled(sample.script).drawing
+            for arrow in d.arrows where !arrow.via.isEmpty {
+                // Flows lead from where it ends to where it starts.
+                var seen: Set<String> = []
+                var queue = [arrow.toItemID].compactMap { $0 }
+                while let id = queue.popLast() {
+                    for next in d.arrows where next.id != arrow.id && next.relation != nil && next.fromItemID == id {
+                        if let to = next.toItemID, seen.insert(to).inserted { queue.append(to) }
+                    }
+                }
+                #expect(arrow.fromItemID.map(seen.contains) == true, "\(sample.name): \(arrow.id) bends")
+            }
+        }
+    }
+
+    @Test func bothJuneRaysAreOnTheSheetTogether() throws {
+        let d = try fixture("seasons")
+        let rays = d.arrows.filter { $0.fromItemID == "sun" && $0.toItemID == "earth" && live($0.cue, 2) }
+        #expect(rays.count == 2 && rays.allSatisfy { $0.via.isEmpty }, "\(rays.map(\.id))")
+    }
+
+    @Test func eveningLightIsOneLevelStraightRayFromALowSun() throws {
+        for language in ["en", "fr"] {
+            let d = try board("sky-blue", language)
+            let rays = d.arrows.filter { $0.role == .force && $0.relation == .flowsTo }
+            let ray = try #require(rays.first)
+            #expect(rays.count == 1 && ray.via.isEmpty && abs(ray.from.y - ray.to.y) < 1, "\(ray.from) \(ray.to)")
+            let sun = try #require(d.inks.first { $0.id == "lowSun" })
+            let air = try #require(d.inks.first { $0.id == "air" })
+            #expect(sun.frame.maxX <= air.frame.minX && sun.frame.midY > air.frame.midY)
+            #expect(ray.from.x < air.frame.minX && ray.to.x > air.frame.maxX)
+            #expect(!d.texts.contains { $0.text.contains("Moon") || $0.text.contains("Lune") })
+        }
+    }
+
+    @Test func teslaForcesAreNamedBesideTheirArrowsAndTheEndKeepsOneLift() throws {
+        for language in ["en", "fr"] {
+            let d = try board("tesla-fly", language)
+            let words = d.texts.filter { live($0.cue, 3) && $0.id.hasPrefix("label.") }
+            #expect(words.count == 2, "\(words.map(\.text))")
+            #expect(!d.inks.contains { $0.id == "balloon" && live($0.cue, 3) })
+            for label in words {
+                #expect(!d.arrows.contains { $0.id == "leader." + label.id }, "\(label.text)")
+                let near = d.arrows.contains { arrow in
+                    arrow.relation?.isForce == true && live(arrow.cue, 3)
+                        && max(arrow.from.x - label.frame.maxX, label.frame.minX - arrow.from.x) <= 45
+                }
+                #expect(near, "\(label.text)")
+            }
+            let last = d.beatCount - 1
+            let forces = d.arrows.filter { $0.relation?.isForce == true && live($0.cue, last) }
+            #expect(forces.map(\.relation) == [.pushesUp])
+            #expect(!d.inks.contains { ($0.id == "fan" || $0.id == "tank") && live($0.cue, last) })
+            #expect(!d.texts.contains { $0.id == "tag.fan" && live($0.cue, last) })
+        }
+    }
+
+    @Test func fuelComesInFromAboveTheCombustionChamber() throws {
+        let d = try fixture("jet-engine")
+        let engine = try #require(d.inks.first { $0.id == "engine" })
+        let fuel = try #require(d.inks.first { $0.id == "fuel" })
+        let arrow = try #require(d.arrows.first { $0.fromItemID == "fuel" })
+        #expect(fuel.frame.maxY <= engine.frame.minY)
+        #expect(arrow.via.isEmpty && arrow.from.y < arrow.to.y && abs(arrow.from.x - arrow.to.x) < 12)
     }
 
     @Test func theLastBeatKeepsTheSubjectAndOneTakeaway() throws {
@@ -236,12 +299,14 @@ struct BoardDesignTests {
     }
 
     @Test func wordTilesCarryTheScriptsWords() throws {
-        let fixture = try #require(ShowDesignFixtures.all.first { $0.name == "llm-next-word" })
-        let d = compiled(try BoardScript.decode(json: Data(fixture.json.utf8))).drawing
-        #expect(d.inks.first { $0.id == "words" }?.words == ["THE", "CAT", "SAT", "ON", "THE"])
-        #expect(d.inks.first { $0.id == "picked" }?.words == ["MAT"])
+        let d = try fixture("llm-next-word")
+        let words = try #require(d.inks.first { $0.id == "words" })
+        #expect(words.words == ["THE", "CAT", "SAT", "ON", "THE"] && words.moreWords == ["MAT"])
         #expect(d.motions.contains { $0.kind == .link })
-        #expect(d.arrows.contains { $0.fromItemID == "picked" && $0.toItemID == "words" }, "the loop is drawn")
+        let back = try #require(d.arrows.first { $0.fromItemID == "scores" && $0.toItemID == "words" })
+        let tile = try #require(BoardPlacedInk.tiles(6, in: words.frame).last)
+        #expect(!back.via.isEmpty && abs(back.to.x - tile.midX) < 2, "the loop ends at the new word")
+        #expect(!d.texts.contains { $0.id.hasPrefix("tag.") })
     }
 
     @Test func wordsAreNeverCutShort() throws {

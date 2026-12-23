@@ -213,12 +213,12 @@ extension BoardRect {
 
 enum BoardGeometry {
     /// Whether a box lies inside the round outline that fits `host`.
-    static func isWithinOutline(_ box: BoardRect, of host: BoardRect) -> Bool {
+    static func isWithinOutline(_ box: BoardRect, of host: BoardRect, reach: Double = 0.86) -> Bool {
         let rx = host.width / 2, ry = host.height / 2
         guard rx > 0, ry > 0 else { return false }
         return [(box.minX, box.minY), (box.maxX, box.minY), (box.minX, box.maxY), (box.maxX, box.maxY)].allSatisfy {
             let dx = ($0.0 - host.midX) / rx, dy = ($0.1 - host.midY) / ry
-            return dx * dx + dy * dy <= 0.86
+            return dx * dx + dy * dy <= reach
         }
     }
 

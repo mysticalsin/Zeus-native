@@ -191,7 +191,7 @@ public enum BuiltinBoards {
             fact(20, "kN", .estimate, "2 t times gravity", expression: "2000*9.81/1000"),
         ]
         return BoardBeat(id: "weight", say: say, layout: .forces, relations: relations, labels: labels, facts: facts,
-                         moves: [move("jets", .stream), move("rearJets", .stream)])
+                         moves: [move("balloon", .vanish), move("jets", .stream), move("rearJets", .stream)])
     }
 
     private static func teslaFans(_ french: Bool) -> BoardBeat {
@@ -219,9 +219,11 @@ public enum BuiltinBoards {
             fact(7.5, "s", .estimate, "250 kg at about 600 m/s against 20 kN", expression: "250/(20000/600)"),
         ]
         return BoardBeat(id: "remember", say: say, layout: .hero, items: [time],
+                         relations: [arrow(.pushesUp, "jets", "car")],
                          labels: [tag("car", french ? "Air en bas, voiture en haut" : "Air goes down, car goes up",
                                       at: french ? "monte" : "up")],
-                         facts: facts, moves: [move("jets", .stream), move("rearJets", .stream)])
+                         facts: facts, moves: [move("tank", .vanish), move("fan", .vanish),
+                                               move("jets", .stream), move("rearJets", .stream)])
     }
 
     // MARK: - Blue sky
@@ -290,7 +292,8 @@ public enum BuiltinBoards {
         let say = french
             ? "Surprise : le violet est encore plus diffusé. Mais le Soleil en envoie moins, et vos yeux voient bien mieux le bleu. Alors le bleu gagne."
             : "Surprise: violet scatters even more. But sunlight carries less of it, and your eyes are far better at seeing blue, so blue wins."
-        let eye = art("eye", ShowGlyphs.eye, french ? "Votre œil" : "Your eye", at: french ? "yeux" : "eyes")
+        var eye = art("eye", ShowGlyphs.eye, french ? "Votre œil" : "Your eye", at: french ? "yeux" : "eyes")
+        eye.level = 0.76
         return BoardBeat(id: "violet", say: say, layout: .flow, items: [eye],
                          relations: [arrow(.flowsTo, "air", "eye")],
                          labels: [tag("eye", french ? "l'œil préfère le bleu" : "eyes like blue best")])
@@ -300,11 +303,15 @@ public enum BuiltinBoards {
         let say = french
             ? "Au coucher du Soleil, la lumière traverse bien plus d'air. Le bleu est éparpillé en route, et il vous reste les rouges et les oranges."
             : "At sunset, light crosses far more air. The blue is scattered away before it reaches you, leaving you the reds and oranges."
-        return BoardBeat(id: "sunset", say: say, layout: .rays,
-                         relations: [BoardRelation(kind: .flowsTo, from: "sun", to: "eye",
+        var low = art("lowSun", ShowGlyphs.sun, french ? "Le Soleil du soir" : "The evening Sun", .energy,
+                      at: french ? "coucher" : "sunset")
+        low.level = 0.76
+        return BoardBeat(id: "sunset", say: say, layout: .rays, items: [low],
+                         relations: [BoardRelation(kind: .flowsTo, from: "lowSun", to: "eye",
                                                    anchorWord: french ? "traverse" : "crosses", role: .force)],
                          labels: [tag("eye", french ? "le soir : long trajet, rouge" : "evening: long path, red",
-                                      at: french ? "rouges" : "reds")])
+                                      at: french ? "rouges" : "reds")],
+                         moves: [move("sun", .vanish)])
     }
 
     private static func skyMoon(_ french: Bool) -> BoardBeat {
@@ -312,8 +319,8 @@ public enum BuiltinBoards {
             ? "À retenir : le ciel bleu, c'est de la lumière qui a fait un détour. Sur la Lune, sans air, le ciel est noir même en plein jour."
             : "Remember: a blue sky is sunlight that took a detour. On the Moon, with no air, the sky is black even in broad daylight."
         return BoardBeat(id: "remember", say: say, layout: .compare,
-                         labels: [tag("air", french ? "Lune : pas d'air, ciel noir" : "Moon: no air, black sky",
-                                      at: french ? "noir" : "black")],
+                         labels: [tag("air", french ? "l'air éparpille le bleu" : "air scatters blue",
+                                      at: french ? "bleu" : "blue")],
                          moves: [move("air", .scatter)])
     }
 

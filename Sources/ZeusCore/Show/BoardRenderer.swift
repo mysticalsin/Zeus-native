@@ -176,7 +176,14 @@ public enum BoardRenderer {
             let reveal = drawing.motions.last {
                 $0.kind == .reveal && $0.cue.beat <= time.beat && $0.itemIDs.contains(ink.id)
             }
-            let composition = composition(for: ink, frame: frame, options: options, upTo: reveal.map(\.length))
+            var shown = ink
+            if !ink.moreWords.isEmpty {
+                let joined = time.beat >= ink.moreBeat
+                shown.words += joined ? ink.moreWords : []
+                // Before they arrive the row keeps the places it will need.
+                shown.moreWords = joined ? [] : ink.moreWords
+            }
+            let composition = composition(for: shown, frame: frame, options: options, upTo: reveal.map(\.length))
             let progress = strokeProgress(ink.cue, at: time, natural: composition.sketch.duration, options: options)
             guard progress > 0 else { continue }
             let alpha = elementAlpha(ink.cue, at: time, keeps: ink.id == drawing.subjectID || recap, old: 0.72,
@@ -428,10 +435,11 @@ public enum BoardRenderer {
         }
     }
 
-    /// Arcs from the last tile back to each earlier one: every word looking at the others.
+    /// Every word looking at the others: arcs over the first row, and lines from the lower rows up to
+    /// its middle tile, all clear of the letters.
     private static func links(_ ink: BoardPlacedInk, progress: Double, theme: BoardTheme, in context: CGContext) {
-        let boxes = tiles(ink.words.count, in: clamped(ink.frame))
-        // Arcs stay over the first row, so no letter is struck through.
+        let total = ink.words.count + ink.moreWords.count
+        let boxes = BoardPlacedInk.tiles(total, in: clamped(ink.frame)).prefix(ink.words.count)
         let row = boxes.filter { $0.minY == boxes.first?.minY }
         guard row.count > 1, progress > 0 else { return }
         context.saveGState()
@@ -440,11 +448,16 @@ public enum BoardRenderer {
         context.setLineWidth(2.4)
         for (a, first) in row.enumerated() {
             for second in row.dropFirst(a + 1) {
-                let rise = 14 + (second.midX - first.midX) * 0.16
+                let rise = 12 + (second.midX - first.midX) * 0.14
                 context.move(to: CGPoint(x: first.midX, y: first.minY))
                 context.addQuadCurve(to: CGPoint(x: second.midX, y: second.minY),
                                      control: CGPoint(x: (first.midX + second.midX) / 2, y: first.minY - rise * 2))
             }
+        }
+        let hub = row[row.count / 2]
+        for box in boxes.dropFirst(row.count) {
+            context.move(to: CGPoint(x: box.midX, y: box.minY))
+            context.addLine(to: CGPoint(x: hub.midX, y: hub.maxY))
         }
         context.strokePath()
     }
@@ -640,7 +653,9 @@ public enum BoardRenderer {
             + "|\(ink.status.rawValue)|\(options.french)|\(upTo ?? .infinity)|\(ink.words.joined(separator: " "))"
         return cache.value(key, source: ink.source) {
             var random = InkRandom(seed: InkRandom.seed(ink.id))
-            if !ink.words.isEmpty { return tileComposition(ink.words, frame: frame, random: &random) }
+            if !ink.words.isEmpty {
+                return tileComposition(ink.words, places: ink.words.count + ink.moreWords.count, frame: frame, random: &random)
+            }
             switch ink.source {
             case .glyph(let name):
                 guard let glyph = InkGlyphs.glyph(named: name) else { return Composition() }
@@ -704,27 +719,10 @@ public enum BoardRenderer {
 
     /// Axes, tick marks and lines only; every word of a plot is a text placed by the compiler. The frame is
     /// the plot area, mapped with `BoardPlotScale`, so the lines meet the tick words.
-    /// Word tiles, at most three to a row.
-    static func tiles(_ count: Int, in frame: BoardRect) -> [BoardRect] {
-        let count = min(6, max(0, count))
-        guard count > 0 else { return [] }
-        let columns = min(3, count)
-        let rows = (count + columns - 1) / columns
-        let width = min(96, (frame.width - Double(columns - 1) * 6) / Double(columns))
-        let height = min(48, (frame.height - Double(rows - 1) * 8) / Double(rows))
-        return (0..<count).map { index in
-            let row = index / columns
-            let inRow = min(columns, count - row * columns)
-            let left = frame.midX - (Double(inRow) * width + Double(inRow - 1) * 6) / 2
-            let top = frame.midY - (Double(rows) * height + Double(rows - 1) * 8) / 2
-            return BoardRect(x: left + Double(index % columns) * (width + 6), y: top + Double(row) * (height + 8),
-                             width: width, height: height)
-        }
-    }
-
-    private static func tileComposition(_ words: [String], frame: BoardRect, random: inout InkRandom) -> Composition {
+    private static func tileComposition(_ words: [String], places: Int, frame: BoardRect,
+                                        random: inout InkRandom) -> Composition {
         var result = Composition()
-        for (word, box) in zip(words, tiles(words.count, in: frame)) {
+        for (word, box) in zip(words, BoardPlacedInk.tiles(places, in: frame)) {
             let outline: [InkCommand] = [
                 .move(BoardPoint(x: box.minX, y: box.minY)), .line(BoardPoint(x: box.maxX, y: box.minY)),
                 .line(BoardPoint(x: box.maxX, y: box.maxY)), .line(BoardPoint(x: box.minX, y: box.maxY)), .close,
