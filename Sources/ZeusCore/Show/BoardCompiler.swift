@@ -19,6 +19,8 @@ public enum BoardCompiler {
     public static let visibleLabels = ShowLimits.visibleLabels
     public static let newLabelsPerBeat = ShowLimits.labelsPerBeat
     public static let visibleItems = ShowLimits.visibleItems
+    /// The least room between two labels, in sheet points, so that they never read as one line.
+    public static let labelGap: Double = 10
 
     /// How much larger than its design size a style must be reserved to stay readable at the minimum width.
     public static func textScale(_ style: BoardTextStyle) -> Double {
@@ -1602,6 +1604,12 @@ private struct BoardRun {
         retireArrow("leader." + texts[i].id, last: beat - 1)
     }
 
+    /// The labels on the sheet, each with the room another label must leave it.
+    private func labelRoom() -> [BoardRect] {
+        texts.filter { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.") }
+            .map { BoardGeometry.inflate($0.frame, BoardCompiler.labelGap - 2) }
+    }
+
     /// A clear spot touching a force arrow: at its sides, or past either end.
     private func flank(_ size: BoardSize, of arrow: BoardArrow) -> BoardRect? {
         var taken = Obstacles(rects: drawn(ignoring: [], inkAir: 0, textAir: 0) + streams(), segments: segments())
@@ -1621,6 +1629,7 @@ private struct BoardRun {
                                          width: abs(other.to.x - other.from.x) + half * 2,
                                          height: abs(other.to.y - other.from.y)))
         }
+        taken.rects += labelRoom()
         let top = arrow.from.y < arrow.to.y ? arrow.from : arrow.to
         let foot = arrow.from.y < arrow.to.y ? arrow.to : arrow.from
         let mid = BoardPoint(x: (top.x + foot.x) / 2, y: (top.y + foot.y) / 2)
@@ -1729,6 +1738,8 @@ private struct BoardRun {
             near.insert(contentsOf: [box(f.minX - w - 2, f.minY - h - 2), above, left,
                                      box(f.maxX + 2, f.maxY + 2)], at: 0)
         }
+        // Labels only: a status tag or a chart's own words may stand closer.
+        if style == .label { taken.rects += labelRoom() }
         let own = callout == nil ? [ink.id] : family(ink.id)
         let neighbours: [BoardRect] = inks.compactMap { $0.cue.lastBeat == nil && !own.contains($0.id) ? covered($0) : nil }
         // Words must read as their own item's: another item may not sit as close as this one.
