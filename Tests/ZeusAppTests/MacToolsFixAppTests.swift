@@ -22,8 +22,12 @@ private struct FailingRunner: InsomniaCommandRunner {
 /// Fail-first guards for the Mac tools and settings fixes (cleaner, uninstaller, fans, keys, updates, Fling).
 @MainActor
 @Suite struct MacToolsFixAppTests {
+    private static func throwawayDefaults() -> UserDefaults? {
+        UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.mactools.\(UUID().uuidString)")
+    }
+
     @Test func everyHistoryChangeIsSaved() throws {
-        let model = TopBarModel()
+        let model = TopBarModel(defaults: try #require(Self.throwawayDefaults()))
         var saves = 0
         _ = model.clipboard.add("secret", sourceApp: nil)
         model.onClipboardHistoryChange = { saves += 1 }
@@ -165,7 +169,7 @@ private struct FailingRunner: InsomniaCommandRunner {
     }
 
     @Test func checkNowAsksTheFeedEvenWithAutomaticChecksOff() async throws {
-        let suite = "zeus-test-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "zeus.mactools-updates.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let asked = Recorder()
@@ -179,7 +183,8 @@ private struct FailingRunner: InsomniaCommandRunner {
 
     @Test func aTransferThatDiesOnTheReceivingSideSaysSo() async {
         let transport = FakeTransport()
-        let service = FlingService(model: TopBarModel(), transport: transport, setting: { id in
+        let model = TopBarModel(defaults: Self.throwawayDefaults()!)
+        let service = FlingService(model: model, transport: transport, setting: { id in
             id == "fling.enabled" ? "true" : (SettingsCatalog.option(id)?.defaultValue ?? "")
         }, downloadsGranted: { true })
         service.reconfigure()
