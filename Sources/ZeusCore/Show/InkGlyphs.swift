@@ -28,6 +28,10 @@ public struct InkGlyph: Equatable, Sendable {
     public var parts: [InkGlyphPart]
     /// Named points in box coordinates for arrows and labels.
     public var anchors: [String: BoardPoint]
+    /// A ball in the drawing, when it has one: a line from outside stops at its surface.
+    public var disc: (centre: BoardPoint, radius: Double)? {
+        name == "tiltedEarth" ? (BoardPoint(x: 60, y: 68), 46) : nil
+    }
 
     /// The largest rectangle with the box's shape that fits in `frame`, centred.
     public func fitted(in frame: BoardRect) -> BoardRect {

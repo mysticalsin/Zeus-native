@@ -109,7 +109,7 @@ enum ShowDesignFixtures {
      "labels":[{"target":"model","text":"chaque mot lit les autres","anchorWord":"regarde"}],
      "moves":[{"target":"model","kind":"pulse","anchorWord":"couches"},{"target":"words","kind":"link","anchorWord":"regarde"}]},
     {"id":"b4","say":"Il en sort un score pour chaque mot possible. Après le chat est sur le, le mot tapis dépasse de loin banane.","layout":"hero",
-     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"mot suivant","yLabel":"example","categories":["tapis","sofa","toit"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores du mot suivant","role":"energy","anchorWord":"score"}],
+     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"mot suivant","yLabel":"exemple","categories":["tapis","sofa","toit"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores du mot suivant","role":"energy","anchorWord":"score"}],
      "relations":[{"kind":"flowsTo","from":"model","to":"scores","anchorWord":"sort"}],
      "labels":[{"target":"model","text":"tapis arrive en tête","anchorWord":"tapis"}]},
     {"id":"b5","say":"Il choisit un mot, l’ajoute à votre texte et recommence. Cette simple boucle écrit des réponses entières.","layout":"hero",

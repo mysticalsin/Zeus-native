@@ -202,7 +202,7 @@ public enum BuiltinBoards {
                        .force, .claimed, at: french ? "ventilateurs" : "fans", on: put("car", "rear", .inside))
         return BoardBeat(id: "fans", say: say, layout: .forces, items: [fans],
                          relations: [arrow(.pullsDown, "fan", "car", at: french ? "aspirent" : "suck")],
-                         labels: [tag("fan", french ? "les ventilateurs tirent en BAS" : "fans suck it DOWN",
+                         labels: [tag("fan", french ? "aspirée vers le BAS" : "fans suck it DOWN",
                                       at: french ? "route" : "road")])
     }
 
@@ -316,8 +316,8 @@ public enum BuiltinBoards {
 
     private static func skyMoon(_ french: Bool) -> BoardBeat {
         let say = french
-            ? "À retenir : le ciel bleu, c'est de la lumière qui a fait un détour. Sur la Lune, sans air, le ciel est noir même en plein jour."
-            : "Remember: a blue sky is sunlight that took a detour. On the Moon, with no air, the sky is black even in broad daylight."
+            ? "À retenir : le ciel bleu, c'est de la lumière qui a fait un détour. L'air éparpille le bleu, qui vous arrive alors de tous les côtés."
+            : "Remember: a blue sky is sunlight that took a detour. The air scatters the blue, so it reaches your eyes from every direction."
         return BoardBeat(id: "remember", say: say, layout: .compare,
                          labels: [tag("air", french ? "l'air éparpille le bleu" : "air scatters blue",
                                       at: french ? "bleu" : "blue")],

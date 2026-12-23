@@ -249,6 +249,10 @@ struct BoardDesignTests {
             for text in d.texts where text.frame.maxX > car.frame.minX && text.frame.minX < car.frame.maxX {
                 #expect(text.frame.maxY < line - 2 || text.frame.minY > line + 2, "\(language): \(text.text) \(text.frame)")
             }
+            // Keeping off the road must not send a force's words away on a leader.
+            let fans = d.texts.filter { $0.id.hasPrefix("label.") && ($0.text.contains("BAS") || $0.text.contains("DOWN")) }
+            #expect(!fans.isEmpty)
+            for text in fans { #expect(!d.arrows.contains { $0.id == "leader." + text.id }, "\(language): \(text.text)") }
         }
     }
 

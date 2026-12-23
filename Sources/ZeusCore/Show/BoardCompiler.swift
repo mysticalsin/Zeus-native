@@ -830,7 +830,10 @@ private struct BoardRun {
         }
         let across = wrap(String(spec.xLabel.prefix(ShowLimits.caption)), .caption, width: frame.width, lines: 1)
         add("axis.x", across, .caption, frame.maxX - reserved(across, .caption).width, frame.maxY + 38)
-        let up = wrap(String(spec.yLabel.prefix(ShowLimits.caption)), .caption, width: frame.width / 2, lines: 1)
+        // With no series named above the chart, its words have the whole width.
+        let room = spec.series.allSatisfy { $0.name.isEmpty }
+            ? max(frame.width, min(230, BoardLayouts.content.maxX - frame.minX)) : frame.width / 2
+        let up = wrap(String(spec.yLabel.prefix(ShowLimits.caption)), .caption, width: room, lines: 1)
         add("axis.y", up, .caption, frame.minX, frame.minY - reserved(up, .caption).height - 8)
         var right = frame.maxX
         for (number, series) in spec.series.prefix(ShowLimits.plotSeries).enumerated() {
@@ -1202,6 +1205,21 @@ private struct BoardRun {
         return false
     }
 
+    /// Where a line to a spot on a ball first meets it: light does not pass through.
+    private func surface(of ink: BoardPlacedInk, from start: BoardPoint, towards spot: BoardPoint) -> BoardPoint {
+        guard let glyph = glyph(of: ink), let disc = glyph.disc, glyph.box.width > 0 else { return spot }
+        let centre = glyph.point(disc.centre, in: current(ink))
+        let radius = disc.radius * glyph.fitted(in: current(ink)).width / glyph.box.width
+        let dx = spot.x - start.x, dy = spot.y - start.y
+        let fx = start.x - centre.x, fy = start.y - centre.y
+        let a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - radius * radius
+        let under = b * b - 4 * a * c
+        guard a > 0, c > 0, under > 0 else { return spot }
+        let t = (-b - under.squareRoot()) / (2 * a)
+        guard t > 0, t < 1 else { return spot }
+        return BoardPoint(x: start.x + dx * t, y: start.y + dy * t)
+    }
+
     /// A flow into a chart starts its line.
     private func chartStart(of to: BoardPlacedInk, _ relation: BoardRelation) -> BoardPoint? {
         guard relation.toPart == nil, case .plot(let spec) = to.source, to.id == subjectID else { return nil }
@@ -1212,10 +1230,11 @@ private struct BoardRun {
     private mutating func straight(_ relation: BoardRelation, number: Int, from: BoardPlacedInk, to: BoardPlacedInk,
                                    near: Set<String>, quick: Bool = false) -> Bool {
         var near = near
-        if let spot = chartStart(of: to, relation) ?? point(relation.toPart, of: to) {
+        if var spot = chartStart(of: to, relation) ?? point(relation.toPart, of: to) {
             near.formUnion(family(to.id))
             near.insert(to.id)
             let start = BoardGeometry.edge(of: BoardGeometry.inflate(current(from), 5), towards: spot)
+            spot = surface(of: to, from: start, towards: spot)
             guard BoardGeometry.distance(start, spot) >= 16, isClear(path: [start, spot], ignoring: near) else { return false }
             addArrow(relation, number: number, from: start, to: spot, source: from, target: to)
             return true
@@ -1590,6 +1609,12 @@ private struct BoardRun {
             // Below the risen body is open air, although its frame still reaches the ground.
             taken.rects = drawn(ignoring: [host.id], inkAir: 0, textAir: 0) + streams() + [current(host)]
         }
+        let road = arrow.toItemID.flatMap(visibleInk).flatMap { host in
+            ground(of: host).map { (host: host.frame, y: $0) }
+        }
+        if let road {
+            taken.segments.append((BoardPoint(x: road.host.minX, y: road.y), BoardPoint(x: road.host.maxX, y: road.y)))
+        }
         for other in arrows where other.cue.lastBeat == nil && other.relation?.isForce == true {
             let half = Self.forceHalfWidth + 4
             taken.rects.append(BoardRect(x: min(other.from.x, other.to.x) - half, y: min(other.from.y, other.to.y),
@@ -1602,7 +1627,10 @@ private struct BoardRun {
         let aside = Self.forceHalfWidth + 8
         let w = size.width, h = size.height
         var places: [BoardPoint] = []
-        for y in [mid.y - h / 2, foot.y - h, foot.y - h / 2, top.y, top.y - h / 2] {
+        var heights = [mid.y - h / 2, foot.y - h, foot.y - h / 2, top.y, top.y - h / 2]
+        // Just above the road, under a body that has risen.
+        if let road { heights.append(road.y - h - 8) }
+        for y in heights {
             places.append(BoardPoint(x: max(top.x, foot.x) + aside, y: y))
             places.append(BoardPoint(x: min(top.x, foot.x) - aside - w, y: y))
         }
