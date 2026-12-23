@@ -91,8 +91,10 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                         return
                     }
                     var pending = ""
+                    var ended = false
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
+                        if OpenAICompat.marksEnd(line) { ended = true }
                         pending += line + "\n"
                         for piece in OpenAICompat.parse(chunk: pending) {
                             switch piece {
@@ -110,6 +112,12 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                             }
                         }
                         pending = ""
+                    }
+                    // Text that already streamed stays on screen; the error marks it incomplete.
+                    if !ended, !Task.isCancelled {
+                        continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed("The answer was cut off before it finished."))
+                        self.lock.withLock { _ = self.running.removeValue(forKey: request.turn) }
+                        return
                     }
                     continuation.yield(.done(nil))
                     let done = Int(Date().timeIntervalSince(started) * 1000)

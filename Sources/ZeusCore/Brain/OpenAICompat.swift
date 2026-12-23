@@ -38,8 +38,18 @@ public enum OpenAICompat {
         return pieces
     }
 
-    /// True when this line says the whole answer arrived.
-    public static func marksEnd(_ line: String) -> Bool { false }
+    /// True when this line says the whole answer arrived: the `[DONE]` marker, or a `finish_reason` from a server
+    /// that sends no marker. A connection that closes without either has cut the answer off.
+    public static func marksEnd(_ line: String) -> Bool {
+        if parse(chunk: line).contains(.done) { return true }
+        let trimmed = OpenAICompatLineBox.trimmedLine(line)
+        guard trimmed.hasPrefix("data:"),
+              let data = OpenAICompatLineBox.trimmedLine(String(trimmed.dropFirst(5))).data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = json["choices"] as? [[String: Any]],
+              let reason = choices.first?["finish_reason"] as? String else { return false }
+        return !reason.isEmpty
+    }
 
     public static func body(model: String, prompt: String, system: String? = nil, keepAlive: String? = nil, maxTokens: Int = 512) -> [String: Any] {
         var messages: [[String: Any]] = []

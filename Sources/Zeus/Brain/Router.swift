@@ -150,11 +150,13 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             // A CLI that says nothing for 30 s is stuck (or waiting on a login): stop it so the
             // turn can move on to the next engine instead of hanging the answer.
             let state = CLIRunState()
+            let chunks = UTF8Chunks()
             stdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { handle.readabilityHandler = nil; return }
                 state.mark(output: true)
-                continuation.yield(.textDelta(String(decoding: data, as: UTF8.self)))
+                let text = chunks.feed(data)
+                if !text.isEmpty { continuation.yield(.textDelta(text)) }
             }
             // stderr is drained as it arrives (only a bounded tail is kept), so a chatty CLI never
             // blocks on a full pipe mid-answer.
@@ -184,7 +186,8 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
                 }
                 stdout.fileHandleForReading.readabilityHandler = nil
                 let rest = stdout.fileHandleForReading.readDataToEndOfFile()
-                if !rest.isEmpty { continuation.yield(.textDelta(String(decoding: rest, as: UTF8.self))) }
+                let tail = chunks.feed(rest) + chunks.flush()
+                if !tail.isEmpty { continuation.yield(.textDelta(tail)) }
                 _ = self?.lock.withLock { self?.running.removeValue(forKey: request.turn) }
                 if !Self.isAbnormalExit(status: finished.terminationStatus, reason: finished.terminationReason) {
                     continuation.yield(.done(nil))
