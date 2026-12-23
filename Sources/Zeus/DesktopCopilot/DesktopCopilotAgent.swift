@@ -47,6 +47,19 @@ final class DesktopCopilotAgent {
     @ObservationIgnored var brainProviderOverride: (() -> BrainProvider?)?
     /// Optional status observer (used by floating Copilot bar).
     @ObservationIgnored var onStatusChange: ((String) -> Void)?
+    /// Extra status observers added by token, so Zeus Live can listen without taking `onStatusChange` from the
+    /// bar or the chat (each of which assigns it) and without restoring a stale one when it leaves.
+    @ObservationIgnored private var statusObservers = LiveObserverList<String>()
+    /// Told how each Live tool call's desktop run ended, as a typed outcome.
+    @ObservationIgnored private var runOutcomeObservers = LiveObserverList<LiveRunOutcome>()
+
+    var statusObserverCount: Int { statusObservers.count }
+    var runOutcomeObserverCount: Int { runOutcomeObservers.count }
+
+    func addStatusObserver(_ observer: @escaping (String) -> Void) -> Int { statusObservers.add(observer) }
+    func removeStatusObserver(_ token: Int) { statusObservers.remove(token) }
+    func addRunOutcomeObserver(_ observer: @escaping (LiveRunOutcome) -> Void) -> Int { runOutcomeObservers.add(observer) }
+    func removeRunOutcomeObserver(_ token: Int) { runOutcomeObservers.remove(token) }
 
     @ObservationIgnored private var runGeneration: UInt64 = 0
     @ObservationIgnored private var activeTask: Task<String, Never>?
@@ -57,6 +70,14 @@ final class DesktopCopilotAgent {
     @ObservationIgnored private let executor = DesktopCopilotExecutor.shared
 
     private init() {}
+
+    /// Set by the Live hub: the stream switch of the Live session that is active now, nil when none is.
+    var liveScreenGate: (@MainActor () -> LiveScreenAllowance?)?
+
+    /// What a session this agent starts may send: while Live is active, Live's switch, else unrestricted.
+    static func liveScreenAllowance(gate: (@MainActor () -> LiveScreenAllowance?)?) -> LiveScreenAllowance {
+        gate?() ?? true
+    }
 
     // MARK: - Lifecycle
 
@@ -351,10 +372,12 @@ final class DesktopCopilotAgent {
             let onlyMarks = steps.allSatisfy { $0.action.isOverlayMark }
             let message = result.feedback.isEmpty ? "Done." : result.feedback
             updateStatus(onlyMarks ? "Marked on screen." : message)
+            runOutcomeObservers.notify(result.unverified ? .guardRefused : .succeeded)
             return LiveToolResult(output: message, freshJPEG: fresh?.jpegData, silent: false)
         } catch {
             let msg = error.localizedDescription
             updateStatus(msg)
+            runOutcomeObservers.notify(LiveRunOutcome(error: error))
             return LiveToolResult(output: msg, freshJPEG: nil, silent: false)
         }
     }
@@ -364,7 +387,8 @@ final class DesktopCopilotAgent {
     private func runViaGeminiLive(_ text: String, generation gen: UInt64) async -> String {
         let controller = GeminiLiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false, agentOwned: true)
+            let startResult = controller.start(model: VoiceSettings.shared.geminiLiveModel, withMicrophone: false, agentOwned: true,
+                                          streamsScreen: Self.liveScreenAllowance(gate: liveScreenGate))
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -387,7 +411,8 @@ final class DesktopCopilotAgent {
         guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
             return Self.liveSessionLacksToolMessage
         }
-        let frame = await executor.capturePrimaryFrame(allowCached: true)
+        // Stream off (Live's switch): no capture at all, the words go alone.
+        let frame = controller.isScreenShareAllowed ? await executor.capturePrimaryFrame(allowCached: true) : nil
         if let frame {
             _ = await executor.observe(frame: frame, shareHints: false)
             let sent = controller.sendTextWithImage(text, jpeg: frame.jpegData)
@@ -403,7 +428,8 @@ final class DesktopCopilotAgent {
     private func runViaOpenAILive(_ text: String, generation gen: UInt64) async -> String {
         let controller = OpenAILiveController.shared
         if !controller.isRunning {
-            let startResult = controller.start(withMicrophone: false, agentOwned: true)
+            let startResult = controller.start(withMicrophone: false, agentOwned: true,
+                                          streamsScreen: Self.liveScreenAllowance(gate: liveScreenGate))
             if case .failure(let err) = startResult {
                 return err.localizedDescription
             }
@@ -426,7 +452,8 @@ final class DesktopCopilotAgent {
         guard controller.activeDesktopProfile?.attachesDesktopTool == true else {
             return Self.liveSessionLacksToolMessage
         }
-        let frame = await executor.capturePrimaryFrame(allowCached: true)
+        // Stream off (Live's switch): no capture at all, the words go alone.
+        let frame = controller.isScreenShareAllowed ? await executor.capturePrimaryFrame(allowCached: true) : nil
         if let frame {
             _ = await executor.observe(frame: frame, shareHints: false)
             let sent = controller.sendTextWithImage(text, jpeg: frame.jpegData)
@@ -1366,6 +1393,7 @@ final class DesktopCopilotAgent {
     private func updateStatus(_ text: String) {
         statusText = text
         onStatusChange?(text)
+        statusObservers.notify(text)
     }
 
     private func recordHistory(user: String, assistant: String) {
@@ -1435,6 +1463,17 @@ final class DesktopCopilotAgent {
         case .click, .doubleClick, .rightClick: "Clicked."
         case .move: "Moved pointer."
         case .wait: "Waited."
+        }
+    }
+}
+
+extension LiveRunOutcome {
+    /// What a thrown executor error means for a Live session. Only the typed error decides, never its message.
+    init(error: any Error) {
+        switch error as? DesktopExecutorError {
+        case .cancelled: self = .stopped
+        case .tookControl: self = .tookControl
+        default: self = .failed
         }
     }
 }

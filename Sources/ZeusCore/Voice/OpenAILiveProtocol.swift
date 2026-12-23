@@ -296,6 +296,11 @@ public enum OpenAILiveProtocol {
         ])
     }
 
+    /// Drops audio the server has buffered but not yet turned into an utterance.
+    public static func audioBufferClearJSON() -> String {
+        encodeJSON(["type": "input_audio_buffer.clear"])
+    }
+
     /// Appends one chunk of 24 kHz mono PCM16 audio to the live input buffer.
     public static func audioAppendJSON(pcm24k: Data) -> String {
         encodeJSON([

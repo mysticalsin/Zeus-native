@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// event and hold tick, so they are stored here and never worked out in the key path (no access check, no Carbon call).
     private var cachedTalkChord: Shortcut?
     private var cachedSecondTalkKey: Shortcut?
+    /// Which path took the talk key at the press, so the release goes to the same one.
+    private var talkKeyLatch = LiveTalkKeyLatch()
     private var cancelTalkChordVoiceOverWatch: (() -> Void)?
     private var demo: DemoDirector!
     private var voice: VoiceTurnController!
@@ -274,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notch.topBar = topBar
         notch.onPresentationChange = { [weak self] presentation in self?.buddy.setHiddenForPanel(presentation == .panel) }
-        if on(.notchUI) { notch.start(); DrawnNotchModel.shared.start() }
+        if on(.notchUI) { notch.start(); DrawnNotchModel.shared.start(); LiveSessionHub.shared.attach(to: notch) }
         // menuBarAppSwitcher: a short front-app readout on this same icon. A QA startup keeps the icon alone.
         if on(.menuBarAppSwitcher), let button = statusItem.button {
             let switcher = MenuBarAppSwitcherController(item: statusItem, button: button)
@@ -591,6 +593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             InsomniaController.shared.speakLid = { [weak self] in self?.voice.sayLid() }
             InsomniaController.shared.speakHeat = { [weak self] in self?.voice.sayHeat() }
             WakeWordController.shared.speakWake = { [weak self] in self?.voice.sayHeyZeus() }
+            WakeWordController.shared.startLiveSession = { LiveSessionHub.shared.startFromWakePhrase(request: $0) }
             VoiceSettings.shared.speakVoice = { [weak self] in self?.voice.sayVoiceChoice() }
             LicenseManager.shared.speakLicense = { [weak self] in self?.voice.sayLicense() }
             PermissionsModel.speakScreen = { [weak self] in self?.voice.sayScreenRecording() }
@@ -1119,12 +1122,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.assistantKeyImport) { AssistantKeyImporter.importDefaultIfNeeded() }
         if on(.talkHotkey) {
             // The monitor plays the installed talk cues. This path does not also play listenStart.
-            hotkey.onPress = { [weak self] in self?.talkKeyPressed(builtinCue: false) ?? false }
+            hotkey.onPress = { [weak self] in
+                // Inside a Live session the microphone is already open: the key only marks where the turn ends.
+                guard let self else { return false }
+                if talkKeyLatch.press(microphoneOpen: LiveSessionHub.shared.controller.microphoneOpen) { return false }
+                return self.talkKeyPressed(builtinCue: false)
+            }
             // Right Option shows the bar at the key-down. The microphone still opens in talkKeyPressed, when the hold
             // has stayed alone through the typing window.
             hotkey.onHoldAppear = { [weak self] in self?.buddy.call() }
             hotkey.onHoldHide = { [weak self] in self?.buddy.releaseUnansweredCall() }
             hotkey.onRelease = { [weak self] in
+                // The release goes where the press went, even if a session opened or ended while the key was down.
+                if self?.talkKeyLatch.release() == true {
+                    LiveSessionHub.shared.controller.pushToTalkReleased()
+                    return
+                }
                 WakeWordController.shared.talkKeyHeld = false
                 self?.voice?.release(builtinCue: false)
             }
@@ -1952,6 +1965,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.show(below: frame)
     }
 
+    @objc private func toggleLiveFromMenu() { LiveSessionHub.shared.toggleFromMenuBar() }
+
     private func showContextMenu() {
         let menu = NSMenu()
         if let menuBarClipboard {
@@ -1961,6 +1976,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Set Up ZEUS…", action: #selector(setupFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Play Demo", action: #selector(playDemoFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Chat with ZEUS…", action: #selector(openChatFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: LiveSessionHub.shared.menuTitle,
+                     action: #selector(toggleLiveFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Whiteboard Overlay", action: #selector(toggleWhiteboardFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Teleprompter Window", action: #selector(openPrompterFromMenu), keyEquivalent: "").target = self
         // menuBarAppSwitcher: visible apps the user can bring forward. Left click stays the Zeus panel.
@@ -2585,6 +2602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ].compactMap { preset, action in preset.keyCode.map { ($0, preset.modifiers, action) } }
             + answerKeys()
             + utilityHotkeys()
+            + LiveSessionHub.shared.hotkeys()
             + PrompterHub.shared.hotkeys())
     }
 

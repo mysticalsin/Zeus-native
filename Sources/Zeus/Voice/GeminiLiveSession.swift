@@ -30,6 +30,29 @@ final class GeminiLiveSession: @unchecked Sendable {
     private var closed = true
     private var generation: UInt64 = 0
 
+    /// Whether a screen image may leave on this connection, asked at the moment of each send so a change of the setting
+    /// mid-session counts at once. Zeus Live with "Live stream" off answers false.
+    var screenAllowed: @Sendable () -> Bool {
+        get { lock.withLock { screenAllowedStorage } }
+        set { lock.withLock { screenAllowedStorage = newValue } }
+    }
+    private var screenAllowedStorage: @Sendable () -> Bool = { true }
+
+    /// Sees every payload at the one send function, after the screen gate and before the socket. Nil in production.
+    var wireObserver: (@Sendable (String) -> Void)? {
+        get { lock.withLock { wireObserverStorage } }
+        set { lock.withLock { wireObserverStorage = newValue } }
+    }
+    private var wireObserverStorage: (@Sendable (String) -> Void)?
+
+    /// Test-only: replaces the network connect (after the usual disconnect), so a test can start a controller with no socket.
+    /// Nothing in production sets it.
+    var connectHook: (@Sendable () -> Bool)? {
+        get { lock.withLock { connectHookStorage } }
+        set { lock.withLock { connectHookStorage = newValue } }
+    }
+    private var connectHookStorage: (@Sendable () -> Bool)?
+
     deinit {
         disconnect()
     }
@@ -49,6 +72,7 @@ final class GeminiLiveSession: @unchecked Sendable {
         callbacks: Callbacks
     ) -> Bool {
         disconnect()
+        if let hook = connectHook { return hook() }
         guard let request = GeminiLiveProtocol.webSocketRequest(apiKey: apiKey) else {
             callbacks.onError("Gemini API key is missing.")
             return false
@@ -73,36 +97,45 @@ final class GeminiLiveSession: @unchecked Sendable {
             silenceDurationMs: silenceDurationMs,
             slidingWindowCompression: slidingWindowCompression
         )
-        sendText(setup)
+        sendText(setup, kind: .text)
         receiveLoop(for: task, generation: gen)
         return true
     }
 
     func sendAudio(samples16k: [Float]) {
-        guard !samples16k.isEmpty else { return }
+        // The Live stream switch covers voice as well as screen: off, no microphone audio leaves.
+        guard !samples16k.isEmpty, screenAllowed() else { return }
         let pcm = PCM16.encode(samples16k)
-        sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm))
+        sendText(GeminiLiveProtocol.audioChunkJSON(pcm16k: pcm), kind: .audio)
     }
 
+    func endAudioStream() { sendText(GeminiLiveProtocol.audioStreamEndJSON(), kind: .text) }
+
     func sendImageFrame(jpeg: Data) {
-        guard !jpeg.isEmpty else { return }
-        sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg))
+        guard !jpeg.isEmpty, screenAllowed() else { return }
+        sendText(GeminiLiveProtocol.imageFrameJSON(jpeg: jpeg), kind: .frame)
     }
 
     func sendTextTurn(_ text: String, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn))
+        sendText(GeminiLiveProtocol.clientTextJSON(clean, endOfTurn: endOfTurn), kind: .text)
     }
 
     func sendTextWithImage(_ text: String, jpeg: Data, endOfTurn: Bool = true) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn))
+        // Stream off: the words still go, the picture does not (a Copilot run reusing a text-only Live session).
+        guard screenAllowed() else { return sendTextTurn(clean, endOfTurn: endOfTurn) }
+        sendText(GeminiLiveProtocol.clientTextWithImageJSON(clean, jpeg: jpeg, endOfTurn: endOfTurn), kind: .frame)
     }
 
     func sendToolResponse(id: String, name: String, output: String, inlineJPEG: Data? = nil, silent: Bool = false) {
-        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: inlineJPEG, silent: silent))
+        // A tool response that carries a fresh screenshot is a screen upload, and the badge has to say so. With the stream
+        // off the screenshot is dropped here, at the last step, whatever the caller handed in.
+        let image = LiveToolImagePolicy.image(inlineJPEG, streamsScreen: screenAllowed())
+        sendText(GeminiLiveProtocol.toolResponseJSON(id: id, name: name, output: output, inlineJPEG: image, silent: silent),
+                 kind: (image?.isEmpty ?? true) ? .text : .frame)
     }
 
     func disconnect() {
@@ -125,12 +158,15 @@ final class GeminiLiveSession: @unchecked Sendable {
         lock.withLock { !closed && self.generation == gen && self.socket === task }
     }
 
-    private func sendText(_ text: String) {
+    /// The one place a message leaves for the network, so the one place the privacy badge's byte counter is fed.
+    private func sendText(_ text: String, kind: LiveTransportMeter.Kind) {
+        wireObserver?(text)
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
             return (socket, generation)
         }
         guard let (activeSocket, gen) = state else { return }
+        LiveTransportMeter.shared.add(kind, bytes: text.utf8.count)
         activeSocket.send(.string(text)) { [weak self] error in
             guard let self, let error, self.isCurrent(activeSocket, generation: gen) else { return }
             self.emitError("Live stream send failed: \(error.localizedDescription)")
@@ -203,6 +239,10 @@ final class GeminiLiveSession: @unchecked Sendable {
 @Observable
 final class GeminiLiveController {
     static let shared = GeminiLiveController()
+    /// Test-only: a key so a controller starts without the keychain. Nothing in production sets it.
+    var keyOverride: String?
+    /// Whether screen frames may leave on this connection right now.
+    var isScreenShareAllowed: Bool { streamsScreenFrames.isAllowed }
 
     enum State: String, Equatable {
         case idle, connecting, live, error
@@ -215,7 +255,7 @@ final class GeminiLiveController {
     private(set) var activeModel: GeminiLiveProtocol.Model = .live
     private(set) var activeVoice: String = GeminiVoiceCatalog.defaultVoice
 
-    @ObservationIgnored private let liveSession = GeminiLiveSession()
+    @ObservationIgnored let liveSession = GeminiLiveSession()
     @ObservationIgnored private var speechInput: SpeechInput?
     @ObservationIgnored private var audioEngine: AVAudioEngine?
     @ObservationIgnored private var playerNode: AVAudioPlayerNode?
@@ -231,6 +271,13 @@ final class GeminiLiveController {
     @ObservationIgnored private var liveToolTasks: [UInt64: Task<Void, Never>] = [:]
 
     var isRunning: Bool { state == .connecting || state == .live }
+
+    /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
+    @ObservationIgnored private(set) var streamsScreenFrames: LiveScreenAllowance = true
+
+    /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
+    @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
+    @ObservationIgnored var onLiveTurnComplete: (@MainActor () -> Void)?
 
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
@@ -250,9 +297,10 @@ final class GeminiLiveController {
         voice: String? = nil,
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
-        agentOwned: Bool = false
+        agentOwned: Bool = false,
+        streamsScreen: LiveScreenAllowance = true
     ) -> Result<String, ZeusMessageError> {
-        guard let apiKey = GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
+        guard let apiKey = keyOverride ?? GeminiTTSVoice.apiKey(), !apiKey.isEmpty else {
             stop(releaseLease: true)
             state = .error
             statusMessage = "Save a Gemini API key in Settings > Voice first."
@@ -268,6 +316,8 @@ final class GeminiLiveController {
         let claim = LiveVoiceBackendGate.shared.claim(.gemini)
         leaseToken = claim.token
         stop(releaseLease: false)
+        streamsScreenFrames = streamsScreen
+        liveSession.screenAllowed = { streamsScreen.isAllowed }
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -325,6 +375,7 @@ final class GeminiLiveController {
                 Self.hop(self, generation: gen) { controller in
                     controller.inputTranscript.applyGeminiChunk(text, finishes: isFinal)
                     controller.lastInputTranscript = controller.inputTranscript.text
+                    controller.onLiveInputTranscript?(controller.lastInputTranscript, isFinal)
                 }
             },
             onOutputTranscript: { [weak self] text, isFinal in
@@ -346,6 +397,7 @@ final class GeminiLiveController {
                     controller.pendingPCMByte = nil
                     controller.inputTranscript.closeUtterance()
                     controller.outputTranscript.closeUtterance()
+                    controller.onLiveTurnComplete?()
                 }
             },
             onToolCall: { [weak self] id, name, argsJSON in
@@ -376,7 +428,7 @@ final class GeminiLiveController {
                             id: id,
                             name: name,
                             output: result.output,
-                            inlineJPEG: result.freshJPEG,
+                            inlineJPEG: LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: controller.streamsScreenFrames.isAllowed),
                             silent: result.silent
                         )
                     }
@@ -458,6 +510,15 @@ final class GeminiLiveController {
         return .success("Sent to Gemini Live.")
     }
 
+    /// Stops capturing the microphone while the connection carries on as text.
+    func closeMicrophone() {
+        speechInput?.cancel()
+        speechInput = nil
+        // The server is told the audio stream ended (audioStreamEnd), so its voice detection closes the turn it was hearing.
+        // Gemini has no buffer-clear event; this ends the stream, it does not discard what was heard.
+        liveSession.endAudioStream()
+    }
+
     func stop(releaseLease: Bool = true) {
         if releaseLease {
             LiveVoiceBackendGate.shared.release(.gemini, token: leaseToken)
@@ -477,6 +538,7 @@ final class GeminiLiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
+        // The loop asks the Live stream switch before every capture, so it also stops when switched off mid-session.
         let env = ProcessInfo.processInfo.environment
         let audibleOK = (env["AUDIBLE-OK"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard env["ZEUS_SILENT_TESTS"] != "1", audibleOK != "0", audibleOK != "false" else { return }
@@ -487,6 +549,8 @@ final class GeminiLiveController {
             while !Task.isCancelled {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                // Stream off (also switched off mid-session): nothing is captured, let alone sent.
+                guard self.streamsScreenFrames.isAllowed else { try? await Task.sleep(for: frameInterval); continue }
                 let shot = await ScreenCapture.captureAll().first
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }

@@ -49,6 +49,29 @@ final class OpenAILiveSession: @unchecked Sendable {
     private var generation: UInt64 = 0
     private var resampler = PCM24kResampler()
 
+    /// Whether a screen image may leave on this connection, asked at the moment of each send so a change of the setting
+    /// mid-session counts at once. Zeus Live with "Live stream" off answers false.
+    var screenAllowed: @Sendable () -> Bool {
+        get { lock.withLock { screenAllowedStorage } }
+        set { lock.withLock { screenAllowedStorage = newValue } }
+    }
+    private var screenAllowedStorage: @Sendable () -> Bool = { true }
+
+    /// Sees every payload at the one send function, after the screen gate and before the socket. Nil in production.
+    var wireObserver: (@Sendable (String) -> Void)? {
+        get { lock.withLock { wireObserverStorage } }
+        set { lock.withLock { wireObserverStorage = newValue } }
+    }
+    private var wireObserverStorage: (@Sendable (String) -> Void)?
+
+    /// Test-only: replaces the network connect (after the usual disconnect), so a test can start a controller with no socket.
+    /// Nothing in production sets it.
+    var connectHook: (@Sendable () -> Bool)? {
+        get { lock.withLock { connectHookStorage } }
+        set { lock.withLock { connectHookStorage = newValue } }
+    }
+    private var connectHookStorage: (@Sendable () -> Bool)?
+
     deinit {
         disconnect()
     }
@@ -71,6 +94,7 @@ final class OpenAILiveSession: @unchecked Sendable {
         callbacks: Callbacks
     ) -> Bool {
         disconnect()
+        if let hook = connectHook { return hook() }
         let cleanKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanKey.isEmpty else {
             callbacks.onEvent(.error("OpenAI API key is missing."))
@@ -101,7 +125,7 @@ final class OpenAILiveSession: @unchecked Sendable {
             reasoningEffort: reasoningEffort,
             silenceDurationMs: silenceDurationMs
         )
-        sendText(update)
+        sendText(update, kind: .text)
         receiveLoop(for: task, generation: gen)
         return true
     }
@@ -109,6 +133,8 @@ final class OpenAILiveSession: @unchecked Sendable {
     /// Resamples 16 kHz mic samples cleanly to 24 kHz PCM16 and appends them off the real-time audio tap thread.
     func sendAudio(samples16k: [Float]) {
         guard !samples16k.isEmpty else { return }
+        // The Live stream switch covers voice as well as screen: off, no microphone audio leaves.
+        guard screenAllowed() else { lock.withLock { audioDropped += 1 }; return }
         let activeGen: UInt64? = lock.withLock { (!closed && socket != nil) ? generation : nil }
         guard let gen = activeGen else { return }
         sendQueue.async { [weak self] in
@@ -118,41 +144,51 @@ final class OpenAILiveSession: @unchecked Sendable {
                 return self.resampler.encodePCM16From16k(samples16k)
             }
             guard !pcm24k.isEmpty else { return }
-            self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), expectedGeneration: gen)
+            self.sendText(OpenAILiveProtocol.audioAppendJSON(pcm24k: pcm24k), kind: .audio, expectedGeneration: gen)
         }
     }
+
+    /// How many microphone chunks were refused because the Live stream switch is off.
+    var audioDroppedForStreamOff: Int { lock.withLock { audioDropped } }
+    private var audioDropped = 0
 
     func sendTextTurn(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         for payload in OpenAILiveProtocol.clientTextTurnEvents(clean) {
-            sendText(payload)
+            sendText(payload, kind: .text)
         }
     }
 
     func sendImageFrame(jpeg: Data, label: String? = nil, itemID: String? = nil) {
-        guard !jpeg.isEmpty else { return }
-        sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID))
+        guard !jpeg.isEmpty, screenAllowed() else { return }
+        sendText(OpenAILiveProtocol.imageFrameJSON(jpeg: jpeg, label: label, itemID: itemID), kind: .frame)
     }
+
+    func clearAudioInput() { sendText(OpenAILiveProtocol.audioBufferClearJSON(), kind: .text) }
 
     func deleteItem(itemID: String) {
         guard !itemID.isEmpty else { return }
-        sendText(OpenAILiveProtocol.deleteItemJSON(itemID: itemID))
+        sendText(OpenAILiveProtocol.deleteItemJSON(itemID: itemID), kind: .text)
     }
 
     func cancelResponse() {
-        sendText(OpenAILiveProtocol.cancelResponseJSON())
+        sendText(OpenAILiveProtocol.cancelResponseJSON(), kind: .text)
     }
 
     func sendToolOutput(callID: String, output: String) {
         for payload in OpenAILiveProtocol.toolOutputEvents(callID: callID, output: output) {
-            sendText(payload)
+            sendText(payload, kind: .text)
         }
     }
 
     func sendToolOutputWithImage(callID: String, output: String, jpeg: Data?, label: String? = nil, itemID: String? = nil) {
+        // With the stream off the screenshot is dropped here, at the last step, whatever the caller handed in.
+        let jpeg = LiveToolImagePolicy.image(jpeg, streamsScreen: screenAllowed())
+        // A tool output that carries a fresh screenshot is a screen upload, and the badge has to say so.
+        let kind: LiveTransportMeter.Kind = (jpeg?.isEmpty ?? true) ? .text : .frame
         for payload in OpenAILiveProtocol.toolOutputWithImageEvents(callID: callID, output: output, jpeg: jpeg, label: label, itemID: itemID) {
-            sendText(payload)
+            sendText(payload, kind: kind)
         }
     }
 
@@ -177,13 +213,16 @@ final class OpenAILiveSession: @unchecked Sendable {
         lock.withLock { !closed && self.generation == gen && self.socket === task }
     }
 
-    private func sendText(_ text: String, expectedGeneration: UInt64? = nil) {
+    /// The one place a message leaves for the network, so the one place the privacy badge's byte counter is fed.
+    private func sendText(_ text: String, kind: LiveTransportMeter.Kind, expectedGeneration: UInt64? = nil) {
+        wireObserver?(text)
         let state: (URLSessionWebSocketTask, UInt64)? = lock.withLock {
             guard !closed, let socket else { return nil }
             if let expectedGeneration, generation != expectedGeneration { return nil }
             return (socket, generation)
         }
         guard let (activeSocket, gen) = state else { return }
+        LiveTransportMeter.shared.add(kind, bytes: text.utf8.count)
         activeSocket.send(.string(text)) { [weak self] error in
             guard let self, let error, self.isCurrent(activeSocket, generation: gen) else { return }
             self.emitEvent(.error("OpenAI Live send failed: \(error.localizedDescription)"), generation: gen)
@@ -239,12 +278,19 @@ final class OpenAILiveSession: @unchecked Sendable {
 @Observable
 final class OpenAILiveController {
     static let shared = OpenAILiveController()
+    /// Test-only: a key so a controller starts without the keychain. Nothing in production sets it.
+    var keyOverride: String?
+    /// Whether screen frames may leave on this connection right now.
+    var isScreenShareAllowed: Bool { streamsScreenFrames.isAllowed }
 
     enum State: String, Equatable {
         case idle, connecting, live, error
     }
 
     private(set) var state: State = .idle
+    /// Zeus Live listens here for what the person said and when a turn ends. Nil outside a Live session.
+    @ObservationIgnored var onLiveInputTranscript: (@MainActor (String, Bool) -> Void)?
+    @ObservationIgnored var onLiveTurnComplete: (@MainActor () -> Void)?
     private(set) var lastInputTranscript = ""
     private(set) var lastOutputTranscript = ""
     private(set) var statusMessage = "Idle"
@@ -256,7 +302,7 @@ final class OpenAILiveController {
     /// Counts how many `response.cancel` frames were actually requested (observable by tests).
     private(set) var cancelRequestsSent = 0
 
-    @ObservationIgnored private let liveSession = OpenAILiveSession()
+    @ObservationIgnored let liveSession = OpenAILiveSession()
     @ObservationIgnored private var speechInput: SpeechInput?
     @ObservationIgnored private var audioEngine: AVAudioEngine?
     @ObservationIgnored private var playerNode: AVAudioPlayerNode?
@@ -287,6 +333,9 @@ final class OpenAILiveController {
 
     var isRunning: Bool { state == .connecting || state == .live }
 
+    /// False when Zeus Live started this connection text-only. Set by `start`, read when the screen share would begin.
+    @ObservationIgnored private(set) var streamsScreenFrames: LiveScreenAllowance = true
+
     /// What Desktop Copilot gave this connection. Resolved once in `start` and reused, so a mid-connection
     /// settings change can never mix two profiles in one session.
     @ObservationIgnored private(set) var activeDesktopProfile: DesktopLiveSessionProfile?
@@ -306,9 +355,10 @@ final class OpenAILiveController {
         outputMode: OpenAILiveProtocol.OutputMode? = nil,
         systemInstruction: String? = nil,
         withMicrophone: Bool = true,
-        agentOwned: Bool = false
+        agentOwned: Bool = false,
+        streamsScreen: LiveScreenAllowance = true
     ) -> Result<String, ZeusMessageError> {
-        guard let resolvedKey = OpenAILiveKey.resolved() else {
+        guard let resolvedKey = keyOverride.map({ OpenAILiveKey.Resolved(key: $0, fromVoiceSlot: false) }) ?? OpenAILiveKey.resolved() else {
             stop(releaseLease: true)
             state = .error
             statusMessage = "Save an OpenAI API key in Settings > Voice first."
@@ -325,6 +375,8 @@ final class OpenAILiveController {
         let claim = LiveVoiceBackendGate.shared.claim(.openAI)
         leaseToken = claim.token
         stop(releaseLease: false)
+        streamsScreenFrames = streamsScreen
+        liveSession.screenAllowed = { streamsScreen.isAllowed }
         controllerGeneration &+= 1
         let gen = controllerGeneration
 
@@ -458,6 +510,14 @@ final class OpenAILiveController {
         return sendText(clean)
     }
 
+    /// Stops capturing the microphone while the connection carries on as text.
+    func closeMicrophone() {
+        speechInput?.cancel()
+        speechInput = nil
+        // Nothing half-heard stays on the server: it is told the audio input ended.
+        liveSession.clearAudioInput()
+    }
+
     func stop(releaseLease: Bool = true) {
         if releaseLease {
             LiveVoiceBackendGate.shared.release(.openAI, token: leaseToken)
@@ -477,8 +537,21 @@ final class OpenAILiveController {
         statusMessage = "Idle"
     }
 
-    private func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
+    /// With the stream off, the last uploaded frame leaves the model's context (once).
+    func dropScreenFrameIfStreamOff() {
+        guard !streamsScreenFrames.isAllowed, let priorID = lastScreenItemID else { return }
+        liveSession.deleteItem(itemID: priorID)
+        lastScreenItemID = nil
+    }
+
+    func replaceScreenFrame(jpeg: Data, label: String?, generation gen: UInt64) {
         guard !jpeg.isEmpty else { return }
+        // Stream off: no frame is sent, so no item is recorded. A real earlier frame is removed once; the next call has
+        // nothing to delete (deleting an item the server never had is an error that tears the session down).
+        guard streamsScreenFrames.isAllowed else {
+            dropScreenFrameIfStreamOff()
+            return
+        }
         screenFrameSequence &+= 1
         let itemID = "zeus_screen_\(gen)_\(screenFrameSequence)"
         if let priorID = lastScreenItemID {
@@ -493,6 +566,7 @@ final class OpenAILiveController {
     private func startScreenShareIfPermitted(generation gen: UInt64) {
         screenShareTask?.cancel()
         screenShareTask = nil
+        // The loop asks the Live stream switch before every capture, so it also stops when switched off mid-session.
         guard !syntheticSilentSession, !Self.isSilentTestEnvironment() else { return }
         guard FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { return }
         let frameInterval = activeDesktopProfile?.openAIFrameInterval ?? DesktopLiveSessionProfile.openAIIdleFrameInterval
@@ -501,6 +575,12 @@ final class OpenAILiveController {
             while !Task.isCancelled {
                 guard let self, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
+                // Stream off (also switched off mid-session): nothing is captured, let alone sent.
+                guard self.streamsScreenFrames.isAllowed else {
+                    self.dropScreenFrameIfStreamOff()
+                    try? await Task.sleep(for: frameInterval)
+                    continue
+                }
                 let shot = await ScreenCapture.captureAll().first
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live,
                       FeatureSettings.talkSeeScreen(), CGPreflightScreenCaptureAccess() else { break }
@@ -552,6 +632,7 @@ final class OpenAILiveController {
         case .inputTranscript(let text, let isFinal):
             inputTranscript.applyOpenAI(text: text, isFinal: isFinal)
             lastInputTranscript = inputTranscript.text
+            onLiveInputTranscript?(lastInputTranscript, isFinal)
         case .outputTranscript(let delta):
             guard !suppressOutputUntilNextResponse else { return }
             responseInFlight = true
@@ -581,6 +662,7 @@ final class OpenAILiveController {
                 liveSession.cancelResponse()
             }
         case .turnComplete:
+            onLiveTurnComplete?()
             pendingPCMByte = nil
             responseInFlight = false
             if suppressOutputUntilNextResponse {
@@ -617,7 +699,8 @@ final class OpenAILiveController {
                 )
                 guard !Task.isCancelled, self.controllerGeneration == gen, self.state == .live else { return }
                 var nextItemID: String?
-                if let jpeg = result.freshJPEG, !jpeg.isEmpty {
+                let toolImage = LiveToolImagePolicy.image(result.freshJPEG, streamsScreen: self.streamsScreenFrames.isAllowed)
+                if let jpeg = toolImage {
                     self.screenFrameSequence &+= 1
                     let itemID = "zeus_screen_\(gen)_\(self.screenFrameSequence)"
                     if let priorID = self.lastScreenItemID {
@@ -629,7 +712,7 @@ final class OpenAILiveController {
                 self.liveSession.sendToolOutputWithImage(
                     callID: callID,
                     output: result.output,
-                    jpeg: result.freshJPEG,
+                    jpeg: toolImage,
                     label: "updated screen",
                     itemID: nextItemID
                 )

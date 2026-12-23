@@ -429,6 +429,109 @@
       "scope": "Actual companion pointing, flight and coordinate math, the gold mic-bar gate, and the three-second post-task clear. Linux Foundation geometry shim, no native display or renderer proof."
     },
     {
+      "id": "portable-zeus-live",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "zeus-live",
+      "scope": "Zeus Live session reducer, cursor motion and speeds, privacy badge byte counters, answer card style, earcon and settings defaults, spoken commands and shortcut choice. Synthetic values only; no microphone, screen, display or notch window."
+    },
+    {
+      "id": "native-LiveSessionControllerTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveSessionControllerTests",
+      "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+      "scope": "Actual LiveSessionController on a fake clock, transport, run control, cursor and earcons: start, stop, idle, takeover, approval (including a refused one), typed run outcomes that end Working, Retry and a dropped socket, and the wake request. No socket, microphone, screen, window or sound."
+    },
+    {
+      "id": "native-LiveHostTapTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveHostTapTests",
+      "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+      "scope": "Actual LiveHostTap over SyntheticDesktop and the shared executor host seam: cursor cues, the kill flag (a killed tap throws cancelled), and unlinking a tap from the middle of the host chain by identity. No display, Accessibility or posted event."
+    },
+    {
+      "id": "native-LiveVoiceTransportTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveVoiceTransportTests",
+      "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+      "scope": "Actual LiveVoiceTransport over a fake voice backend: the microphone and screen flags reach the backend, a failed or silent connect reports not open, a dropped socket fires onClosed once, and transcripts and replies pass through. No socket, microphone or screen."
+    },
+    {
+      "id": "native-LiveSessionHubTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/LiveSessionHubTests",
+      "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+      "scope": "Actual LiveSessionHub with the real controller and voice transport over a fake backend, an ephemeral settings store and a recording fallback surface: Live stream off reaches the backend as no mic and no screen, the wake and notch-click opt-ins, the fallback strip for a session with no notch, observers by token, and the registered key shown by the card, the menu and the other holders. No socket, microphone, screen or window."
+    },
+    {
+      "id": "native-LiveStepPacingTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveStepPacingTests",
+      "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+      "scope": "Actual LiveStepPacing seam and a LiveHostTap that installs it, on SyntheticDesktop and a recording cursor: glide first, Watch waits on the host sleep, a stopped run never posts. No display or posted event."
+    },
+    {
+      "id": "native-LiveLintTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveLintTests",
+      "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+      "scope": "Source lint over the Zeus Live files and the two live voice sessions: one metered send function per session, screenshot tool outputs counted as frames, the screen share gate, no testing seams in production, the button cursor pop, and no unwired settings offered."
+    },
+    {
+      "id": "native-TilingKeyClashTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "TilingKeyClashTests",
+      "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+      "scope": "The tiling key clash reader against Keys.live(), including every raw key code Zeus Live can register. No event tap, no hot key registered."
+    },
+    {
+      "id": "native-LiveAgentSignalsTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/LiveAgentSignalsTests",
+      "file": "Tests/ZeusAppTests/LiveAgentSignalsTests.swift",
+      "scope": "Actual Desktop Copilot agent: status observers by token beside onStatusChange, and the typed outcome of each Live tool call on SyntheticDesktop-free executor overrides. No network, display or OS permission."
+    },
+    {
+      "id": "native-LiveFallbackStripTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveFallbackStripTests",
+      "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+      "scope": "The real fallback strip panel for a Live session with no visible notch strip: raised once per show instead of once per poll, and placed again when the displays change. No focus, no capture, no real content."
+    },
+    {
+      "id": "native-LiveScreenGateTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveScreenGateTests",
+      "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+      "scope": "The Gemini and OpenAI Live sessions at their one send function: with Live stream off no image payload leaves on any path (periodic frame, text with image, tool result), and the setting is read at each send, so a mid-session switch takes effect. A recording observer, no socket, screen or network."
+    },
+    {
+      "id": "native-LiveSnapshotTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "LiveSnapshotTests",
+      "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+      "scope": "Renders the Zeus Live surfaces (strip states, cursor, ripple, answer card presets, low contrast card, HID rim) in process and checks the pixels."
+    },
+    {
+      "id": "native-LiveHostTapExecutorTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/LiveHostTapExecutorTests",
+      "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+      "scope": "Actual LiveHostTap on the shared executor host seam: the production decorator wraps and restores the host, a tap buried under a later one is unlinked by identity, and a stranger changes nothing. SyntheticDesktop only: no display, Accessibility or posted event."
+    },
+    {
       "id": "portable-right-option-hold",
       "kind": "portable",
       "tier": "contract",
@@ -4134,6 +4237,577 @@
           ]
         },
         {
+          "id": "F09.zeus-live-shell",
+          "check": "portable-zeus-live",
+          "acceptance": "One continuous Live session starts from the shortcut, wake phrase, menu bar or notch with a local acknowledgement first. A timeout never approves, takeover pauses and nothing resumes by itself. The cursor glides in Watch, Default and Fastest speeds with Watch waiting for the glide plus a dwell, the privacy badge shows Live only while bytes flow, and the answer card keeps contrast and its dragged position.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "startFromEveryEntryPointListensAndAcknowledgesLocallyFirst"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "noTimeoutEverApprovesAcrossTheWholeTable"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "approvalTimeoutCancelsAndPausesAndNeverProceeds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "takeoverFromEveryLiveStateReachesPaused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "thereIsNoAutoResume"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "noSequenceOfNonUserEventsLeavesPausedOrReachesActing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSessionStateTests.swift",
+              "function": "theKillFlagComesBeforeAnythingElseOnStop"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "watchWaitsForTheGlideAndAHundredFiftyMillisecondDwell"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "defaultAndFastestNeverDelayAnAction"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "fastestTeleportsInZeroToEightyWithAHundredMillisecondStreak"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveCursorMotionTests.swift",
+              "function": "reduceMotionDrawsNoRippleNoPulseAndAStaticRing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LivePrivacyBadgeTests.swift",
+              "function": "liveOnlyWhileBytesAreFlowing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LivePrivacyBadgeTests.swift",
+              "function": "localOnlyIfTheCountersAreZeroForTheWholeTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "everyPresetPassesFourPointFiveToOneAndHighContrastPassesSeven"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "thePositionIsRememberedPerDisplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "sixMomentsMapToTheSoundCatalog"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theDefaultIsControlOptionSpaceWhenFree"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "voiceOverTakesEveryControlOptionKeyAndLiveRegistersNone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theSystemInputSourceKeyKeepsControlOptionSpaceOffLive"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aHeldKeyMovesLiveOnAndAnExhaustedListYieldsNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theInputSourceKeyIsReadFromTheSymbolicHotKeys"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theRealLiveToolStatusStringsReadAsNothingSoOnlyTheTypedOutcomeEndsARun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "observersAreCalledInOrderAndRemovedByToken"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aVisibleStripNeedsTheFallbackUnlessTheClosedNotchCarriesIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theWakePhraseAndTheNotchClickAreOffUnlessChosen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "theCardsOwnChromeNeverTakesALowContrastColour"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AnswerCardStyleTests.swift",
+              "function": "aRememberedPositionOnTheReviewCardFallsBackToTheAutomaticPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aSavedEverythingReviewAndSpeculationLoadAsTheSupportedValues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "aToolResultScreenshotIsDroppedWhenLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theFallbackStripHangsFromTheTopAndDropsBelowAnOpenNotchPanel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/LiveSupportTests.swift",
+              "function": "theTalkKeyReleaseGoesToTheSamePathThePressTook"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveSessionControllerTests",
+          "check": "native-LiveSessionControllerTests",
+          "acceptance": "Actual LiveSessionController on a fake clock, transport, run control, cursor and earcons: start, stop, idle, takeover, approval (including a refused one), typed run outcomes that end Working, Retry and a dropped socket, and the wake request. No socket, microphone, screen, window or sound.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "theAcknowledgementTakesUnderFiftyMillisecondsOnAnInjectedClock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "theLiveToolPathsRealStringsAloneNeverLeaveActing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "everyRealRunOutcomeLeavesActingSoTheIdleTimeoutEndsTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "eachOutcomeLandsOnItsOwnPhase"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aTakeoverOutcomeIsLeftToTheTakeoverPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aTurnThatEndsWhileActingWithNothingRunningReturnsToListening"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "retryAfterAFailedConnectReopensTheTransportAndListens"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "retryAfterALostRequestSendsItAgainOnceReconnected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aDroppedSocketShowsTheErrorNotListeningAndRetryReconnects"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aSocketThatDiesWhilePausedIsNotResumedOnto"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aRefusedApprovalStaysOnNeedsYouAndKeepsTheCountdown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "theRequestSpokenWithTheWakePhraseOpensTheSessionAndIsSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aDroppedSocketStaysOnTheErrorInsteadOfReturningToListeningOnADeadTransport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aFailedStepStillReturnsToListeningOnALiveTransport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "endingASessionClearsTheExchangesAndTheRequestRetryWouldResend"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "theMicrophoneIsOpenOnlyInAVoiceSessionThatHasConnected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "aTransportThatStaysDeadEndsTheSessionAfterABoundedWait"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "retryWhileTheReconnectIsStillOpeningDoesNotEndTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionControllerTests.swift",
+              "function": "switchingLiveStreamOffMidSessionClosesTheMicrophone"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveHostTapTests",
+          "check": "native-LiveHostTapTests",
+          "acceptance": "Actual LiveHostTap over SyntheticDesktop and the shared executor host seam: cursor cues, the kill flag (a killed tap throws cancelled), and unlinking a tap from the middle of the host chain by identity. No display, Accessibility or posted event.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "aKilledTapThrowsCancelledInsteadOfDroppingTheEventSilently"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "aValueChangeDuringTheWatchDwellStillLetsThePressLandThroughAReWalk"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveFallbackStripTests",
+          "check": "native-LiveFallbackStripTests",
+          "acceptance": "The real fallback strip panel for a Live session with no visible notch strip: raised once per show instead of once per poll, and placed again when the displays change. No focus, no capture, no real content.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "theStripIsFrontedOncePerShowNotOncePerPoll"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "aDisplayChangePlacesAVisibleStripAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveFallbackStripTests.swift",
+              "function": "theOpenPanelDepthIsTheRealPanelHeightNotTheWholeCanvas"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveScreenGateTests",
+          "check": "native-LiveScreenGateTests",
+          "acceptance": "With Live stream off no screenshot reaches the model on any path of a Gemini or OpenAI Live session (periodic frame, Copilot text-with-image turn, tool result), and switching the setting mid-session takes effect at the next send.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiSendsNoImageOnAnyPathWhileLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiSendsImagesWhileLiveStreamIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiHonoursTheSettingChangedMidSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAISendsNoImageOnAnyPathWhileLiveStreamIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAISendsImagesWhileLiveStreamIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIHonoursTheSettingChangedMidSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIDoesNotDeleteAScreenItemItNeverCreated"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIDeletesTheRealPriorFrameWhenTheStreamGoesOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "voiceStopsWithTheStreamSwitchOnBothBackends"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiStartCarriesTheAllowanceThroughTheBackendToTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIStartCarriesTheAllowanceThroughTheBackendToTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "aCopilotSessionStartedWhileLiveIsActiveInheritsLivesSwitch"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "geminiClosingTheMicrophoneEndsTheAudioStream"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "openAIClosingTheMicrophoneClearsTheServerAudioBuffer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveScreenGateTests.swift",
+              "function": "theShareLoopOffBranchDeletesTheLastUploadedFrameOnce"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveSnapshotTests",
+          "check": "native-LiveSnapshotTests",
+          "acceptance": "Renders the Zeus Live surfaces (strip states, cursor, ripple, answer card presets, low contrast card, HID rim) in process and checks the pixels.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theStripRendersInAllSevenStates"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "eachStateSaysSomethingDifferent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theStateDotColoursDiffer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theRestingCursorIsFilledAndTheFrozenOneIsHollow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "aClickShowsARippleAndReduceMotionShowsAStaticRingInstead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "typingShowsACaretAndASecureFieldShowsALock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "scrollChevronsAppear"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theAnswerCardPresetsRenderOnTheirOwnBackground"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theLowContrastCardKeepsTheOwnersColoursAndShowsTheHint"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSnapshotTests.swift",
+              "function": "theHIDRimDrawsAtTheEdgeAndLeavesTheMiddleClear"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveHostTapExecutorTests",
+          "check": "native-LiveHostTapExecutorTests",
+          "acceptance": "Actual LiveHostTap on the shared executor host seam: the production decorator wraps and restores the host, a tap buried under a later one is unlinked by identity, and a stranger changes nothing. SyntheticDesktop only: no display, Accessibility or posted event.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "theProductionDecoratorSeamWrapsAndRestoresTheExecutorHost"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "aTapBuriedUnderALaterOneIsUnlinkedByIdentityAndNeverLeftInstalled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "aDecoratorThatIsNotInTheChainChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveHostTapTests.swift",
+              "function": "removingATapRestoresWhatItWrapsNowNotWhatItWrappedAtInstall"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveVoiceTransportTests",
+          "check": "native-LiveVoiceTransportTests",
+          "acceptance": "Actual LiveVoiceTransport over a fake voice backend: the microphone and screen flags reach the backend, a failed or silent connect reports not open, a dropped socket fires onClosed once, and transcripts and replies pass through. No socket, microphone or screen.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "textOnlyStartsTheBackendWithNoMicrophoneAndNoScreenStream"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "voiceStartsTheBackendWithTheMicrophoneAndTheScreenStream"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "aBackendThatRefusesOrFailsOrNeverConnectsReportsNotOpen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "aSocketThatDropsAfterGoingLiveTellsTheController"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "closingOnPurposeDoesNotReadAsADrop"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveVoiceTransportTests.swift",
+              "function": "transcriptsRepliesAndTypedLinesPassThrough"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveSessionHubTests",
+          "check": "native-LiveSessionHubTests",
+          "acceptance": "Actual LiveSessionHub with the real controller and voice transport over a fake backend, an ephemeral settings store and a recording fallback surface: Live stream off reaches the backend as no mic and no screen, the wake and notch-click opt-ins, the fallback strip for a session with no notch, observers by token, and the registered key shown by the card, the menu and the other holders. No socket, microphone, screen or window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "textOnlyModeOpensNoMicrophoneOrScreenStreamOnTheRealControllerPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "voiceModeOpensTheMicrophoneAndTheScreenStream"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "startingInTextKeepsTheScreenStreamButOpensNoMicrophone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theWakePhraseStartsLiveOnlyWithItsOwnOptInAndDesktopCopilotOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "anOptedInWakePhraseOpensLiveAndTheSpokenRequestGoesIn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "withNoNotchAttachedTheFallbackStripShowsForTheSessionAndHidesAfter"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "aWingClickStartsLiveOnlyWhenItsSettingIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "aSessionObservesTheAgentByTokenAndLeavesOnStatusChangeAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theKeyThatWasRegisteredIsTheOneTheCardTheMenuAndTheOtherHoldersSee"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theHubTellsTheSurfaceOnlyWhenItsNeedChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "theHoldersCanBeReadWithoutLiveForTheChordLiveMustStayOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "switchingLiveStreamOffMidSessionStopsTheScreenShareAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveSessionHubTests.swift",
+              "function": "thePollClosesTheMicrophoneWhenTheStreamSwitchGoesOff"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveStepPacingTests",
+          "check": "native-LiveStepPacingTests",
+          "acceptance": "Actual LiveStepPacing seam and a LiveHostTap that installs it, on SyntheticDesktop and a recording cursor: glide first, Watch waits on the host sleep, a stopped run never posts. No display or posted event.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+              "function": "withNoSessionTheStepGoesAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+              "function": "theStepWaitsTheGlideDelayAndThenMayPost"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+              "function": "noDelayMeansNoSleep"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+              "function": "aRunStoppedDuringTheWaitDoesNotPost"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveStepPacingTests.swift",
+              "function": "aHostTapPacesWatchByTheGlideAndStopsOnTheKillFlag"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveLintTests",
+          "check": "native-LiveLintTests",
+          "acceptance": "Source lint over the Zeus Live files and the two live voice sessions: one metered send function per session, screenshot tool outputs counted as frames, the screen share gate, no testing seams in production, the button cursor pop, and no unwired settings offered.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "everyLiveSessionMessageIsMeteredAtItsOneSendFunction"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "toolResponsesAndToolOutputsThatCarryAScreenshotCountAsFrames"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theAnswerCardNeverReachesForATestingSeamAndPlacesThroughTheAvoidList"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "aLiveButtonPopsItsCursorWhenItDisappearsHovered"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theSettingsCardOffersNothingItDoesNotWire"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "noToolOutputIsBuiltWithAnImageWhenTheFilterSaysNone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theTalkKeyIsSwallowedOnlyWhileTheMicrophoneIsOpen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveLintTests.swift",
+              "function": "theHubTakesTheTalkChordWithoutItselfAmongTheHolders"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-TilingKeyClashTests",
+          "check": "native-TilingKeyClashTests",
+          "acceptance": "The tiling key clash reader against Keys.live(), including every raw key code Zeus Live can register. No event tap, no hot key registered.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "everyKeyZeusLiveCanRegisterIsListedAndRefusedWhenATilingKeyBindsIt"
+            }
+          ]
+        },
+        {
+          "id": "F09.zeus-live-LiveAgentSignalsTests",
+          "check": "native-LiveAgentSignalsTests",
+          "acceptance": "Actual Desktop Copilot agent: status observers by token beside onStatusChange, and the typed outcome of each Live tool call on SyntheticDesktop-free executor overrides. No network, display or OS permission.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LiveAgentSignalsTests.swift",
+              "function": "aThrownErrorIsReadByItsTypeNeverByItsMessage"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveAgentSignalsTests.swift",
+              "function": "statusObserversComeAndGoByTokenWhileOnStatusChangeKeepsItsOwner"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LiveAgentSignalsTests.swift",
+              "function": "aLiveToolCallReportsSuccessAndAFailureAsTypedOutcomes"
+            }
+          ]
+        },
+        {
           "id": "F09.display-desk",
           "check": "portable-display-desk",
           "acceptance": "The display desk remembers a hardware level and a software shade while it is closed, applies them when it opens, orders panels from left to right, keeps one main display, and refuses a missing display or a level that is not a finite 0 to 1.",
@@ -6997,6 +7671,7 @@
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "hotKeysExistOnlyWhileTheCardIsVisibleAndPainted"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "declineHotKeyDeclinesAndUnregisters"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "timeoutOfTwentyFourSecondsDeclinesWithoutSleeping"},
+            {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aWaitingReviewStillResolvesByItsTimeoutWhenAnOverrideFiresMeanwhile"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "aResolveIsSingleUse"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "approvalCarryingZeusOwnEventTagIsRefused"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "cardOpensOnTheDisplayHoldingTheTargetThenThePointerThenMain"},

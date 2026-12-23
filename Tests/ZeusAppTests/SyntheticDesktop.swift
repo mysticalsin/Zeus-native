@@ -88,6 +88,9 @@ final class SyntheticDesktop: DesktopHost {
     /// Times the executor noted a synthetic input, and times it cancelled in-flight Accessibility work.
     private(set) var syntheticInputNotes = 0
     private(set) var accessibilityCancelCount = 0
+    private(set) var accessibilityInvalidateCount = 0
+    /// Runs on every action-path sleep, so a test can have the app change mid-dwell.
+    var onSleep: (() async -> Void)?
 
     // MARK: Menu bar, notifications, Apple Events
     var menuBar: [MenuItem] = [
@@ -156,6 +159,7 @@ final class SyntheticDesktop: DesktopHost {
         accessibilityWalkCount = 0
         syntheticInputNotes = 0
         accessibilityCancelCount = 0
+        accessibilityInvalidateCount = 0
         needsWorldReset = true
     }
 
@@ -249,7 +253,10 @@ final class SyntheticDesktop: DesktopHost {
         SyntheticIdentityChecker(override: identityOverride, live: controls)
     }
 
-    func accessibilityInvalidate() { worldFeed.invalidate(pid: nil) }
+    func accessibilityInvalidate() {
+        accessibilityInvalidateCount += 1
+        worldFeed.invalidate(pid: nil)
+    }
 
     func noteSyntheticInput() {
         syntheticInputNotes += 1
@@ -278,6 +285,7 @@ final class SyntheticDesktop: DesktopHost {
         guard !Task.isCancelled else { return }
         sleepRequestsMs.append(milliseconds)
         advanceClock(byMs: milliseconds)
+        await onSleep?()
         await Task.yield()
     }
 

@@ -23,6 +23,18 @@ final class BuddyController: NSObject {
     private var recheck: Task<Void, Never>?
     private var callExpiry: Task<Void, Never>?
     private var shownAlpha: CGFloat = -1
+    /// A Zeus Live session is showing its cursor: the overlay stays up whatever "Show Zeus" says.
+    private var liveActive = false
+
+    /// Turns executor cues into the Live cursor on this controller's overlay windows.
+    private(set) lazy var liveCursor: LiveCursorDriver = {
+        let driver = LiveCursorDriver(visuals: model.live)
+        driver.onActiveChanged = { [weak self] active in
+            self?.liveActive = active
+            self?.applyVisibility()
+        }
+        return driver
+    }()
 
     var showPolicy: BuddyShow {
         get { visibility.policy }
@@ -223,7 +235,7 @@ final class BuddyController: NSObject {
     private func applyVisibility(animated: Bool = true) {
         let now = Date()
         let holdingGuide = pointing?.holdIndefinitely == true || model.ringFrame != nil
-        let target: CGFloat = (hiddenForPanel || (!visibility.isVisible(at: now) && !holdingGuide)) ? 0 : 1
+        let target: CGFloat = (hiddenForPanel || (!visibility.isVisible(at: now) && !holdingGuide && !liveActive)) ? 0 : 1
         if target != shownAlpha {
             shownAlpha = target
             // A hidden buddy leaves the screen: an invisible full-screen window at the screen-saver level made the

@@ -761,6 +761,11 @@ public enum GeminiLiveProtocol {
         ])
     }
 
+    /// Tells the server the microphone stream ended, so its voice detection closes the turn it was hearing.
+    public static func audioStreamEndJSON() -> String {
+        encodeJSON(["realtimeInput": ["audioStreamEnd": true]])
+    }
+
     public static func imageFrameJSON(jpeg: Data) -> String {
         encodeJSON([
             "realtimeInput": [

@@ -206,7 +206,7 @@ struct TilingKeyClashTests {
                 for part in body.components(separatedBy: "kVK_ANSI_").dropFirst() { letters.insert(String(part.prefix(1))) }
             }
         }
-        #expect(providers == ["AppDelegate.swift", "PrompterWindow.swift"], "\(providers.sorted())")
+        #expect(providers == ["AppDelegate.swift", "LiveSessionHub.swift", "PrompterWindow.swift"], "\(providers.sorted())")
         #expect(letters == ["Y", "N", "O", "P"], "a new fixed hot key letter: \(letters.sorted())")
         let live = TilingKeyClash.Keys.live(answerKeysOn: true).others.map(\.shortcut)
         for letter in letters {
@@ -234,5 +234,23 @@ struct TilingKeyClashTests {
         #expect(TilingKeyClash.note(base: .controlOption, keymap: keymap,
                                     keys: TilingKeyClash.Keys(talk: .rightOption, dictation: nil, pointing: nil, polyglot: nil,
                                                               chat: .off, voiceOverOn: false, others: [])) == nil)
+    }
+
+    // MARK: Zeus Live's raw key codes
+
+    /// Live's key is a raw code that moves with the free candidates, so the letter scan above cannot see it. Every
+    /// candidate is checked here: whichever one is registered is listed, and a tiling key on it is refused by name.
+    @Test func everyKeyZeusLiveCanRegisterIsListedAndRefusedWhenATilingKeyBindsIt() {
+        for candidate in LiveShortcut.candidates {
+            let shortcut = Shortcut(keyCode: candidate.keyCode, modifiers: [.control, .option])
+            let live = TilingKeyClash.Keys.live(answerKeysOn: false, liveShortcut: shortcut)
+            #expect(live.others.contains { $0.name == LiveSessionHub.holderName && $0.shortcut == shortcut }, "\(candidate.title)")
+            var keymap = TileKeymap()
+            guard (try? keymap.bind(shortcut, to: .retile)) != nil else { continue }
+            let found = TilingKeyClash.notes(base: .controlOption, keymap: keymap, keys: live)
+            #expect(found.contains { $0.contains(LiveSessionHub.holderName) }, "\(candidate.title): \(found)")
+        }
+        #expect(!TilingKeyClash.Keys.live(answerKeysOn: false, liveShortcut: nil).others.contains { $0.name == LiveSessionHub.holderName },
+                "no registered key, nothing listed")
     }
 }

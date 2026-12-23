@@ -304,6 +304,12 @@ GROUPS = {
              "Companion/PostTaskStatusClear.swift", "Companion/MicIndicator.swift"),
         tests("CompanionPointingTests", "CompanionMotionTests", "PostTaskStatusClearTests", "MicIndicatorTests"),
     ),
+    "zeus-live": (
+        core("Shortcut.swift", "DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift", "Sound/SoundCatalog.swift", "Sound/DictationCue.swift", "Dictation/DictationFlow.swift", "Live/LiveSessionState.swift", "Live/LiveSessionSupport.swift", "Live/LiveCursorMotion.swift",
+             "Live/LivePrivacyBadge.swift", "Live/AnswerCardStyle.swift", "Live/LiveEarcons.swift", "Live/LiveSettings.swift"),
+        tests("LiveSessionStateTests", "LiveSupportTests", "LiveCursorMotionTests", "LivePrivacyBadgeTests",
+              "AnswerCardStyleTests"),
+    ),
     "agent-choice-dismiss": (
         core("AgentChoiceDismiss.swift", "PeerQuestionAnswerBox.swift", "JSONValue.swift", "FacePresence/FaceTemplateProof.swift",
              "Earbuds/EarbudsCuePolicy.swift", "Earbuds/EarbudsCuePolicyBox.swift",
@@ -612,7 +618,7 @@ def prepare(output, group, *, platform_name=None):
         target.write_bytes(data)
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
-    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline", "assistant-guidance") and platform_name == "linux"
+    compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline", "assistant-guidance", "zeus-live") and platform_name == "linux"
     extra_target = ''
     products = ''
     core_dependencies = '[]'

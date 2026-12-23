@@ -362,7 +362,12 @@ struct NotchView: View {
             // during a hover open blanked or stuck the island.
             .overlay(alignment: .top) {
                 Group {
-                    if NotchHoverNotify.mountAlert(surface: .init(model.presentation), hoverArmed: model.hoverExpandArmed,
+                    if let live = model.live, live.isVisible, model.presentation == .closed {
+                        // Zeus Live takes the slot under the notch while a session runs (or its end notice shows).
+                        LiveStripView(model: live, actions: model.liveActions)
+                            .padding(.top, AlertSurfaceFit.topInset(closedBodyHeight: closedBodyHeight, topOffset: topOffset))
+                            .transition(AlertStyle.transition(reduceMotion: Motion.reduced))
+                    } else if NotchHoverNotify.mountAlert(surface: .init(model.presentation), hoverArmed: model.hoverExpandArmed,
                                                    hasAlert: !model.alerts.isEmpty) {
                         AlertStackView(stack: model.alerts, settled: TopBarStyle.isSnapshot, actions: NotchControllerBridge.alertActions(),
                                        onHover: { NotchControllerBridge.alertHover($0) })

@@ -232,6 +232,9 @@ final class DesktopActionReviewController {
 
     var panelForTesting: NSPanel? { panel }
 
+    /// Where the review card is on screen right now (AppKit points), for surfaces that must not cover it.
+    var cardFrame: CGRect? { panel?.frame }
+
     isolated deinit {
         hotKeys.unregister()
         stopObservingPaint()
@@ -267,7 +270,9 @@ final class DesktopActionReviewController {
         guard !Task.isCancelled else { return false }
         #if DEBUG
         if let approvalOverride {
-            reviewCount &+= 1
+            // A real card that is waiting keeps its token: bumping the count here would make its own 24 s timeout and its
+            // cancel handler fail the `reviewCount == token` check, and the await would never resolve.
+            if !isReviewing { reviewCount &+= 1 }
             return await approvalOverride(request)
         }
         #endif
@@ -302,7 +307,8 @@ final class DesktopActionReviewController {
     }
 
     /// The Allow once button. The click's own event tag is checked, so a click Zeus posted cannot approve.
-    func approveFromButton() {
+    @discardableResult
+    func approveFromButton() -> Bool {
         resolve(allowed: true, eventUserData: currentEventUserData())
     }
 
