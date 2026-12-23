@@ -48,13 +48,15 @@ final class BoardStageNSView: NSView {
         sheetWidth > 0 && width > 0 ? Double(width) / sheetWidth : 1
     }
 
-    /// How a frame is painted at that scale. The renderer's own `viewScale` option, when it has one, is set
-    /// here and nowhere else.
+    /// How a frame is painted at that scale. The renderer's `viewScale` option, which holds the text floor,
+    /// is set here and nowhere else.
     static func renderOptions(for frame: Frame, viewScale: Double) -> BoardRenderOptions {
         let nib: BoardRenderOptions.Nib = frame.reduceMotion ? .hidden
             : frame.drafting ? .tapping(seconds: frame.time.seconds) : frame.waiting ? .resting : .whileDrawing
-        return BoardRenderOptions(language: frame.language, reduceMotion: frame.reduceMotion, nib: nib,
-                                  paused: frame.paused)
+        var options = BoardRenderOptions(language: frame.language, reduceMotion: frame.reduceMotion, nib: nib,
+                                         paused: frame.paused)
+        options.viewScale = viewScale
+        return options
     }
 
     override var isFlipped: Bool { true }

@@ -87,6 +87,7 @@ final class ShowDirector {
     @ObservationIgnored private var openings = 0
     @ObservationIgnored private var pace = VisualizeLessonTiming.wordsPerSecond
     @ObservationIgnored private var drawEnds: [Int: Double] = [:]
+    @ObservationIgnored private var looked: TimeInterval = 0
 
     /// The line of the current beat.
     private enum Voice: Equatable {
@@ -474,6 +475,8 @@ final class ShowDirector {
     private func advanceTime() {
         let now = environment.now()
         let scale = pace / Self.compiledWordsPerSecond
+        let sinceLooked = max(0, min(now - looked, 1))
+        looked = now
         switch voice {
         case .asked(let at):
             // The title is lettered and the pen starts while the voice is being made.
@@ -482,7 +485,9 @@ final class ShowDirector {
             boardTime = BoardTime(beat: beatIndex, seconds: Self.leadSeconds + (now - since) * scale)
         case .none:
             if phase == .finished || phase == .waiting {
-                boardTime = BoardTime(beat: beatIndex, seconds: max(boardTime.seconds, drawEnd(beatIndex)))
+                // A sheet that still moves keeps its clock; a still one rests where its last mark landed.
+                let ran = motion == .ambient ? sinceLooked : 0
+                boardTime = BoardTime(beat: beatIndex, seconds: max(boardTime.seconds, drawEnd(beatIndex)) + ran)
             }
         }
     }
@@ -607,9 +612,10 @@ extension ShowDirector.Environment {
 }
 
 extension ShowDirector {
-    /// Whether a finished beat keeps moving. No drawing reports movement yet; once the sheet carries
-    /// `motions`, this becomes `drawing.motions.contains { $0.cue.beat == beat }`.
-    static func beatHasMotion(_ drawing: BoardDrawing, _ beat: Int) -> Bool { false }
+    /// Whether a finished beat keeps moving. The renderer knows which of its movements and flows do.
+    static func beatHasMotion(_ drawing: BoardDrawing, _ beat: Int) -> Bool {
+        BoardRenderer.isAnimating(drawing, at: .end(ofBeat: beat))
+    }
 
     /// The engines the router would use for a written answer, in the person's own order.
     static func signedInEngines(claude: BrainProvider? = nil) -> [any SceneAuthoring] {

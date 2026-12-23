@@ -100,7 +100,7 @@ final class ShowTestRig {
     var engines: [any SceneAuthoring] = []
     private(set) var director: ShowDirector!
 
-    init(engines: [any SceneAuthoring] = []) {
+    init(engines: [any SceneAuthoring] = [], moves: Bool = false) {
         self.engines = engines
         director = ShowDirector(environment: ShowDirector.Environment(
             now: { [unowned self] in time },
@@ -109,7 +109,8 @@ final class ShowTestRig {
             speaksReplies: { [unowned self] in speaks },
             reduceMotion: { false },
             makeSpeaker: { [unowned self] _ in speaker },
-            heartbeat: false))
+            heartbeat: false,
+            beatHasMotion: { _, _ in moves }))
     }
 
     func intent(_ question: String, language: String = "en") -> ShowIntent {
@@ -715,6 +716,21 @@ struct ShowDirectorTests {
         #expect(BoardStageNSView.viewScale(width: 0, sheetWidth: 1200) == 1)
         let empty = SceneAuthor.titleSheet("Boats", language: "en")
         #expect(!ShowDirector.beatHasMotion(empty, 0))
+        let frame = BoardStageNSView.Frame(drawing: empty, time: BoardTime(beat: 0, seconds: 0), language: "fr",
+                                           reduceMotion: false, paused: false, drafting: false, waiting: false)
+        #expect(BoardStageNSView.renderOptions(for: frame, viewScale: 832.0 / 1200).viewScale == 832.0 / 1200)
+    }
+
+    @Test func aFinishedSheetThatStillMovesKeepsItsClock() async {
+        for moves in [true, false] {
+            let rig = ShowTestRig(moves: moves)
+            _ = await rig.director.run(rig.intent("How can a Tesla car fly?"), turn: UUID(), speaker: rig.speaker)
+            rig.speaker.start()
+            await rig.playThrough()
+            let rested = rig.director.boardTime.seconds
+            rig.pass(2)
+            #expect((rig.director.boardTime.seconds - rested > 1.5) == moves, "moves \(moves)")
+        }
     }
 
     @Test func aTimedRunHearsEveryStageOfAWrittenScene() async {
