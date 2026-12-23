@@ -8,7 +8,7 @@ public enum ShowRepair {
     public static let modelSeconds: Double = 8
 
     private static let fixable: Set<ShowIssue.Code> = [
-        .tooManyLabels, .tooManyItems, .unknownID, .duplicateID, .badInk, .arrowDirection, .statusMismatch,
+        .tooManyLabels, .tooManyItems, .unknownID, .duplicateID, .badInk, .arrowDirection, .statusMismatch, .clipped,
     ]
     /// Worth noting, never worth a model call or a dropped beat.
     private static let cosmetic: Set<ShowIssue.Code> = [.titleNoVerb, .titleEchoesQuestion]
@@ -59,19 +59,35 @@ public enum ShowRepair {
 
             var relations: [BoardRelation] = []
             for relation in beat.relations {
-                guard let name = items[relation.from], reachable.contains(relation.from), reachable.contains(relation.to),
+                let unseen = relation.kind.isForce && BoardRelation.unseenActors.contains(relation.from)
+                    && items[relation.from] == nil
+                guard let name = unseen ? relation.from : items[relation.from],
+                      unseen || reachable.contains(relation.from), reachable.contains(relation.to),
                       !ShowLint.contradicts(relation, others: relations, name: name, card: card) else { continue }
                 relations.append(relation)
             }
             beat.relations = relations
-            beat.labels = Array(beat.labels.filter { reachable.contains($0.target) }.prefix(ShowLint.maxLabelsPerBeat))
+            let actors = Set(beat.relations.filter { $0.kind.isForce }.map(\.from))
+            beat.labels = Array(beat.labels.filter { (reachable.contains($0.target) || actors.contains($0.target))
+                && ShowLint.labelFits($0.text) }
+                .prefix(ShowLint.maxLabelsPerBeat))
+            beat.items = beat.items.map { item in
+                var item = item
+                if let at = item.at, at.item == item.id || !reachable.contains(at.item) { item.at = nil }
+                return item
+            }
+            beat.moves = beat.moves.filter { reachable.contains($0.target) }
 
             // What is drawn now may push older drawings off, so references are checked again after it.
             let refused = sheet.add(beat, refusing: true).refused
             let visible = sheet.visible
             beat.items.removeAll { refused.contains($0.id) }
-            beat.relations.removeAll { !visible.contains($0.from) || !visible.contains($0.to) }
-            beat.labels.removeAll { !visible.contains($0.target) }
+            beat.relations.removeAll {
+                !(visible.contains($0.from) || ($0.kind.isForce && BoardRelation.unseenActors.contains($0.from)))
+                    || !visible.contains($0.to)
+            }
+            beat.moves.removeAll { !visible.contains($0.target) }
+            beat.labels.removeAll { !visible.contains($0.target) && !actors.contains($0.target) }
 
             if let card {
                 beat.facts = beat.facts.map { fact in

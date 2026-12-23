@@ -151,6 +151,71 @@ public enum InkSource: Codable, Equatable, Sendable {
     }
 }
 
+/// Where an attached item sits relative to the named part of its host.
+public enum BoardPlace: String, Codable, CaseIterable, Sendable {
+    case inside = "in"
+    case on, under, over
+}
+
+/// "This item sits on, in or under that part of that item." The script names the part; it never gives
+/// coordinates. `part` is one of the host glyph's anchors or parts, or "top", "bottom", "left", "right",
+/// "centre". An unknown part means the centre.
+public struct BoardAttachment: Codable, Equatable, Sendable {
+    public var item: String
+    public var part: String?
+    public var place: BoardPlace
+
+    public init(item: String, part: String? = nil, place: BoardPlace = .on) {
+        self.item = item
+        self.part = part
+        self.place = place
+    }
+
+    private enum CodingKeys: String, CodingKey { case item, part, place }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        item = try c.showString(.item, max: ShowLimits.identifier, allowEmpty: false)
+        part = try c.showOptionalString(.part, max: ShowLimits.glyphName)
+        place = try c.decodeIfPresent(BoardPlace.self, forKey: .place) ?? .on
+    }
+}
+
+/// A small movement that carries meaning. `rise` lifts an item (and what is attached to it) off its
+/// ground line and keeps it there; `stream` sends particles out of a part; `scatter` sends them out in
+/// every direction; `pulse` makes an item beat.
+public enum BoardMoveKind: String, Codable, CaseIterable, Sendable { case rise, stream, pulse, scatter }
+
+public struct BoardMove: Codable, Equatable, Sendable {
+    public var target: String
+    public var kind: BoardMoveKind
+    /// Where a stream or scatter starts.
+    public var part: String?
+    /// Which way a stream goes; nil is down.
+    public var toward: BoardDirection?
+    public var anchorWord: String?
+
+    public init(target: String, kind: BoardMoveKind, part: String? = nil, toward: BoardDirection? = nil,
+                anchorWord: String? = nil) {
+        self.target = target
+        self.kind = kind
+        self.part = part
+        self.toward = toward
+        self.anchorWord = anchorWord
+    }
+
+    private enum CodingKeys: String, CodingKey { case target, kind, part, toward, anchorWord }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        target = try c.showString(.target, max: ShowLimits.identifier, allowEmpty: false)
+        kind = try c.decode(BoardMoveKind.self, forKey: .kind)
+        part = try c.showOptionalString(.part, max: ShowLimits.glyphName)
+        toward = try c.decodeIfPresent(BoardDirection.self, forKey: .toward)
+        anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+    }
+}
+
 /// A thing on the sheet. Within a beat, earlier items matter more to the layout.
 public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
     public var id: String
@@ -161,18 +226,21 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
     public var status: FactStatus
     /// The word of the beat's `say` at which the item starts to appear; nil appears with the beat.
     public var anchorWord: String?
+    /// Set when the item belongs on, in or under another item instead of in a place of its own.
+    public var at: BoardAttachment?
 
     public init(id: String, ink: InkSource, name: String = "", role: BoardRole = .neutral,
-                status: FactStatus = .real, anchorWord: String? = nil) {
+                status: FactStatus = .real, anchorWord: String? = nil, at: BoardAttachment? = nil) {
         self.id = id
         self.ink = ink
         self.name = name
         self.role = role
         self.status = status
         self.anchorWord = anchorWord
+        self.at = at
     }
 
-    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord }
+    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord, at }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -182,6 +250,7 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
         role = try c.decodeIfPresent(BoardRole.self, forKey: .role) ?? .neutral
         status = try c.decodeIfPresent(FactStatus.self, forKey: .status) ?? .real
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+        at = try c.decodeIfPresent(BoardAttachment.self, forKey: .at)
     }
 }
 
@@ -214,15 +283,21 @@ public struct BoardRelation: Codable, Equatable, Sendable {
     public var from: String
     public var to: String
     public var anchorWord: String?
+    /// The part of `to` the arrow reaches.
+    public var toPart: String?
 
-    public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil) {
+    /// Actors a force may name that are not drawn: weight needs no drawing of the planet.
+    public static let unseenActors: Set<String> = ["gravity", "thrust"]
+
+    public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil, toPart: String? = nil) {
         self.kind = kind
         self.from = from
         self.to = to
         self.anchorWord = anchorWord
+        self.toPart = toPart
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord }
+    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord, toPart }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -230,6 +305,7 @@ public struct BoardRelation: Codable, Equatable, Sendable {
         from = try c.showString(.from, max: ShowLimits.identifier, allowEmpty: false)
         to = try c.showString(.to, max: ShowLimits.identifier, allowEmpty: false)
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+        toPart = try c.showOptionalString(.toPart, max: ShowLimits.glyphName)
     }
 }
 
@@ -239,20 +315,24 @@ public struct BoardLabel: Codable, Equatable, Sendable {
     public var target: String
     public var text: String
     public var anchorWord: String?
+    /// The part of the target the words point at.
+    public var part: String?
 
-    public init(target: String, text: String, anchorWord: String? = nil) {
+    public init(target: String, text: String, anchorWord: String? = nil, part: String? = nil) {
         self.target = target
         self.text = text
         self.anchorWord = anchorWord
+        self.part = part
     }
 
-    private enum CodingKeys: String, CodingKey { case target, text, anchorWord }
+    private enum CodingKeys: String, CodingKey { case target, text, anchorWord, part }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         target = try c.showString(.target, max: ShowLimits.identifier, allowEmpty: false)
         text = try c.showString(.text, max: ShowLimits.labelText, allowEmpty: false)
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
+        part = try c.showOptionalString(.part, max: ShowLimits.glyphName)
     }
 }
 
@@ -299,9 +379,11 @@ public struct BoardBeat: Codable, Equatable, Sendable, Identifiable {
     public var relations: [BoardRelation]
     public var labels: [BoardLabel]
     public var facts: [FactClaim]
+    public var moves: [BoardMove]
 
     public init(id: String, say: String, layout: BoardLayout, items: [BoardItem] = [],
-                relations: [BoardRelation] = [], labels: [BoardLabel] = [], facts: [FactClaim] = []) {
+                relations: [BoardRelation] = [], labels: [BoardLabel] = [], facts: [FactClaim] = [],
+                moves: [BoardMove] = []) {
         self.id = id
         self.say = say
         self.layout = layout
@@ -309,9 +391,10 @@ public struct BoardBeat: Codable, Equatable, Sendable, Identifiable {
         self.relations = relations
         self.labels = labels
         self.facts = facts
+        self.moves = moves
     }
 
-    private enum CodingKeys: String, CodingKey { case id, say, layout, items, relations, labels, facts }
+    private enum CodingKeys: String, CodingKey { case id, say, layout, items, relations, labels, facts, moves }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -322,6 +405,7 @@ public struct BoardBeat: Codable, Equatable, Sendable, Identifiable {
         relations = try c.showArray(BoardRelation.self, .relations, max: ShowLimits.relations)
         labels = try c.showArray(BoardLabel.self, .labels, max: ShowLimits.labels)
         facts = try c.showArray(FactClaim.self, .facts, max: ShowLimits.facts)
+        moves = try c.showArray(BoardMove.self, .moves, max: ShowLimits.moves)
     }
 }
 
@@ -547,14 +631,45 @@ public struct BoardPlacedInk: Equatable, Sendable, Identifiable {
     public var role: BoardRole
     public var status: FactStatus
     public var cue: BoardCue
+    /// The id of the host this ink sits on, in or under.
+    public var attachedTo: String?
+    public var place: BoardPlace?
 
     public init(id: String, source: InkSource, frame: BoardRect, role: BoardRole = .neutral,
-                status: FactStatus = .real, cue: BoardCue) {
+                status: FactStatus = .real, cue: BoardCue, attachedTo: String? = nil, place: BoardPlace? = nil) {
         self.id = id
         self.source = source
         self.frame = frame
         self.role = role
         self.status = status
+        self.cue = cue
+        self.attachedTo = attachedTo
+        self.place = place
+    }
+}
+
+/// A movement placed on the sheet. For `rise`, `itemIDs` move up by `length` points from `cue` on and
+/// stay there (parts of a glyph that are its ground stay put). For `stream`, particles run from `origin`
+/// towards `toward` for `length` points; for `scatter`, outwards from `origin`; for `pulse`, the items beat.
+public struct BoardPlacedMotion: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var kind: BoardMoveKind
+    public var itemIDs: [String]
+    public var origin: BoardPoint
+    public var toward: BoardDirection
+    public var length: Double
+    public var role: BoardRole
+    public var cue: BoardCue
+
+    public init(id: String, kind: BoardMoveKind, itemIDs: [String], origin: BoardPoint = .zero,
+                toward: BoardDirection = .down, length: Double = 0, role: BoardRole = .flow, cue: BoardCue) {
+        self.id = id
+        self.kind = kind
+        self.itemIDs = itemIDs
+        self.origin = origin
+        self.toward = toward
+        self.length = length
+        self.role = role
         self.cue = cue
     }
 }
@@ -637,14 +752,28 @@ public struct BoardDrawing: Equatable, Sendable {
     public var inks: [BoardPlacedInk]
     public var arrows: [BoardArrow]
     public var texts: [BoardPlacedText]
+    public var motions: [BoardPlacedMotion]
+    /// The item the whole show is about. It never leaves and never fades.
+    public var subjectID: String?
+    /// The closing beat, which shows everything at full strength again; nil when there is none.
+    public var recapBeat: Int?
 
     public init(size: BoardSize = BoardMetrics.sheet, beatCount: Int, inks: [BoardPlacedInk] = [],
-                arrows: [BoardArrow] = [], texts: [BoardPlacedText] = []) {
+                arrows: [BoardArrow] = [], texts: [BoardPlacedText] = [], motions: [BoardPlacedMotion] = [],
+                subjectID: String? = nil, recapBeat: Int? = nil) {
         self.size = size
         self.beatCount = beatCount
         self.inks = inks
         self.arrows = arrows
         self.texts = texts
+        self.motions = motions
+        self.subjectID = subjectID
+        self.recapBeat = recapBeat
+    }
+
+    /// How far above its frame an item stands during `beat`, because it has risen.
+    public func lift(of id: String, atBeat beat: Int) -> Double {
+        motions.reduce(0) { $1.kind == .rise && $1.cue.beat <= beat && $1.itemIDs.contains(id) ? max($0, $1.length) : $0 }
     }
 }
 

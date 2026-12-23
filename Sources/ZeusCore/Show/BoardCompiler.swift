@@ -2,6 +2,10 @@ import Foundation
 
 /// Turns a `BoardScript` (named items, roles and relations) into placed drawings on the virtual sheet.
 ///
+/// A script that opens on a hero, forces, cutaway, cycle or rays beat has a stage: its subject takes the
+/// middle and stays, what goes into it stands on the left and what comes out on the right. Items attached
+/// with `at` are drawn on, in or under the named part of their host.
+///
 /// Pure and deterministic. It is also causal: beat N is placed from beats 0 to N only, so compiling a
 /// script as its beats stream in never moves anything already drawn. A later beat can only retire an
 /// element (by setting its cue's `lastBeat`) to make room or to keep seven labels at most.
@@ -30,8 +34,10 @@ public enum BoardCompiler {
         }
         if !beats.isEmpty { run.titleBlock(title: script.title, subtitle: script.subtitle) }
         for (index, beat) in beats.enumerated() { run.place(beat, index: index) }
+        let recap = beats.count >= 3 ? beats.count - 1 : nil
         return BoardCompilation(drawing: BoardDrawing(beatCount: beats.count, inks: run.inks,
-                                                      arrows: run.arrows, texts: run.texts),
+                                                      arrows: run.arrows, texts: run.texts, motions: run.motions,
+                                                      subjectID: run.subjectID, recapBeat: recap),
                                 issues: run.issues)
     }
 }
@@ -50,7 +56,16 @@ private struct BoardRun {
     var beat = 0
     var beatID = ""
     var narration: [String] = []
+    var motions: [BoardPlacedMotion] = []
+    var subjectID: String?
+    /// Set by the first beat.
+    var stage: BoardLayout?
+    /// Status words already written: each is shown once, by the first thing that carries it.
+    var tagged: Set<FactStatus> = []
 
+    private static let riseOnGround: Double = 96
+    private static let stageGround: Double = 600
+    private static let riseInAir: Double = 36
     private static let speechRate: Double = 2.5
     private static let maxIssues = 200
 
@@ -91,6 +106,48 @@ private struct BoardRun {
     func visibleInk(_ id: String) -> BoardPlacedInk? {
         guard let at = index[id], inks[at].cue.lastBeat == nil else { return nil }
         return inks[at]
+    }
+
+    /// Where an item is now: its frame, moved up if it has risen.
+    func current(_ ink: BoardPlacedInk) -> BoardRect {
+        let lift = liftOf(ink.id)
+        return BoardRect(x: ink.frame.minX, y: ink.frame.minY - lift, width: ink.frame.width, height: ink.frame.height)
+    }
+
+    func liftOf(_ id: String) -> Double {
+        motions.reduce(0) { $1.kind == .rise && $1.itemIDs.contains(id) ? max($0, $1.length) : $0 }
+    }
+
+    /// Everything an item covers on the sheet, before and after rising.
+    func covered(_ ink: BoardPlacedInk) -> BoardRect {
+        let lift = liftOf(ink.id)
+        return BoardRect(x: ink.frame.minX, y: ink.frame.minY - lift, width: ink.frame.width, height: ink.frame.height + lift)
+    }
+
+    private func glyph(of ink: BoardPlacedInk) -> InkGlyph? {
+        if case .glyph(let name) = ink.source { return InkGlyphs.glyph(named: name) }
+        return nil
+    }
+
+    /// The named part of an item on the sheet, where it is now; nil when the drawing has no such part.
+    func point(_ part: String?, of ink: BoardPlacedInk) -> BoardPoint? {
+        guard let part, let glyph = glyph(of: ink), let spot = glyph.location(of: part) else { return nil }
+        let at = glyph.point(spot, in: ink.frame)
+        return BoardPoint(x: at.x, y: at.y - liftOf(ink.id))
+    }
+
+    /// The ground line an item stands on, which stays where it is when the item rises.
+    func ground(of ink: BoardPlacedInk) -> Double? {
+        guard let glyph = glyph(of: ink), let line = glyph.groundLine else { return nil }
+        return glyph.point(BoardPoint(x: 0, y: line), in: ink.frame).y
+    }
+
+    /// An item, its host and everything attached to either: marks may cross these.
+    func family(_ id: String) -> Set<String> {
+        let root = visibleInk(id)?.attachedTo ?? id
+        var all: Set<String> = [id, root]
+        for ink in inks where ink.attachedTo == root && ink.cue.lastBeat == nil { all.insert(ink.id) }
+        return all
     }
 
     /// When the item is drawn in the current beat: earlier items are already there.
@@ -136,6 +193,8 @@ private struct BoardRun {
             needed.insert(relation.to)
         }
         for label in labels { needed.insert(label.target) }
+        for item in items { if let host = item.at?.item { needed.insert(host) } }
+        for move in source.moves.prefix(ShowLimits.moves) { needed.insert(move.target) }
 
         var seen = Set<String>()
         items = items.filter { item in
@@ -143,31 +202,76 @@ private struct BoardRun {
             if !fresh { issue(.duplicateID, beatID, item.id, "Two items in one beat share an id.") }
             return fresh && index[item.id] == nil
         }
-        if source.layout == .forces {
+        if beat == 0 { openStage(source, items: items) }
+        // Hosts first, so what sits on them has somewhere to sit.
+        let ids = Set(items.map(\.id))
+        func hasHost(_ item: BoardItem) -> Bool {
+            guard let at = item.at, at.item != item.id else { return false }
+            if case .stat = item.ink { return false }
+            return visibleInk(at.item) != nil || ids.contains(at.item)
+        }
+        var free = items.filter { !hasHost($0) }
+        if let subjectID, let at = free.firstIndex(where: { $0.id == subjectID }) {
+            free.insert(free.remove(at: at), at: 0)
+        } else if source.layout == .forces {
             // The body being pushed or pulled is placed first, so it takes the middle.
             let targets = Set(relations.filter { $0.kind.isForce }.map(\.to))
-            items = items.filter { targets.contains($0.id) } + items.filter { !targets.contains($0.id) }
+            free = free.filter { targets.contains($0.id) } + free.filter { !targets.contains($0.id) }
         }
         var order = 0
-        for item in items {
+        for item in free {
+            // The sheet's subject is always drawn first, so nothing can crowd it out.
+            if let at = item.at, at.item != item.id, visibleInk(at.item) == nil {
+                issue(.unknownID, beatID, at.item, "An item sits on something that is not on the sheet.")
+            }
             placeItem(item, layout: source.layout, relations: relations, needed: needed, order: order)
             order += 1
         }
+        for item in items where hasHost(item) {
+            if attach(item, order: order) == false {
+                placeItem(item, layout: source.layout, relations: relations, needed: needed, order: order)
+            }
+            order += 1
+        }
+        let moves = Array(source.moves.prefix(ShowLimits.moves))
+        rises(moves)
         forceArrows(relations.filter { $0.kind.isForce })
         for (number, relation) in relations.enumerated() where !relation.kind.isForce {
             flowArrow(relation, number: number)
         }
+        particles(moves)
         tags(for: items)
-        placeLabels(labels, needed: needed)
+        placeLabels(labels, needed: needed, relations: relations)
+        names(for: items)
+    }
+
+    /// A drawing nobody has described is captioned with its name, so nothing on the sheet is a riddle.
+    private mutating func names(for items: [BoardItem]) {
+        for item in items where item.id != subjectID && !item.name.isEmpty && item.name.count <= 28 {
+            guard case .glyph = item.ink, let ink = visibleInk(item.id), ink.attachedTo == nil else { continue }
+            if texts.contains(where: { $0.cue.lastBeat == nil && $0.itemID == ink.id && $0.id.hasPrefix("label.") }) { continue }
+            if texts.filter({ $0.cue.lastBeat == nil && $0.id.hasPrefix("label.") }).count >= BoardCompiler.visibleLabels { return }
+            _ = write(item.name, style: .label, id: "label.\(beat).name.\(ink.id)", ink: ink, status: ink.status,
+                      cue: BoardCue(beat: beat, start: ink.cue.end, duration: 0.16), preferRight: false, at: nil)
+        }
+    }
+
+    /// The first beat decides whether there is a stage, and what the show is about.
+    private mutating func openStage(_ source: BoardBeat, items: [BoardItem]) {
+        let free = items.filter {
+            if case .stat = $0.ink { return false }
+            return $0.at == nil
+        }
+        // The subject is the first thing the opening beat names.
+        subjectID = free.first?.id
+        if subjectID != nil, BoardStage.layouts.contains(source.layout) { stage = source.layout }
     }
 
     // MARK: Items
 
     mutating func placeItem(_ item: BoardItem, layout: BoardLayout, relations: [BoardRelation],
                             needed: Set<String>, order: Int) {
-        while inks.filter({ $0.cue.lastBeat == nil }).count >= BoardCompiler.visibleItems {
-            if !retireOldest(keeping: needed) { break }
-        }
+        makeRoom(keeping: needed)
         var found = slot(for: item, layout: layout, relations: relations)
         while found == nil {
             if !retireOldest(keeping: needed) { break }
@@ -180,18 +284,93 @@ private struct BoardRun {
         var start = spoken(item.anchorWord)
         // Unanchored items are drawn one after the other.
         if item.anchorWord == nil { start = Double(order) * 0.3 }
-        let longest = max(slot.ink.width, slot.ink.height)
+        // A drawing's frame is the drawing itself, so arrows, words and parts meet the ink.
+        var frame = slot.ink
+        var cell = slot.cell
+        if case .glyph(let name) = item.ink, let glyph = InkGlyphs.glyph(named: name) {
+            frame = glyph.fitted(in: slot.ink)
+            // A grounded subject stands low on the sheet, leaving room to rise and to push from below.
+            if stage != nil, item.id == subjectID, let line = glyph.groundLine, glyph.box.height > 0 {
+                let low = Self.stageGround - frame.height * line / glyph.box.height
+                frame.origin.y = max(frame.minY, min(low, BoardLayouts.content.maxY - frame.height))
+            }
+            // Headroom for something that may lift off its ground.
+            let headroom = glyph.groundLine == nil ? 0 : min(Self.riseOnGround, max(0, frame.minY - BoardLayouts.content.minY))
+            cell = BoardRect(x: cell.minX, y: frame.minY - headroom, width: cell.width,
+                             height: frame.height + headroom + slot.below)
+        }
+        add(item, frame: frame, cell: cell, start: start)
+    }
+
+    private mutating func add(_ item: BoardItem, frame: BoardRect, cell: BoardRect?, start: Double,
+                              host: String? = nil, place: BoardPlace? = nil) {
+        let longest = max(frame.width, frame.height)
         let duration = min(0.9, max(0.18, longest * 2.5 / 900))
         let cue = BoardCue(beat: beat, anchorWord: item.anchorWord, start: start, duration: duration)
         index[item.id] = inks.count
-        cells[item.id] = slot.cell
-        inks.append(BoardPlacedInk(id: item.id, source: item.ink, frame: slot.ink, role: item.role,
-                                   status: item.status, cue: cue))
+        cells[item.id] = cell
+        inks.append(BoardPlacedInk(id: item.id, source: item.ink, frame: frame, role: item.role,
+                                   status: item.status, cue: cue, attachedTo: host, place: place))
         switch item.ink {
-        case .stat(let stat): statWords(stat, item: item, frame: slot.ink, cue: cue)
-        case .plot(let spec): plotWords(spec, item: item, frame: slot.ink, cue: cue)
+        case .stat(let stat): statWords(stat, item: item, frame: frame, cue: cue)
+        case .plot(let spec): plotWords(spec, item: item, frame: frame, cue: cue)
         case .glyph, .path: break
         }
+    }
+
+    private mutating func makeRoom(keeping needed: Set<String>) {
+        while inks.filter({ $0.cue.lastBeat == nil }).count >= BoardCompiler.visibleItems {
+            if !retireOldest(keeping: needed) { break }
+        }
+    }
+
+    /// Draws an item on, in or under the named part of its host. False when the host is not there.
+    private mutating func attach(_ item: BoardItem, order: Int) -> Bool {
+        guard let at = item.at, let host = visibleInk(at.item), host.attachedTo == nil,
+              inks.filter({ $0.cue.lastBeat == nil }).count < BoardCompiler.visibleItems else { return false }
+        let h = host.frame
+        let share: (Double, Double) = switch at.place {
+        case .inside: (0.22, 0.30)
+        case .on: (0.24, 0.30)
+        case .under: (0.11, 0.30)
+        case .over: (0.22, 0.30)
+        }
+        var width = max(36, h.width * share.0)
+        var height = max(at.place == .under ? 44 : 32, h.height * share.1)
+        if case .glyph(let name) = item.ink, let glyph = InkGlyphs.glyph(named: name), glyph.box.height > 0 {
+            let shape = glyph.box.width / glyph.box.height
+            if width / height > shape { width = height * shape } else { height = width / shape }
+        }
+        var anchor = BoardPoint(x: h.midX, y: h.midY)
+        if let part = at.part {
+            if let glyph = glyph(of: host), let spot = glyph.location(of: part) {
+                anchor = glyph.point(spot, in: h)
+            } else {
+                issue(.unknownID, beatID, item.id, "An item names a part its host does not have.")
+            }
+        }
+        var y = anchor.y - height / 2
+        if at.place == .under { y = anchor.y }
+        if at.place == .over { y = anchor.y - height }
+        let area = BoardLayouts.content
+        var x = anchor.x - width / 2
+        // Siblings on one spot stand side by side.
+        let siblings = inks.filter { $0.attachedTo == host.id && $0.cue.lastBeat == nil }
+        for step in [0.0, 1, -1, 2, -2, 3, -3] {
+            x = anchor.x - width / 2 + step * (width + 8)
+            let box = BoardRect(x: x, y: y, width: width, height: height)
+            if !siblings.contains(where: { $0.frame.intersects(box) }) { break }
+        }
+        x = min(area.maxX - width, max(area.minX, x))
+        y = min(area.maxY - height, max(area.minY, y))
+        var start = spoken(item.anchorWord)
+        if item.anchorWord == nil { start = Double(order) * 0.3 }
+        add(item, frame: BoardRect(x: x, y: y, width: width, height: height), cell: nil,
+            start: max(start, drawnAt(host)), host: host.id, place: at.place)
+        for i in motions.indices where motions[i].kind == .rise && motions[i].itemIDs.contains(host.id) {
+            motions[i].itemIDs.append(item.id)
+        }
+        return true
     }
 
     /// The sides of an item that this beat's force arrows will need.
@@ -230,6 +409,30 @@ private struct BoardRun {
         return true
     }
 
+    /// The stage's places for this item: the middle for the subject; otherwise inputs on the left and
+    /// results on the right.
+    private func stageSlots(_ layout: BoardLayout, for item: BoardItem, relations: [BoardRelation]) -> [BoardSlot] {
+        var plot = false
+        if case .plot = item.ink { plot = true }
+        let places = BoardStage(layout, plot: plot)
+        if item.id == subjectID { return [places.subject] }
+        func isRight(_ id: String) -> Bool? {
+            guard let frame = visibleInk(id)?.frame else { return nil }
+            if id == subjectID { return nil }
+            return frame.midX > 600
+        }
+        var right: Bool?
+        for relation in relations {
+            if relation.from == item.id { right = relation.to == subjectID ? false : isRight(relation.to) }
+            if relation.to == item.id { right = relation.from == subjectID ? true : isRight(relation.from) }
+            if right != nil { break }
+        }
+        let sides = inks.filter { $0.cue.lastBeat == nil && $0.id != subjectID && $0.attachedTo == nil }
+        let onRight = sides.filter { $0.frame.midX > 600 }.count
+        let first = right ?? (onRight <= sides.count - onRight)
+        return first ? places.right + places.left : places.left + places.right
+    }
+
     private func slot(for item: BoardItem, layout: BoardLayout, relations: [BoardRelation]) -> BoardSlot? {
         var choices = BoardLayouts.slots(layout)
         var smallest = BoardSize(width: 96, height: 64)
@@ -238,24 +441,30 @@ private struct BoardRun {
         var below: Double = 58
         switch item.ink {
         case .stat:
-            smallest = BoardSize(width: 168, height: 100)
-            scanSizes = [BoardSize(width: 220, height: 130), BoardSize(width: 176, height: 100)]
+            smallest = BoardSize(width: 168, height: 128)
+            scanSizes = [BoardSize(width: 220, height: 140), BoardSize(width: 176, height: 128)]
         case .plot:
             smallest = BoardSize(width: 300, height: 180)
             below = 84
             scanSizes = [BoardSize(width: 480, height: 280), BoardSize(width: 360, height: 220),
                          BoardSize(width: 300, height: 180)]
-            // A plot needs room on its left for tick words.
-            choices = choices.filter { $0.ink.minX >= 148 }
         case .glyph, .path:
             break
         }
-        if layout == .forces, let side = side(for: item.id, relations: relations) {
+        if let stage {
+            choices = stageSlots(stage, for: item, relations: relations)
+            if case .glyph = item.ink { smallest = BoardSize(width: 96, height: 64) }
+            if case .stat = item.ink { smallest = BoardSize(width: 168, height: 128) }
+            if case .plot = item.ink, item.id != subjectID { smallest = BoardSize(width: 180, height: 120) }
+        }
+        // A plot needs room on its left for tick words.
+        if case .plot = item.ink { choices = choices.filter { $0.ink.minX >= 148 } }
+        if stage == nil, layout == .forces, let side = side(for: item.id, relations: relations) {
             let preferred = choices.filter { $0.side == side }
             choices = preferred + choices.filter { $0.side != side }
         }
         let taken = held()
-        let wanted = headroom(for: item.id, relations: relations)
+        let wanted = stage == nil ? headroom(for: item.id, relations: relations) : []
         let fitting = choices.filter { $0.ink.width >= smallest.width && $0.ink.height >= smallest.height }
         for choice in fitting where isFree(choice, taken, headroom: wanted) { return choice }
         // Off the composition: the free spot nearest the sheet's centre of the largest size that fits.
@@ -320,7 +529,9 @@ private struct BoardRun {
 
     /// Hides the item drawn longest ago that this beat does not mention, with its words and arrows.
     mutating func retireOldest(keeping needed: Set<String>) -> Bool {
-        guard let at = inks.firstIndex(where: { $0.cue.lastBeat == nil && $0.cue.beat < beat && !needed.contains($0.id) })
+        let hosts = Set(inks.compactMap { $0.cue.lastBeat == nil ? $0.attachedTo : nil })
+        guard let at = inks.firstIndex(where: { $0.cue.lastBeat == nil && $0.cue.beat < beat && !needed.contains($0.id)
+            && $0.id != subjectID && !hosts.contains($0.id) })
         else { return false }
         let id = inks[at].id
         let last = beat - 1
@@ -344,9 +555,10 @@ private struct BoardRun {
 
     // MARK: Words that belong to an ink
 
-    /// A stat's number, unit and caption, inside its own frame.
+    /// A stat's words, centred in its own frame: "about" when it is an estimate, the number, its unit,
+    /// then the caption. These are the only words of a stat: the renderer draws no text of its own.
     mutating func statWords(_ stat: StatSpec, item: BoardItem, frame: BoardRect, cue: BoardCue) {
-        let number = BoardWords.number(stat.value, decimals: stat.decimals, french: french)
+        let number = BoardWords.figure(stat.value, decimals: stat.decimals, french: french)
         var unit = String(stat.unit.prefix(ShowLimits.unit))
         var caption = String(stat.caption.prefix(ShowLimits.caption))
         let size = reserved(number, .number)
@@ -359,23 +571,36 @@ private struct BoardRun {
                                          frame: BoardRect(x: x, y: y, width: box.width, height: box.height),
                                          role: item.role, status: stat.status, cue: cue))
         }
-        add("number", number, .number, frame.minX, frame.minY, size)
-        if !unit.isEmpty {
-            let box = reserved(unit, .unit)
-            if size.width + 8 + box.width <= frame.width {
-                add("unit", unit, .unit, frame.minX + size.width + 8, frame.minY + size.height - box.height, box)
-                unit = ""
-            }
+        let estimate = item.status == .estimate || stat.status == .estimate
+        let about = estimate ? (french ? "environ" : "about") : ""
+        var before = about.isEmpty ? BoardSize.zero : reserved(about, .unit)
+        if before.width + 8 + size.width > frame.width { before = .zero }
+        var after = unit.isEmpty ? BoardSize.zero : reserved(unit, .unit)
+        let lead = before.width > 0 ? before.width + 8 : 0
+        if after.width > 0, lead + size.width + 8 + after.width > frame.width { after = .zero }
+        let total = lead + size.width + (after.width > 0 ? 8 + after.width : 0)
+        var x = frame.midX - total / 2
+        if before.width > 0 {
+            add("about", about, .unit, x, frame.minY + size.height - before.height, before)
+            x += lead
+        }
+        add("number", number, .number, x, frame.minY, size)
+        if after.width > 0 {
+            add("unit", unit, .unit, x + size.width + 8, frame.minY + size.height - after.height, after)
+            unit = ""
         }
         if !unit.isEmpty { caption = caption.isEmpty ? unit : unit + ", " + caption }
+        guard !caption.isEmpty else { return }
         let room = frame.height - size.height - 2
         let lineHeight = reserved("A", .caption).height
         let lines = min(3, Int(room / max(1, lineHeight)))
-        guard !caption.isEmpty, lines > 0 else { return }
-        let wrapped = wrap(caption, .caption, width: frame.width, lines: lines)
+        let wrapped = lines > 0 ? wrap(caption, .caption, width: frame.width, lines: lines) : ""
         let box = reserved(wrapped, .caption)
-        guard !wrapped.isEmpty, box.height <= room, box.width <= frame.width else { return }
-        add("caption", wrapped, .caption, frame.minX, frame.minY + size.height + 2, box)
+        guard !wrapped.isEmpty, box.height <= room, box.width <= frame.width else {
+            issue(.clipped, beatID, item.id, "The caption does not fit under its number.")
+            return
+        }
+        add("caption", wrapped, .caption, frame.midX - box.width / 2, frame.minY + size.height + 2, box)
     }
 
     /// Tick words left of and under the plot area, then the axis titles. A word with no room is left out.
@@ -412,7 +637,9 @@ private struct BoardRun {
         add("axis.y", up, .caption, frame.minX, frame.minY - reserved(up, .caption).height - 8)
         var right = frame.maxX
         for (number, series) in spec.series.prefix(ShowLimits.plotSeries).enumerated() {
-            let name = wrap(String(series.name.prefix(ShowLimits.caption)), .tag, width: frame.width / 4, lines: 1)
+            let full = String(series.name.prefix(ShowLimits.caption))
+            let name = wrap(full, .tag, width: frame.width / 3, lines: 1)
+            if name.isEmpty, !full.isEmpty { issue(.clipped, beatID, item.id, "A series name is too long.") }
             let size = reserved(name, .tag)
             right -= size.width
             add("series.\(number)", name, .tag, right, frame.minY - size.height - 8, series.role)
@@ -457,7 +684,7 @@ private struct BoardRun {
     private func drawn(ignoring: Set<String>, inkAir: Double, textAir: Double) -> [BoardRect] {
         var rects: [BoardRect] = []
         for ink in inks where ink.cue.lastBeat == nil && !ignoring.contains(ink.id) {
-            rects.append(BoardGeometry.inflate(ink.frame, inkAir))
+            rects.append(BoardGeometry.inflate(covered(ink), inkAir))
         }
         for text in texts where text.cue.lastBeat == nil { rects.append(BoardGeometry.inflate(text.frame, textAir)) }
         return rects
@@ -505,111 +732,155 @@ private struct BoardRun {
         }
     }
 
-    private struct Force {
-        var relation: BoardRelation
-        var number: Int
-        /// The point on the edge of the thing acted on.
-        var base: BoardPoint
-        /// Unit vector from the edge outwards.
-        var outX: Double
-        var outY: Double
-        var room: Double
-        var weight: Double
-    }
-
     /// The value an actor states, when it is a stat.
     private func stated(_ ink: BoardPlacedInk) -> Double? {
         if case .stat(let stat) = ink.source, stat.value.isFinite, stat.value != 0 { return abs(stat.value) }
         return nil
     }
 
-    /// Forces on the body's edge. Lengths share one scale within the beat, so they stay proportional.
+    private static let forceLength: Double = 150
+    private static let forceHalfWidth: Double = 25
+
+    /// Big arrows that start or end on the thing acted on. Lengths share one scale within the beat, so
+    /// stated values stay proportional.
     private mutating func forceArrows(_ relations: [BoardRelation]) {
-        var accepted: [(Int, BoardRelation, BoardPlacedInk, BoardPlacedInk)] = []
+        var accepted: [(Int, BoardRelation, BoardPlacedInk?, BoardPlacedInk)] = []
         for (number, relation) in relations.enumerated() {
-            if let (from, to) = endpoints(relation) { accepted.append((number, relation, from, to)) }
-            else { rejected(relation) }
-        }
-        let largest: Double = accepted.compactMap { stated($0.2) }.max() ?? 0
-        var forces: [Force] = []
-        for (number, relation, from, body) in accepted {
-            guard let direction = relation.kind.direction else { continue }
-            var dx: Double = 0
-            var dy: Double = 0
-            switch direction {
-            case .up: dy = -1
-            case .down: dy = 1
-            case .left: dx = -1
-            case .right: dx = 1
-            }
-            // A push arrives from behind; a pull leaves towards its direction.
-            let out: Double = Self.isPush(relation.kind) ? -1 : 1
-            let outX = dx * out
-            let outY = dy * out
-            var weight: Double = 1
-            if largest > 0, let value = stated(from) { weight = value / largest }
-            var best: (BoardPoint, Double)?
-            // Several forces on one side spread along the edge: the middle first.
-            for share in [0.5, 0.25, 0.75, 0.12, 0.88] {
-                let base: BoardPoint
-                if outX == 0 {
-                    base = BoardPoint(x: body.frame.minX + body.frame.width * share,
-                                      y: outY < 0 ? body.frame.minY - 2 : body.frame.maxY + 2)
-                } else {
-                    base = BoardPoint(x: outX < 0 ? body.frame.minX - 2 : body.frame.maxX + 2,
-                                      y: body.frame.minY + body.frame.height * share)
-                }
-                let taken = forces.contains { BoardGeometry.distance($0.base, base) < 16 }
-                    || arrows.contains { $0.cue.lastBeat == nil && $0.relation?.isForce == true
-                        && (BoardGeometry.distance($0.from, base) < 16 || BoardGeometry.distance($0.to, base) < 16) }
-                if taken { continue }
-                let room = clearLength(from: base, outX: outX, outY: outY, body: body.id)
-                if room > (best?.1 ?? 0) { best = (base, room) }
-                if room >= 72 { break }
-            }
-            guard let (base, room) = best, room >= 16 else {
-                issue(.overlap, beatID, body.id, "There is no room for this force.")
+            if arrows.contains(where: { $0.cue.lastBeat == nil && $0.relation == relation.kind
+                && $0.fromItemID == relation.from && $0.toItemID == relation.to }) { continue }
+            let unseen = BoardRelation.unseenActors.contains(relation.from) && visibleInk(relation.from) == nil
+            let from = visibleInk(relation.from)
+            guard relation.from != relation.to, let body = visibleInk(relation.to), unseen || from != nil else {
+                rejected(relation)
                 continue
             }
-            forces.append(Force(relation: relation, number: number, base: base, outX: outX, outY: outY,
-                                room: room, weight: weight))
+            accepted.append((number, relation, from, body))
         }
-        var scale: Double = 160
-        for force in forces where force.weight > 0 { scale = min(scale, force.room / force.weight) }
-        for force in forces {
-            let length = max(9, scale * force.weight)
-            let far = BoardPoint(x: force.base.x + force.outX * length, y: force.base.y + force.outY * length)
-            let push = Self.isPush(force.relation.kind)
-            guard length <= force.room else { continue }
-            addArrow(force.relation, number: force.number, from: push ? far : force.base, to: push ? force.base : far)
+        let largest: Double = accepted.compactMap { $0.2.flatMap(stated) }.max() ?? 0
+        // All forces of a beat share one scale: the largest at which every one of them fits.
+        let scales: [Double] = [Self.forceLength, 110, 76, 44]
+        for (step, scale) in scales.enumerated() {
+            let before = arrows.count
+            var missed: [String] = []
+            for (number, relation, from, body) in accepted {
+                var weight: Double = 1
+                if largest > 0, let value = from.flatMap(stated) { weight = value / largest }
+                if !forceArrow(relation, number: number, from: from, body: body, length: max(9, scale * weight),
+                               measured: largest > 0) {
+                    missed.append(body.id)
+                }
+            }
+            if missed.isEmpty { return }
+            if step == scales.count - 1 {
+                for id in missed { issue(.overlap, beatID, id, "There is no room for this force.") }
+            } else {
+                arrows.removeSubrange(before...)
+            }
         }
     }
 
-    /// How far a mark can run from `base` before it meets an item, a word, another mark or the edge.
-    private func clearLength(from base: BoardPoint, outX: Double, outY: Double, body: String) -> Double {
+    private mutating func forceArrow(_ relation: BoardRelation, number: Int, from: BoardPlacedInk?, body: BoardPlacedInk,
+                                     length wanted: Double, measured: Bool) -> Bool {
+        guard let direction = relation.kind.direction else { return true }
+        let push = Self.isPush(relation.kind)
+        var dx: Double = 0
+        var dy: Double = 0
+        switch direction {
+        case .up: dy = -1
+        case .down: dy = 1
+        case .left: dx = -1
+        case .right: dx = 1
+        }
+        let frame = current(body)
+        let gravity = !push && relation.from == "gravity"
+        let lifted = push && direction == .up && ground(of: body) != nil && relation.toPart == nil
+        // The middle first, then to either side of it; weight and lift stand next to each other.
+        var shares: [Double] = [0.5, 0.3, 0.7, 0.14, 0.86]
+        if gravity { shares.insert(0.44, at: 0) }
+        if lifted { shares.insert(0.56, at: 0) }
+        var length = wanted
+        // What is fixed to the body pulls or pushes from where it sits.
+        if let from, from.attachedTo == body.id, relation.toPart == nil {
+            let box = current(from)
+            let x = dx == 0 ? box.midX : (dx > 0 ? box.maxX : box.minX)
+            let y = dy == 0 ? box.midY : (dy > 0 ? box.maxY : box.minY)
+            for scale in [1.0, 0.7] {
+                let end = BoardPoint(x: x + dx * wanted * scale, y: y + dy * wanted * scale)
+                if isClearForce(from: BoardPoint(x: x, y: y), to: end, body: body.id, actor: from.id) {
+                    addArrow(relation, number: number, from: BoardPoint(x: x, y: y), to: end, source: from, target: body)
+                    return true
+                }
+            }
+        }
+        // Unmeasured lift spans exactly the air under the body.
+        if lifted, !measured || wanted >= Self.forceLength, let line = ground(of: body), let under = point("underside", of: body), line - under.y > 30 {
+            length = line - under.y
+        }
+        for share in shares {
+            let edge: BoardPoint
+            if let part = point(relation.toPart, of: body) {
+                edge = part
+            } else if gravity {
+                edge = dx == 0 ? BoardPoint(x: frame.minX + frame.width * share, y: frame.midY)
+                    : BoardPoint(x: frame.midX, y: frame.minY + frame.height * share)
+            } else {
+                // A push arrives from behind; a pull leaves towards its direction.
+                let side = push ? -1.0 : 1.0
+                let x = dx == 0 ? frame.minX + frame.width * share : (dx * side < 0 ? frame.minX - 2 : frame.maxX + 2)
+                var y = dx != 0 ? frame.minY + frame.height * share : (dy * side < 0 ? frame.minY - 2 : frame.maxY + 2)
+                if lifted, let under = point("underside", of: body) { y = under.y + 2 }
+                edge = BoardPoint(x: x, y: y)
+            }
+            let other = BoardPoint(x: edge.x + dx * length * (push ? -1 : 1), y: edge.y + dy * length * (push ? -1 : 1))
+            let start = push ? other : edge
+            let end = push ? edge : other
+            if !isClearForce(from: start, to: end, body: body.id, actor: from?.id) { continue }
+            addArrow(relation, number: number, from: start, to: end, source: from, target: body)
+            return true
+        }
+        return false
+    }
+
+    /// A thick arrow must stay on the sheet, clear of other forces, words and unrelated drawings.
+    private func isClearForce(from a: BoardPoint, to b: BoardPoint, body: String, actor: String?) -> Bool {
         let area = BoardLayouts.content
-        var reach: Double = 160
-        if outX < 0 { reach = min(reach, base.x - area.minX) }
-        if outX > 0 { reach = min(reach, area.maxX - base.x) }
-        if outY < 0 { reach = min(reach, base.y - area.minY) }
-        if outY > 0 { reach = min(reach, area.maxY - base.y) }
-        while reach >= 16 {
-            let end = BoardPoint(x: base.x + outX * reach, y: base.y + outY * reach)
-            if isClear(from: base, to: end, ignoring: [body]) { return reach }
-            reach -= 6
+        for p in [a, b] where p.x < area.minX || p.x > area.maxX || p.y < area.minY - 16 || p.y > area.maxY { return false }
+        var near = family(body)
+        if let actor, visibleInk(actor)?.attachedTo == nil { near.remove(actor) }
+        let half = Self.forceHalfWidth
+        var rects: [BoardRect] = []
+        for ink in inks where ink.cue.lastBeat == nil && !near.contains(ink.id) && ink.id != actor {
+            rects.append(BoardGeometry.inflate(covered(ink), half))
         }
-        return 0
+        for text in texts where text.cue.lastBeat == nil {
+            rects.append(BoardGeometry.inflate(text.frame, half))
+        }
+        for rect in rects where BoardGeometry.crosses(a, b, rect) { return false }
+        for other in arrows where other.cue.lastBeat == nil && other.relation?.isForce == true {
+            let steps = 8
+            for i in 0...steps {
+                let t = Double(i) / Double(steps)
+                let p = BoardPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                for j in 0...steps {
+                    let u = Double(j) / Double(steps)
+                    let q = BoardPoint(x: other.from.x + (other.to.x - other.from.x) * u,
+                                       y: other.from.y + (other.to.y - other.from.y) * u)
+                    if BoardGeometry.distance(p, q) < half * 1.7 { return false }
+                }
+            }
+        }
+        return true
     }
 
-    private mutating func addArrow(_ relation: BoardRelation, number: Int, from: BoardPoint, to: BoardPoint) {
-        guard let source = visibleInk(relation.from), let target = visibleInk(relation.to) else { return }
-        let ready = max(drawnAt(source), drawnAt(target))
+    private mutating func addArrow(_ relation: BoardRelation, number: Int, from: BoardPoint, to: BoardPoint,
+                                   source: BoardPlacedInk?, target: BoardPlacedInk) {
+        let ready = max(source.map(drawnAt) ?? 0, drawnAt(target))
         let start = max(spoken(relation.anchorWord), ready)
         let duration = min(0.9, max(0.18, BoardGeometry.distance(from, to) / 900))
-        let role: BoardRole = relation.kind.isForce ? .force : relation.kind == .flowsTo ? .flow : source.role
+        let role: BoardRole = relation.kind.isForce ? .force : relation.kind == .flowsTo ? .flow : source?.role ?? .neutral
         arrows.append(BoardArrow(id: "arrow.\(beat).\(relation.kind.isForce ? "f" : "r")\(number)", from: from, to: to,
-                                 relation: relation.kind, fromItemID: source.id, toItemID: target.id, role: role,
-                                 status: source.status,
+                                 relation: relation.kind, fromItemID: source?.id ?? relation.from, toItemID: target.id,
+                                 role: role, status: source?.status ?? .real,
                                  cue: BoardCue(beat: beat, anchorWord: relation.anchorWord, start: start, duration: duration)))
     }
 
@@ -621,25 +892,105 @@ private struct BoardRun {
         }
         // Already drawn by an earlier beat.
         if arrows.contains(where: { $0.cue.lastBeat == nil && $0.relation == relation.kind
-            && $0.fromItemID == from.id && $0.toItemID == to.id }) { return }
+            && $0.fromItemID == from.id && $0.toItemID == to.id && relation.toPart == nil }) { return }
+        var near: Set<String> = [from.id, to.id]
+        if from.attachedTo != nil || to.attachedTo != nil { near.formUnion(family(from.id).union(family(to.id))) }
+        // Into a named part: straight from the source's edge to that spot.
+        if let spot = point(relation.toPart, of: to) {
+            near.formUnion(family(to.id))
+            let box = current(from)
+            let start = BoardGeometry.edge(of: BoardGeometry.inflate(box, 5), towards: spot)
+            if BoardGeometry.distance(start, spot) >= 16, isClear(from: start, to: spot, ignoring: near) {
+                addArrow(relation, number: number, from: start, to: spot, source: from, target: to)
+                return
+            }
+        }
         // Centre to centre first, then other points of each ink.
-        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0)]
+        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0), (-0.48, 0), (0.48, 0)]
         for (ax, ay) in shifts {
             for (bx, by) in shifts {
-                let a = BoardPoint(x: from.frame.midX + from.frame.width * ax, y: from.frame.midY + from.frame.height * ay)
-                let b = BoardPoint(x: to.frame.midX + to.frame.width * bx, y: to.frame.midY + to.frame.height * by)
-                let start = BoardGeometry.edge(of: BoardGeometry.inflate(from.frame, 5), from: a, towards: b)
-                let end = BoardGeometry.edge(of: BoardGeometry.inflate(to.frame, 5), from: b, towards: a)
+                let f = current(from)
+                let t = current(to)
+                let a = BoardPoint(x: f.midX + f.width * ax, y: f.midY + f.height * ay)
+                let b = BoardPoint(x: t.midX + t.width * bx, y: t.midY + t.height * by)
+                let start = BoardGeometry.edge(of: BoardGeometry.inflate(f, 5), from: a, towards: b)
+                let end = BoardGeometry.edge(of: BoardGeometry.inflate(t, 5), from: b, towards: a)
                 if BoardGeometry.distance(start, end) < 16 { continue }
-                // Neither end may run back through its own item.
-                if BoardGeometry.crosses(start, end, from.frame) || BoardGeometry.crosses(start, end, to.frame) { continue }
-                if isClear(from: start, to: end, ignoring: [from.id, to.id]) {
-                    addArrow(relation, number: number, from: start, to: end)
+                // Neither end may run back through its own item, unless one sits inside the other.
+                let nested = from.attachedTo == to.id || to.attachedTo == from.id
+                if !nested, BoardGeometry.crosses(start, end, f) || BoardGeometry.crosses(start, end, t) { continue }
+                if isClear(from: start, to: end, ignoring: near) {
+                    addArrow(relation, number: number, from: start, to: end, source: from, target: to)
                     return
                 }
             }
         }
         issue(.overlap, beatID, to.id, "There is no clear path for this arrow.")
+    }
+
+    // MARK: Motions
+
+    private mutating func motionCue(_ move: BoardMove, _ ink: BoardPlacedInk, duration: Double) -> BoardCue {
+        BoardCue(beat: beat, anchorWord: move.anchorWord, start: max(spoken(move.anchorWord), drawnAt(ink)),
+                 duration: duration)
+    }
+
+    private mutating func rises(_ moves: [BoardMove]) {
+        for (number, move) in moves.enumerated() where move.kind == .rise {
+            guard let ink = visibleInk(move.target), ink.attachedTo == nil else {
+                issue(.unknownID, beatID, move.target, "A movement names an item that is not on the sheet.")
+                continue
+            }
+            if liftOf(ink.id) > 0 { continue }
+            let wanted = ground(of: ink) == nil ? Self.riseInAir : Self.riseOnGround
+            let length = min(wanted, max(0, ink.frame.minY - BoardLayouts.content.minY))
+            var ids = [ink.id]
+            ids += inks.filter { $0.attachedTo == ink.id && $0.cue.lastBeat == nil }.map(\.id)
+            motions.append(BoardPlacedMotion(id: "move.\(beat).\(number)", kind: .rise, itemIDs: ids, toward: .up,
+                                             length: length, role: ink.role,
+                                             cue: motionCue(move, ink, duration: 1.2)))
+        }
+    }
+
+    private mutating func particles(_ moves: [BoardMove]) {
+        for (number, move) in moves.enumerated() where move.kind != .rise {
+            guard let ink = visibleInk(move.target) else {
+                issue(.unknownID, beatID, move.target, "A movement names an item that is not on the sheet.")
+                continue
+            }
+            let frame = current(ink)
+            let toward = move.toward ?? .down
+            var origin = BoardPoint(x: frame.midX, y: frame.midY)
+            var length: Double = 90
+            if let spot = point(move.part, of: ink) { origin = spot }
+            else if move.kind == .stream {
+                switch toward {
+                case .down: origin.y = frame.maxY
+                case .up: origin.y = frame.minY
+                case .left: origin.x = frame.minX
+                case .right: origin.x = frame.maxX
+                }
+            }
+            if move.kind == .scatter { length = min(170, max(frame.width, frame.height) * 0.42 + 40) }
+            if move.kind == .stream {
+                // A jet under something runs to the ground it stands on.
+                if toward == .down, let host = ink.attachedTo.flatMap(visibleInk), let line = ground(of: host),
+                   line - origin.y > 8 {
+                    length = line - origin.y
+                }
+                let area = BoardLayouts.content
+                let room: Double = switch toward {
+                case .down: area.maxY - origin.y
+                case .up: origin.y - area.minY
+                case .left: origin.x - area.minX
+                case .right: area.maxX - origin.x
+                }
+                length = max(0, min(length, room))
+            }
+            motions.append(BoardPlacedMotion(id: "move.\(beat).\(number)", kind: move.kind, itemIDs: [ink.id],
+                                             origin: origin, toward: toward, length: length, role: ink.role,
+                                             cue: motionCue(move, ink, duration: 0.5)))
+        }
     }
 
     // MARK: Tags and labels
@@ -654,49 +1005,79 @@ private struct BoardRun {
         }
     }
 
+    /// Each status is written once, on the first thing that carries it (the subject comes first).
     private mutating func tags(for items: [BoardItem]) {
-        for item in items {
+        let ordered = items.filter { $0.id == subjectID } + items.filter { $0.id != subjectID }
+        for item in ordered {
             guard let ink = visibleInk(item.id) else { continue }
             var status = ink.status
             if case .stat(let stat) = ink.source, status == .real { status = stat.status }
-            guard let word = tagWord(status) else { continue }
-            if !write(word, style: .tag, id: "tag.\(item.id)", ink: ink, status: status,
-                      cue: BoardCue(beat: beat, start: ink.cue.end, duration: 0.16), preferRight: false) {
+            guard let word = tagWord(status), !tagged.contains(status) else { continue }
+            if write(word, style: .tag, id: "tag.\(item.id)", ink: ink, status: status,
+                     cue: BoardCue(beat: beat, start: ink.cue.end, duration: 0.16), preferRight: false,
+                     at: ink.attachedTo == nil ? nil : BoardPoint(x: ink.frame.midX, y: current(ink).midY)) {
+                tagged.insert(status)
+            } else {
                 issue(.overlap, beatID, item.id, "There is no room for the status tag.")
             }
         }
     }
 
-    private mutating func placeLabels(_ labels: [BoardLabel], needed: Set<String>) {
+    private mutating func placeLabels(_ labels: [BoardLabel], needed: Set<String>, relations: [BoardRelation]) {
         if labels.count > BoardCompiler.newLabelsPerBeat {
             issue(.tooManyLabels, beatID, nil, "A beat shows at most \(BoardCompiler.newLabelsPerBeat) new labels.")
         }
         var count = 0
         for label in labels {
             if count == BoardCompiler.newLabelsPerBeat { break }
-            guard let ink = visibleInk(label.target) else {
+            // Words about what pushes or pulls belong at its arrow.
+            let force = arrows.first { $0.cue.lastBeat == nil && $0.cue.beat == beat && $0.fromItemID == label.target
+                && $0.relation?.isForce == true }
+            var target = visibleInk(label.target)
+            var callout: BoardPoint?
+            if let force, let kind = force.relation {
+                target = force.toItemID.flatMap(visibleInk)
+                callout = Self.isPush(kind) ? force.from : force.to
+            } else if let ink = target {
+                callout = point(label.part, of: ink)
+                if label.part != nil, callout == nil {
+                    issue(.unknownID, beatID, ink.id, "A label names a part the drawing does not have.")
+                }
+                // What sits inside something else is pointed at from outside it.
+                if callout == nil, ink.attachedTo != nil {
+                    let box = current(ink)
+                    callout = BoardPoint(x: box.midX, y: box.midY)
+                }
+            }
+            guard let ink = target else {
                 issue(.unknownID, beatID, label.target, "A label names an item that is not on the sheet.")
                 continue
             }
             let words = String(label.text.prefix(ShowLimits.labelText))
-            // The same words on the same item stay where they are.
-            if texts.contains(where: { $0.cue.lastBeat == nil && $0.itemID == ink.id && $0.id.hasPrefix("label.")
+            // The same words stay where they are.
+            if texts.contains(where: { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.")
                 && $0.text.split(whereSeparator: \.isWhitespace) == words.split(whereSeparator: \.isWhitespace) }) { continue }
-            // One label per item, seven on the sheet: the older one gives way.
-            for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].itemID == ink.id
-                && texts[i].id.hasPrefix("label.") && texts[i].cue.beat < beat {
-                retireLabel(i)
+            // One plain label per item, seven on the sheet: the older one gives way.
+            if callout == nil {
+                for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].itemID == ink.id
+                    && texts[i].id.hasPrefix("label.") && !texts[i].id.hasSuffix(".part") && texts[i].cue.beat < beat {
+                    retireLabel(i)
+                }
             }
             while texts.filter({ $0.cue.lastBeat == nil && $0.id.hasPrefix("label.") }).count >= BoardCompiler.visibleLabels {
                 guard let oldest = texts.firstIndex(where: { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.")
                     && $0.cue.beat < beat }) else { break }
                 retireLabel(oldest)
             }
-            let start = max(spoken(label.anchorWord), drawnAt(ink))
+            let start = max(spoken(label.anchorWord), force?.cue.end ?? drawnAt(ink))
             let cue = BoardCue(beat: beat, anchorWord: label.anchorWord, start: start, duration: 0.16)
-            if write(words, style: .label, id: "label.\(beat).\(count)", ink: ink, status: ink.status, cue: cue,
-                     preferRight: (cells[ink.id]?.width ?? 0) > ink.frame.width) {
+            let id = "label.\(beat).\(count)" + (callout == nil ? "" : ".part")
+            if write(words, style: .label, id: id, ink: ink, status: ink.status, cue: cue,
+                     preferRight: (cells[ink.id]?.width ?? 0) > ink.frame.width, at: callout,
+                     role: force == nil ? nil : .force) {
                 count += 1
+            } else if reserved(wrap(words, .label, width: 420, lines: 4), .label).width == 0 {
+                issue(.clipped, beatID, ink.id, "This label is too long to write without cutting it.")
             } else {
                 issue(.overlap, beatID, ink.id, "There is no room for this label.")
             }
@@ -708,23 +1089,26 @@ private struct BoardRun {
         retireArrow("leader." + texts[i].id, last: beat - 1)
     }
 
-    /// Places words beside their item, further off with a leader, or shortened. False when nothing fits.
+    /// Places words beside their item (or beside the spot `at`), or further off with a leader. Words are
+    /// never cut: false when no shape of them fits anywhere.
     private mutating func write(_ words: String, style: BoardTextStyle, id: String, ink: BoardPlacedInk,
-                                status: FactStatus, cue: BoardCue, preferRight: Bool) -> Bool {
-        // Wrapped wide, then narrow, then cut short: the full words win over a nearer place.
-        let shapes: [(Double, Int)] = [(280, 4), (236, 6), (190, 5), (420, 3), (170, 2), (130, 1)]
+                                status: FactStatus, cue: BoardCue, preferRight: Bool, at callout: BoardPoint?,
+                                role: BoardRole? = nil) -> Bool {
+        let shapes: [(Double, Int)] = [(280, 3), (236, 3), (190, 4), (420, 2), (170, 4), (150, 5)]
         var tried: [String] = []
         for (width, lines) in shapes {
             let text = wrap(words, style, width: width, lines: lines)
             if text.isEmpty || tried.contains(text) { continue }
             tried.append(text)
             let size = reserved(text, style)
-            guard let (box, leader) = spot(size, ink: ink, preferRight: preferRight) else { continue }
+            let found = spot(size, ink: ink, preferRight: preferRight, at: callout)
+            let tone = role ?? ink.role
+            guard let (box, leader) = found else { continue }
             texts.append(BoardPlacedText(id: id, itemID: ink.id, text: text, style: style, frame: box,
-                                         role: ink.role, status: status, cue: cue))
+                                         role: tone, status: status, cue: cue))
             if let (from, to) = leader {
                 arrows.append(BoardArrow(id: "leader." + id, from: from, to: to, toItemID: ink.id,
-                                         role: ink.role, status: status, cue: cue))
+                                         role: tone, status: status, cue: cue))
             }
             return true
         }
@@ -733,8 +1117,9 @@ private struct BoardRun {
 
     private typealias Leader = (BoardPoint, BoardPoint)
 
-    private func spot(_ size: BoardSize, ink: BoardPlacedInk, preferRight: Bool) -> (BoardRect, Leader?)? {
-        let f = ink.frame
+    private func spot(_ size: BoardSize, ink: BoardPlacedInk, preferRight: Bool,
+                      at callout: BoardPoint?) -> (BoardRect, Leader?)? {
+        let f = callout.map { BoardRect(x: $0.x - 4, y: $0.y - 4, width: 8, height: 8) } ?? current(ink)
         let w = size.width
         let h = size.height
         func box(_ x: Double, _ y: Double) -> BoardRect { BoardRect(x: x, y: y, width: w, height: h) }
@@ -746,19 +1131,22 @@ private struct BoardRun {
         var near: [BoardRect] = [belowLeft, below, right, left, above, box(f.maxX + 10, f.minY),
                                  box(f.minX - w - 10, f.minY), box(f.maxX - w, f.maxY + 8)]
         if preferRight { near.insert(right, at: 0) }
+        // The subject's own words sit under it, away from what comes in and goes out at its sides.
+        if ink.id == subjectID, callout == nil { near.insert(below, at: 0) }
         let taken = Obstacles(rects: drawn(ignoring: [], inkAir: 0, textAir: 0), segments: segments())
-        let neighbours: [BoardRect] = inks.compactMap { $0.cue.lastBeat == nil && $0.id != ink.id ? $0.frame : nil }
+        let own = callout == nil ? [ink.id] : family(ink.id)
+        let neighbours: [BoardRect] = inks.compactMap { $0.cue.lastBeat == nil && !own.contains($0.id) ? covered($0) : nil }
         // Words must read as their own item's: another item may not sit as close as this one.
         func readsAsOwn(_ candidate: BoardRect) -> Bool {
-            let own = BoardGeometry.gap(candidate, f)
-            return neighbours.allSatisfy { BoardGeometry.gap(candidate, $0) >= min(own, 12) + 10 }
+            let mine = BoardGeometry.gap(candidate, f)
+            return neighbours.allSatisfy { BoardGeometry.gap(candidate, $0) >= min(mine, 12) + 10 }
         }
         for candidate in near where Self.fitsContent(candidate) && !taken.blocks(BoardGeometry.inflate(candidate, 3))
             && readsAsOwn(candidate) {
             return (candidate, nil)
         }
         // Further off: the nearest clear place whose leader also crosses nothing.
-        let others = Obstacles(rects: drawn(ignoring: [ink.id], inkAir: 4, textAir: 3))
+        let others = Obstacles(rects: drawn(ignoring: own, inkAir: 4, textAir: 3))
         var best: (BoardRect, Leader?)?
         var bestScore: Double = .greatestFiniteMagnitude
         let area = BoardLayouts.content
@@ -775,7 +1163,7 @@ private struct BoardRun {
                 if score >= bestScore || taken.blocks(BoardGeometry.inflate(candidate, 3)) { continue }
                 var leader: Leader?
                 if gap > 12 || !readsAsOwn(candidate) {
-                    let to = BoardGeometry.edge(of: BoardGeometry.inflate(f, 3), towards: centre)
+                    let to = callout ?? BoardGeometry.edge(of: BoardGeometry.inflate(f, 3), towards: centre)
                     let from = BoardGeometry.edge(of: BoardGeometry.inflate(candidate, 4), towards: to)
                     if others.blocks(from: from, to: to) { continue }
                     leader = (from, to)

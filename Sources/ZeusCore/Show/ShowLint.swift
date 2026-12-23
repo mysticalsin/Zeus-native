@@ -13,13 +13,16 @@ public enum ShowGlyphs {
     public static let networkPacket = "networkPacket", tokenBlock = "tokenBlock", coinStack = "coinStack"
     public static let growthCurve = "growthCurve", house = "house", person = "person", battery = "battery"
     public static let magnet = "magnet", gear = "gear"
+    public static let balloon = "balloon", snowball = "snowball", tiltedEarth = "tiltedEarth", network = "network"
+    public static let syringe = "syringe", antibody = "antibody", ribosome = "ribosome", spikeProtein = "spikeProtein"
 
     private static let vehicles: [String] = [sportsCar, airTank, thrusterNozzle, wheel, wing, fan, jetEngine, propeller, rocket]
     private static let nature: [String] = [sun, earth, atmosphere, cloud, lightRay, prism, waterDrop, leaf, tree, star, blackHole]
     private static let science: [String] = [eye, co2, o2, glucose, cell, mrna, virus, heart, brain, neuron]
     private static let things: [String] = [chip, phone, laptop, server, database, networkPacket, tokenBlock,
                                            coinStack, growthCurve, house, person, battery, magnet, gear]
-    public static let all: [String] = vehicles + nature + science + things
+    private static let props: [String] = [balloon, snowball, tiltedEarth, network, syringe, antibody, ribosome, spikeProtein]
+    public static let all: [String] = vehicles + nature + science + things + props
 
     private static let aliases: Set<String> = [
         "car", "roadster", "tank", "gascylinder", "nozzle", "thruster", "tyre", "tire", "airfoil", "aerofoil",
@@ -27,6 +30,7 @@ public enum ShowGlyphs {
         "carbondioxide", "oxygen", "sugar", "rna", "germ", "neurone", "nerve", "cpu", "processor", "smartphone",
         "computer", "db", "packet", "token", "tokens", "coins", "money", "growth", "chart", "home", "human",
         "magnetism", "cog",
+        "snow", "earthaxis", "neuralnetwork", "model", "vaccine", "needle", "antibodies", "spike", "protein",
     ]
     private static let keys: Set<String> = Set(all.map(normalized)).union(aliases)
 
@@ -91,14 +95,29 @@ public enum ShowLint {
         if !sheet.add(beat).crowded.isEmpty { report(.tooManyItems, "Too many drawings are needed on the sheet at once.") }
         let known = sheet.visible
 
+        for item in beat.items {
+            if let at = item.at, at.item == item.id || !known.contains(at.item) {
+                report(.unknownID, "An item sits on nothing.", item: item.id)
+            }
+        }
+        for move in beat.moves where !known.contains(move.target) {
+            report(.unknownID, "A movement names nothing.", item: move.target)
+        }
+        for label in beat.labels where !labelFits(label.text) {
+            report(.clipped, "A label is too long to write without cutting it.", item: label.target)
+        }
+
         if beat.labels.count > maxLabelsPerBeat { report(.tooManyLabels, "Too many labels.") }
-        for label in beat.labels where !known.contains(label.target) {
+        // Words may name what pushes or pulls without being drawn.
+        let actors = Set(beat.relations.filter { $0.kind.isForce }.map(\.from))
+        for label in beat.labels where !known.contains(label.target) && !actors.contains(label.target) {
             report(.unknownID, "A label points at nothing.", item: label.target)
         }
 
         var seen: [BoardRelation] = []
         for relation in beat.relations {
-            if !known.contains(relation.from) || !known.contains(relation.to) {
+            let unseen = relation.kind.isForce && BoardRelation.unseenActors.contains(relation.from)
+            if !(unseen || known.contains(relation.from)) || !known.contains(relation.to) {
                 report(.unknownID, "An arrow points at nothing.", item: relation.from)
             } else if contradicts(relation, others: seen, name: names[relation.from] ?? "", card: card) {
                 report(.arrowDirection, "An arrow points the wrong way.", item: relation.from)
@@ -116,6 +135,13 @@ public enum ShowLint {
             report(.staleWording, "These facts are old, so they cannot be called the latest.")
         }
         return issues
+    }
+
+    /// Labels are short: they are never cut to fit.
+    static let maxLabelLength = 44
+
+    static func labelFits(_ text: String) -> Bool {
+        text.count <= maxLabelLength && text.split(whereSeparator: \.isWhitespace).allSatisfy { $0.count <= 24 }
     }
 
     // MARK: - Ink and arrows
@@ -323,6 +349,8 @@ struct ShowSheet {
             needed.insert(relation.to)
         }
         for label in beat.labels.prefix(ShowLimits.labels) { needed.insert(label.target) }
+        for item in items { if let host = item.at?.item { needed.insert(host) } }
+        for move in beat.moves.prefix(ShowLimits.moves) { needed.insert(move.target) }
 
         var seen = Set<String>()
         var fresh: [BoardItem] = items.filter { seen.insert($0.id).inserted && !drawn.contains($0.id) }

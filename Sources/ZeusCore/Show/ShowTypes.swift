@@ -18,6 +18,7 @@ public enum ShowLimits {
     public static let relations = 16
     public static let labels = 8
     public static let facts = 16
+    public static let moves = 8
     public static let plotSeries = 3
     public static let plotSamples = 64
 

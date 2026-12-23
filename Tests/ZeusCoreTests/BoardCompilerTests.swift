@@ -106,6 +106,8 @@ private func shrunk(_ r: BoardRect) -> BoardRect {
 
 private let measurer = FixedWidthBoardTextMeasurer()
 
+private func root(_ ink: BoardPlacedInk) -> String { ink.attachedTo ?? ink.id }
+
 /// Every broken rule in a drawing, as words.
 private func faults(_ d: BoardDrawing) -> [String] {
     var found: [String] = []
@@ -133,7 +135,9 @@ private func faults(_ d: BoardDrawing) -> [String] {
         let texts = d.texts.filter { isVisible($0.cue, beat) }
         let arrows = d.arrows.filter { isVisible($0.cue, beat) }
         for (i, a) in inks.enumerated() {
-            for b in inks.dropFirst(i + 1) where a.frame.intersects(b.frame) { found.append("inks \(a.id) \(b.id)") }
+            for b in inks.dropFirst(i + 1) where a.frame.intersects(b.frame) && root(a) != root(b) {
+                found.append("inks \(a.id) \(b.id)")
+            }
         }
         for (i, a) in texts.enumerated() {
             for b in texts.dropFirst(i + 1) where a.frame.intersects(b.frame) { found.append("texts \(a.id) \(b.id)") }
@@ -146,7 +150,9 @@ private func faults(_ d: BoardDrawing) -> [String] {
             }
         }
         for arrow in arrows {
-            for ink in inks where crosses(arrow.from, arrow.to, shrunk(ink.frame)) {
+            // An arrow may cross what it acts on, and whatever is attached to that.
+            let ends = Set([arrow.fromItemID, arrow.toItemID].compactMap { id in inks.first { $0.id == id }.map(root) })
+            for ink in inks where crosses(arrow.from, arrow.to, shrunk(ink.frame)) && !ends.contains(root(ink)) {
                 found.append("arrow \(arrow.id) over ink \(ink.id)")
             }
         }
@@ -319,7 +325,8 @@ struct BoardCompilerTests {
     @Test func labelsAwayFromTheirItemGetALeader() {
         for seed in UInt64(0)..<200 {
             let d = BoardCompiler.compile(randomScript(seed), measure: measurer).drawing
-            for label in d.texts where label.id.hasPrefix("label.") {
+            // Words that point at a part or an arrow are placed by that spot, not by the item's frame.
+            for label in d.texts where label.id.hasPrefix("label.") && !label.id.hasSuffix(".part") {
                 guard let ink = d.inks.first(where: { $0.id == label.itemID }) else { continue }
                 let f = label.frame, i = ink.frame
                 let gapX = max(i.minX - f.maxX, f.minX - i.maxX, 0)

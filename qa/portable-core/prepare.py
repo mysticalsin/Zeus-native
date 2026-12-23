@@ -111,12 +111,14 @@ GROUPS = {
     ),
     "show-layout": (
         core("Show/ShowTypes.swift", "Show/BoardModel.swift", "Show/BoardCompiler.swift",
-             "Show/BoardLayouts.swift"),
-        tests("BoardModelTests", "ShowFixtures", "BoardCompilerTests"),
+             "Show/BoardLayouts.swift", "Show/InkStroke.swift", "Show/InkGlyphs.swift", "Show/InkPathParser.swift",
+             "Show/BoardScriptParser.swift", "Show/ShowLint.swift", "Show/ShowRepair.swift", "Show/ShowPrompt.swift",
+             "Show/FactCard.swift", "Show/BuiltinBoards.swift"),
+        tests("BoardModelTests", "ShowFixtures", "BoardCompilerTests", "ShowDesignFixtures", "BoardDesignTests"),
     ),
     "show-ink": (
         core("Show/ShowTypes.swift", "Show/BoardModel.swift", "Show/InkStroke.swift", "Show/InkGlyphs.swift",
-             "Show/InkPathParser.swift", "Show/BoardTheme.swift", "Show/BoardRenderer.swift"),
+             "Show/InkPathParser.swift", "Show/BoardTheme.swift", "Show/BoardRenderer.swift", "Show/BoardLayouts.swift"),
         tests("BoardModelTests", "ShowFixtures", "InkTests"),
     ),
     "show-script": (

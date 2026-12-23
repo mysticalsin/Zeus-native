@@ -276,6 +276,12 @@ struct InkRendererTests {
         return stride(from: 0, to: pixels.count, by: 4).filter { pixels[$0 + 3] == 255 && pixels[$0] < 0x80 && pixels[$0 + 1] < 0x80 }.count
     }
 
+    /// How much ink is on the paper.
+    private func weight(_ image: CGImage) throws -> Int {
+        let pixels = try bytes(of: image)
+        return stride(from: 0, to: pixels.count, by: 4).reduce(0) { $0 + max(0, 0xE6 - Int(pixels[$1])) }
+    }
+
     private func render(_ drawing: BoardDrawing, _ time: BoardTime, options: BoardRenderOptions = BoardRenderOptions()) throws -> CGImage {
         try #require(BoardRenderer.image(drawing, at: time, theme: .day, options: options))
     }
@@ -288,7 +294,10 @@ struct InkRendererTests {
         let middle = try dark(render(drawing, BoardTime(beat: 0, seconds: 0.7), options: hidden))
         let done = try dark(render(drawing, .end(ofBeat: 0), options: hidden))
         #expect(before == 0 && middle > 200 && done > middle + 200)
-        #expect(try dark(render(drawing, .end(ofBeat: 1), options: hidden)) == 0, "earlier beat should be faded")
+        // An earlier beat steps back but stays readable.
+        let full = try weight(render(drawing, .end(ofBeat: 0), options: hidden))
+        let receded = try weight(render(drawing, .end(ofBeat: 1), options: hidden))
+        #expect(receded < full * 9 / 10 && receded > full / 2, "\(receded) of \(full)")
         let still = try dark(render(drawing, BoardTime(beat: 0, seconds: 0.2), options: BoardRenderOptions(reduceMotion: true)))
         #expect(still == done, "reduce motion shows the beat complete")
         #expect(BoardRenderer.penTip(in: drawing, at: BoardTime(beat: 0, seconds: 0.7)) != nil)
