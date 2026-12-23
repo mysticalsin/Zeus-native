@@ -575,7 +575,7 @@ final class ScribeController {
         clearCompletedNotice()
         hideEndWindow()
         cancelTranscriber()
-        checkpointGate.reset()
+        checkpointGate = ScribeCheckpointGate(interval: Self.recordingCheckpointInterval)
         checkpointIssue = nil
         retryCleanup()
         let id = ScribeSessionID()
@@ -680,6 +680,19 @@ final class ScribeController {
         } else {
             provider.start(session: id, frames: frames, events: captureEvents)
         }
+    }
+
+    /// Quitting: writes waiting edits, ends a live recording at once and tries failed saves again.
+    func finishForQuit() {
+        flushPendingSaves()
+        retrySave()
+        if isRecording { endNow() }
+    }
+
+    /// The quit wait ran out: what was transcribed so far goes to disk, where it is listed at the next launch.
+    func keepTranscriptForQuit() {
+        guard let id = machine.phase.sessionID, isKeepingTranscript(id) else { return }
+        checkpointTranscript(id)
     }
 
     /// Explicit Stop starts a nine-second end window. Only the provider's acknowledgment ends capture.
@@ -845,7 +858,19 @@ final class ScribeController {
     /// Meetings taken off the list. Their files stay until "Delete permanently".
     private(set) var removedRecaps: [ScribeRecap] = []
 
-    func restoreRecap(_ id: ScribeSessionID) {}
+    func restoreRecap(_ id: ScribeSessionID) {
+        guard let index = removedRecaps.firstIndex(where: { $0.id == id }) else { return }
+        // The file is the source: it still holds the voices and invitees that left memory on removal.
+        var recap = removedRecaps[index]
+        if let record = store?.load(id: id.rawValue) {
+            remember(record)
+            recap = Self.recap(from: record)
+        }
+        guard persist(recap) else { return }
+        removedRecaps.remove(at: index)
+        recaps.insert(recap, at: recaps.firstIndex(where: { $0.endedAt < recap.endedAt }) ?? recaps.endIndex)
+        focusToken &+= 1
+    }
 
     /// Takes the recap off the list. The meeting file stays on disk, marked dismissed; only
     /// `deletePermanently` removes it.
@@ -853,6 +878,8 @@ final class ScribeController {
         if let recap = recaps.first(where: { $0.id == id }) {
             flushPendingSaves()
             persist(recap, dismissedAt: clock())
+            removedRecaps.removeAll { $0.id == id }
+            removedRecaps.insert(recap, at: 0)
         }
         recaps.removeAll { $0.id == id }
         forgetVoices(of: id)
@@ -921,6 +948,7 @@ final class ScribeController {
         }
         pendingSaves.remove(id.rawValue)
         recaps.removeAll { $0.id == id }
+        removedRecaps.removeAll { $0.id == id }
         forgetVoices(of: id)
         if openedRecapID == id { openedRecapID = nil }
         if saveFailures.recordSuccess(id: id.rawValue) { refreshUnsavedMeetings() }
@@ -970,13 +998,24 @@ final class ScribeController {
         transcript = current
         noteWordReveal(segment)
         run { $0.transcriptUpdated(id) }
-        // Segments that arrive while the notes are being prepared are kept on disk as they come.
-        if case .processing(let processing) = machine.phase, processing == id {
+        // Final lines are kept on disk as they come, while recording as well as while the notes are prepared.
+        // Audio is never written.
+        if segment.isFinal, isKeepingTranscript(id) {
             if checkpointGate.segmentAccepted(now: clock()) {
                 checkpointTranscript(id)
             } else {
                 armCheckpointFlush(id)
             }
+        }
+    }
+
+    /// Rewriting the whole transcript every second of a long meeting would cost the main actor.
+    private static let recordingCheckpointInterval: TimeInterval = 10
+
+    private func isKeepingTranscript(_ id: ScribeSessionID) -> Bool {
+        switch machine.phase {
+        case .recording(let current, _), .ending(let current, _), .processing(let current): current == id
+        default: false
         }
     }
 
@@ -1263,6 +1302,8 @@ final class ScribeController {
             stopStallWatch()
             stopLevelWatch()
             router?.finish()
+            stopCheckpointFlush()
+            checkpointGate = ScribeCheckpointGate()
             if let id = machine.phase.sessionID { checkpointTranscript(id) }
         case .notesReady(let id):
             endWindow?.present(scribe: self)
@@ -1318,10 +1359,11 @@ final class ScribeController {
             return true
         } catch {
             checkpointGate.wrote(success: false, now: clock())
-            let message = "Couldn't keep the transcript safe on disk while the notes are written: \(error.localizedDescription) Zeus will try again."
+            let what = isRecording ? "while you record" : "while the notes are written"
+            let message = "Couldn't keep the transcript safe on disk \(what): \(error.localizedDescription) Zeus will try again."
             if checkpointIssue == nil { announce(message) }
             checkpointIssue = message
-            if case .processing(let current) = machine.phase, current == id { armCheckpointFlush(id) }
+            if isKeepingTranscript(id) { armCheckpointFlush(id) }
             return false
         }
     }
@@ -1329,7 +1371,7 @@ final class ScribeController {
     /// The meeting as a transcript-only record; nil while there are no final segments.
     private func checkpointRecord(_ id: ScribeSessionID, dismissedAt: Date?) -> ScribeMeetingRecord? {
         guard let segments = transcript?.finalSegments, !segments.isEmpty else { return nil }
-        return ScribeMeetingRecord(
+        var record = ScribeMeetingRecord(
             id: id.rawValue,
             title: sessionTitle ?? "Meeting notes",
             endedAt: clock(),
@@ -1341,16 +1383,19 @@ final class ScribeController {
                 issues: transcriptionIssues, stoppedEarly: stoppedEarlyReason, notesIssue: ScribeRecapNote.checkpointNote
             )
         )
+        record.inProgress = true
+        return record
     }
 
     /// One trailing write, shortly after a segment that arrived inside the write interval (or after a failure).
     private func armCheckpointFlush(_ id: ScribeSessionID) {
         guard checkpointFlushTask == nil else { return }
+        let pause = checkpointGate.interval
         checkpointFlushTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(pause))
             guard !Task.isCancelled, let self else { return }
             self.checkpointFlushTask = nil
-            guard case .processing(let current) = self.machine.phase, current == id, self.checkpointGate.flushDue else { return }
+            guard self.isKeepingTranscript(id), self.checkpointGate.flushDue else { return }
             self.checkpointTranscript(id)
         }
     }
@@ -1667,29 +1712,45 @@ final class ScribeController {
             announce(Self.cleanupFailedMessage)
         }
         let result = store.loadAll()
-        recaps = result.records
-            .filter { $0.dismissedAt == nil && !cancelled.contains($0.id) }
-            .map { record in
-                let id = ScribeSessionID(rawValue: record.id)
-                if !record.attendeeNames.isEmpty { attendeesByMeeting[record.id] = record.attendeeNames }
-                if !record.turnEmbeddings.isEmpty { turnVoices[record.id] = record.turnEmbeddings }
-                return ScribeRecap(
-                    id: id,
-                    title: record.title,
-                    endedAt: record.endedAt,
-                    duration: record.duration,
-                    notes: record.meetingNotes,
-                    transcript: record.segments(session: id),
-                    transcriptionNote: record.transcriptionNote,
-                    micExcludedDuringCall: record.micExcludedDuringCall ?? false,
-                    speakerBook: record.speakerBook
-                )
-            }
+        let kept = result.records.filter { !cancelled.contains($0.id) }.map { record -> ScribeMeetingRecord in
+            guard record.inProgress == true else { return record }
+            // Left by a run that ended mid-meeting: it is a saved meeting now.
+            var recovered = record
+            recovered.inProgress = nil
+            try? store.save(recovered)
+            return recovered
+        }
+        recaps = kept.filter { $0.dismissedAt == nil }.map { record in
+            remember(record)
+            return Self.recap(from: record)
+        }
+        removedRecaps = kept.filter { $0.dismissedAt != nil }.map(Self.recap(from:))
+            .sorted { $0.endedAt > $1.endedAt }
         if !result.failures.isEmpty {
             let message = "Couldn't read \(result.failures.count) saved meeting(s): " + result.failures.joined(separator: "; ")
             loadIssue = message
             announce(message)
         }
+    }
+
+    private func remember(_ record: ScribeMeetingRecord) {
+        if !record.attendeeNames.isEmpty { attendeesByMeeting[record.id] = record.attendeeNames }
+        if !record.turnEmbeddings.isEmpty { turnVoices[record.id] = record.turnEmbeddings }
+    }
+
+    private static func recap(from record: ScribeMeetingRecord) -> ScribeRecap {
+        let id = ScribeSessionID(rawValue: record.id)
+        return ScribeRecap(
+            id: id,
+            title: record.title,
+            endedAt: record.endedAt,
+            duration: record.duration,
+            notes: record.meetingNotes,
+            transcript: record.segments(session: id),
+            transcriptionNote: record.transcriptionNote,
+            micExcludedDuringCall: record.micExcludedDuringCall ?? false,
+            speakerBook: record.speakerBook
+        )
     }
 
     /// Writes the recap now. A failure is tracked for that meeting alone (listed on the page until retried or
