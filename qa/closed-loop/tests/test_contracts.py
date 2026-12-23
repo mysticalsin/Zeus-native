@@ -68,6 +68,16 @@ class MatrixContractTests(unittest.TestCase):
             with self.assertRaises(c.Invalid, msg=bad):
                 c.validate_map(data, self.portable)
 
+    def test_every_nested_native_suite_is_mapped_with_its_parent(self):
+        # A check naming only the nested suite selects nothing, so CI fails native discovery for every partition.
+        for check in self.data["checks"]:
+            if check["kind"] != "native-fixture" or "/" in check["suite"]:
+                continue
+            nested = re.search(r"(?m)^extension (\w+)[^\n]*\{[ \t]*\n(?:[ \t]*(?://[^\n]*|@[^\n]*)?\n)*"
+                               r"[ \t]*(?:final )?(?:struct|class) " + check["suite"] + r"\b",
+                               (c.ROOT / check["file"]).read_text())
+            self.assertIsNone(nested, f"{check['id']} must name {nested and nested.group(1)}/{check['suite']}")
+
     def test_missing_native_suite_and_missing_case_are_errors(self):
         data = copy.deepcopy(self.data)
         native = next(row for row in data["checks"] if row["kind"] == "native-fixture")
@@ -981,6 +991,18 @@ class DeclaredTestCacheTests(unittest.TestCase):
             path = Path(directory) / "test_sample.py"
             path.write_text("class T:\n    def test_one(self): pass\n    def helper(self): pass\n")
             self.assertEqual(c.declared_tests(path), ("test_one",))
+
+
+class RegressionsJsonEscapeTests(unittest.TestCase):
+    """qa/regressions.json keeps the unicode escapes both merge parents wrote: a merge that rewrites the file
+    with ensure_ascii=False turns them into raw characters."""
+
+    def setUp(self):
+        self.text = (c.ROOT / "qa/regressions.json").read_text(encoding="utf-8")
+
+    def test_no_raw_non_ascii_character_replaced_an_escape(self):
+        raw = sorted({ch for ch in self.text if ord(ch) > 127})
+        self.assertEqual(raw, [], "regressions.json holds raw non-ASCII characters: %r" % raw)
 
 
 if __name__ == "__main__":
