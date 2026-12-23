@@ -1753,7 +1753,8 @@
     {"id": "portable-privacy-safety", "kind": "portable", "tier": "contract", "group": "privacy-safety", "scope": "Spoken approval phrases and the high-risk rule. Pure text; no microphone and no card."},
     {"id": "native-RestrictedTurnTests", "kind": "native-fixture", "tier": "native-integration", "suite": "RestrictedTurnTests", "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift", "scope": "A command-line turn with control off: nothing stored is read, written or sent to a model."},
     {"id": "native-ApprovalArmingAndCancelTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ApprovalArmingAndCancelTests", "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift", "scope": "A new approval card ignores an immediate yes; cancelling a fast answer ends the run. Fake providers, own-process panel."},
-    {"id": "native-WindowSharingStateTests", "kind": "native-fixture", "tier": "native-integration", "suite": "WindowSharingStateTests", "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift", "scope": "The teleprompter private session and new panels against the screen-sharing policy. No capture."}
+    {"id": "native-WindowSharingStateTests", "kind": "native-fixture", "tier": "native-integration", "suite": "WindowSharingStateTests", "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift", "scope": "The teleprompter private session and new panels against the screen-sharing policy. No capture."},
+    {"id": "native-PrivacyWiringTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PrivacyWiringTests", "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift", "scope": "The deep-link handler, the runner's tab pin and the open and ask-AI tags against a scripted bridge. No Chrome."}
   ],
   "features": [
     {
@@ -8501,6 +8502,92 @@
               "function": "everyChangeStillAlerts"
             }
           ]
+        },
+        {
+          "id": "F10.privacy-named-sites",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Only the person's words name a site, a bare name means the main site, a paused or replayed run gains no trust, and links that leave after another tab was read ask.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aGoalTheModelWroteNamesNoSite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aBareNameIsOnlyTheMainSite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "continuingKeepsTheStartSiteAndNeverTrustsThePageInFront"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "onlyATabTheRunDoesNotOwnCountsAsAnotherTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aSiteAllowedDuringTheRunIsNotAskedAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "afterAnotherTabALinkToAnotherHostAsksLikeAnAddress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "frenchConfirmAcceptShareAndReplyButtonsAsk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "theMarkSurvivesSavingAndLoading"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aSavedFileWithoutTheMarkCountsAsModelWritten"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aScrubbedRunKeepsTheMarkItIsGiven"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aModelWrittenGoalNamesNoSiteOnReplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "onlyThePersonsExtraWordsNameASite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "diagnosticsSettingsAreAnAllowListWithoutFreeText"
+            }
+          ]
+        },
+        {
+          "id": "F10.privacy-wiring",
+          "check": "native-PrivacyWiringTests",
+          "acceptance": "A link cannot end a recording, the runner refuses a tab the person picked, an unnamed address asks, and an unsent prompt is reported as unsent.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "aToggleLinkDuringARecordingNeverReachesTheApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "theRunnerRefusesATabThePersonPicked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "aPromptThatStayedInTheBoxIsNotReportedAsSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "anAddressThePersonDidNotNameNeedsACardBeforeItOpens"
+            }
+          ]
         }
       ]
     },
@@ -11257,6 +11344,28 @@
             {
               "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
               "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-whole-yes",
+          "check": "portable-privacy-safety",
+          "acceptance": "Everyday whole yeses approve and a taken-back yes does not.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "everydayWholeYesesApproveAndATakenBackYesDoesNot"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-queued-text",
+          "check": "native-ApprovalArmingAndCancelTests",
+          "acceptance": "Cancelling a fast answer shows no text that was already waiting.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+              "function": "cancellingStopsTextAlreadyWaitingToBeShown"
             }
           ]
         }

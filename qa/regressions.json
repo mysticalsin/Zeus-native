@@ -12652,6 +12652,162 @@
         "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
         "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
       }
+    },
+    {
+      "id": "REG-2046",
+      "failure": "A model-written goal named the site it then opened without a card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aGoalTheModelWroteNamesNoSite"
+      }
+    },
+    {
+      "id": "REG-2047",
+      "failure": "The browser.open tag opened any address the model wrote.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-PrivacyWiringTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "anAddressThePersonDidNotNameNeedsACardBeforeItOpens"
+      }
+    },
+    {
+      "id": "REG-2048",
+      "failure": "Saying \"Google\" allowed every Google subdomain.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aBareNameIsOnlyTheMainSite"
+      }
+    },
+    {
+      "id": "REG-2049",
+      "failure": "Continue trusted the page in front and forgot approvals.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "continuingKeepsTheStartSiteAndNeverTrustsThePageInFront"
+      }
+    },
+    {
+      "id": "REG-2050",
+      "failure": "Everyday whole yeses such as \"yes I approve\" no longer approved.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "everydayWholeYesesApproveAndATakenBackYesDoesNot"
+      }
+    },
+    {
+      "id": "REG-2051",
+      "failure": "Switching back to the run's own tab counted as reading another one.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "onlyATabTheRunDoesNotOwnCountsAsAnotherTab"
+      }
+    },
+    {
+      "id": "REG-2052",
+      "failure": "After another tab was read, a link click left for another host without a card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "afterAnotherTabALinkToAnotherHostAsksLikeAnAddress"
+      }
+    },
+    {
+      "id": "REG-2053",
+      "failure": "Text already queued was still shown after a fast answer was cancelled.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingStopsTextAlreadyWaitingToBeShown"
+      }
+    },
+    {
+      "id": "REG-2054",
+      "failure": "A prompt left in the box was reported as sent.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-PrivacyWiringTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "aPromptThatStayedInTheBoxIsNotReportedAsSent"
+      }
+    },
+    {
+      "id": "REG-2055",
+      "failure": "Free-text settings such as interview notes left in the diagnostics export.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsAreAnAllowListWithoutFreeText"
+      }
+    },
+    {
+      "id": "REG-2056",
+      "failure": "French confirm, accept, share and reply buttons were not risky.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "frenchConfirmAcceptShareAndReplyButtonsAsk"
+      }
+    },
+    {
+      "id": "REG-2057",
+      "failure": "A saved workflow forgot that a model wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "aModelWrittenGoalNamesNoSiteOnReplay"
+      }
+    },
+    {
+      "id": "REG-2058",
+      "failure": "Addresses in a saved workflow outline counted as sites the person named.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
+      }
     }
   ]
 }
