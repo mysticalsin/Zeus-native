@@ -23,7 +23,7 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
     public var cutRanges: [RecordlyCutRange]
     public var blurRegions: [RecordlyBlurRegion]
     /// How long the microphone file runs before the first video frame. Absent in older projects.
-    public var micLeadSeconds: Double? = nil
+    public var micLeadSeconds: Double?
 
     public init(
         version: Int = formatVersion,
@@ -64,7 +64,7 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case version, createdAt, source, audio, rawMediaPath, trimStart, trimEnd
         case cursorSamples, zoomRegions, export, frameStyle, loopCursor
-        case micMediaPath, audioMix, cutRanges, blurRegions
+        case micMediaPath, audioMix, cutRanges, blurRegions, micLeadSeconds
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,6 +85,7 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
         audioMix = try c.decodeIfPresent(RecordlyAudioMixSettings.self, forKey: .audioMix) ?? .default
         cutRanges = try c.decodeIfPresent([RecordlyCutRange].self, forKey: .cutRanges) ?? []
         blurRegions = try c.decodeIfPresent([RecordlyBlurRegion].self, forKey: .blurRegions) ?? []
+        micLeadSeconds = try c.decodeIfPresent(Double.self, forKey: .micLeadSeconds)
     }
 
     public func encoded() throws -> Data {

@@ -95,9 +95,14 @@ public enum RecordlyCaptureReadout {
 public enum RecordlyPartialRecording {
     /// Returns what to tell the person when the files were kept, nil when there was nothing to keep.
     public static func settle(framesWritten: Bool, video: URL, mic: URL?) -> String? {
-        try? FileManager.default.removeItem(at: video)
-        if let mic { try? FileManager.default.removeItem(at: mic) }
-        return nil
+        guard framesWritten else {
+            try? FileManager.default.removeItem(at: video)
+            if let mic { try? FileManager.default.removeItem(at: mic) }
+            return nil
+        }
+        var message = "What was recorded is kept at \(video.path)."
+        if let mic { message += " The microphone audio is at \(mic.path)." }
+        return message
     }
 }
 
@@ -111,6 +116,10 @@ public enum RecordlyMicSync {
     }
 
     public static func clip(videoStart: Double, duration: Double, lead: Double) -> Clip? {
-        Clip(micStart: videoStart, delay: 0, duration: duration)
+        let offset = lead.isFinite && abs(lead) <= 60 ? lead : 0
+        let start = videoStart + offset
+        let delay = max(0, -start)
+        guard duration - delay > 0 else { return nil }
+        return Clip(micStart: max(0, start), delay: delay, duration: duration - delay)
     }
 }

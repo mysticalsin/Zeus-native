@@ -117,8 +117,20 @@ public struct RecordlyCheckpointStore: Sendable {
         }
         let relativeMedia = try trustedRelativeMediaComponents(project.rawMediaPath)
         let checkpointParts = try Self.rootComponents(checkpointRoot, label: "checkpoint")
-        let data: Data
-        do { data = try project.encoded() } catch { throw StoreError.encodingFailed }
+        var stored = project
+        var data: Data
+        do {
+            data = try stored.encoded()
+            // A long recording with a moving pointer outgrows the record: keep every click and every other move.
+            while data.count > maxRecordBytes, stored.cursorSamples.count > 1_000 {
+                let count = stored.cursorSamples.count
+                stored.cursorSamples = stored.cursorSamples.enumerated()
+                    .filter { $0.element.clicked || $0.offset % 2 == 0 || $0.offset == count - 1 }
+                    .map(\.element)
+                if stored.cursorSamples.count == count { break }
+                data = try stored.encoded()
+            }
+        } catch { throw StoreError.encodingFailed }
         guard data.count <= maxRecordBytes else { throw StoreError.tooLarge }
         _ = try verifyMedia(relativeMedia)
 
