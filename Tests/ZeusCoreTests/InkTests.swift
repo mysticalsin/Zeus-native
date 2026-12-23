@@ -260,13 +260,20 @@ private func sampleBoard() -> BoardDrawing {
     ])
 }
 
-@Suite("Show ink: board renderer")
+/// The test process registers the bundled font once, before any picture, so two renders cannot differ
+/// because another test registered it between them.
+private let bundledFont: Bool = {
+    guard let path = ProcessInfo.processInfo.environment["ZEUS_INK_FONT"] else { return false }
+    return BoardFonts.register(fontFile: URL(fileURLWithPath: path))
+}()
+
+@Suite("Show ink: board renderer", .serialized)
 struct InkRendererTests {
-    private let sky = BoardRect(x: 0, y: 0, width: 200, height: 200)
+    init() { _ = bundledFont }
 
     private func dark(_ image: CGImage) throws -> Int {
         let pixels = try bytes(of: image)
-        return stride(from: 0, to: pixels.count, by: 4).filter { pixels[$0] < 0x80 && pixels[$0 + 1] < 0x80 }.count
+        return stride(from: 0, to: pixels.count, by: 4).filter { pixels[$0 + 3] == 255 && pixels[$0] < 0x80 && pixels[$0 + 1] < 0x80 }.count
     }
 
     private func render(_ drawing: BoardDrawing, _ time: BoardTime, options: BoardRenderOptions = BoardRenderOptions()) throws -> CGImage {
@@ -336,6 +343,17 @@ struct InkRendererTests {
         #expect(times.sorted()[7] < .milliseconds(250), "far slower than a frame")
     }
 
+    @Test func statusWordsAndNumbersFollowTheLanguage() {
+        let french = BoardRenderOptions(language: "fr-CA")
+        #expect(french.word(for: .claimed) == "Annoncé")
+        #expect(french.word(for: .hypothetical) == "Et si")
+        #expect(BoardRenderOptions().word(for: .real) == nil)
+        #expect(BoardRenderOptions().word(for: .prototype) == "Prototype")
+        #expect(BoardRenderer.formatted(1_234_567.5, decimals: 1, french: false) == "1,234,567.5")
+        #expect(BoardRenderer.formatted(-2000, decimals: 0, french: true) == "-2\u{202F}000")
+        #expect(BoardRenderer.formatted(.infinity, decimals: 0, french: false) == "?")
+    }
+
     @Test func measurerMatchesItsLines() {
         let measure = CoreTextBoardTextMeasurer()
         let one = measure.size("weight pulls down", style: .label)
@@ -348,7 +366,6 @@ struct InkRendererTests {
     @Test func writeEvidence() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["ZEUS_INK_OUT"], !path.isEmpty else { return }
-        if let font = environment["ZEUS_INK_FONT"] { BoardFonts.register(fontFile: URL(fileURLWithPath: font)) }
         print("Jakarta available: \(BoardFonts.jakartaAvailable)")
         let out = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

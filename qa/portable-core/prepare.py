@@ -115,7 +115,8 @@ GROUPS = {
         tests("BoardModelTests", "ShowFixtures"),
     ),
     "show-ink": (
-        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift", "Show/InkStroke.swift", "Show/InkGlyphs.swift",
+             "Show/InkPathParser.swift", "Show/BoardTheme.swift", "Show/BoardRenderer.swift"),
         tests("BoardModelTests", "ShowFixtures", "InkTests"),
     ),
     "show-script": (
