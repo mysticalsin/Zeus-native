@@ -12796,6 +12796,42 @@
         "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
         "function": "thePointerSettingNamesWhatItMoves"
       }
+    },
+    {
+      "id": "REG-2117",
+      "failure": "A Cut with nothing selected stayed pending, so a later Copy from a menu was moved.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aCutThatCopiedNothingIsDroppedSoALaterCopyIsNotMoved"
+      }
+    },
+    {
+      "id": "REG-2118",
+      "failure": "A sibling app kept outside the usual folders had its files selected for removal.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aSiblingKeptOutsideTheUsualFoldersIsNotSelected"
+      }
+    },
+    {
+      "id": "REG-2119",
+      "failure": "A folder that could not be read counted as old.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aFolderThatCannotBeReadIsNotOld"
+      }
     }
   ]
 }

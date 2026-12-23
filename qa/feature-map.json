@@ -13590,7 +13590,8 @@
             {
               "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
               "function": "citedLinksAreLabelledAsNotChecked"
-            }
+            },
+            {"file": "Tests/ZeusCoreTests/MacToolsFixTests.swift", "function": "aFolderThatCannotBeReadIsNotOld"}
           ]
         },
         {
@@ -13633,7 +13634,14 @@
             {
               "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
               "function": "thePointerSettingNamesWhatItMoves"
-            }
+            },
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "aCutThatCopiedNothingIsDroppedSoALaterCopyIsNotMoved"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "aSiblingKeptOutsideTheUsualFoldersIsNotSelected"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "emptyingAFullTrashIsNeverCutShort"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "theFanExecutorOnlyDrivesFansThroughTheGate"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "anOlderHelperIsAskedOnceToHandTheFansBack"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "theWatchdogHandsTheFansBackWhenZeusDies"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "unreadableKeyMappingsAreNeverOverwritten"}
           ]
         }
       ]
