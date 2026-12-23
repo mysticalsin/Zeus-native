@@ -11884,6 +11884,186 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
+    },
+    {
+      "id": "REG-2030",
+      "failure": "zeus ask with command-line control off wrote and deleted memory.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-RestrictedTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedTurnWritesNoMemoryAndNoAgentNote"
+      }
+    },
+    {
+      "id": "REG-2031",
+      "failure": "A restricted turn sent earlier history and memory to the model and left its words for the owner's next turn.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-RestrictedTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedQuestionCarriesNoHistoryNoMemoryAndLeavesNoTrace"
+      }
+    },
+    {
+      "id": "REG-2032",
+      "failure": "\"is this ok\", \"not ok\" and a curly \"don't do it\" approved a card by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aQuestionOrARefusalThatContainsAYesWordDoesNotApprove"
+      }
+    },
+    {
+      "id": "REG-2033",
+      "failure": "A high-risk card could be approved by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aHighRiskCardIsNeverApprovedByVoice"
+      }
+    },
+    {
+      "id": "REG-2034",
+      "failure": "New windows stayed readable by screen shares with the setting off.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "aNewPanelStartsHiddenWhileTheSessionIsPrivate"
+      }
+    },
+    {
+      "id": "REG-2035",
+      "failure": "Closing the menu dropped the teleprompter's private session.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "theTeleprompterPrivateSessionSurvivesEveryRefresh"
+      }
+    },
+    {
+      "id": "REG-2036",
+      "failure": "The browser agent opened any address a page talked it into, with no card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "openingAnUnnamedHostAsksBeforeTheBrowserMoves"
+      }
+    },
+    {
+      "id": "REG-2037",
+      "failure": "The browser agent read whichever tab the person switched to.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "aTabSwitchByThePersonPausesBeforeAnythingIsSentOrDone"
+      }
+    },
+    {
+      "id": "REG-2038",
+      "failure": "\"Place your order\" and French buy, send and delete buttons were not risky.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "riskyWordsAreMatchedInEnglishAndFrenchWithAccentsFolded"
+      }
+    },
+    {
+      "id": "REG-2039",
+      "failure": "A contains or missing page watch alerted at every check.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PageWatchAlertTests.swift",
+        "function": "aConditionThatStaysTrueAlertsOnce"
+      }
+    },
+    {
+      "id": "REG-2041",
+      "failure": "Any zeus:// link could stop or discard a recording.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkCannotStopOrCancelARecording"
+      }
+    },
+    {
+      "id": "REG-2042",
+      "failure": "A zeus:// link overwrote a half-written chat message.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkNeverOverwritesWhatWasTyped"
+      }
+    },
+    {
+      "id": "REG-2043",
+      "failure": "The diagnostics export carried snippet bodies, tiles and radial profiles.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsCarryNoSnippetsTilesOrProfiles"
+      }
+    },
+    {
+      "id": "REG-2044",
+      "failure": "A second approve press approved the card that replaced the first.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "aYesPressedTwiceDoesNotApproveTheNextCard"
+      }
+    },
+    {
+      "id": "REG-2045",
+      "failure": "Cancelling a fast answer left it hanging.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
+      }
     }
   ]
 }
