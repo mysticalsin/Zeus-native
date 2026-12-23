@@ -1760,6 +1760,7 @@
       "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
       "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
     },
+    {"id": "native-DataSafetyAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DataSafetyAppTests", "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift", "scope": "Live transcript on disk, crash recovery, removed meetings, cut-off recording reopens, mic write failure. Inert capture, synthetic media, temporary folders."},
     {
       "id": "native-MacToolsFixAppTests",
       "kind": "native-fixture",
@@ -2133,6 +2134,17 @@
               "function": "vocabularyPromptPassesThroughToTheTokenizer"
             }
           ]
+        },
+        {
+          "id": "F01.fn-control-yields",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Another talk key turns the Fn+Control switch off.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "anotherKeyTurnsTheFnControlSwitchOff"
+            }
+          ]
         }
       ]
     },
@@ -2409,6 +2421,25 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeSpeakerParityTests.swift",
               "function": "theSourceCaptionsAreShortAndHaveNoDashes"
+            }
+          ]
+        },
+        {
+          "id": "F02.data-safety",
+          "check": "native-DataSafetyAppTests",
+          "acceptance": "Live transcripts survive a crash; removed meetings can be restored.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aMeetingLeftInProgressByACrashComesBackAsAMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
             }
           ]
         }
@@ -3786,6 +3817,67 @@
             {
               "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
               "function": "aDoubleClickIsNotTheMonitorPreviewRule"
+            }
+          ]
+        },
+        {
+          "id": "F08.data-safety",
+          "check": "native-DataSafetyAppTests",
+          "acceptance": "A cut-off recording opens; mic write failures are reported.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aRecordingCutOffWithoutFinishingStillOpens"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aCancelledRecordingLeavesNoMarker"
+            }
+          ]
+        },
+        {
+          "id": "F08.unfinished-recording",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A recording cut off by a crash opens on the next start, in step; a saved one leaves no marker.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aSavedRecordingLeavesNoUnfinishedMarker"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+            }
+          ]
+        },
+        {
+          "id": "F08.mic-gap",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "An input change does not shift microphone audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "theGapAfterAnInputChangeIsFilledWithSilence"
             }
           ]
         }
@@ -8464,6 +8556,37 @@
             {
               "file": "Tests/ZeusAppTests/MemoryMCPTransportTests.swift",
               "function": "concurrentHelpersDoNotKeepEachOthersOutputOpen"
+            }
+          ]
+        },
+        {
+          "id": "F10.data-safety",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Sync and damaged files never lose to-dos, notes or pages; a new day is not a first connection.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "firstSyncNeverAdoptsAnEmptyNote"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "editsInTheNoteSinceTheLastPollSurviveACommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aNewDayBeforeItsNoteExistsKeepsEverythingOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aTickMadeInZeusBeforeTodaysNoteWasReadIsKept"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "loadingADamagedStickyFileKeepsIt"
             }
           ]
         }

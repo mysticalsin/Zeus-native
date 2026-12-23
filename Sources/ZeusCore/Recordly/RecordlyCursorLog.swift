@@ -21,7 +21,16 @@ public struct RecordlyCursorSample: Equatable, Codable, Sendable {
 public enum RecordlyCursorLog {
     public static func append(_ samples: inout [RecordlyCursorSample], time: Double, point: CGPoint, clicked: Bool) {
         if let last = samples.last, last.time == time, last.point == point, last.clicked == clicked { return }
-        samples.append(RecordlyCursorSample(time: time, point: point, clicked: clicked))
+        let next = RecordlyCursorSample(time: time, point: point, clicked: clicked)
+        // A still pointer is kept as the start and the end of its run; interpolation is unchanged.
+        if !clicked, samples.count >= 2 {
+            let last = samples[samples.count - 1], before = samples[samples.count - 2]
+            if !last.clicked, !before.clicked, last.point == point, before.point == point {
+                samples[samples.count - 1] = next
+                return
+            }
+        }
+        samples.append(next)
     }
 
     public static func clicks(in samples: [RecordlyCursorSample]) -> [RecordlyCursorSample] {
