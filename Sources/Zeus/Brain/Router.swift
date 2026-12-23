@@ -14,9 +14,13 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
     private var running: [UUID: Process] = [:]
     private var gates: [UUID: CLILaunchGate] = [:]
 
-    init(engine: RouterEngine, path: String) {
+    /// The person picked this engine for this turn's task. Gemini and Cursor Agent answer only then.
+    let chosen: Bool
+
+    init(engine: RouterEngine, path: String, chosen: Bool = false) {
         self.engine = engine
         self.path = path
+        self.chosen = chosen
         id = switch engine {
         case .codex: .codexCLI
         case .gemini: .geminiCLI
@@ -47,21 +51,33 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
         gate?.cancel()
     }
 
-    enum ScreenAccess: Equatable { case allowed, keepsTools, unchecked }
-
-    /// Screen content goes only to a CLI that can run without tools. The help is read only when the request
-    /// carries screen content and the answer depends on it.
-    func screenAccess(for request: BrainRequest) async -> ScreenAccess {
-        guard request.carriesScreenContent else { return .allowed }
-        if let fixed = CLILaunchPolicy.fixedConfinement(engine) { return fixed ? .allowed : .keepsTools }
-        guard let advertised = await CLIHelpProbe.advertised(engine, path: path) else { return .unchecked }
-        return CLILaunchPolicy.restriction(engine, advertised: advertised).confined ? .allowed : .keepsTools
+    /// Why this turn may not go to this CLI; nil when it may. The help is read only when the answer depends on it.
+    func refusal(for request: BrainRequest) async -> CLIRefusal? {
+        let screen = request.carriesScreenContent
+        let early = CLILaunchPolicy.refusal(engine, advertised: nil, screen: screen, chosen: chosen)
+        guard early == .unchecked else { return early }
+        let advertised = await CLIHelpProbe.advertised(engine, path: path)
+        return CLILaunchPolicy.refusal(engine, advertised: advertised, screen: screen, chosen: chosen)
     }
 
-    func accepts(_ request: BrainRequest) async -> Bool { await screenAccess(for: request) == .allowed }
+    func accepts(_ request: BrainRequest) async -> Bool { await refusal(for: request) == nil }
 
-    func refusal(_ access: ScreenAccess) -> ClaudeCLIProvider.ProviderError {
-        .failed(access == .unchecked ? CLIFailure.couldNotCheck(engine.title) : CLIFailure.keepsTools(engine.title))
+    func providerError(_ refusal: CLIRefusal) -> ClaudeCLIProvider.ProviderError { .failed(refusal.message(engine.title)) }
+
+    /// A spoken turn's candidates without the CLIs that may not take it (left out, not raced and failed), and the
+    /// reason to say when that leaves none.
+    static func allowed(_ candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)], for request: BrainRequest)
+        async -> (kept: [(engine: BrainEngineID, id: String, provider: BrainProvider)], refused: ClaudeCLIProvider.ProviderError?) {
+        var kept: [(engine: BrainEngineID, id: String, provider: BrainProvider)] = []
+        var refused: ClaudeCLIProvider.ProviderError?
+        for candidate in candidates {
+            if let cli = candidate.provider as? CLIEngineProvider, let refusal = await cli.refusal(for: request) {
+                refused = cli.providerError(refusal)
+            } else {
+                kept.append(candidate)
+            }
+        }
+        return (kept, refused)
     }
 
     /// The system prompt and recent turns folded into one prompt, since these CLIs take a
@@ -150,10 +166,8 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             }
             // The probe can take seconds: never on the caller's actor.
             Task.detached(priority: .userInitiated) { [self] in
-                let access = await screenAccess(for: request)
-                guard access == .allowed else { return continuation.finish(throwing: refusal(access)) }
+                if let why = await refusal(for: request) { return continuation.finish(throwing: providerError(why)) }
                 let advertised = await CLIHelpProbe.advertised(engine, path: path)
-                if engine == .claude { await ClaudeFlags.ready() }
                 guard !gate.isCancelled else { return continuation.finish(throwing: CancellationError()) }
                 launch(request, advertised: advertised, gate: gate, continuation: continuation)
             }
@@ -168,13 +182,15 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
         process.arguments = Self.stdinArguments(engine: engine,
                                                 localModel: UserDefaults.standard.string(forKey: "router.ollamaModel") ?? "llama3.2",
                                                 tier: request.deep ? .deep : .fast,
-                                                claudeLean: engine == .claude ? Self.claudeLeanArguments(voice: true) : [],
+                                                claudeLean: engine == .claude
+                                                    ? ClaudeCLIProvider.leanArguments(voice: true, advertised: advertised) : [],
                                                 advertised: advertised)
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
         environment["NO_COLOR"] = "1"
-        process.environment = CLILaunchPolicy.environment(environment, engine: engine)
+        process.environment = CLILaunchPolicy.environment(
+            ClaudeSettingsSignIn.environment(environment, engine: engine), engine: engine)
         let directory = ZeusPaths.runDirectory(turn: request.turn)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         process.currentDirectoryURL = directory
@@ -318,10 +334,17 @@ final class RouterSettings {
         defaults.set(choice.storageValue, forKey: "router.\(task.rawValue)")
     }
 
+    private static func chosenEngine(_ choice: RouterChoice) -> RouterEngine? {
+        if case .engine(let engine) = choice { engine } else { nil }
+    }
+
     func decide(_ task: RouterTask) -> RouterDecision {
         var usage = ModelRouter.usage(from: UsageModel.shared.providers)
         for engine in exhaustedEngines() { usage[engine] = 1 } // out of quota: route around it
-        return ModelRouter.route(task: task, installed: Set(installed.keys), usage: usage, choice: choices[task] ?? .auto)
+        let choice = choices[task] ?? .auto
+        // Zeus never picks by itself a CLI that keeps its tools.
+        let usable = CLILaunchPolicy.automatic(Set(installed.keys), chosen: Self.chosenEngine(choice))
+        return ModelRouter.route(task: task, installed: usable, usage: usage, choice: choice)
     }
 
     // MARK: Out-of-quota engines
@@ -379,7 +402,8 @@ final class RouterSettings {
         guard let engine = decision.engine else { return (nil, decision) }
         if engine == .claude { return (claude, decision) }
         guard let path = installed[engine] else { return (claude, decision) }
-        return (CLIEngineProvider(engine: engine, path: path), decision)
+        let chosen = Self.chosenEngine(choices[RouterTask.classify(prompt)] ?? .auto) == engine
+        return (CLIEngineProvider(engine: engine, path: path, chosen: chosen), decision)
     }
 
     /// Engines that run on this Mac; nothing leaves it.
@@ -415,14 +439,17 @@ final class RouterSettings {
                                preferAppClaude: Bool = false)
         -> [(engine: BrainEngineID, id: String, provider: BrainProvider)] {
         let openAI = Keychain.get(AssistantAccount.Provider.openAI.account).map { !$0.isEmpty } ?? false
+        let choice = choices[task] ?? .auto
+        let chosen = Self.chosenEngine(choice)
         var ordered = BrainRoute.order(hasAnthropicKey: hasAnthropicKey, hasOpenAIKey: openAI,
-                                       installed: Set(installed.keys), exhausted: Set(exhaustedEngines()))
+                                       installed: CLILaunchPolicy.automatic(Set(installed.keys), chosen: chosen),
+                                       exhausted: Set(exhaustedEngines()))
         if claude != nil, !exhaustedEngines().contains(.claude), !ordered.contains(.claude) { ordered.append(.claude) }
-        let ids = Self.allowedEngines(ordered, task: task, choice: choices[task] ?? .auto)
+        let ids = Self.allowedEngines(ordered, task: task, choice: choice)
         return ids.compactMap { id -> (engine: BrainEngineID, id: String, provider: BrainProvider)? in
             if id == .claude, Self.appClaudeServes(cliInstalled: installed[.claude] != nil, preferAppClaude: preferAppClaude),
                let claude { return (id, "claude", claude) }
-            return candidate(for: id).map { (id, $0.id, $0.provider) }
+            return candidate(for: id, chosen: chosen).map { (id, $0.id, $0.provider) }
         }
     }
 
@@ -435,7 +462,7 @@ final class RouterSettings {
         brainCandidates(task: .quickAnswer, hasAnthropicKey: hasAnthropicKey)
     }
 
-    private func candidate(for id: BrainEngineID) -> (id: String, provider: BrainProvider)? {
+    private func candidate(for id: BrainEngineID, chosen: RouterEngine?) -> (id: String, provider: BrainProvider)? {
         switch id {
         case .ollamaHTTP:
             guard ollamaHTTPReachable else { return nil }
@@ -448,7 +475,7 @@ final class RouterSettings {
             return ("openai", OpenAICompatProvider.openAI(model: model, key: key))
         case .codex, .gemini, .claude, .ollama, .grok, .cursorAgent:
             guard let engine = RouterEngine(rawValue: id.rawValue), let path = installed[engine] else { return nil }
-            return (engine.rawValue, CLIEngineProvider(engine: engine, path: path))
+            return (engine.rawValue, CLIEngineProvider(engine: engine, path: path, chosen: engine == chosen))
         }
     }
 }

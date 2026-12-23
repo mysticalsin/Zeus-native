@@ -320,6 +320,7 @@ final class ChatModel {
             } else {
                 summary = "**\(result.title)** (\(result.engine.displayName))\n\n\(result.spoken)"
             }
+            if context.carriesScreenContent { self.mutate(id) { $0.markFromScreen(reply.id) } }
             self.mutate(id) { $0.update(reply.id, text: summary) }
             self.turn = nil
             self.sendingID = nil
@@ -333,7 +334,8 @@ final class ChatModel {
         guard !text.isEmpty, !isSending else { return }
         var conversation = current
         let userMessage = ChatMessage(role: .user, text: text)
-        let reply = ChatMessage(role: .assistant, text: "Looking...", engine: "desktop-copilot", engineReason: "Desktop Copilot")
+        let reply = ChatMessage(role: .assistant, text: "Looking...", engine: "desktop-copilot", engineReason: "Desktop Copilot",
+                                fromScreen: true)
         conversation.append(userMessage)
         conversation.append(reply)
         upsert(conversation)
@@ -507,6 +509,7 @@ final class ChatModel {
                 carriesDrawImage: !shots.isEmpty,
                 screenReason: screenReason
             )
+            if request.carriesScreenContent { self?.mutate(id) { $0.markFromScreen(reply.id) } }
             var parser = ZeusTagStreamParser()
             var written = ""
             func absorb(_ outputs: [ZeusTagStreamParser.Output]) {
@@ -587,7 +590,9 @@ final class ChatModel {
         let now = Date()
         let conversation = ChatConversation(createdAt: now, messages: [
             ChatMessage(role: .user, text: user, date: now),
-            ChatMessage(role: .assistant, text: assistant, date: now, engine: nil, engineReason: engine.map { "Answered by \($0)" }),
+            // Research quotes web pages.
+            ChatMessage(role: .assistant, text: assistant, date: now, engine: nil, engineReason: engine.map { "Answered by \($0)" },
+                        fromScreen: true),
         ])
         conversations.insert(conversation, at: 0)
         try? store.save(conversation)

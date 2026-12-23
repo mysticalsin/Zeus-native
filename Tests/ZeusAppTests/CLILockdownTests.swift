@@ -187,7 +187,7 @@ import ZeusCore
     }
 
     private let plain = BrainRequest(transcript: "hi", systemPrompt: "s")
-    private static let claudeAnswer = #"printf '%s\\n' '{"type":"result","is_error":false}'"#
+    private static let claudeAnswer = #"printf '%s\n' '{"type":"result","is_error":false}'"#
 
     private func fakeClaude(help: String = CLIHelpFixtures.claude) throws -> Fake {
         try Fake(body: "cat > '$DIR/stdin'\n" + Self.claudeAnswer, text: help)

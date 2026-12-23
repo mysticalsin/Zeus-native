@@ -31,7 +31,9 @@ public enum CLIFailure: CaseIterable, Sendable {
 
     public func message(_ title: String, incomplete: Bool = false) -> String {
         let text = switch self {
-        case .notSignedIn: "\(title) is not signed in. Check its login in Settings."
+        case .notSignedIn: title == "Claude"
+            ? "Claude is not signed in. Zeus uses only the sign-in settings of your Claude settings file: check your login, its env keys and apiKeyHelper."
+            : "\(title) is not signed in. Check its login in Settings."
         case .rateLimited: "\(title) reached its usage limit. Try again later."
         case .offline: "\(title) couldn't be reached. Check your network connection."
         case .timedOut: "\(title) gave no answer in time."
@@ -40,15 +42,5 @@ public enum CLIFailure: CaseIterable, Sendable {
         case .failed: "\(title) stopped with an error."
         }
         return incomplete ? "\(text) The answer is incomplete." : text
-    }
-
-    /// The help probe gave nothing (a slow Mac, a broken install): not the same as a CLI that keeps its tools.
-    public static func couldNotCheck(_ title: String) -> String {
-        "Zeus couldn't check whether \(title) can run with its tools off, so it didn't show it the screen. Try again."
-    }
-
-    /// What an engine that cannot run without tools says instead of reading the screen.
-    public static func keepsTools(_ title: String) -> String {
-        "\(title) can't run with its tools off, so Zeus didn't show it the screen."
     }
 }

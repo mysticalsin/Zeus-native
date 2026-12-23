@@ -1394,7 +1394,7 @@ final class DesktopCopilotAgent {
         let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
         let a = assistant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !u.isEmpty, !a.isEmpty else { return }
-        history.append(Exchange(user: u, assistant: a))
+        history.append(Exchange(user: u, assistant: a, fromScreen: true)) // every exchange here saw the screen
         if history.count > Self.maxHistoryExchanges {
             history.removeFirst(history.count - Self.maxHistoryExchanges)
         }

@@ -865,14 +865,20 @@ public struct BrowserAgentLoop: Sendable {
 /// The one-shot CLI launch for a step. Every engine is pinned to ModelCap's fast tier
 /// (Haiku size); Claude also skips MCP servers and session files to keep each step quick.
 public enum BrowserAgentBrainLaunch {
-    public static func arguments(engine: RouterEngine, prompt: String, localModel: String = "llama3.2",
+    /// What a CLI that needs a `-p` value is given; the real prompt arrives on stdin.
+    public static let stdinStub = "Answer the message provided on standard input."
+
+    /// The argv of one step. The prompt holds page text, so it goes in on stdin and never here, where `ps` shows it.
+    public static func arguments(engine: RouterEngine, localModel: String = "llama3.2",
                                  tier: ModelTier = .fast, defaults: UserDefaults = .standard) -> [String] {
-        switch engine {
-        case .claude:
-            return ModelCap.arguments(for: .claude, tier: tier, defaults: defaults)
-                + ["-p", prompt, "--output-format", "text", "--strict-mcp-config", "--no-session-persistence"]
-        default:
-            return engine.headlessArguments(prompt: prompt, localModel: localModel, tier: tier, defaults: defaults)
+        let cap = ModelCap.arguments(for: engine, tier: tier, defaults: defaults)
+        return switch engine {
+        case .claude: cap + ["-p", "--output-format", "text", "--strict-mcp-config", "--no-session-persistence"]
+        case .codex: ["exec", "--skip-git-repo-check"] + cap + ["-"]
+        case .gemini: cap + ["-p", stdinStub]
+        case .cursorAgent: cap + ["--trust", "-p", stdinStub, "--output-format", "text"]
+        case .grok: ["-p", stdinStub]
+        case .ollama: ["run", localModel]
         }
     }
 }

@@ -52,7 +52,7 @@ enum CLILocator {
             process.arguments = ["--version"]
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = searchDirectories.joined(separator: ":")
-            process.environment = environment
+            process.environment = CLILaunchPolicy.environment(environment, tool: (path as NSString).lastPathComponent)
             let output = Pipe()
             process.standardOutput = output
             process.standardError = Pipe()

@@ -67,6 +67,14 @@ public struct VisualizeContext: Equatable, Sendable {
             && !hasScreenshot
     }
 
+    /// A real screenshot, tab or screen reference. A front app name the question never pointed at is not one, and
+    /// earlier exchanges carry their own mark.
+    public var carriesScreenContent: Bool {
+        hasScreenshot
+            || [activeTabTitle, activeTabURL, activeTabSelection, activeTabExcerpt].contains { $0 != nil }
+            || (screenReferenced && (cleanExternalAppName != nil || windowContext != nil))
+    }
+
     /// True when the user explicitly supplied or referenced live context (screenshot, active scene refinement,
     /// recent chat history, or explicit screen/tab focus), meaning static flagship presets should be bypassed
     /// in favor of a context-adapted live LLM render.

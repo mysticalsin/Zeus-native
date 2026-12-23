@@ -16,6 +16,45 @@ public enum CLILaunchPolicy {
 
     static let webTools = "WebSearch,WebFetch"
 
+    /// The CLIs that cannot be held to "no tools": they answer only when the person chose them (Grok never).
+    public static func needsChoice(_ engine: RouterEngine) -> Bool {
+        switch engine {
+        case .gemini, .cursorAgent, .grok: true
+        case .claude, .codex, .ollama: false
+        }
+    }
+
+    /// Why `engine` may not take this turn. Nil: launch it. Every turn is judged, with or without screen content.
+    /// `screen` is the request's mark (screen, page, file or an earlier answer drawn from one). `chosen` means the
+    /// person picked this engine. An `.unchecked` answer is the only one that reading the CLI's help can change.
+    public static func refusal(_ engine: RouterEngine, advertised: Set<String>?, screen: Bool, chosen: Bool) -> CLIRefusal? {
+        let known = advertised.flatMap { $0.isEmpty ? nil : $0 }
+        func unless(_ flags: [String]) -> CLIRefusal? {
+            guard let known else { return .unchecked }
+            return flags.allSatisfy(known.contains) ? nil : .outdated
+        }
+        switch engine {
+        case .ollama: return nil
+        case .grok: return .noLockdown
+        case .gemini, .cursorAgent:
+            if !chosen { return .notChosen }
+            if screen { return .screen }
+            // Their restriction flags narrow what they can do; none may be dropped in silence.
+            return unless(engine == .gemini ? ["--approval-mode", "--extensions", "--allowed-mcp-server-names"]
+                : ["--mode", "--sandbox"])
+        case .claude, .codex:
+            guard let known else { return .unchecked }
+            return restriction(engine, advertised: known).confined ? nil : .outdated
+        }
+    }
+
+    /// The engines Zeus may pick by itself. An engine that needs a choice stays only when it is the chosen one, or
+    /// when nothing else is installed, so that the refusal can say what to do.
+    public static func automatic(_ installed: Set<RouterEngine>, chosen: RouterEngine?) -> Set<RouterEngine> {
+        let usable = installed.filter { !needsChoice($0) || $0 == chosen }
+        return usable.isEmpty ? installed : usable
+    }
+
     /// The `answerOnly` answer for the CLIs where no help text can change it. Nil: read the CLI's help.
     public static func fixedConfinement(_ engine: RouterEngine) -> Bool? {
         switch engine {
@@ -81,10 +120,8 @@ public enum CLILaunchPolicy {
             arguments += lean("--no-session-persistence")
             arguments += add("--setting-sources", [""])
             arguments += add("--disable-slash-commands")
-            let free = known.map { set in
-                let safeMode = set.contains("--safe-mode")
-                return (safeMode || set.isSuperset(of: ["--tools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources"]))
-            } ?? false
+            // Every flag passed for confinement must be one this claude lists.
+            let free = all(["--tools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources"])
             return Restriction(arguments: arguments, confined: free)
         case .codex:
             var arguments = add("--sandbox", ["read-only"]) + add("--ignore-user-config") + add("--ignore-rules") + add("--ephemeral")
@@ -169,18 +206,21 @@ public enum CLILaunchPolicy {
         "XDG_CONFIG_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
     ]
 
-    private static func signInVariables(_ engine: RouterEngine, base: [String: String]) -> Set<String> {
+    static func signInVariables(_ engine: RouterEngine, base: [String: String]) -> Set<String> {
         switch engine {
         case .claude:
             var names: Set<String> = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                                       "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR",
-                                      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"]
+                                      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_CUSTOM_HEADERS"]
             if base["CLAUDE_CODE_USE_BEDROCK"] != nil {
                 names.formUnion(["AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
-                                 "AWS_SESSION_TOKEN", "AWS_BEARER_TOKEN_BEDROCK"])
+                                 "AWS_SESSION_TOKEN", "AWS_BEARER_TOKEN_BEDROCK", "AWS_CONFIG_FILE",
+                                 "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE", "ANTHROPIC_BEDROCK_BASE_URL",
+                                 "CLAUDE_CODE_SKIP_BEDROCK_AUTH"])
             }
             if base["CLAUDE_CODE_USE_VERTEX"] != nil {
-                names.formUnion(["CLOUD_ML_REGION", "ANTHROPIC_VERTEX_PROJECT_ID", "GOOGLE_APPLICATION_CREDENTIALS"])
+                names.formUnion(["CLOUD_ML_REGION", "ANTHROPIC_VERTEX_PROJECT_ID", "GOOGLE_APPLICATION_CREDENTIALS",
+                                 "ANTHROPIC_VERTEX_BASE_URL", "CLAUDE_CODE_SKIP_VERTEX_AUTH"])
             }
             return names
         case .codex: return ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME"]
@@ -214,5 +254,49 @@ public enum CLILaunchPolicy {
             if ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"].contains(name.uppercased()) { return isPlainProxy(name, value) }
             return basics.contains(name) || name.hasPrefix("LC_") || signIn.contains(name)
         }
+    }
+
+    /// The environment for a status or `--version` check of the tool named `name`: the same allowlist, with sign-in
+    /// variables only for the AI CLI that owns them.
+    public static func environment(_ base: [String: String], tool name: String) -> [String: String] {
+        if let engine = RouterEngine.allCases.first(where: { $0.binary == name }) { return environment(base, engine: engine) }
+        return environment(base, engine: .ollama).filter { $0.key != "OLLAMA_HOST" }
+    }
+}
+
+/// Why a CLI was not started for a turn, as a fixed sentence. Each one says "with its tools off", which
+/// `spokenError` passes through.
+public enum CLIRefusal: Equatable, Sendable {
+    case outdated, unchecked, noLockdown, notChosen, screen
+
+    public func message(_ title: String) -> String {
+        switch self {
+        case .outdated: "\(title) is too old to run with its tools off. Update this tool, then try again."
+        case .unchecked: "Zeus couldn't check whether \(title) can run with its tools off, so it didn't start it. Try again."
+        case .noLockdown: "\(title) can't run with its tools off, so Zeus doesn't send it questions."
+        case .notChosen: "\(title) can't run with its tools off, so Zeus uses it only when you choose it in Settings › Intelligence."
+        case .screen: "\(title) can't run with its tools off, so Zeus didn't show it the screen or earlier screen answers."
+        }
+    }
+}
+
+/// The sign-in part of the owner's Claude settings file. `--setting-sources ""` keeps the rest of that file (hooks,
+/// permissions, plugins) out of a launch, and would drop these with it. Values are never logged.
+public struct ClaudeSignIn: Equatable, Sendable {
+    public let environment: [String: String]
+    /// A command the owner set in their own settings; Claude Code runs it to print an API key.
+    public let apiKeyHelper: String?
+
+    public init(settings: Data?) {
+        let object = settings.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        environment = (object?["env"] as? [String: Any])?.compactMapValues { $0 as? String } ?? [:]
+        apiKeyHelper = (object?["apiKeyHelper"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// `base` with the sign-in variables of the settings file laid over it, as Claude Code itself does. No other name
+    /// from the file is taken.
+    public func merged(into base: [String: String]) -> [String: String] {
+        let names = CLILaunchPolicy.signInVariables(.claude, base: base.merging(environment) { $1 })
+        return base.merging(environment.filter { names.contains($0.key) }) { $1 }
     }
 }

@@ -8,11 +8,14 @@ enum CLIHelpProbe {
     nonisolated(unsafe) private static var known: [String: Set<String>] = [:]
     nonisolated(unsafe) private static var failed: [String: Date] = [:]
     nonisolated(unsafe) private static var running: [String: Task<Set<String>?, Never>] = [:]
+    nonisolated(unsafe) private static var slow: Set<String> = []
     private static let retryCooldown: TimeInterval = 45
 
     private static func key(_ engine: RouterEngine, _ path: String) -> String {
-        let changed = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
-        return "\(engine.rawValue)|\(path)|\(changed?.timeIntervalSince1970 ?? 0)"
+        // The installed name is often a symlink: an update changes its target, not the link.
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let changed = (try? FileManager.default.attributesOfItem(atPath: real)[.modificationDate]) as? Date
+        return "\(engine.rawValue)|\(real)|\(changed?.timeIntervalSince1970 ?? 0)"
     }
 
     /// What an earlier probe read. Never launches anything, so it is safe on the main actor.
@@ -21,14 +24,17 @@ enum CLIHelpProbe {
         return lock.withLock { known[key] }
     }
 
-    /// Nil: the CLI's help could not be read.
-    static func advertised(_ engine: RouterEngine, path: String, timeout: TimeInterval = 5) async -> Set<String>? {
+    /// Nil: the CLI's help could not be read. `warming` is the talk key's early probe, which leaves a CLI whose
+    /// help already timed out to the next turn.
+    static func advertised(_ engine: RouterEngine, path: String, timeout: TimeInterval = 5,
+                           warming: Bool = false) async -> Set<String>? {
         guard let arguments = CLILaunchPolicy.helpArguments(for: engine) else { return nil }
         let key = key(engine, path)
         let (flags, probe): (Set<String>?, Task<Set<String>?, Never>?) = lock.withLock {
             if let flags = known[key] { return (flags, nil) }
             if let since = failed[key], Date().timeIntervalSince(since) < retryCooldown { return (nil, nil) }
             if let probe = running[key] { return (nil, probe) }
+            if warming, slow.contains(key) { return (nil, nil) }
             let probe = Task.detached(priority: .userInitiated) {
                 await read(engine, path: path, arguments: arguments, timeout: timeout, key: key)
             }
@@ -53,9 +59,9 @@ enum CLIHelpProbe {
         let flags = result.status == 0 ? CLILaunchPolicy.flags(inHelp: result.output + "\n" + result.error) : []
         return lock.withLock {
             running[key] = nil
-            guard flags.isEmpty else { known[key] = flags; return flags }
+            guard flags.isEmpty else { known[key] = flags; slow.remove(key); return flags }
             // A timeout is the Mac being slow, not the CLI: ask again on the next turn.
-            if result.status != 124 { failed[key] = Date() }
+            if result.status == 124 { slow.insert(key) } else { failed[key] = Date() }
             return nil
         }
     }

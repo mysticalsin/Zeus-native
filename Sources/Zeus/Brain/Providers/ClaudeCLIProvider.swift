@@ -24,8 +24,13 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     private var running: [UUID: Process] = [:]
     private var gates: [UUID: CLILaunchGate] = [:]
 
+    /// A test's stand-in; nil locates the installed `claude`.
+    private let standIn: String?
+
+    init(executable: String? = nil) { standIn = executable }
+
     private var executable: String? {
-        CLILocator.tools.first { $0.name == "claude" }.flatMap(CLILocator.locate)
+        standIn ?? CLILocator.tools.first { $0.name == "claude" }.flatMap(CLILocator.locate)
     }
 
     func healthCheck() async -> ProviderHealth {
@@ -54,25 +59,24 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
                 self?.forget(gate: gate, turn: turn)
             }
             Task.detached(priority: .userInitiated) { [self] in
-                let advertised = await ClaudeFlags.ready()
+                let advertised = await CLIHelpProbe.advertised(.claude, path: path)
                 // Screenshots go only to a launch that keeps them out of the saved session
                 // (`--no-session-persistence`, or `--safe-mode`). An older claude gets text and an honest note.
                 let request = TalkSightPolicy.launchRequest(scrubbed, voice: scrubbed.firstTextBudget != nil,
-                                                            supportsNoSessionPersistence: ClaudeFlags.supportsNoSessionPersistence,
+                                                            supportsNoSessionPersistence: ClaudeFlags.privateSessions(advertised),
                                                             drawInstructions: ZeusPrompt.drawInstructions())
-                if request.carriesScreenContent,
-                   !CLILaunchPolicy.restriction(.claude, advertised: advertised).confined {
-                    continuation.finish(throwing: ProviderError.failed(
-                        advertised == nil ? CLIFailure.couldNotCheck("Claude") : CLIFailure.keepsTools("Claude")))
-                    return
+                // Screen or not: no turn starts a claude whose restriction flags are not confirmed.
+                if let refusal = CLILaunchPolicy.refusal(.claude, advertised: advertised,
+                                                         screen: request.carriesScreenContent, chosen: false) {
+                    return continuation.finish(throwing: ProviderError.failed(refusal.message("Claude")))
                 }
                 guard !gate.isCancelled else { return continuation.finish(throwing: CancellationError()) }
-                launch(request, path: path, gate: gate, continuation: continuation)
+                launch(request, path: path, advertised: advertised, gate: gate, continuation: continuation)
             }
         }
     }
 
-    private func launch(_ request: BrainRequest, path: String, gate: CLILaunchGate,
+    private func launch(_ request: BrainRequest, path: String, advertised: Set<String>?, gate: CLILaunchGate,
                         continuation: AsyncThrowingStream<BrainEvent, Error>.Continuation) {
         // Only the fixed persona rides in argv (visible to `ps`); remembered facts, screen and
         // agent context in the rest of the system prompt go in on stdin.
@@ -80,7 +84,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
         let voice = request.firstTextBudget != nil
         let carriesImages = !request.screenshots.isEmpty
         let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice,
-                                             carriesImages: carriesImages)
+                                             carriesImages: carriesImages, advertised: advertised)
         // A spoken turn reuses a lean `claude` process that is already running (started on the talk
         // key, or by the previous turn), so the turn does not pay process start. Anything else
         // (chat, routines, a busy or dead session) takes the one-shot path below.
@@ -98,7 +102,8 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
-        process.environment = CLILaunchPolicy.environment(environment, engine: .claude)
+        process.environment = CLILaunchPolicy.environment(
+            ClaudeSettingsSignIn.environment(environment, engine: .claude), engine: .claude)
 
         let runDirectory = ZeusPaths.runDirectory(turn: request.turn)
         try? FileManager.default.createDirectory(at: runDirectory, withIntermediateDirectories: true)
@@ -170,7 +175,8 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     }
 
     /// The full argv of one launch. The same list starts a one-shot process and a persistent one.
-    static func launchArguments(base: String, deep: Bool, voice: Bool, carriesImages: Bool = false) -> [String] {
+    static func launchArguments(base: String, deep: Bool, voice: Bool, carriesImages: Bool = false,
+                                advertised: Set<String>? = ClaudeFlags.advertised) -> [String] {
         [
             "-p",
             "--input-format", "stream-json",
@@ -180,13 +186,14 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             "--system-prompt", base,
         ] + ModelCap.arguments(for: .claude, tier: deep ? .deep : .fast)
           + (deep ? ["--effort", "medium"] : [])
-          + leanArguments(voice: voice, carriesImages: carriesImages)
+          + leanArguments(voice: voice, carriesImages: carriesImages, advertised: advertised)
     }
 
     /// Flags for a launch. Spoken or typed, a turn is answer-only: `--safe-mode` when the CLI has it, no tools, MCP
     /// servers, settings, slash commands or saved session.
-    static func leanArguments(voice: Bool, carriesImages: Bool = false) -> [String] {
-        CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).arguments
+    static func leanArguments(voice: Bool, carriesImages: Bool = false,
+                              advertised: Set<String>? = ClaudeFlags.advertised) -> [String] {
+        CLILaunchPolicy.restriction(.claude, advertised: advertised).arguments + ClaudeSettingsSignIn.arguments()
     }
 
     /// The part of the system prompt that may go in argv, and the rest (personal context) that
@@ -342,13 +349,15 @@ enum ClaudeFlags {
     static var advertised: Set<String>? { path.flatMap { CLIHelpProbe.cached(.claude, path: $0) } }
 
     @discardableResult
-    static func ready() async -> Set<String>? {
+    static func ready(warming: Bool = false) async -> Set<String>? {
         guard let path else { return nil }
-        return await CLIHelpProbe.advertised(.claude, path: path)
+        return await CLIHelpProbe.advertised(.claude, path: path, warming: warming)
     }
 
     /// `claude --help` lists `--no-session-persistence` (or `--safe-mode`), allowing private screenshot turns.
-    static var supportsNoSessionPersistence: Bool {
-        advertised.map { $0.contains("--no-session-persistence") || $0.contains("--safe-mode") } ?? false
+    static var supportsNoSessionPersistence: Bool { privateSessions(advertised) }
+
+    static func privateSessions(_ flags: Set<String>?) -> Bool {
+        flags.map { $0.contains("--no-session-persistence") || $0.contains("--safe-mode") } ?? false
     }
 }

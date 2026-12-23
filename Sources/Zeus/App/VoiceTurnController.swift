@@ -1311,7 +1311,7 @@ final class VoiceTurnController {
             buddy.showCaption(answer)
             buddy.hideCaption()
         }
-        remember(transcript, answer)
+        remember(transcript, answer, fromScreen: true) // names a file
         return TurnResult(spoken: answer, actions: ["files \(path)"])
     }
 
@@ -2180,7 +2180,7 @@ final class VoiceTurnController {
         VoiceLog.log("route", "visualize engine=\(result.engine.rawValue) steps=\(result.stepCount) builtin=\(result.usedBuiltin) refined=\(refining) shots=\(visualShots.count)")
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
-        remember(transcript, spoken)
+        remember(transcript, spoken, fromScreen: context.carriesScreenContent)
         scheduleFinishChime(for: currentTurn, speak: speaksNow)
         return TurnResult(spoken: spoken, actions: ["visualize.explain"])
     }
@@ -2373,7 +2373,7 @@ final class VoiceTurnController {
             VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count) continuing=\(continuing)")
             buddy.showCaption(Self.captionTail(spoken))
             buddy.hideCaption()
-            remember(transcript, spoken)
+            remember(transcript, spoken, fromScreen: request.carriesScreenContent)
             scheduleFinishChime(for: currentTurn, speak: speaksNow)
             return TurnResult(spoken: spoken, actions: ["whiteboard.explain"])
         }
@@ -2389,7 +2389,7 @@ final class VoiceTurnController {
             if speaksNow { say(cleanedProse) }
             buddy.showCaption(Self.captionTail(cleanedProse))
             buddy.hideCaption()
-            remember(transcript, cleanedProse)
+            remember(transcript, cleanedProse, fromScreen: request.carriesScreenContent)
             scheduleFinishChime(for: currentTurn, speak: speaksNow)
             return TurnResult(spoken: cleanedProse)
         }
@@ -2726,8 +2726,8 @@ final class VoiceTurnController {
         return ScreenShot(jpegData: Data(), label: "illustration canvas", pixelWidth: pixels.width, pixelHeight: pixels.height, displayFrame: frame)
     }
 
-    func remember(_ user: String, _ assistant: String) {
-        history.append(Exchange(user: user, assistant: assistant))
+    func remember(_ user: String, _ assistant: String, fromScreen: Bool = false) {
+        history.append(Exchange(user: user, assistant: assistant, fromScreen: fromScreen))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
 
@@ -2744,7 +2744,7 @@ final class VoiceTurnController {
             showExplainPlan(plan, speak: speak)
             if speak { say(answer) }
             buddy.showCaption(plan.boltCaption(at: 0))
-            remember(transcript, answer)
+            remember(transcript, answer, fromScreen: true) // quotes notes
             return TurnResult(spoken: answer)
         }
         return speakInstant(answer, transcript: transcript, speak: speak)
@@ -3237,16 +3237,9 @@ final class VoiceTurnController {
                 let taskKind = RouterTask.classify(transcript)
                 let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
                     task: taskKind, hasAnthropicKey: AnthropicAPIProvider.hasKey, claude: brain, preferAppClaude: sight.sendsImages)
-                // A CLI that keeps its tools is left out of a turn with screen content, not raced and failed.
-                var ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
-                var refused: ClaudeCLIProvider.ProviderError?
-                for candidate in ordered {
-                    guard let cli = candidate.provider as? CLIEngineProvider else { continue }
-                    let access = await cli.screenAccess(for: request)
-                    guard access != .allowed else { continue }
-                    ordered.removeAll { $0.id == candidate.id }
-                    refused = cli.refusal(access)
-                }
+                // A CLI that may not take this turn is left out, not raced and failed.
+                let routed = await CLIEngineProvider.allowed(BrainLatencyBook.shared.ordered(candidates, id: \.id), for: request)
+                let ordered = routed.kept, refused = routed.refused
                 try Task.checkCancellation()
                 guard !ordered.isEmpty else {
                     VoiceLog.log("route", "brain (none)")
@@ -3312,7 +3305,8 @@ final class VoiceTurnController {
                             BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
                         },
                         deliverDeep: { [weak self] text in
-                            self?.deliverDeepAnswer(text, transcript: transcript, speak: speak)
+                            self?.deliverDeepAnswer(text, transcript: transcript, speak: speak,
+                                                    fromScreen: request.carriesScreenContent)
                         }))
                 }
                 var race = makeRace(primary, request, deepTier: keepsDeep ? deepTier : nil, deepReason: keepsDeep ? deepReason : nil)
@@ -3415,7 +3409,7 @@ final class VoiceTurnController {
                 try? agentStore.save(memory, for: route.agent)
             }
             if !answer.isEmpty {
-                history.append(Exchange(user: transcript, assistant: answer))
+                history.append(Exchange(user: transcript, assistant: answer, fromScreen: request.carriesScreenContent))
                 if history.count > 10 { history.removeFirst(history.count - 10) }
             }
         } catch {
@@ -3597,7 +3591,7 @@ final class VoiceTurnController {
             buddy.showCaption(spoken)
             buddy.hideCaption()
         }
-        remember(transcript, spoken)
+        remember(transcript, spoken, fromScreen: true)
         return TurnResult(spoken: spoken)
     }
 
@@ -3630,7 +3624,7 @@ final class VoiceTurnController {
     /// The fuller answer from the background deep engine, after the quick one. It always shows in the notch caption;
     /// it is spoken only while the owner is still in the conversation (hands-free window, or within
     /// `FastTier.conversationWindowSeconds` of the quick answer) and not already talking again.
-    private func deliverDeepAnswer(_ text: String, transcript: String, speak: Bool) {
+    private func deliverDeepAnswer(_ text: String, transcript: String, speak: Bool, fromScreen: Bool) {
         var parser = ZeusTagStreamParser()
         var plain = ""
         for output in parser.feed(text) + parser.finish() {
@@ -3655,7 +3649,8 @@ final class VoiceTurnController {
             speaker.speak("Here is the fuller answer.")
             for sentence in sentences.prefix(4) { speaker.speak(Self.voiced(sentence)) }
         }
-        history.append(Exchange(user: "(fuller answer to: \(transcript.prefix(80)))", assistant: String(clean.prefix(400))))
+        history.append(Exchange(user: "(fuller answer to: \(transcript.prefix(80)))", assistant: String(clean.prefix(400)),
+                                fromScreen: fromScreen))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
 
@@ -3805,6 +3800,8 @@ final class VoiceTurnController {
         if RouterSettings.isQuotaError(text) {
             return "Every AI is out of quota; instant commands still work."
         }
+        // Says which sign-in settings Zeus used, so it is kept whole.
+        if lowered.contains("sign-in settings") { return text }
         if lowered.contains("login") || lowered.contains("auth") || lowered.contains("401") {
             return "That AI isn't signed in; check Settings."
         }

@@ -449,16 +449,13 @@ final class BrowserAgentRunner {
             guard let path = router.installed[engine], CLILaunchPolicy.fixedConfinement(engine) != false else { continue }
             if let provider = AIProvider.allCases.first(where: { $0.routerEngine == engine }), signedIn[provider] == false { continue }
             // Every step's prompt holds page content, so a CLI that keeps its tools is skipped.
-            var advertised: Set<String>?
-            if CLILaunchPolicy.fixedConfinement(engine) == nil {
-                advertised = await CLIHelpProbe.advertised(engine, path: path)
-                guard advertised != nil, CLILaunchPolicy.restriction(engine, advertised: advertised).confined else { continue }
-            }
-            brains.append(Brain(name: engine.title) { [advertised] prompt in
-                let arguments = BrowserAgentBrainLaunch.arguments(engine: engine, prompt: prompt.combined, localModel: localModel)
+            guard let advertised = await stepFlags(engine, path: path) else { continue }
+            brains.append(Brain(name: engine.title) { prompt in
+                let arguments = BrowserAgentBrainLaunch.arguments(engine: engine, localModel: localModel)
+                    + (engine == .claude ? ClaudeSettingsSignIn.arguments() : [])
                 return try await oneShot(path: path,
                                          arguments: CLILaunchPolicy.restricted(arguments, engine: engine, advertised: advertised),
-                                         engine: engine)
+                                         engine: engine, input: prompt.combined)
             })
         }
         let connections = AIConnections.shared
@@ -480,10 +477,19 @@ final class BrowserAgentRunner {
         return brains
     }
 
+    /// The flags to restrict a browser step with, or nil when `engine` may not see a page. Ollama has none to read.
+    nonisolated static func stepFlags(_ engine: RouterEngine, path: String) async -> Set<String>? {
+        if CLILaunchPolicy.fixedConfinement(engine) == true { return [] }
+        guard CLILaunchPolicy.fixedConfinement(engine) == nil,
+              let advertised = await CLIHelpProbe.advertised(engine, path: path),
+              CLILaunchPolicy.refusal(engine, advertised: advertised, screen: true, chosen: false) == nil else { return nil }
+        return advertised
+    }
+
     /// One headless CLI answer, killed with everything it started after `timeout` or when the run stops. The caller
     /// passes arguments already restricted by `CLILaunchPolicy`; the environment is filtered here.
     nonisolated static func oneShot(path: String, arguments: [String], engine: RouterEngine,
-                                    timeout: TimeInterval = 60) async throws -> String {
+                                    timeout: TimeInterval = 60, input: String? = nil) async throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -491,14 +497,17 @@ final class BrowserAgentRunner {
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
         environment["NO_COLOR"] = "1"
-        process.environment = CLILaunchPolicy.environment(environment, engine: engine)
+        process.environment = CLILaunchPolicy.environment(
+            ClaudeSettingsSignIn.environment(environment, engine: engine), engine: engine)
         let directory = ZeusPaths.runDirectory(turn: UUID())
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         process.currentDirectoryURL = directory
         let stdout = Pipe(), stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
-        process.standardInput = FileHandle.nullDevice
+        // The prompt holds page text or the owner's question: stdin, never argv.
+        let stdin = input.map { _ in Pipe() }
+        if let stdin { process.standardInput = stdin } else { process.standardInput = FileHandle.nullDevice }
         defer { try? FileManager.default.removeItem(at: directory) }
 
         final class PipeDrain: @unchecked Sendable {
@@ -618,6 +627,7 @@ final class BrowserAgentRunner {
                     continuation.resume(throwing: error)
                     return
                 }
+                if let input, let stdin { StdinFeeder.feed(Data(input.utf8), to: stdin.fileHandleForWriting) }
                 if Task.isCancelled {
                     terminateWithFallback(process)
                 }

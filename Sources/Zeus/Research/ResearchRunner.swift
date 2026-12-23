@@ -95,23 +95,19 @@ final class ResearchRunner {
             return signedIn[provider] != false
         })
         let order = ResearchReport.engineOrder(installed: installed, preferred: router.decide(.research).engine)
-        // The question becomes a CLI argument: hide secrets in it first.
+        // The question goes to a cloud CLI: hide secrets in it first.
         let prompt = EgressGuard.cleanText(ResearchReport.prompt(question: question, depth: depth, persona: ZeusPersona.instructions), engine: "research")
         var lastError: String?
         for engine in order {
-            guard let path = router.installed[engine], let arguments = ResearchReport.arguments(engine: engine, prompt: prompt, depth: depth) else { continue }
-            // Research reads web pages, which may carry instructions: web tools only, or this engine is skipped.
-            let advertised = await CLIHelpProbe.advertised(engine, path: path)
-            guard CLILaunchPolicy.restriction(engine, level: .webResearch, advertised: advertised).confined else {
-                lastError = advertised == nil ? "Zeus couldn't check \(engine.title)'s options. Try again."
-                    : "\(engine.title) can't be limited to web tools."
+            guard let path = router.installed[engine] else { continue }
+            let launch = await Self.webArguments(engine: engine, path: path, depth: depth)
+            guard let arguments = launch.arguments else {
+                lastError = launch.problem ?? lastError
                 continue
             }
             do {
-                let restricted = CLILaunchPolicy.restricted(arguments, engine: engine, level: .webResearch,
-                                                            tier: depth.tier, advertised: advertised)
-                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: restricted, engine: engine,
-                                                              timeout: depth.timeout)
+                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: arguments, engine: engine,
+                                                              timeout: depth.timeout, input: prompt)
                 return (ResearchReport.parse(raw), engine.title, nil)
             } catch {
                 if Task.isCancelled || stopped { return (nil, engine.title, nil) }
@@ -130,6 +126,22 @@ final class ResearchRunner {
         if let engineProblem { return (nil, "", [engineProblem, browserProblem].compactMap { $0 }.joined(separator: "; ")) }
         return (nil, "", browserProblem.map { "I need Claude or Gemini signed in to research the web, and \($0)" }
             ?? "I need Claude or Gemini signed in to research the web, or Chrome connected for the browser agent.")
+    }
+
+    /// The whole argv of one research run, held to web tools. Research reads web pages, which may carry instructions:
+    /// a CLI that cannot be held so is skipped, with the reason. Both nil: this engine has no web tool.
+    static func webArguments(engine: RouterEngine, path: String, depth: ResearchDepth)
+        async -> (arguments: [String]?, problem: String?) {
+        guard let base = ResearchReport.arguments(engine: engine, depth: depth) else { return (nil, nil) }
+        let advertised = await CLIHelpProbe.advertised(engine, path: path)
+        guard CLILaunchPolicy.restriction(engine, level: .webResearch, advertised: advertised).confined else {
+            return (nil, advertised == nil ? "Zeus couldn't check \(engine.title)'s options. Try again."
+                : "\(engine.title) can't be limited to web tools. Update this tool, then try again.")
+        }
+        let signIn = engine == .claude ? ClaudeSettingsSignIn.arguments() : []
+        // The sign-in file goes in front: the tool list stays last among the base arguments.
+        return (CLILaunchPolicy.restricted(signIn + base, engine: engine, level: .webResearch, tier: depth.tier,
+                                           advertised: advertised), nil)
     }
 
     /// Why the browser agent is refused while command-line control is off.

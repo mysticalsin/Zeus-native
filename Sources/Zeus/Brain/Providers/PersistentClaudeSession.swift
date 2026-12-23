@@ -40,7 +40,8 @@ final class PersistentClaudeRunner: @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
-        process.environment = CLILaunchPolicy.environment(environment, engine: .claude)
+        process.environment = CLILaunchPolicy.environment(
+            ClaudeSettingsSignIn.environment(environment, engine: .claude), engine: .claude)
         process.currentDirectoryURL = runDirectory
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
@@ -201,7 +202,10 @@ final class PersistentClaudeSession: @unchecked Sendable {
 
     /// Starts the fast-tier process if none is ready. Called on the talk key, off the main thread.
     func warm() {
-        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return }
+        // Nothing is started ahead of a turn that the turn itself would refuse.
+        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate),
+              CLILaunchPolicy.refusal(.claude, advertised: ClaudeFlags.advertised, screen: false, chosen: false) == nil
+        else { return }
         let arguments = ClaudeCLIProvider.launchArguments(base: ZeusPrompt.system, deep: false, voice: true)
         _ = runner(deep: false, executable: path, arguments: arguments)
     }

@@ -25,7 +25,9 @@ extension BrainRequest {
         }
         let scrubbed = BrainRequest(
             turn: turn, transcript: clean(transcript), screenshots: screenshots, axSummary: clean(axSummary),
-            activeTab: tab, history: history.map { Exchange(user: clean($0.user), assistant: clean($0.assistant)) },
+            activeTab: tab, history: history.map {
+                Exchange(user: clean($0.user), assistant: clean($0.assistant), fromScreen: $0.fromScreen)
+            },
             systemPrompt: clean(systemPrompt), deep: deep, firstTextBudget: firstTextBudget,
             carriesDrawImage: carriesDrawImage, screenReason: screenReason, maxTokens: maxTokens,
             carriesScreenContent: carriesScreenContent)
