@@ -56,6 +56,8 @@ private struct BoardRun {
     let measure: any BoardTextMeasuring
     let french: Bool
     var inks: [BoardPlacedInk] = []
+    /// Items something streams out of.
+    var streaming: Set<String> = []
     var arrows: [BoardArrow] = []
     var texts: [BoardPlacedText] = []
     var issues: [ShowIssue] = []
@@ -244,6 +246,7 @@ private struct BoardRun {
         }
         let moves = Array(source.moves.prefix(ShowLimits.moves))
         rises(moves)
+        streaming.formUnion(moves.filter { $0.kind == .stream }.map(\.target))
         forceArrows(relations.filter { $0.kind.isForce })
         for (number, relation) in relations.enumerated() where !relation.kind.isForce {
             flowArrow(relation, number: number)
@@ -846,6 +849,10 @@ private struct BoardRun {
         var shares: [Double] = [0.5, 0.3, 0.7, 0.14, 0.86]
         if gravity { shares.insert(0.44, at: 0) }
         if lifted { shares.insert(0.56, at: 0) }
+        // What streams out of the body keeps its middle: the arrow stands beside it.
+        if streaming.contains(body.id) {
+            shares = [0.86, 0.14] + shares
+        }
         var length = wanted
         // What is fixed to the body pulls or pushes from where it sits.
         if !push, let from, from.attachedTo == body.id, relation.toPart == nil {
@@ -1109,9 +1116,10 @@ private struct BoardRun {
                 && $0.relation?.isForce == true }
             var target = visibleInk(label.target)
             var callout: BoardPoint?
-            if let force, let kind = force.relation {
+            if let force {
                 target = force.toItemID.flatMap(visibleInk)
-                callout = Self.isPush(kind) ? force.from : force.to
+                // The middle of the arrow: the shortest leader from either side.
+                callout = BoardPoint(x: (force.from.x + force.to.x) / 2, y: (force.from.y + force.to.y) / 2)
             } else if let ink = target {
                 callout = point(label.part, of: ink)
                 if label.part != nil, callout == nil {
@@ -1151,7 +1159,23 @@ private struct BoardRun {
                       preferRight: (cells[ink.id]?.width ?? 0) > ink.frame.width, at: callout,
                       role: force == nil ? nil : .force)
             }
+            let before = self
             var written = attempt()
+            // A force is named beside its arrow: a long leader is worse than losing an old remark.
+            func reach() -> Double {
+                arrows.last { $0.id == "leader." + id }.map { BoardGeometry.distance($0.from, $0.to) } ?? 0
+            }
+            if force != nil, written, reach() > 120 {
+                let far = (self, reach())
+                self = before
+                for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+                    && texts[i].cue.beat < beat && !arrows.contains(where: { $0.id == "leader." + texts[i].id }) {
+                    retireLabel(i)
+                }
+                written = attempt()
+                if !written || reach() > far.1 - 40 { self = far.0 }
+                written = true
+            }
             // A full sheet: up to four of the oldest words give way to the new ones.
             for _ in 0..<4 where !written {
                 guard let oldest = texts.firstIndex(where: { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.")
@@ -1225,7 +1249,10 @@ private struct BoardRun {
             // Its status tag keeps to a corner, clear of the middle where the mechanism is.
             if style == .tag {
                 var corner = box(ink.frame.maxX - w, ink.frame.maxY + 8)
-                if case .plot = ink.source { corner = box(f.maxX - w, f.minY - h - 8) }
+                if case .plot = ink.source {
+                    let words = texts.filter { $0.itemID == ink.id && $0.cue.lastBeat == nil }.map(\.frame.maxY)
+                    corner = box(f.maxX - w, max(f.maxY, words.max() ?? f.maxY) + 6)
+                }
                 near.insert(corner, at: 0)
             }
         }
@@ -1244,7 +1271,18 @@ private struct BoardRun {
             return (candidate, nil)
         }
         // Further off: the nearest clear place whose leader also crosses nothing.
-        let others = Obstacles(rects: drawn(ignoring: own, inkAir: 4, textAir: 3))
+        // A leader keeps off the thick arrows too.
+        var others = Obstacles(rects: drawn(ignoring: own, inkAir: 4, textAir: 3))
+        for arrow in arrows where arrow.cue.lastBeat == nil && arrow.relation?.isForce == true {
+            let half = Self.forceHalfWidth + 6
+            let shaft = BoardRect(x: min(arrow.from.x, arrow.to.x) - half, y: min(arrow.from.y, arrow.to.y) - half,
+                                  width: abs(arrow.to.x - arrow.from.x) + half * 2,
+                                  height: abs(arrow.to.y - arrow.from.y) + half * 2)
+            // Not the arrow the words are about.
+            if callout.map({ !shaft.intersects(BoardRect(x: $0.x - 1, y: $0.y - 1, width: 2, height: 2)) }) ?? true {
+                others.rects.append(shaft)
+            }
+        }
         var best: (BoardRect, Leader?)?
         var bestScore: Double = .greatestFiniteMagnitude
         let area = BoardLayouts.content

@@ -86,8 +86,7 @@ enum ShowDesignFixtures {
      "relations":[{"kind":"flowsTo","from":"sun","to":"earth","toPart":"south","anchorWord":"light"}],
      "labels":[{"target":"earth","part":"south","text":"south: slanted light, winter","anchorWord":"south"}]},
     {"id":"b4","say":"Surprise: in January the Earth is actually closest to the Sun, and the north is still freezing.","layout":"rays",
-     "items":[{"id":"january","ink":{"glyph":"snowball"},"name":"A northern winter","anchorWord":"freezing"}],
-     "labels":[{"target":"january","text":"January: closest, yet cold","anchorWord":"January"}]},
+     "labels":[{"target":"earth","text":"January: closest, yet cold","anchorWord":"January"}]},
     {"id":"b5","say":"Remember: it is the lean, not the distance. Six months later the north leans away and the seasons swap.","layout":"hero",
      "labels":[{"target":"earth","text":"tilt makes seasons","anchorWord":"lean"}]}
     ]}
