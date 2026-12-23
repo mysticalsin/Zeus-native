@@ -10,6 +10,8 @@ import ZeusCore
 final class ChromeActions {
     private let notch: NotchController
     private var allowedHosts: Set<String> = []
+    /// Sites already allowed this launch.
+    var consentedHosts: Set<String> { allowedHosts }
     /// The numbered elements the brain saw this turn, to name them on the consent card.
     private var knownElements: (state: String?, elements: [PageElement]) = (nil, [])
     /// Text from `browser.extract`, handed to the brain with the next turn on the same page.

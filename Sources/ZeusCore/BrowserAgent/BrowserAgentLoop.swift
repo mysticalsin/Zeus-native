@@ -292,6 +292,13 @@ public struct BrowserAgentApproval: Equatable, Sendable {
     public let summary: String
     public let reason: String
     public let host: String
+
+    /// Public so the app can ask with the same card for steps the loop never sees, such as reading another tab.
+    public init(summary: String, reason: String, host: String) {
+        self.summary = summary
+        self.reason = reason
+        self.host = host
+    }
 }
 
 public struct BrowserAgentProgress: Equatable, Sendable {
@@ -908,7 +915,7 @@ public struct BrowserAgentLoop: Sendable {
         return rejectsInARow >= Self.rejectLimit ? .failed("the AI kept giving steps I couldn't use.") : nil
     }
 
-    static func describe(_ error: Error) -> String {
+    public static func describe(_ error: Error) -> String {
         if let bridge = error as? BridgeError { return bridge.spokenMessage }
         let text = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
         return String(text.prefix(200))

@@ -40,13 +40,16 @@ final class BrowserAgentRunner {
     private var lastChromeTarget: ChromeBridge.ActionTarget?
     private var approvedNext = false
     private var goal = ""
+    /// The tab the run works in. Kept while a paused run waits for "continue".
+    private var pin = BrowserAgentTabPin()
+    private var research = false
 
     /// Runs one goal (or saved workflow / step-limit continuation) to the end. nil when another run is already going.
     func start(goal rawGoal: String, speak: Bool, maxSteps: Int = BrowserAgentLoop.configuredMaxSteps,
                separate: Bool = false, modeOverride: BrowserAgentMode? = nil,
                planOverride: Bool? = nil, continuation: BrowserAgentContinuation? = nil,
                workflowName: String? = nil, saveWorkflowName: String? = nil,
-               fromModel: Bool = false) async -> BrowserAgentOutcome? {
+               fromModel: Bool = false, research: Bool = false) async -> BrowserAgentOutcome? {
         guard !isRunning else { return nil }
         guard FeatureSettings.browserAgentEnabled() else {
             return finish(.failed("the browser agent is off. Turn it on in Settings, Features."), speak: speak)
@@ -139,6 +142,10 @@ final class BrowserAgentRunner {
         lastPage = nil
         lastChromeTarget = nil
         approvedNext = false
+        if continuation == nil {
+            pin = BrowserAgentTabPin()
+            self.research = research
+        }
         let totalStepCap = initialLoop.maxSteps
         log("start [\(effectiveMode.title)\(effectivePlanBeforeAct ? "+plan" : "")]: \(effectiveGoal) via \(brains.map(\.name).joined(separator: " → ")) in \(kind == .chrome ? "Chrome" : "the separate browser"), max \(totalStepCap) steps")
         showCard(step: initialLoop.step, maxSteps: totalStepCap, action: kind == .chrome ? "Starting" : "Starting the separate browser")
@@ -162,6 +169,14 @@ final class BrowserAgentRunner {
             return finish(.failed("you stopped it before it began."), speak: speak)
         }
         let separateBackend = launched
+        // Research reads in a tab of its own, so nothing already open reaches the model or an address.
+        if self.research, continuation == nil, separateBackend == nil, effectiveMode.allowsMutation {
+            do { try await openOwnTab("https://www.google.com/") } catch {
+                stopEscWatch()
+                isRunning = false
+                return finish(.failed(BrowserAgentLoop.describe(error)), speak: speak)
+            }
+        }
 
         let chain = BrainChain(brains)
         let flag = stopFlag
@@ -174,6 +189,7 @@ final class BrowserAgentRunner {
                     page = try await separateBackend.observe()
                 } else {
                     let snapshot = try await Self.observeSnapshot()
+                    try await self?.holdPin(active: snapshot.target?.tabID)
                     page = snapshot.page
                     self?.lastChromeTarget = snapshot.target
                 }
@@ -193,7 +209,10 @@ final class BrowserAgentRunner {
                 self?.narrate(progress, speak: speak)
             }
         )
-        let startingLoop = initialLoop
+        var configured = initialLoop
+        configured.allowedHosts = chrome.consentedHosts.union(FeatureSettings.browserAgentAllowedDomains())
+        configured.readsPublicPagesFreely = self.research
+        let startingLoop = configured
         let task = Task { () -> (BrowserAgentOutcome, BrowserAgentLoop) in
             var loop = startingLoop
             let outcome = await loop.run(ports)
@@ -206,7 +225,8 @@ final class BrowserAgentRunner {
         stopEscWatch()
         isRunning = false
 
-        if case .stepLimit = outcome {
+        let paused = outcome == .askUser(BrowserAgentLoop.pausedQuestion)
+        if paused || { if case .stepLimit = outcome { true } else { false } }() {
             let snapshot = finishedLoop.continuation()
             lastContinuation = snapshot.canContinue ? snapshot : nil
         } else {
@@ -302,9 +322,7 @@ final class BrowserAgentRunner {
             try? await Task.sleep(for: .milliseconds(min(max(ms, 0), BrowserAgentOp.maxWait)))
             return nil
         case .open(let url):
-            do { _ = try await ChromeBridge.call("tab.open", ["url": .string(url)]) } catch let failure as ChromeBridge.BridgeFailure {
-                throw BridgeError(code: failure.code, message: failure.errorDescription)
-            }
+            try await openOwnTab(url)
             try? await Task.sleep(for: .milliseconds(900)) // capped: the next look waits for elements again
             return nil
         case .inspect(let topic):
@@ -317,10 +335,60 @@ final class BrowserAgentRunner {
                 throw BridgeError(code: failure.code, message: failure.errorDescription)
             }
         case .command(let command):
+            if case .switchTab = command {
+                try await switchTab(command)
+                return nil
+            }
+            if case .clickIndex = command { pin.willClick(openTabs: Set(try await openTabs().compactMap(\.id))) }
             let label = command.elementIndex.flatMap { lastPage?.element($0)?.text }
             let text = try await chrome.agentExecute(command, label: label, approved: approved, observedTarget: lastChromeTarget)
             if command.changesPage { try? await Task.sleep(for: .milliseconds(600)) }
             return text
+        }
+    }
+
+    private func openOwnTab(_ url: String) async throws {
+        let result = try await bridged("tab.open", ["url": .string(url)])
+        if let id = result?["tabId"]?.numberValue { pin.agentMoved(to: Int(id)) }
+    }
+
+    /// Another tab holds something the person did not hand to this run, so it is asked for first.
+    private func switchTab(_ command: BrowserCommand) async throws {
+        let found = try await bridged("tab.find", command.bridgeParams)
+        guard let number = found?["tabId"]?.numberValue ?? found?["id"]?.numberValue else {
+            throw BridgeError(code: "not_found", message: "I couldn't find that tab.")
+        }
+        let id = Int(number)
+        if !pin.owns(id) {
+            let name = String((found?["title"]?.stringValue ?? "another").prefix(60))
+            let approval = BrowserAgentApproval(summary: "read the \u{201C}\(name)\u{201D} tab", reason: "this task didn't start there",
+                                                host: found?["url"]?.stringValue.map(BrowserAgentHosts.host) ?? "")
+            guard await approve(approval, speak: false) else { throw BridgeError(code: "declined", message: "Okay, I left it.") }
+            approvedNext = false
+        }
+        _ = try await bridged("tab.switch", ["tabId": .number(Double(id))])
+        pin.agentMoved(to: id)
+    }
+
+    private func openTabs() async throws -> [(id: Int?, opener: Int?)] {
+        let list = try await bridged("tabs.list", [:])
+        return (list?.arrayValue ?? []).map { tab in
+            (tab["id"]?.numberValue.map { Int($0) }, tab["openerTabId"]?.numberValue.map { Int($0) })
+        }
+    }
+
+    /// Throws when the tab in front is one the person picked.
+    private func holdPin(active: Int?) async throws {
+        var opener: Int?
+        if let active, active != pin.pinned, pin.pinned != nil {
+            opener = try await openTabs().first { $0.id == active }?.opener
+        }
+        guard pin.accepts(active: active, opener: opener) else { throw BridgeError(code: BrowserAgentTabPin.switchedCode) }
+    }
+
+    private func bridged(_ type: String, _ params: [String: JSONValue]) async throws -> JSONValue? {
+        do { return try await ChromeBridge.call(type, params) } catch let failure as ChromeBridge.BridgeFailure {
+            throw BridgeError(code: failure.code, message: failure.errorDescription)
         }
     }
 
