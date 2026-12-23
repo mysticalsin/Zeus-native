@@ -170,7 +170,7 @@ final class KeyboardUtilityController {
         runner = nil
     }
 
-    private final class HidUtilGenerationGate: @unchecked Sendable {
+    final class HidUtilGenerationGate: @unchecked Sendable {
         private let lock = NSLock()
         private var generation: UInt64 = 0
         func current() -> UInt64 { lock.withLock { generation } }
@@ -183,15 +183,34 @@ final class KeyboardUtilityController {
         }
     }
 
-    private actor HidUtilCoordinator {
+    actor HidUtilCoordinator {
         private let gate: HidUtilGenerationGate
-        init(gate: HidUtilGenerationGate) { self.gate = gate }
+        private let read: @Sendable () async -> TopBarProcessRunner.Output?
+        private let write: @Sendable (String) async -> Void
+        private let suite: String?
+        private var defaults: UserDefaults { suite.flatMap { UserDefaults(suiteName: $0) } ?? .standard }
+
+        init(
+            gate: HidUtilGenerationGate,
+            read: @escaping @Sendable () async -> TopBarProcessRunner.Output? = {
+                await TopBarProcessRunner.run(executable: "/usr/bin/hidutil",
+                                              arguments: ["property", "--get", "UserKeyMapping"], captureStdout: true)
+            },
+            write: @escaping @Sendable (String) async -> Void = { await KeyboardUtilityController.runHidUtilAsync($0) },
+            defaults suite: String? = nil
+        ) {
+            self.suite = suite
+            self.gate = gate
+            self.read = read
+            self.write = write
+        }
 
         /// False only when the current mappings could not be read, so nothing was written.
         func applyCapsLockRemap(expectedGen: UInt64, activeKey: String, prevKey: String, capsUsage: Int64, f18Usage: Int64) async -> Bool {
             guard gate.current() == expectedGen else { return true }
-            guard let existing = await KeyboardUtilityController.readCurrentUserKeyMappings() else { return false }
-            guard gate.current() == expectedGen, UserDefaults.standard.bool(forKey: activeKey) else { return true }
+            guard let output = await read(), output.status == 0,
+                  let existing = HidKeyMapping.parse(output.data) else { return false }
+            guard gate.current() == expectedGen, defaults.bool(forKey: activeKey) else { return true }
             let filtered = existing.filter { !($0.source == capsUsage && $0.destination == f18Usage) }
             let prevDicts = filtered.map { [
                 "HIDKeyboardModifierMappingSrc": $0.source,
@@ -199,7 +218,7 @@ final class KeyboardUtilityController {
             ] }
             if let prevData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": prevDicts]),
                let prevJSON = String(data: prevData, encoding: .utf8) {
-                UserDefaults.standard.set(prevJSON, forKey: prevKey)
+                defaults.set(prevJSON, forKey: prevKey)
             }
             var merged = prevDicts
             merged.append([
@@ -207,20 +226,20 @@ final class KeyboardUtilityController {
                 "HIDKeyboardModifierMappingDst": f18Usage,
             ])
             guard gate.current() == expectedGen,
-                  UserDefaults.standard.bool(forKey: activeKey),
+                  defaults.bool(forKey: activeKey),
                   let setData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": merged]),
                   let setJSON = String(data: setData, encoding: .utf8) else { return true }
-            await KeyboardUtilityController.runHidUtilAsync(setJSON)
+            await write(setJSON)
             return true
         }
 
         func restore(expectedGen: UInt64, prevKey: String, activeKey: String) async {
             guard gate.current() == expectedGen else { return }
-            let restoreJSON = UserDefaults.standard.string(forKey: prevKey)
-            UserDefaults.standard.removeObject(forKey: activeKey)
-            UserDefaults.standard.removeObject(forKey: prevKey)
+            let restoreJSON = defaults.string(forKey: prevKey)
+            defaults.removeObject(forKey: activeKey)
+            defaults.removeObject(forKey: prevKey)
             guard let restoreJSON else { return }
-            await KeyboardUtilityController.runHidUtilAsync(restoreJSON)
+            await write(restoreJSON)
         }
     }
 
@@ -282,15 +301,6 @@ final class KeyboardUtilityController {
             .error("Caps Lock was not remapped: the current key mappings could not be read.")
     }
 
-    private nonisolated static func readCurrentUserKeyMappings() async -> [HidKeyMapping]? {
-        guard let output = await TopBarProcessRunner.run(
-            executable: "/usr/bin/hidutil",
-            arguments: ["property", "--get", "UserKeyMapping"],
-            captureStdout: true
-        ), output.status == 0 else { return nil }
-        return HidKeyMapping.parse(output.data)
-    }
-
     private nonisolated static func spawnHidUtilImmediate(_ json: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
@@ -300,7 +310,7 @@ final class KeyboardUtilityController {
         try? process.run()
     }
 
-    private nonisolated static func runHidUtilAsync(_ json: String) async {
+    nonisolated static func runHidUtilAsync(_ json: String) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")

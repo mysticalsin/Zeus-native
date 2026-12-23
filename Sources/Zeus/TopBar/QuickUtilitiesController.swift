@@ -149,15 +149,21 @@ final class QuickUtilitiesController {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task { @MainActor in
             let message = await Task.detached(priority: .userInitiated) {
-                await Self.emptyTrash { await TopBarProcessRunner.runStatus(executable: $0, arguments: $1) }
+                await Self.emptyTrash {
+                    await TopBarProcessRunner.runStatus(executable: $0, arguments: $1, timeoutSeconds: $2)
+                }
             }.value
             completion(message)
         }
     }
 
     /// Asks Finder to empty the Trash and says what happened.
-    nonisolated static func emptyTrash(run: @Sendable (String, [String]) async -> Bool) async -> String {
-        guard await run("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"]) else {
+    nonisolated static func emptyTrash(run: @Sendable (String, [String], TimeInterval?) async -> Bool) async -> String {
+        // A full Trash takes minutes. No process limit, and AppleScript's own two minute limit is lifted.
+        let script = ["-e", "with timeout of 86400 seconds",
+                      "-e", "tell application \"Finder\" to empty trash",
+                      "-e", "end timeout"]
+        guard await run("/usr/bin/osascript", script, nil) else {
             return "Could not empty the Trash. Check that Zeus may control Finder in System Settings, Privacy & Security, Automation."
         }
         return "Emptied Trash."

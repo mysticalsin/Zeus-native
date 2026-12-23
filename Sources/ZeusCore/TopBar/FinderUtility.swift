@@ -119,6 +119,12 @@ public enum FinderCutPastePolicy {
             cutLanded = change
         }
 
+        /// Finder never copied anything for this Cmd+X (nothing was selected), so there is nothing to move.
+        public mutating func cutNeverLanded(after baseline: Int) {
+            guard cutBaseline == baseline, cutLanded == nil else { return }
+            cutPending = false
+        }
+
         public mutating func clear() {
             cutPending = false
         }

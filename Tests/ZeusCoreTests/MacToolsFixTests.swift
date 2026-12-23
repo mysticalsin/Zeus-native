@@ -68,6 +68,25 @@ import Testing
         #expect(CleanerSafetyPolicy.untouched(items, minAgeDays: 0, now: now).count == 2)
     }
 
+    @Test func aFolderThatCannotBeReadIsNotOld() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("zeus-locked-\(UUID().uuidString)")
+        let locked = root.appendingPathComponent("cache/locked")
+        try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+        let old = Date().addingTimeInterval(-90 * 86_400)
+        for url in [locked, locked.deletingLastPathComponent()] {
+            try fm.setAttributes([.modificationDate: old], ofItemAtPath: url.path)
+        }
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path)
+            try? fm.removeItem(at: root)
+        }
+        let item = MaintenanceModels.CleanerCandidate(
+            category: .cache, name: "cache", path: locked.deletingLastPathComponent().path, bytes: 1, ageDays: 90)
+        #expect(CleanerSafetyPolicy.untouched([item], minAgeDays: 30, now: Date()).isEmpty)
+    }
+
     @Test func uninstallingAnAppLeavesItsSiblingsFilesAlone() {
         func item(_ name: String) -> MaintenanceModels.AppLeftoverItem {
             .init(bucket: "Preferences", name: name, path: "/p/\(name)", bytes: 1, ageDays: 1)

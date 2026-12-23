@@ -38,6 +38,27 @@ private final class MaintenanceRedirectGuard: NSObject, URLSessionTaskDelegate, 
 final class MaintenanceController {
     static let shared = MaintenanceController()
 
+    /// Where the uninstaller looks. A test points it at a made-up library.
+    struct UninstallEnvironment: Sendable {
+        var home: String
+        var applicationDirectories: [String]
+        /// Where LaunchServices says the app with this ID is, if it knows one.
+        var locate: @Sendable (String) -> String?
+
+        static let system = UninstallEnvironment(
+            home: NSHomeDirectory(),
+            applicationDirectories: [
+                "/Applications",
+                "/System/Applications",
+                "/System/Library/CoreServices",
+                NSHomeDirectory() + "/Applications",
+            ],
+            locate: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.standardizedFileURL.path }
+        )
+    }
+
+    @ObservationIgnored var uninstallEnvironment = UninstallEnvironment.system
+
     enum Tab: String, CaseIterable, Identifiable {
         case updates = "Updates"
         case cleaner = "Cleaner"
@@ -941,14 +962,16 @@ final class MaintenanceController {
         let appName = app.name
         let appPath = app.path
         let running = Self.runningApps()
+        let environment = uninstallEnvironment
         Task { @MainActor [weak self] in
             let leftovers = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.AppLeftoverItem] in
                 let found = ZeusRustMaintenanceBridge.scanAppLeftovers(
-                    homeDirectory: NSHomeDirectory(),
+                    homeDirectory: environment.home,
                     bundleID: bundleID,
                     appName: appName
                 )
-                return Self.withoutSiblings(found, bundleID: bundleID, appPath: appPath, running: running)
+                return Self.withoutSiblings(found, bundleID: bundleID, appPath: appPath, running: running,
+                                            environment: environment)
             }.value
             guard let self else { return }
             self.endBusyTask(busyToken)
@@ -1015,11 +1038,12 @@ final class MaintenanceController {
         guard let bundle = Bundle(url: appURL), let bundleID = bundle.bundleIdentifier else { return [] }
         let appName = appURL.deletingPathExtension().lastPathComponent
         let found = ZeusRustMaintenanceBridge.scanAppLeftovers(
-            homeDirectory: NSHomeDirectory(),
+            homeDirectory: uninstallEnvironment.home,
             bundleID: bundleID,
             appName: appName
         )
-        return Self.withoutSiblings(found, bundleID: bundleID, appPath: appURL.standardizedFileURL.path, running: Self.runningApps())
+        return Self.withoutSiblings(found, bundleID: bundleID, appPath: appURL.standardizedFileURL.path,
+                                    running: Self.runningApps(), environment: uninstallEnvironment)
             .map { URL(fileURLWithPath: $0.path) }
     }
 
@@ -1306,25 +1330,29 @@ final class MaintenanceController {
     }
 
     /// The leftovers minus anything that belongs to a sibling app which is staying.
-    private nonisolated static func withoutSiblings(
+    nonisolated static func withoutSiblings(
         _ items: [MaintenanceModels.AppLeftoverItem],
         bundleID: String,
         appPath: String,
-        running: [(id: String, path: String)]
+        running: [(id: String, path: String)],
+        environment: UninstallEnvironment
     ) -> [MaintenanceModels.AppLeftoverItem] {
         let elsewhere = running.filter { !$0.path.hasPrefix(appPath) }.map(\.id)
-        let others = installedBundleIDs(runningIDs: elsewhere, excludingApp: appPath)
+        var others = installedBundleIDs(runningIDs: elsewhere, excludingApp: appPath,
+                                        directories: environment.applicationDirectories)
+        // A sibling kept outside the usual folders is known only to LaunchServices.
+        others += CleanerSafetyPolicy.siblingCandidates(items, uninstalling: bundleID).filter { id in
+            environment.locate(id).map { !$0.hasPrefix(appPath) } ?? false
+        }
         return CleanerSafetyPolicy.leftovers(items, uninstalling: bundleID, otherInstalled: others)
     }
 
-    private nonisolated static func installedBundleIDs(runningIDs: [String] = [], excludingApp: String? = nil) -> [String] {
+    private nonisolated static func installedBundleIDs(
+        runningIDs: [String] = [],
+        excludingApp: String? = nil,
+        directories dirs: [String] = UninstallEnvironment.system.applicationDirectories
+    ) -> [String] {
         let fm = FileManager.default
-        let dirs = [
-            "/Applications",
-            "/System/Applications",
-            "/System/Library/CoreServices",
-            NSHomeDirectory() + "/Applications",
-        ]
         var ids = Set<String>(runningIDs)
         if let own = Bundle.main.bundleIdentifier { ids.insert(own) }
         for dir in dirs {

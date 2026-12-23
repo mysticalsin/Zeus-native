@@ -840,7 +840,7 @@ private struct FinderNewFilePickerView: View {
     }
 }
 
-private final class FinderCutTapState: @unchecked Sendable {
+final class FinderCutTapState: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: Storage())
 
     struct Storage {
@@ -884,15 +884,21 @@ private final class FinderCutTapState: @unchecked Sendable {
     /// Waits, off the tap thread, for Finder to put the cut files on the pasteboard.
     func watchCutLanding(after baseline: Int) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            for _ in 0..<40 {
-                usleep(50_000)
-                guard NSPasteboard.general.changeCount != baseline else { continue }
-                usleep(150_000)
-                let landed = NSPasteboard.general.changeCount
-                lock.withLock { $0.policy.noteCutLanded(landed) }
-                return
-            }
+            awaitCutLanding(after: baseline, changeCount: { NSPasteboard.general.changeCount }, pause: { usleep($0) })
         }
+    }
+
+    /// Gives Finder one second. A later change is someone else's copy, so the cut is dropped.
+    func awaitCutLanding(after baseline: Int, changeCount: () -> Int, pause: (useconds_t) -> Void) {
+        for _ in 0..<20 {
+            pause(50_000)
+            guard changeCount() != baseline else { continue }
+            pause(150_000)
+            let landed = changeCount()
+            lock.withLock { $0.policy.noteCutLanded(landed) }
+            return
+        }
+        lock.withLock { $0.policy.cutNeverLanded(after: baseline) }
     }
 
     func decide(

@@ -13,7 +13,7 @@ import ZeusCore
 ///   explicitly clicks "Install fan helper...".
 /// - Automatically restores macOS native automatic fan control on app exit, sleep, disable, mode=Auto,
 ///   or whenever the Rust thermal/stale-sensor safety guard trips (`>= safetyCutoffC` or stale > 15 s).
-private final class FanHelperGenerationGate: @unchecked Sendable {
+final class FanHelperGenerationGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt64 = 0
 
@@ -27,13 +27,17 @@ private final class FanHelperGenerationGate: @unchecked Sendable {
     }
 }
 
-private actor FanHelperExecutor {
+actor FanHelperExecutor {
     private let gate: FanHelperGenerationGate
     private let helperPath: String
 
-    init(gate: FanHelperGenerationGate, helperPath: String) {
+    private let launch: @Sendable (String, [String]) async -> Void
+
+    init(gate: FanHelperGenerationGate, helperPath: String,
+         launch: @escaping @Sendable (String, [String]) async -> Void) {
         self.gate = gate
         self.helperPath = helperPath
+        self.launch = launch
     }
 
     func applyTarget(args: [String], expectedGeneration: UInt64) async {
@@ -53,9 +57,10 @@ private actor FanHelperExecutor {
 
     private func run(_ args: [String]) async {
         let path = helperPath
+        let launch = launch
         await FanControlController.runHelper(
             arguments: args, binary: try? Data(contentsOf: URL(fileURLWithPath: path)), ownerUID: getuid()
-        ) { _ = await FanControlController.runAsyncProcess(path: path, args: $0) }
+        ) { await launch(path, $0) }
     }
 }
 
@@ -75,9 +80,13 @@ final class FanControlController {
     private(set) var statusNote: String?
     private(set) var busy: Bool = false
 
+    @ObservationIgnored private let installedHelperPath: String
+    @ObservationIgnored private let launchHelper: @Sendable (String, [String]) async -> Void
+    /// A refused helper is asked once per launch to hand the fans back.
+    @ObservationIgnored private var releasedForRefusedHelper = false
     @ObservationIgnored private let engine = RustFanController()
     @ObservationIgnored private let helperGate = FanHelperGenerationGate()
-    @ObservationIgnored private lazy var helperExecutor = FanHelperExecutor(gate: helperGate, helperPath: Self.helperPath)
+    @ObservationIgnored private lazy var helperExecutor = FanHelperExecutor(gate: helperGate, helperPath: installedHelperPath, launch: launchHelper)
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var sleepObserver: NSObjectProtocol?
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
@@ -87,6 +96,16 @@ final class FanControlController {
     @ObservationIgnored private var controlActive = false
     @ObservationIgnored private var isSleeping = false
     @ObservationIgnored private var tickInFlight = false
+
+    init(
+        helperPath: String = FanControlController.helperPath,
+        launch: @escaping @Sendable (String, [String]) async -> Void = {
+            _ = await FanControlController.runAsyncProcess(path: $0, args: $1)
+        }
+    ) {
+        installedHelperPath = helperPath
+        launchHelper = launch
+    }
 
     var isEnabled: Bool {
         SettingsStore.shared.bool(FanControlPolicy.enabledSettingID)
@@ -109,10 +128,18 @@ final class FanControlController {
     }
 
     func refreshHelperStatus() {
-        helperInstalled = FileManager.default.isExecutableFile(atPath: Self.helperPath)
+        helperInstalled = FileManager.default.isExecutableFile(atPath: installedHelperPath)
         helperIssue = helperInstalled ? FanHelperIdentity.refusal(
-            arguments: ["set-rpm"], binary: try? Data(contentsOf: URL(fileURLWithPath: Self.helperPath)), ownerUID: getuid()
+            arguments: ["set-rpm"], binary: try? Data(contentsOf: URL(fileURLWithPath: installedHelperPath)), ownerUID: getuid()
         ) : nil
+    }
+
+    /// Fans forced by the Zeus that installed an older helper would otherwise stay forced.
+    func releaseFansIfHelperRefused() {
+        refreshHelperStatus()
+        guard helperIssue != nil, !releasedForRefusedHelper else { return }
+        releasedForRefusedHelper = true
+        restoreAllAuto(immediate: false)
     }
 
     func sync() {
@@ -121,6 +148,7 @@ final class FanControlController {
             stop(immediate: false)
             return
         }
+        releaseFansIfHelperRefused()
         guard isEnabled else {
             stop(immediate: false)
             return
@@ -481,7 +509,7 @@ final class FanControlController {
         return "Fan helper removed and macOS automatic fan control restored."
     }
 
-    fileprivate nonisolated static func runAsyncProcess(path: String, args: [String]) async -> Bool {
+    nonisolated static func runAsyncProcess(path: String, args: [String]) async -> Bool {
         await withCheckedContinuation { continuation in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: path)
@@ -526,7 +554,13 @@ final class FanControlController {
     #define ZEUS_TEXT(x) ZEUS_TEXT2(x)
     /* FanHelperIdentity.marker: the app reads this from the file and never runs a helper without it. */
     static const char helper_marker[] = "ZEUS-SMC-HELPER protocol=2 owner=" ZEUS_TEXT(ZEUS_OWNER_UID) ";";
+    /* Fixed in every installed build. Only the test harness points these somewhere else. */
+    #ifndef HELPER_PATH
     #define HELPER_PATH "/Library/PrivilegedHelperTools/app.zeus.smc-helper"
+    #endif
+    #ifndef WATCHDOG_LOCK_DIR
+    #define WATCHDOG_LOCK_DIR "/var/run"
+    #endif
 
     typedef struct { uint8_t major, minor, build, reserved; uint16_t release; } SMCVers;
     typedef struct { uint16_t version, length; uint32_t cpuPLimit, gpuPLimit, memPLimit; } SMCPLimit;
@@ -748,8 +782,8 @@ final class FanControlController {
         setsid();
         int null = open("/dev/null", O_RDWR);
         if (null >= 0) { dup2(null, 0); dup2(null, 1); dup2(null, 2); }
-        char lockPath[80];
-        snprintf(lockPath, sizeof(lockPath), "/var/run/app.zeus.smc-watchdog.%d.lock", (int)app);
+        char lockPath[1024];
+        snprintf(lockPath, sizeof(lockPath), "%s/app.zeus.smc-watchdog.%d.lock", WATCHDOG_LOCK_DIR, (int)app);
         int fd = open(lockPath, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0600);
         if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) _exit(0);
         if (wait_for_exit(app) == 0) {

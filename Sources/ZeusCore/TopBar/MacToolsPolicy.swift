@@ -81,17 +81,52 @@ public enum CleanerSafetyPolicy {
 
     private static func changed(since cutoff: Date, under root: URL) -> Bool {
         let key: Set<URLResourceKey> = [.contentModificationDateKey]
-        if let date = (try? root.resourceValues(forKeys: key))?.contentModificationDate, date > cutoff { return true }
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(key)) else {
-            return false
-        }
+        // Anything that cannot be read may have changed, so it counts as recent.
+        guard let rootDate = (try? root.resourceValues(forKeys: key))?.contentModificationDate else { return true }
+        if rootDate > cutoff { return true }
+        var unreadable = false
+        guard let walker = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: Array(key), options: [],
+            errorHandler: { _, _ in
+                unreadable = true
+                return false
+            }
+        ) else { return true }
         var seen = 0
         for case let url as URL in walker {
             seen += 1
             if seen > maximumEntries { return true }
-            if let date = (try? url.resourceValues(forKeys: key))?.contentModificationDate, date > cutoff { return true }
+            guard let date = (try? url.resourceValues(forKeys: key))?.contentModificationDate else { return true }
+            if date > cutoff { return true }
         }
-        return false
+        return unreadable
+    }
+
+    /// IDs longer than this app's that the file names could belong to, to look up one by one.
+    public static func siblingCandidates(
+        _ items: [MaintenanceModels.AppLeftoverItem], uninstalling bundleID: String
+    ) -> [String] {
+        let prefix = bundleID.lowercased() + "."
+        var found = Set<String>()
+        for item in items {
+            let name = stem(item.name)
+            // Group containers carry a team or "group." in front of the ID.
+            guard let start = name.range(of: prefix) else { continue }
+            var parts = name[start.lowerBound...].split(separator: ".")
+            while parts.count > bundleID.split(separator: ".").count {
+                found.insert(parts.joined(separator: "."))
+                parts.removeLast()
+            }
+        }
+        return found.sorted()
+    }
+
+    private static func stem(_ fileName: String) -> String {
+        var name = fileName.lowercased()
+        for suffix in [".plist", ".savedstate", ".binarycookies"] where name.hasSuffix(suffix) {
+            name.removeLast(suffix.count)
+        }
+        return name
     }
 
     /// Drops files that belong to another installed app whose ID starts with this one's
@@ -103,10 +138,7 @@ public enum CleanerSafetyPolicy {
         let siblings = otherInstalled.map { $0.lowercased() }.filter { $0.hasPrefix(prefix) }
         guard !siblings.isEmpty else { return items }
         return items.filter { item in
-            var name = item.name.lowercased()
-            for suffix in [".plist", ".savedstate", ".binarycookies"] where name.hasSuffix(suffix) {
-                name.removeLast(suffix.count)
-            }
+            let name = stem(item.name)
             return !siblings.contains { name == $0 || name.hasPrefix($0 + ".") || name.hasSuffix("." + $0) }
         }
     }
