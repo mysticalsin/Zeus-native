@@ -3025,7 +3025,9 @@ final class VoiceTurnController {
             systemPrompt: system,
             deep: deep,
             carriesDrawImage: sight.sendsImages,
-            screenReason: screenReason
+            screenReason: screenReason,
+            // Page text in the words, or a screen reading in the instructions.
+            carriesScreenContent: pageText || !awareness.promptPrefix.isEmpty
         )
         turnObserver?(TurnObservation(request: request, preferAppClaude: sight.sendsImages, shots: shots))
 
@@ -3235,7 +3237,9 @@ final class VoiceTurnController {
                 let taskKind = RouterTask.classify(transcript)
                 let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
                     task: taskKind, hasAnthropicKey: AnthropicAPIProvider.hasKey, claude: brain, preferAppClaude: sight.sendsImages)
+                // A CLI that keeps its tools is left out of a turn with screen content, not raced and failed.
                 let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+                    .filter { ($0.provider as? CLIEngineProvider)?.accepts(request) ?? true }
                 guard !ordered.isEmpty else {
                     VoiceLog.log("route", "brain (none)")
                     throw ClaudeCLIProvider.ProviderError.failed(
@@ -3806,6 +3810,7 @@ final class VoiceTurnController {
             return "The AI service is busy; try again in a moment."
         }
         if lowered.contains("can't find the claude") { return AckLines.clamp(text) ?? text }
+        if lowered.contains("with its tools off") { return text }
         if lowered.contains("network") || lowered.contains("offline") || lowered.contains("connect") {
             return "I couldn't reach Claude; check your connection."
         }

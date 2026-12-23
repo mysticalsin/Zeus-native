@@ -101,7 +101,8 @@ final class ResearchRunner {
         for engine in order {
             guard let path = router.installed[engine], let arguments = ResearchReport.arguments(engine: engine, prompt: prompt, depth: depth) else { continue }
             do {
-                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: arguments, timeout: depth.timeout)
+                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: arguments, engine: engine,
+                                                              owner: .research, timeout: depth.timeout)
                 return (ResearchReport.parse(raw), engine.title, nil)
             } catch {
                 if Task.isCancelled || stopped { return (nil, engine.title, nil) }

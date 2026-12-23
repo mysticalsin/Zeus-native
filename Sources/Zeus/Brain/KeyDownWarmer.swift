@@ -35,6 +35,10 @@ enum KeyDownWarmer {
             if keys.claudeCLI {
                 _ = ClaudeFlags.supportsNoSessionPersistence
             }
+            // Read each CLI's flags now, so the first turn does not wait for a `--help`.
+            for engine in [RouterEngine.codex, .gemini, .cursorAgent] {
+                if let path = await RouterSettings.shared.installed[engine] { _ = CLIHelpProbe.advertised(engine, path: path) }
+            }
             for target in VoiceTurnRoute.brain(keys).warm {
                 switch target {
                 case .anthropicAPI:

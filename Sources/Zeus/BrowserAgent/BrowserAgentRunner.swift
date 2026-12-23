@@ -447,9 +447,14 @@ final class BrowserAgentRunner {
         var brains: [Brain] = order.compactMap { engine in
             guard let path = router.installed[engine] else { return nil }
             if let provider = AIProvider.allCases.first(where: { $0.routerEngine == engine }), signedIn[provider] == false { return nil }
+            // Every step's prompt holds page content, so a CLI that keeps its tools is skipped.
+            let advertised = CLIHelpProbe.advertised(engine, path: path)
+            guard CLILaunchPolicy.restriction(engine, advertised: advertised).toolFree else { return nil }
             return Brain(name: engine.title) { prompt in
-                try await oneShot(path: path, arguments: BrowserAgentBrainLaunch.arguments(engine: engine, prompt: prompt.combined,
-                                                                                         localModel: localModel))
+                let arguments = BrowserAgentBrainLaunch.arguments(engine: engine, prompt: prompt.combined, localModel: localModel)
+                return try await oneShot(path: path,
+                                         arguments: CLILaunchPolicy.restricted(arguments, engine: engine, advertised: advertised),
+                                         engine: engine)
             }
         }
         let connections = AIConnections.shared
@@ -471,8 +476,10 @@ final class BrowserAgentRunner {
         return brains
     }
 
-    /// One headless CLI answer, killed after `timeout` or when the run stops.
-    nonisolated static func oneShot(path: String, arguments: [String], engine: RouterEngine = .claude, timeout: TimeInterval = 60) async throws -> String {
+    /// One headless CLI answer, killed with everything it started after `timeout` or when the run stops. Answer-only
+    /// unless a named `owner` caller asks for the owner's setup, which a prompt with screen content never may.
+    nonisolated static func oneShot(path: String, arguments: [String], engine: RouterEngine,
+                                    owner: CLILaunchPolicy.OwnerCaller? = nil, timeout: TimeInterval = 60) async throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -480,7 +487,8 @@ final class BrowserAgentRunner {
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
         environment["NO_COLOR"] = "1"
-        process.environment = environment
+        let level = CLILaunchPolicy.level(owner: owner, carriesScreenContent: false)
+        process.environment = CLILaunchPolicy.environment(environment, engine: engine, level: level)
         let directory = ZeusPaths.runDirectory(turn: UUID())
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         process.currentDirectoryURL = directory
@@ -491,13 +499,27 @@ final class BrowserAgentRunner {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         final class PipeDrain: @unchecked Sendable {
-            private static var maxBytes: Int { 4 * 1024 * 1024 }
+            private static var maxBytes: Int { CLIProcessTree.outputLimit }
             private let lock = NSLock()
             private let handle: FileHandle
             private var data = Data()
             private var finished = false
+            /// stderr keeps its end, where the failure is; stdout keeps its start.
+            private let keepsTail: Bool
 
-            init(handle: FileHandle) { self.handle = handle }
+            init(handle: FileHandle, keepsTail: Bool = false) {
+                self.handle = handle
+                self.keepsTail = keepsTail
+            }
+
+            private func keep(_ more: Data) {
+                if keepsTail {
+                    data.append(more)
+                    if data.count > 16_384 { data = Data(data.suffix(16_384)) }
+                } else if data.count < Self.maxBytes {
+                    data.append(more.prefix(Self.maxBytes - data.count))
+                }
+            }
 
             func start() {
                 handle.readabilityHandler = { [weak self] _ in self?.readChunk() }
@@ -509,9 +531,8 @@ final class BrowserAgentRunner {
                     let chunk = handle.availableData
                     if chunk.isEmpty {
                         handle.readabilityHandler = nil
-                    } else if data.count < Self.maxBytes {
-                        let remaining = Self.maxBytes - data.count
-                        data.append(chunk.prefix(remaining))
+                    } else {
+                        keep(chunk)
                     }
                 }
             }
@@ -521,10 +542,7 @@ final class BrowserAgentRunner {
                     finished = true
                     handle.readabilityHandler = nil
                     let tail = handle.readDataToEndOfFile()
-                    if !tail.isEmpty, data.count < Self.maxBytes {
-                        let remaining = Self.maxBytes - data.count
-                        data.append(tail.prefix(remaining))
-                    }
+                    if !tail.isEmpty { keep(tail) }
                     return data
                 }
             }
@@ -559,18 +577,12 @@ final class BrowserAgentRunner {
         }
 
         let stdoutDrain = PipeDrain(handle: stdout.fileHandleForReading)
-        let stderrDrain = PipeDrain(handle: stderr.fileHandleForReading)
+        let stderrDrain = PipeDrain(handle: stderr.fileHandleForReading, keepsTail: true)
         let launchState = LaunchState()
 
         @Sendable func terminateWithFallback(_ proc: Process) {
             guard proc.isRunning else { return }
-            proc.terminate()
-            let pid = proc.processIdentifier
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-                if proc.isRunning, pid > 0 {
-                    Darwin.kill(pid, SIGKILL)
-                }
-            }
+            CLIProcessTree.stop(proc, grace: 2)
         }
 
         return try await withTaskCancellationHandler {
@@ -582,14 +594,18 @@ final class BrowserAgentRunner {
                 stdoutDrain.start()
                 stderrDrain.start()
                 process.terminationHandler = { finished in
+                    CLIProcessTree.reap(finished)
                     let output = String(decoding: stdoutDrain.finish(), as: UTF8.self)
                     let errors = String(decoding: stderrDrain.finish(), as: UTF8.self)
                     if finished.terminationStatus == 0, !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         continuation.resume(returning: output)
                     } else {
-                        let line = errors.split(separator: "\n").first.map(String.init)
-                            ?? output.split(separator: "\n").first.map(String.init) ?? "exit status \(finished.terminationStatus)"
-                        continuation.resume(throwing: BridgeError(code: "brain_failed", message: String(line.prefix(200))))
+                        // The CLI's own text can repeat the page it was given: matched, never shown. Claude says
+                        // why on stdout, in a short sentence; anything long there is an answer.
+                        let failure = CLIFailure.classify(stderr: errors, result: output.utf8.count < 1000 ? output : nil)
+                        let timedOut = failure == .failed && finished.terminationReason == .uncaughtSignal
+                        continuation.resume(throwing: BridgeError(code: "brain_failed",
+                            message: (timedOut ? CLIFailure.timedOut : failure).message(engine.title)))
                     }
                 }
                 do { try process.run() } catch {

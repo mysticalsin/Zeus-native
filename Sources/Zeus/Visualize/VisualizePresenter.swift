@@ -231,7 +231,8 @@ final class VisualizePresenter {
             firstTextBudget: effectiveScreenshots.isEmpty ? nil : 25,
             carriesDrawImage: !effectiveScreenshots.isEmpty,
             screenReason: nil,
-            maxTokens: 4096
+            maxTokens: 4096,
+            carriesScreenContent: effectiveContext != nil
         )
 
         var parser = VisualizeStreamParser()

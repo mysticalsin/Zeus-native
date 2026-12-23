@@ -11884,6 +11884,126 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
+    },
+    {
+      "id": "REG-1680",
+      "failure": "A typed or Desktop Copilot turn carrying screen content reached Claude Code with its tools, user settings, hooks and plugins active.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "everyClaudeLaunchIsWithoutToolsOrUserSettings"
+      }
+    },
+    {
+      "id": "REG-1681",
+      "failure": "Codex was launched with no sandbox or user-config restriction and inherited the whole app environment.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "codexLaunchesAnswerOnlyWithAFilteredEnvironment"
+      }
+    },
+    {
+      "id": "REG-1682",
+      "failure": "An engine that keeps its tools could be handed screen content.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "anEngineThatKeepsItsToolsNeverGetsScreenContent"
+      }
+    },
+    {
+      "id": "REG-1683",
+      "failure": "Cancel signalled only the direct CLI child, leaving its own children running.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "cancelStopsEverythingTheCLIStarted"
+      }
+    },
+    {
+      "id": "REG-1684",
+      "failure": "A CLI could fill memory with unbounded output.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "aFloodOfOutputIsStoppedAtFourMegabytes"
+      }
+    },
+    {
+      "id": "REG-1685",
+      "failure": "The CLI's own error text was repeated to the person.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "theCLIsOwnErrorTextIsNeverRepeated"
+      }
+    },
+    {
+      "id": "REG-1686",
+      "failure": "A browser agent step left its process tree running and passed the whole environment.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "aBrowserAgentStepKillsItsTreeAndFiltersItsEnvironment"
+      }
+    },
+    {
+      "id": "REG-1687",
+      "failure": "A request with screen content was not marked, so the caller's tool level applied to it.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "everyKindOfScreenContentMarksTheRequest"
+      }
+    },
+    {
+      "id": "REG-1688",
+      "failure": "CLI children inherited every environment variable, including unrelated secrets.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "anAnswerOnlyChildGetsOnlyAllowedVariables"
+      }
+    },
+    {
+      "id": "REG-1689",
+      "failure": "A new AI CLI launch could be added without the launch policy.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+        "function": "everyProcessLaunchIsAccountedFor"
+      }
     }
   ]
 }

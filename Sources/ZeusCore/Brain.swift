@@ -120,6 +120,8 @@ public struct BrainRequest: Sendable {
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
     public let maxTokens: Int?
+    /// Screenshots, screen or accessibility text, or page content ride this request. Such a request is always launched
+    /// answer-only, and only on a CLI that can run without tools. It stays set when the pixels are dropped.
     public let carriesScreenContent: Bool
 
     public init(
@@ -137,7 +139,12 @@ public struct BrainRequest: Sendable {
         maxTokens: Int? = nil,
         carriesScreenContent: Bool = false
     ) {
-        self.carriesScreenContent = false
+        // A plain context line (front app, clock) is one line; a window or page reading is more.
+        self.carriesScreenContent = carriesScreenContent || !screenshots.isEmpty || carriesDrawImage || activeTab != nil
+            || axSummary?.contains("\n") == true
+            || [transcript, systemPrompt].contains {
+                $0.range(of: #"<untrusted_data nonce="[0-9a-f]{32}""#, options: .regularExpression) != nil
+            }
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
@@ -163,7 +170,8 @@ public struct BrainRequest: Sendable {
                      firstTextBudget: firstTextBudget ?? self.firstTextBudget,
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
                      screenReason: screenReason ?? self.screenReason,
-                     maxTokens: maxTokens ?? self.maxTokens)
+                     maxTokens: maxTokens ?? self.maxTokens,
+                     carriesScreenContent: carriesScreenContent)
     }
 }
 

@@ -81,6 +81,7 @@ SEND_SITES = {
     "ZeusCore/Decision/OllamaDecision.swift": (LOCAL, "loopback Ollama"),
     "ZeusCore/Diagnostics/FlightRecorder.swift": (LOCAL, "local log and process probes; holds the redactor"),
     "ZeusCore/BoundedSubprocess.swift": (LOCAL, "bounded local subprocess helper"),
+    "Zeus/Brain/CLIHelpProbe.swift": (LOCAL, "runs a CLI's --help and --version; no person text"),
     "Zeus/Agents/AgentCardsUI.swift": (LOCAL, "NSAppleScript on local apps"),
     "Zeus/Agents/AgentHub.swift": (LOCAL, "NSAppleScript on local apps"),
     "Zeus/TopBar/ArtworkStore.swift": (LOCAL, "NSAppleScript reading local artwork"),

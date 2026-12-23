@@ -17,7 +17,7 @@ import Testing
         "Zeus/TopBar/FanControlController.swift": 2, "Zeus/TopBar/KeyboardUtilityController.swift": 3,
         "Zeus/TopBar/SystemTelemetrySampler.swift": 1, "Zeus/TopBar/TopBarProcessRunner.swift": 1,
         "Zeus/TopBar/WindowUtilitiesController.swift": 1, "Zeus/Voice/KokoroWorkerSession.swift": 1,
-        "Zeus/Watch/ZeusWatchRunner.swift": 2, "ZeusCore/BoundedSubprocess.swift": 1,
+        "Zeus/Watch/ZeusWatchRunner.swift": 1, "ZeusCore/BoundedSubprocess.swift": 1,
         "ZeusCore/Diagnostics/FlightRecorder.swift": 1, "ZeusCore/Insomnia/InsomniaCommands.swift": 1,
     ]
 
@@ -30,6 +30,8 @@ import Testing
     static func problems(in source: String, path: String) -> [String] {
         let lines = source.components(separatedBy: "\n")
         let launches = lines.indices.filter { index in
+            // The cheap substring test first: the regular expression over every line took half a minute.
+            guard ["Process()", "NSTask()", "posix_spawn"].contains(where: lines[index].contains) else { return false }
             let code = lines[index].components(separatedBy: "//")[0]
             return code.range(of: #"(?<![\w.])(Foundation\.)?(Process|NSTask)\(\)|posix_spawnp?\("#, options: .regularExpression) != nil
         }
@@ -38,7 +40,9 @@ import Testing
             var found: [String] = []
             if launches.count != expected { found.append("\(path): \(launches.count) launches, expected \(expected)") }
             for start in launches {
-                let block = lines[start..<min(start + 16, lines.count)].joined(separator: "\n")
+                // From the launch to the first `run()` after it: a stored process is configured further down.
+                let run = lines[start...].firstIndex { $0.contains(".run()") } ?? (start + 16)
+                let block = lines[start...min(run, start + 80, lines.count - 1)].joined(separator: "\n")
                 if !block.contains("CLILaunchPolicy.environment(") { found.append("\(path):\(start + 1) has no policy environment") }
             }
             if !source.contains("CLIProcessTree") { found.append("\(path): does not stop its process tree") }

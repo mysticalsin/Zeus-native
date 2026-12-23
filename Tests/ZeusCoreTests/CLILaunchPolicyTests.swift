@@ -167,5 +167,8 @@ import Testing
         // Codex logs the request on stderr: only its error lines are read.
         #expect(CLIFailure.classify(stderr: "user: why is my quota gone\nerror: boom") == .failed)
         #expect(CLIFailure.classify(stderr: "", result: "API Error: 429 rate limit") == .rateLimited)
+        // Digits inside an id are not a status code: this once read as "usage limit".
+        #expect(CLIFailure.classify(stderr: "error: not logged in req-A429-4010") == .notSignedIn)
+        #expect(CLIFailure.classify(stderr: "error: request 5429f failed") == .failed)
     }
 }

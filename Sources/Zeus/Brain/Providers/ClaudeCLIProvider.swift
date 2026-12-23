@@ -1,9 +1,9 @@
 import Foundation
 import ZeusCore
 
-/// Runs `claude -p` headless with stream-json in and out. Your claude.ai login, settings and MCP
-/// servers (toto-brain, rea, …) load exactly as in your terminal. ZEUS_INTERNAL=1 keeps these
-/// calls out of the notch's agent list.
+/// Runs `claude -p` headless with stream-json in and out, on your claude.ai login and nothing else of your setup:
+/// no tools, MCP servers, settings, hooks or plugins (`CLILaunchPolicy`). ZEUS_INTERNAL=1 keeps these calls out of
+/// the notch's agent list.
 final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     enum ProviderError: LocalizedError {
         case notInstalled
@@ -18,7 +18,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     }
 
     let id: ProviderID = .claudeCLI
-    let capabilities: ProviderCapabilities = [.images, .streaming, .mcp]
+    let capabilities: ProviderCapabilities = [.images, .streaming]
 
     private let lock = NSLock()
     private var running: [UUID: Process] = [:]
@@ -35,7 +35,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
     func cancel(turn: UUID) async {
         PersistentClaudeSession.shared.cancel(turn: turn)
         let process = lock.withLock { running.removeValue(forKey: turn) }
-        if let process, process.isRunning { process.interrupt() }
+        if let process, process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) }
     }
 
     func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
@@ -47,6 +47,11 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
         return AsyncThrowingStream { continuation in
             guard let path = executable else {
                 continuation.finish(throwing: ProviderError.notInstalled)
+                return
+            }
+            if request.carriesScreenContent,
+               !CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).toolFree {
+                continuation.finish(throwing: ProviderError.failed(CLIFailure.keepsTools("Claude")))
                 return
             }
 
@@ -76,7 +81,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
             environment["ZEUS_INTERNAL"] = "1"
-            process.environment = environment
+            process.environment = CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly)
 
             let runDirectory = ZeusPaths.runDirectory(turn: request.turn)
             try? FileManager.default.createDirectory(at: runDirectory, withIntermediateDirectories: true)
@@ -90,13 +95,19 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             let parser = StreamJSONParser(continuation: continuation)
             let state = CLIRunState()
             let errorTail = BoundedTail()
+            let budget = CLIOutputBudget()
             stdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty {
                     handle.readabilityHandler = nil
                 } else {
                     state.mark(output: true)
-                    parser.consume(data)
+                    parser.consume(data.prefix(budget.take(data.count)))
+                    if budget.exceeded {
+                        handle.readabilityHandler = nil
+                        parser.fail(CLIFailure.tooMuchOutput.message("Claude"))
+                        CLIProcessTree.stop(process)
+                    }
                 }
             }
             // Drained while it runs (only a bounded tail is kept) so a chatty claude never blocks on stderr.
@@ -113,7 +124,9 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             process.terminationHandler = { [weak self] finished in
                 stdout.fileHandleForReading.readabilityHandler = nil
                 stderr.fileHandleForReading.readabilityHandler = nil
-                parser.consume(stdout.fileHandleForReading.readDataToEndOfFile())
+                CLIProcessTree.reap(finished)
+                let rest = stdout.fileHandleForReading.readDataToEndOfFile()
+                parser.consume(rest.prefix(budget.take(rest.count)))
                 errorTail.append(stderr.fileHandleForReading.readDataToEndOfFile())
                 self?.forget(turn: request.turn)
                 try? FileManager.default.removeItem(at: runDirectory)
@@ -125,14 +138,14 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             }
 
             continuation.onTermination = { [weak self] termination in
-                if case .cancelled = termination, process.isRunning { process.interrupt() }
+                if case .cancelled = termination, process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) }
                 self?.forget(turn: request.turn)
             }
 
             do {
                 try process.run()
             } catch {
-                continuation.finish(throwing: ProviderError.failed("Couldn't start claude: \(error.localizedDescription)"))
+                continuation.finish(throwing: ProviderError.failed("Couldn't start claude."))
                 return
             }
             lock.lock()
@@ -158,25 +171,10 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
           + leanArguments(voice: voice, carriesImages: carriesImages)
     }
 
-    /// Flags for a launch. A spoken turn runs `--safe-mode` when available, or strips MCP servers, tools, and
-    /// session persistence directly on standard `claude` CLIs so screenshots never persist to disk and spoken
-    /// turns start quickly. Other jobs keep the person's setup, adding `--no-session-persistence` when carrying images.
+    /// Flags for a launch. Spoken or typed, a turn is answer-only: `--safe-mode` when the CLI has it, no tools, MCP
+    /// servers, settings, slash commands or saved session.
     static func leanArguments(voice: Bool, carriesImages: Bool = false) -> [String] {
-        if voice {
-            if ClaudeFlags.supportsSafeMode {
-                return ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]
-            }
-            var flags: [String] = []
-            if ClaudeFlags.enabled { flags.append("--strict-mcp-config") }
-            if ClaudeFlags.supportsToolsFlag { flags += ["--tools", ""] }
-            if ClaudeFlags.supportsNoSessionPersistence { flags.append("--no-session-persistence") }
-            return flags
-        }
-        var flags: [String] = ClaudeFlags.enabled ? ["--strict-mcp-config"] : []
-        if carriesImages, ClaudeFlags.supportsNoSessionPersistence {
-            flags.append("--no-session-persistence")
-        }
-        return flags
+        CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).arguments
     }
 
     /// The part of the system prompt that may go in argv, and the rest (personal context) that
@@ -279,14 +277,15 @@ final class StreamJSONParser: @unchecked Sendable {
         let hadText = sawText
         lock.unlock()
 
-        if let error {
-            continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(error))
-        } else if signalled || status != 0 {
-            // An abnormal exit is a failure even with partial text (which stays visible, now marked
-            // incomplete). The banner comes first in stderr; the real error is the last "error" line.
-            let line = CLIEngineProvider.errorLine(stderr)
-            let detail = line.isEmpty ? (signalled ? "Claude was stopped before it finished" : "exit status \(status)") : line
-            continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(hadText ? "\(detail) (the answer is incomplete)" : detail))
+        if error != nil || signalled || status != 0 {
+            // Claude's own words can repeat the prompt: they are matched, never shown. An abnormal exit is a failure
+            // even with partial text, which stays visible and is now marked incomplete.
+            let failure = CLIFailure.classify(stderr: stderr, result: error)
+            var detail = failure.message("Claude", incomplete: hadText)
+            if failure == .failed, signalled, error == nil {
+                detail = "Claude was stopped before it finished" + (hadText ? " (the answer is incomplete)" : "")
+            }
+            continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(detail))
         } else {
             continuation.yield(.done(nil))
             continuation.finish()
@@ -325,10 +324,15 @@ enum ClaudeFlags {
     nonisolated(unsafe) private static var cachedSafeMode: Bool?
     nonisolated(unsafe) private static var cachedNoSessionPersistence: Bool?
     nonisolated(unsafe) private static var cachedToolsFlag: Bool?
+    nonisolated(unsafe) private static var cachedFlags: Set<String>?
     nonisolated(unsafe) private static var lastFailedProbe: Date?
     private static let retryCooldown: TimeInterval = 45
 
-    static var advertised: Set<String>? { nil }
+    /// Every flag `claude --help` defines. Nil until a probe succeeds.
+    static var advertised: Set<String>? {
+        _ = enabled
+        return lock.withLock { cachedFlags }
+    }
 
     static func warm() {
         Task.detached { _ = enabled }
@@ -352,6 +356,7 @@ enum ClaudeFlags {
             cachedSafeMode = value.safeMode
             cachedNoSessionPersistence = value.noSessionPersistence
             cachedToolsFlag = value.toolsFlag
+            cachedFlags = value.flags
             return value.strictMCP
         }
     }
@@ -374,36 +379,25 @@ enum ClaudeFlags {
         return lock.withLock { cachedToolsFlag ?? false }
     }
 
-    private static func probe() -> (strictMCP: Bool, safeMode: Bool, noSessionPersistence: Bool, toolsFlag: Bool)? {
-        let process = Process()
+    private static func probe() -> (strictMCP: Bool, safeMode: Bool, noSessionPersistence: Bool, toolsFlag: Bool, flags: Set<String>)? {
         // A GUI app's PATH has no ~/.local/bin, so `env claude` failed here and the probe wrongly said
         // "no --strict-mcp-config": every claude.ai connector then loaded on each voice turn.
         // Return nil when absent so a later install retries after cooldown instead of poisoning the cache.
         guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return nil }
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["--help"]
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
-        process.environment = environment
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return nil }
-        let deadline = Date().addingTimeInterval(5)
-        while process.isRunning, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        if process.isRunning {
-            process.terminate()
-            return nil
-        }
-        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let result = BoundedSubprocess.run(path, ["--help"],
+            environment: CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly),
+            ownProcessGroup: true, timeout: 5, maxOutputBytes: 512 * 1024)
+        guard result.status == 0 else { return nil }
+        let text = result.output + result.error
         guard !text.isEmpty else { return nil }
         return (
             ClaudeLaunch.supportsStrictMCP(text),
             ClaudeLaunch.supportsSafeMode(text),
             ClaudeLaunch.supportsNoSessionPersistence(text),
-            ClaudeLaunch.supportsToolsFlag(text)
+            ClaudeLaunch.supportsToolsFlag(text),
+            CLILaunchPolicy.flags(inHelp: text)
         )
     }
 }

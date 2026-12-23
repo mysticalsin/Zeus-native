@@ -42,7 +42,14 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
 
     func cancel(turn: UUID) async {
         let process = lock.withLock { running.removeValue(forKey: turn) }
-        if let process, process.isRunning { process.interrupt() }
+        if let process, process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) }
+    }
+
+    private var advertised: Set<String>? { CLIHelpProbe.advertised(engine, path: path) }
+
+    /// Screen content goes only to a CLI that can run without tools; the next engine answers instead.
+    func accepts(_ request: BrainRequest) -> Bool {
+        !request.carriesScreenContent || CLILaunchPolicy.restriction(engine, advertised: advertised).toolFree
     }
 
     /// The system prompt and recent turns folded into one prompt, since these CLIs take a
@@ -94,11 +101,8 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             guard process.isRunning else { return }
             if state.quietFor > (state.hadOutput ? idleLimit : firstByte) {
                 state.mark(timedOut: true)
-                process.terminate()
-                // A CLI that ignores SIGTERM is killed after a grace period.
-                DispatchQueue.global().asyncAfter(deadline: .now() + killGrace) {
-                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                }
+                // A CLI that ignores SIGTERM is killed after a grace period, with everything it started.
+                CLIProcessTree.stop(process, grace: killGrace)
                 // The stream ends now, whether or not the process ever cooperates.
                 onTimeout()
                 return
@@ -126,19 +130,23 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
         // Codex, Gemini, Grok and Cursor Agent send the prompt to their cloud; only a local Ollama run skips the scrub.
         let request = engine == .ollama ? original : EgressGuard.clean(original, engine: engine.rawValue)
         return AsyncThrowingStream { continuation in
+            guard accepts(request) else {
+                continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(CLIFailure.keepsTools(engine.title)))
+                return
+            }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: path)
             // The prompt (memory, history, question) goes in on stdin, never argv.
             process.arguments = Self.stdinArguments(engine: engine,
                                                     localModel: UserDefaults.standard.string(forKey: "router.ollamaModel") ?? "llama3.2",
                                                     tier: request.deep ? .deep : .fast,
-                                                    lean: request.firstTextBudget != nil,
-                                                    claudeLean: engine == .claude ? Self.claudeLeanArguments(voice: true) : [])
+                                                    claudeLean: engine == .claude ? Self.claudeLeanArguments(voice: true) : [],
+                                                    advertised: engine == .claude ? nil : advertised)
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
             environment["ZEUS_INTERNAL"] = "1"
             environment["NO_COLOR"] = "1"
-            process.environment = environment
+            process.environment = CLILaunchPolicy.environment(environment, engine: engine, level: .answerOnly)
             let directory = ZeusPaths.runDirectory(turn: request.turn)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             process.currentDirectoryURL = directory
@@ -150,11 +158,19 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             // A CLI that says nothing for 30 s is stuck (or waiting on a login): stop it so the
             // turn can move on to the next engine instead of hanging the answer.
             let state = CLIRunState()
+            let budget = CLIOutputBudget()
+            let engineTitle = engine.title
             stdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { handle.readabilityHandler = nil; return }
                 state.mark(output: true)
-                continuation.yield(.textDelta(String(decoding: data, as: UTF8.self)))
+                continuation.yield(.textDelta(String(decoding: data.prefix(budget.take(data.count)), as: UTF8.self)))
+                if budget.exceeded {
+                    handle.readabilityHandler = nil
+                    continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(
+                        CLIFailure.tooMuchOutput.message(engineTitle)))
+                    CLIProcessTree.stop(process)
+                }
             }
             // stderr is drained as it arrives (only a bounded tail is kept), so a chatty CLI never
             // blocks on a full pipe mid-answer.
@@ -166,7 +182,6 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             }
             // A spoken turn carries its own budget (8 s); other jobs keep the long limit.
             let limit = request.firstTextBudget ?? (engine == .cursorAgent ? 20 : Self.silentLimit) // Cursor prints only at the end
-            let engineTitle = engine.title
             Self.watch(process, state: state, firstByte: limit) {
                 stdout.fileHandleForReading.readabilityHandler = nil
                 continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed("\(engineTitle) gave no answer in time"))
@@ -175,6 +190,7 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
                 // The per-turn scratch folder is not reused: remove it however the run ended.
                 defer { try? FileManager.default.removeItem(at: directory) }
                 stderr.fileHandleForReading.readabilityHandler = nil
+                CLIProcessTree.reap(finished)
                 if state.timedOut {
                     _ = self?.lock.withLock { self?.running.removeValue(forKey: request.turn) }
                     stdout.fileHandleForReading.readabilityHandler = nil
@@ -184,25 +200,28 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
                 }
                 stdout.fileHandleForReading.readabilityHandler = nil
                 let rest = stdout.fileHandleForReading.readDataToEndOfFile()
-                if !rest.isEmpty { continuation.yield(.textDelta(String(decoding: rest, as: UTF8.self))) }
+                if !rest.isEmpty { continuation.yield(.textDelta(String(decoding: rest.prefix(budget.take(rest.count)), as: UTF8.self))) }
                 _ = self?.lock.withLock { self?.running.removeValue(forKey: request.turn) }
-                if !Self.isAbnormalExit(status: finished.terminationStatus, reason: finished.terminationReason) {
+                if budget.exceeded {
+                    continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(
+                        CLIFailure.tooMuchOutput.message(engineTitle)))
+                } else if !Self.isAbnormalExit(status: finished.terminationStatus, reason: finished.terminationReason) {
                     continuation.yield(.done(nil))
                     continuation.finish()
                 } else {
                     // Any text that already streamed stays on screen; the error marks it incomplete.
                     errorTail.append(stderr.fileHandleForReading.readDataToEndOfFile())
-                    let message = Self.errorLine(errorTail.text)
-                    let title = self?.engine.title ?? "The engine"
+                    let failure = CLIFailure.classify(stderr: errorTail.text)
                     let signalled = finished.terminationReason == .uncaughtSignal
                     continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed(
-                        message.isEmpty ? (signalled ? "\(title) was stopped before it finished, so the answer is incomplete." : "\(title) stopped with an error.")
-                                        : "\(title): \(message)"))
+                        failure == .failed && signalled
+                            ? "\(engineTitle) was stopped before it finished, so the answer is incomplete."
+                            : failure.message(engineTitle, incomplete: state.hadOutput)))
                 }
             }
             // A raced loser or a new key press cancels the stream: stop the process with it.
             continuation.onTermination = { termination in
-                if case .cancelled = termination, process.isRunning { process.terminate() }
+                if case .cancelled = termination, process.isRunning { CLIProcessTree.stop(process) }
             }
             do {
                 try process.run()
@@ -217,29 +236,25 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
     /// Headless arguments that read the prompt from stdin. Engines that need a `-p` value get a
     /// fixed stub; the stub is appended to (or replaced by) what arrives on stdin.
     ///
-    /// `lean` is a spoken turn. Codex then runs ephemeral (no session files) on the small voice model:
-    /// without `-m` it used the account default, a large model on priority tier, at "low" effort only.
-    /// A spoken Claude turn runs as lean as the dedicated Claude path (`--safe-mode`, no MCP servers, hooks, plugins
-    /// or tools). Without it the race launched the owner's whole setup and never met the first-text budget.
+    /// Every launch is answer-only (`CLILaunchPolicy`), spoken or typed. A Claude turn runs exactly as the dedicated
+    /// Claude path does, so it also meets the first-text budget of a race.
     static func claudeLeanArguments(voice: Bool) -> [String] { ClaudeCLIProvider.leanArguments(voice: voice) }
 
-    static func stdinArguments(engine: RouterEngine, localModel: String, tier: ModelTier, lean: Bool = false,
-                               claudeLean: [String] = []) -> [String] {
+    static func stdinArguments(engine: RouterEngine, localModel: String, tier: ModelTier, claudeLean: [String] = [],
+                               advertised: Set<String>? = nil) -> [String] {
         let cap = ModelCap.arguments(for: engine, tier: tier)
         let stub = "Answer the message provided on standard input."
-        var codexLean: [String] = []
-        if lean {
-            codexLean.append("--ephemeral")
-            if !cap.contains("-m") { codexLean += ["-m", ModelCap.codexVoiceModel] }
-        }
-        return switch engine {
-        case .claude: cap + ["-p"] + (lean ? claudeLean : [])
-        case .codex: ["exec", "--skip-git-repo-check"] + codexLean + cap + ["-"]
+        let plain: [String] = switch engine {
+        case .claude: cap + ["-p"] + claudeLean
+        case .codex: ["exec", "--skip-git-repo-check"] + cap + ["-"]
         case .gemini: cap + ["-p", stub]
+        // Trust is for Zeus's own empty run folder only; headless Cursor will not start without it.
         case .cursorAgent: cap + ["--trust", "-p", stub, "--output-format", "text"]
         case .grok: ["-p", stub]
         case .ollama: ["run", localModel]
         }
+        if engine == .claude, !claudeLean.isEmpty { return plain }
+        return CLILaunchPolicy.restricted(plain, engine: engine, advertised: advertised)
     }
 }
 
