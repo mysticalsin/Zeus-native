@@ -153,6 +153,7 @@ final class TeleprompterController {
         }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 460),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Teleprompter Script"
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ScriptEditorView(topBar: topBar))

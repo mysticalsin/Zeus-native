@@ -11,29 +11,35 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SOURCES = ROOT / "Sources" / "Zeus"
-CONSTRUCTION = re.compile(r"\b([A-Za-z]*(?:Panel|Window))\(\s*(?:contentRect:|contentViewController:|$)")
 COVERED = ("ZeusWindowSharing.applyCurrent(to:", "sharingType = .none")
 LOOKAHEAD = 14
 
 
-def construction_sites(text):
-    lines = text.split("\n")
-    for index, line in enumerate(lines):
+SUBCLASS = re.compile(r"class (\w+)(?:<[^>]*>)?: *NS(?:Panel|Window)\b")
+APPKIT = frozenset({"NSPanel", "NSWindow"})
+
+
+def subclasses():
+    return {name for path in SOURCES.rglob("*.swift") for name in SUBCLASS.findall(path.read_text())}
+
+
+def construction_sites(text, custom=frozenset()):
+    """AppKit's two window classes and every subclass of them in the app, wherever one is called."""
+    names = "|".join(sorted(APPKIT | set(custom)))
+    call = re.compile(rf"(?<![\w.])({names})\(")
+    for index, line in enumerate(text.split("\n")):
         code = line.split("//")[0]
-        if "func " in code:
+        if "func " in code or "class " in code:
             continue
-        for match in CONSTRUCTION.finditer(code):
-            following = lines[index + 1] if index + 1 < len(lines) else ""
-            if code.rstrip().endswith("(") and not re.match(r"\s*(contentRect|contentViewController|level|nonActivating)\b", following):
-                continue
+        for match in call.finditer(code):
             yield index, match.group(1)
 
 
-def uncovered(text, self_covering):
+def uncovered(text, self_covering, custom=frozenset()):
     lines = text.split("\n")
     return [
         (index + 1, name)
-        for index, name in construction_sites(text)
+        for index, name in construction_sites(text, custom)
         if name not in self_covering
         and not any(marker in "\n".join(lines[index:index + LOOKAHEAD]) for marker in COVERED)
     ]
@@ -45,10 +51,11 @@ class WindowSharingLint(unittest.TestCase):
         # The shared panel class applies the policy in its own initializer, so its callers need nothing.
         body = factory.split("final class BorderlessKeyPanel", 1)[1]
         self.assertIn("ZeusWindowSharing.applyCurrent(to: self)", body)
+        custom = subclasses()
         missing = [
             f"{path.relative_to(ROOT)}:{line} {name}"
             for path in sorted(SOURCES.rglob("*.swift"))
-            for line, name in uncovered(path.read_text(), {"BorderlessKeyPanel"})
+            for line, name in uncovered(path.read_text(), {"BorderlessKeyPanel"}, custom)
         ]
         self.assertEqual(missing, [], "windows created without the screen-sharing policy")
 

@@ -576,6 +576,7 @@ final class KeyboardUtilityController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear

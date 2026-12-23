@@ -180,7 +180,7 @@ final class PrompterWindowController {
         model = PrompterWindowModel(topBar: topBar)
         model.onPrivacyChange = { [weak self] hidden in
             self?.window?.hiddenFromCapture = hidden
-            ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: false)
+            ZeusWindowSharing.refreshFromAppState()
         }
         model.onOpacityChange = { [weak self] value in self?.window?.alphaValue = value }
         model.onDisplayChange = { [weak self] in self?.position(force: true) }
@@ -238,6 +238,7 @@ final class PrompterWindowController {
         let panel = PrompterPanel(contentRect: CGRect(x: 0, y: 0, width: 640, height: 300),
                                   styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.title = "Teleprompter"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -291,7 +292,7 @@ final class PrompterWindowController {
 
     private func applySharing(to panel: PrompterPanel) {
         let show = SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey)
-        let visible = ZeusScreenSharePolicy.zeusSurfacesVisible(
+        let visible = ZeusWindowSharing.policy(
             showInScreenSharing: show,
             meetingActive: MeetingState.active,
             teleprompterSessionHidden: false

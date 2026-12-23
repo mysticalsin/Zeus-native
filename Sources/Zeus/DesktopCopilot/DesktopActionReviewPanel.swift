@@ -383,6 +383,7 @@ final class DesktopActionReviewController {
                 backing: .buffered,
                 defer: false
             )
+            ZeusWindowSharing.applyCurrent(to: p)
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = true

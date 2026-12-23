@@ -153,6 +153,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: GS.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: window)
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false

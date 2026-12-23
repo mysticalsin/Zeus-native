@@ -507,6 +507,7 @@ final class PolyglotController {
     func popOut() {
         guard panel == nil else { return }
         let panel = PolyglotCaptionPanel(polyglot: self)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.onClose = { [weak self] in
             self?.panel = nil
             self?.isPoppedOut = false

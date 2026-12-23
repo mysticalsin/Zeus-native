@@ -38,6 +38,7 @@ final class VisualizeStagePanel: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: created)
         created.animationBehavior = .none
         created.titleVisibility = .hidden
         created.titlebarAppearsTransparent = true

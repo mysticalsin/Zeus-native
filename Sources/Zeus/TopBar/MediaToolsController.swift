@@ -110,6 +110,7 @@ final class MediaToolsController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: win)
         win.isReleasedWhenClosed = false
         win.title = "Zeus Media Tools"
         win.minSize = NSSize(width: 480, height: 360)

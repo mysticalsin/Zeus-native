@@ -35,6 +35,7 @@ final class PointingFixture {
             let origin = CGPoint(x: display.frame.minX + 120, y: display.frame.minY + display.frame.height - 360)
             let window = NSWindow(contentRect: CGRect(origin: origin, size: Self.windowSize),
                                   styleMask: [.titled], backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: window)
             window.title = "Zeus pointing fixture"
             window.isReleasedWhenClosed = false
             let content = NSView(frame: CGRect(origin: .zero, size: Self.windowSize))

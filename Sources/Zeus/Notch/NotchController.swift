@@ -554,6 +554,9 @@ final class NotchController {
         return plan.halted
     }
 
+    /// A new card ignores a yes for this long, so a second press meant for the last card does nothing.
+    var approvalArmingDelay: Duration = .milliseconds(700)
+
     /// Shows an approval card and waits for Approve / Deny (click or voice). One card at a time:
     /// a second request waits for the first. On timeout it returns `onTimeout`.
     func requestApproval(agent: String, project: String, tool: String, command: String, risk: HookEvent.Risk,
@@ -1088,6 +1091,7 @@ final class NotchController {
             // at the status-bar layer; transparent areas pass clicks through.
             let frame = GlanceTopBar.windowFrame(screen: target.frame)
             let panel = NotchPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = false
