@@ -188,10 +188,8 @@ final class BrowserAgentRunner {
                 if let separateBackend {
                     page = try await separateBackend.observe()
                 } else {
-                    let snapshot = try await Self.observeSnapshot()
-                    try await self?.holdPin(active: snapshot.target?.tabID)
-                    page = snapshot.page
-                    self?.lastChromeTarget = snapshot.target
+                    guard let self else { throw BridgeError(code: "stopped") }
+                    page = try await self.look { try await Self.observeSnapshot() }
                 }
                 self?.lastPage = page
                 return page
@@ -375,6 +373,14 @@ final class BrowserAgentRunner {
         return (list?.arrayValue ?? []).map { tab in
             (tab["id"]?.numberValue.map { Int($0) }, tab["openerTabId"]?.numberValue.map { Int($0) })
         }
+    }
+
+    /// One look at the tab in front, held to the run's own tab before anything reads it.
+    func look(_ observe: () async throws -> (page: BrowserAgentPage, target: ChromeBridge.ActionTarget?)) async throws -> BrowserAgentPage {
+        let snapshot = try await observe()
+        try await holdPin(active: snapshot.target?.tabID)
+        lastChromeTarget = snapshot.target
+        return snapshot.page
     }
 
     /// Throws when the tab in front is one the person picked.

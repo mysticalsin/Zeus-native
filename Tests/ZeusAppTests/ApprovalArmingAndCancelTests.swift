@@ -57,4 +57,34 @@ extension ApprovalArmingAndCancelTests {
         }
         #expect(outcome == true, "cancel() ends run() with CancellationError")
     }
+
+    @Test(.timeLimit(.minutes(1))) func cancellingStopsTextAlreadyWaitingToBeShown() async {
+        let race = FastRaceRun(
+            tiers: [FastRaceRun.Tier(id: "codex", provider: Burst())],
+            request: BrainRequest(transcript: "hello", systemPrompt: "test", firstTextBudget: 30),
+            deepTier: nil, deepReason: nil,
+            callbacks: FastRaceRun.Callbacks(filler: {}, tierFailed: { _, _ in }, firstText: { _, _ in }, deliverDeep: { _ in }))
+        var shown = 0
+        do {
+            try await race.run { _ in
+                shown += 1
+                Thread.sleep(forTimeInterval: 0.3) // let the rest queue up behind this piece
+                race.cancel()
+            }
+        } catch {}
+        #expect(shown == 1)
+    }
+}
+
+private struct Burst: BrainProvider {
+    let id: ProviderID = .codexCLI
+    let capabilities: ProviderCapabilities = [.streaming]
+    func healthCheck() async -> ProviderHealth { .ready(version: "scripted") }
+    func cancel(turn: UUID) async {}
+    func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+        AsyncThrowingStream { continuation in
+            for piece in ["one ", "two ", "three "] { continuation.yield(.textDelta(piece)) }
+            continuation.finish()
+        }
+    }
 }

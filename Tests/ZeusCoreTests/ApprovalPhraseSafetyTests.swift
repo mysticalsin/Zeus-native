@@ -32,6 +32,16 @@ struct ApprovalPhraseSafetyTests {
         #expect(verdict("yes", approve: ["ship it"]) == nil)
     }
 
+    @Test func everydayWholeYesesApproveAndATakenBackYesDoesNot() {
+        for phrase in ["yes I approve", "approve that", "yes approve this", "go ahead and do it", "oui c\u{2019}est bon",
+                       "oui approuve", "oui allez-y", "oui fais-le", "oui bien s\u{FB}r", "vas y"] {
+            #expect(verdict(phrase) == .allow, "\(phrase)")
+        }
+        for phrase in ["yes but not that one", "oui mais pas \u{E7}a"] {
+            #expect(verdict(phrase) != .allow, "\(phrase)")
+        }
+    }
+
     @Test func denyAndOpenStayLoose() {
         #expect(verdict("open it", approve: ["ok"], open: ["open"]) == .ask)
         #expect(verdict("no ship it", approve: ["ship it"]) == .deny)

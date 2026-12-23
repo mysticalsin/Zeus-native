@@ -571,6 +571,10 @@ public struct BrowserAgentPorts: Sendable {
     public var approve: @Sendable (BrowserAgentApproval) async -> Bool
     public var shouldStop: @Sendable () -> Bool
     public var progress: @Sendable (BrowserAgentProgress) async -> Void
+    /// Sites allowed since the run started, read at each open so one site is not asked twice.
+    public var allowedNow: @Sendable () async -> Set<String> = { [] }
+    /// Whether the tab just switched to is one the run does not own. Assumed so unless the app says.
+    public var readOtherTab: @Sendable () async -> Bool = { true }
 
     public init(think: @escaping @Sendable (BrowserAgentPrompt) async throws -> String,
                 observe: @escaping @Sendable () async throws -> BrowserAgentPage,
@@ -613,6 +617,7 @@ public struct BrowserAgentLoop: Sendable {
     public private(set) var history: [BrowserAgentRecord] = []
     public private(set) var lastState: String?
     public private(set) var lastURL: String?
+    public var guards = BrowserAgentGuardState()
     private var notes: [String] = []
     public static let pausedQuestion = "You switched tabs, so I paused. Go back to it and say continue."
     /// Hosts that open without a card: allowed sites and the browser agent's allowed domains.

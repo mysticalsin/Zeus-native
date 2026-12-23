@@ -36,6 +36,18 @@ public struct BrowserAgentTabPin: Sendable, Equatable {
     }
 }
 
+/// What a run has been trusted with. It travels with a paused run, so "continue" grants nothing new.
+public struct BrowserAgentGuardState: Sendable, Equatable {
+    /// The person's own words, when the goal was written by a model. nil means the goal is the person's.
+    public var personWords: String?
+    public var startHost: String?
+    public var approvedHosts: Set<String> = []
+    /// Set once the run reads a tab it does not own.
+    public var readAnotherTab = false
+
+    public init() {}
+}
+
 /// Which sites a run may open without asking.
 public enum BrowserAgentHosts {
     private static let commonSuffixes: Set<String> = ["com", "fr", "ca", "co.uk", "de", "org", "net"]

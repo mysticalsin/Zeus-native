@@ -21,7 +21,7 @@ final class ChromeActions {
         self.notch = notch
     }
 
-    func perform(_ action: ZeusAction) async -> String? {
+    func perform(_ action: ZeusAction, personWords: String = "") async -> String? {
         let payload = action.payload
         do {
             switch action.kind {

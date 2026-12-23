@@ -18,6 +18,17 @@ struct DeepLinkAndDiagnosticsSafetyTests {
         #expect(DeepLinkGuard.draft(prefill: "from a link", existing: "  ") == "from a link")
     }
 
+    @Test func diagnosticsSettingsAreAnAllowListWithoutFreeText() throws {
+        let export = Data(#"{"format":"zeus.settings","version":1,"options":{"a":true,"n":3,"pick":"Fast","interview.context":"synthetic cv","bad":"synthetic choice","l":["synthetic"]},"app":{"flag":true,"name":"synthetic person"},"later":{"x":"synthetic"}}"#.utf8)
+        let out = DiagnosticsSettingsRedaction.strip(export, choices: ["pick": ["Fast", "Deep"], "bad": ["Fast"]])
+        #expect(!String(decoding: out, as: UTF8.self).contains("synthetic"))
+        let root = try #require(JSONSerialization.jsonObject(with: out) as? [String: Any])
+        let options = try #require(root["options"] as? [String: Any])
+        #expect(Set(options.keys) == ["a", "n", "pick"])
+        #expect((root["app"] as? [String: Any])?.keys.sorted() == ["flag"])
+        #expect(root["format"] as? String == "zeus.settings")
+    }
+
     @Test func linksCannotFloodStickyNotes() {
         let now = Date(timeIntervalSince1970: 1_000)
         let full = Array(repeating: now.addingTimeInterval(-1), count: DeepLinkGuard.noteLimit)
