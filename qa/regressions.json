@@ -11322,114 +11322,6 @@
       }
     },
     {
-      "id": "REG-1560",
-      "failure": "A broken or missing speaker model, or too little speech, would have made Voice ID block the wake word, so Hey Zeus went deaf instead of failing open.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aBrokenEmbedderNeverBlocksTheWakeWord"
-      }
-    },
-    {
-      "id": "REG-1561",
-      "failure": "A spoken yes from another voice, or one Voice ID could not judge, resolved the review card instead of leaving it for a click, or the verdict never reached the card decision in the turn controller (the wiring, not just the policy).",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
-      }
-    },
-    {
-      "id": "REG-1562",
-      "failure": "A spoken yes in a clip too short to judge passed Voice ID, so a short answer skipped the filter.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aShortYesIsUnjudgedSoTheCardStays"
-      }
-    },
-    {
-      "id": "REG-1563",
-      "failure": "A clip of room noise or under 0.8 s of speech was sent to the speaker model and scored as a voice.",
-      "features": [
-        "F11"
-      ],
-      "check": "portable-voice-id",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
-        "function": "underEightTenthsOfSpeechIsUnjudgedAndTheModelIsNeverAsked"
-      }
-    },
-    {
-      "id": "REG-1564",
-      "failure": "The voiceprint file could be left readable by other accounts, or survive Forget.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "forgetWipesTheVaultAndTheFileIsGone"
-      }
-    },
-    {
-      "id": "REG-1565",
-      "failure": "Turning Voice ID off still delayed the wake word or asked the model.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "withTheSwitchOffTheWakeWordProceedsAtOnceAndTheModelIsNeverAsked"
-      }
-    },
-    {
-      "id": "REG-1566",
-      "failure": "A wake verdict was kept as ambient state, so a stale match from one wake could approve a review card in a later turn, and an injected wake skipped the filter.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
-      }
-    },
-    {
-      "id": "REG-1567",
-      "failure": "A cold or hung speaker model on the wake path had no deadline and made Hey Zeus deaf.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
-      }
-    },
-    {
-      "id": "REG-1568",
-      "failure": "The voiceprint was stored as plain JSON with no integrity, so an edited file was accepted and the template landed in backups.",
-      "features": [
-        "F11"
-      ],
-      "check": "native-VoiceIDGateTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
-        "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
-      }
-    },
-    {
       "id": "REG-1570",
       "failure": "\"remind me to call Mom at 7\" became an untimed to-do with the time left in its title, so nothing fired at 7 and the Reminders app never saw it.",
       "features": [
@@ -11646,91 +11538,701 @@
       }
     },
     {
-      "id": "REG-1690",
-      "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.",
+      "id": "REG-1541",
+      "failure": "Desktop Copilot clicked on the strength of an approval-time patch check alone: after the approval check the pointer moved and the bar parked, and nothing rechecked the pixel patch, the frontmost app or the focused element right before the raw click, so a target that changed or moved to another app in that window was clicked anyway (G5).",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theRawClickRechecksJustBeforeItPostsAndRefusesAChangedPatch"
+      }
+    },
+    {
+      "id": "REG-1542",
+      "failure": "The Desktop Copilot compared non-click steps after shrinking the frame to 480 px wide, about nine times less sensitive than the frame itself, so a 30 x 30 px change on a 1920 px frame passed as unchanged (S8).",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "theCompareRunsAtFullResolutionSoASmallBlockOnAWideFrameIsSeen"
+      }
+    },
+    {
+      "id": "REG-1543",
+      "failure": "The click-time recheck passed on a dead frame stream: ending a stream session kept its frame sequence and change history, so a recheck after a review found no dirty rectangle since the observed frame and skipped the pixel compare of the target patch.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "afterTheSessionEndsNoFrameIsServedAndNoChangeIsReported"
+      }
+    },
+    {
+      "id": "REG-1544",
+      "failure": "The frame store's wait for the next frame looked at the history and registered its waiter in two separate steps, so a frame delivered between them was lost and the wait slept to its deadline, adding that delay to settle and verification.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFramePublishedWhileTheWaiterIsBeingSetUpIsNotMissed"
+      }
+    },
+    {
+      "id": "REG-1545",
+      "failure": "The click-time recheck trusted the stream's dirty rectangles: a rectangle elsewhere on the screen excused skipping the pixel compare, so a click patch that changed without being reported was clicked anyway. The patch is always compared at click time and dirty rectangles only hint at settling.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aDirtyRectangleThatMissesThePatchDoesNotExcuseAChangedPatch"
+      }
+    },
+    {
+      "id": "REG-1580",
+      "failure": "The frame stream stopped 10 s after a step ended even while the agent waited on the model: the stop cleared the observation, the next step re-baselined, lost its mapped controls and fell back to the primary display's bounds, and changes during the model wait went undetected. The stream is now held for the whole routed session and stops 10 s after the session ends.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aModelWaitLongerThanTenSecondsKeepsTheStreamAndTheObservationForTheWholeRun"
+      }
+    },
+    {
+      "id": "REG-1581",
+      "failure": "The frame store accepted frames from a stream that was still stopping: a late frame was kept after the idle stop (privacy) and, after a display switch, could become the new session's first frame with the wrong bounds. Every stream output now carries its session id and the store drops any other.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aLateFrameFromTheOldSessionIsNeverTheNewSessionsFirstFrame"
+      }
+    },
+    {
+      "id": "REG-1582",
+      "failure": "A stream that started or restarted between the input and verification read as a decisive change: another session's first frame is full-frame dirty, so an action that did nothing looked done. A session mismatch is non-decisive and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStreamThatRestartsBetweenTheInputAndTheVerdictIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1583",
+      "failure": "A complete frame with no dirty rectangles was treated as the whole frame and so as a decisive change. Only a session's first frame is whole-frame; a later one with no rectangles is unknown and the pixels decide.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "onlyTheFirstFrameOfASessionIsWholeFrame"
+      }
+    },
+    {
+      "id": "REG-1584",
+      "failure": "A change touching the click patch (or covering 5% of the frame) ended verification as \"changed\" at once, so background video or a press flash that reverts read as done. A change is now confirmed by a pixel compare over the changed region after the quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aFlashThatRevertsIsNotAChange"
+      }
+    },
+    {
+      "id": "REG-1585",
+      "failure": "The click-target hit test let a transparent full-screen overlay (or a menu bar, Dock or status window) from another app own the point. Only layer-0 windows that do not cover a whole display can own it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aWindowCoveringTheWholeDisplayIsNotTheTargetButAnOrdinaryWindowIs"
+      }
+    },
+    {
+      "id": "REG-1586",
+      "failure": "The click-time recheck right before a raw click compared against a baseline taken before the pointer moved, so the hover highlight the pointer itself caused broke the patch match and refused the click as a changed target. The baseline is now read after the pointer arrives.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aHoverHighlightFromTheMovingPointerDoesNotFailTheClickTimeRecheck"
+      }
+    },
+    {
+      "id": "REG-1587",
+      "failure": "The one-shot capture fallback always took the primary display while the stream follows the pointer, so a pointer on another display was observed through the wrong screen. It captures the display under the target point.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theOneShotFallbackCapturesTheDisplayUnderThePointer"
+      }
+    },
+    {
+      "id": "REG-1588",
+      "failure": "A stream that stalled without stopping read as \"no change\": frame freshness was not checked before trusting silence. A stream whose newest frame went unconfirmed past the limit no longer counts as delivering, and verification falls back to one capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aFrameThatWentUnconfirmedPastTheLimitIsNotServedAndIsNotDelivering"
+      }
+    },
+    {
+      "id": "REG-1589",
+      "failure": "Two Desktop Copilot tests read the developer's real pointer, so a pointer on a second display failed them with \"Pointer outside the primary display\" instead of raising the review. The host reports a pointer a test fixes.",
       "features": [
         "F09"
       ],
       "check": "native-DesktopCopilotAppTests",
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-        "function": "chatWithOnlyALocalModelIsAnswered"
+        "function": "aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne"
       }
     },
     {
-      "id": "REG-1691",
-      "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.",
+      "id": "REG-1590",
+      "failure": "Desktop tests read the developer's real pointer and last keystroke through the takeover check, so anyone using the Mac during a run threw tookControl, and a test that reached a review with no approval override waited forever on a real card. The takeover inputs now come from the host seam with fixed test values, and an unanswered review is declined at once.",
       "features": [
         "F09"
       ],
       "check": "native-DesktopCopilotAppTests",
       "guard": {
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-        "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+        "function": "realInputCannotAffectATestRun"
       }
     },
     {
-      "id": "REG-1692",
-      "failure": "Typed chat removed the person's message when the provider failed before its first word.",
+      "id": "REG-1591",
+      "failure": "The Desktop bench and Desktop Copilot suites swap the same shared agent, executor, overlay-marks controller and latency trace; a top-level suite beside the serialized parent ran in parallel with it and made review-card tests flaky. Every suite that swaps them must nest in the one serialized parent.",
       "features": [
         "F09"
       ],
-      "check": "native-DesktopCopilotAppTests",
+      "check": "native-DesktopBenchAppTests",
       "guard": {
-        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
-        "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "everySuiteThatSwapsTheDesktopSingletonsIsNestedInTheOneSerializedParent"
       }
     },
     {
-      "id": "REG-1693",
-      "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.",
+      "id": "REG-1620",
+      "failure": "A stop or takeover that landed while a run waited in the local route sent its session end first, then the dead task opened a session and skipped finishRun, so the stream captured until the next run. The session start is guarded by the run generation and cancellation.",
       "features": [
         "F09"
       ],
-      "check": "native-VisualizeStageAppTests",
+      "check": "native-DesktopFrameStreamAppTests",
       "guard": {
-        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
-        "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStopWhileTheRunWaitsInTheLocalRouteOpensNoSessionAfterwards"
       }
     },
     {
-      "id": "REG-1694",
-      "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.",
+      "id": "REG-1621",
+      "failure": "A stop then a new want while ScreenCaptureKit was still starting the stream ended the session the start belonged to: every frame was dropped and each read waited 800 ms and failed. A start whose session is gone is stopped and started again.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aStartWhoseSessionWasEndedDuringTheAnswerIsRestartedWhileAStreamIsWanted"
+      }
+    },
+    {
+      "id": "REG-1622",
+      "failure": "A late stop callback from a replaced stream tore down the stream that replaced it, because it carried no identity. The stop carries its session and a stale one is ignored.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aLateStopFromAReplacedStreamIsIgnoredAndTheRunningOnesStopCounts"
+      }
+    },
+    {
+      "id": "REG-1623",
+      "failure": "A chained scroll or key step after a verified step had no baseline, so a press flash or background change that went back read as a change. The stream frame at the input is the baseline.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aChainedStepWithNoObservationComparesAgainstTheFrameAtTheInput"
+      }
+    },
+    {
+      "id": "REG-1624",
+      "failure": "The click-time recheck baseline was read 15 ms after the pointer move, which can catch a hover highlight mid-fade and refuse the click as a changed target. The baseline waits for the click patch to go quiet, capped at 120 ms.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "theBaselineAfterThePointerMovesWaitsForAFadingHoverToGoQuiet"
+      }
+    },
+    {
+      "id": "REG-1625",
+      "failure": "Whole-frame compares copied and walked two full-resolution frames on the main actor. They run on a detached task.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aWholeFrameCompareNeverRunsOnTheMainActor"
+      }
+    },
+    {
+      "id": "REG-1626",
+      "failure": "A hermetic test host that reached the one-shot capture ran the real ScreenCapture and read the developer's screen. The real host returns nothing under tests.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "aHermeticHostNeverGoesToTheRealScreen"
+      }
+    },
+    {
+      "id": "REG-1627",
+      "failure": "The bench and frame stream rigs installed a host without declining unanswered reviews, so a test that reached a review raised a real card and read the real pointer; the nesting guard also skipped files with no suite attribute. Both are guarded.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "everyRigThatInstallsAHostDeclinesUnansweredReviews"
+      }
+    },
+    {
+      "id": "REG-1628",
+      "failure": "Verification always waited out the 320 ms quiet window after a change, so a pointer step verified in 330 ms or more. A change outside the pressed control, in a region that was quiet before the input and still different on a second frame 50 ms later, now ends the settle early.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aStableChangeOutsideThePressedControlEndsTheSettleEarly"
+      }
+    },
+    {
+      "id": "REG-1629",
+      "failure": "The early settle exit must not fire for a press flash inside the control, for a region that was already changing, or for a flash outside the control that goes back; those keep the full quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFlashOutsideTheControlThatGoesBackIsNotAnEarlyExit"
+      }
+    },
+    {
+      "id": "REG-1630",
+      "failure": "A run cancelled during the verify compare still wrote its verdict into the guard: the off-main compare is a suspension, and nothing rechecked the epoch after it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aRunCancelledDuringTheVerifyCompareLeavesTheGuardUntouched"
+      }
+    },
+    {
+      "id": "REG-1631",
+      "failure": "A run cancelled during the one-shot compare wrote the frame it had read back into the observation cache after cancel() cleared it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aRunCancelledDuringTheOneShotCompareLeavesNoFrameBehind"
+      }
+    },
+    {
+      "id": "REG-1632",
+      "failure": "A click right after a stream restart took the early settle exit with no history of what was already changing: a video elsewhere ended the wait. A review restart keeps the rectangles it had seen; a history younger than 500 ms (a display change) keeps the full quiet window.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aClickAfterADisplayChangeLeavesNoHistoryAndDoesNotExitEarly"
+      }
+    },
+    {
+      "id": "REG-1633",
+      "failure": "The early settle exit re-armed its 50 ms wait for every candidate, so a two-phase transition with a gap longer than that ended early and the next chained step baselined a half-drawn screen. A step with more steps after it waits for a 110 ms quiet.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aTwoPhaseTransitionWithAGapIsNotCutOffBetweenItsPhases"
+      }
+    },
+    {
+      "id": "REG-1634",
+      "failure": "A stepped spinner outside the control ended the early settle exit between steps when more steps followed; the confirming compare covers the union of the changed regions.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aSteppedSpinnerOutsideTheControlDoesNotEndTheWaitWhileMoreStepsFollow"
+      }
+    },
+    {
+      "id": "REG-1635",
+      "failure": "The focus ring and bezel of the pressed control repaint just outside its Accessibility frame and were counted as a change elsewhere; the control rect is padded by 8 px before the containment test.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "aFocusRingOrBezelAroundTheControlIsStillTheControl"
+      }
+    },
+    {
+      "id": "REG-1636",
+      "failure": "The bench fixture frame was smaller than the click patch, so raw_click measured the full quiet window instead of the path a real screen takes; the fixture is 640 x 360 and a hover-fade case was added.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch"
+      }
+    },
+    {
+      "id": "REG-1637",
+      "failure": "A merge rewrote qa/regressions.json with ensure_ascii=False and turned two unicode escapes both parents had into raw characters.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_no_raw_non_ascii_character_replaced_an_escape"
+      }
+    },
+    {
+      "id": "REG-1638",
+      "failure": "A review card stops the stream and its restart dropped the change history, so a reviewed click had no record of a video playing before it; a restart on the same display soon after keeps the rectangles (no pixels) and the time the stream really watched.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aRestartOnTheSameDisplayKeepsTheRectanglesAndTheWatchedTime"
+      }
+    },
+    {
+      "id": "REG-1639",
+      "failure": "The early settle exit's 500 ms gate counted the blind time of a review card: route, 100 ms of stream, a 2 s review, then a click passed with about 125 ms observed. Watched time is accumulated per session and the stopped time is never counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aShortStreamBeforeALongReviewHasWatchedOnlyItsOwnTime"
+      }
+    },
+    {
+      "id": "REG-1640",
+      "failure": "Carried noise rectangles never expired and piled up across stops. They are replaced at each stop and apply only while the noise window still reaches back before the session began.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "carriedRectanglesAreReplacedNotAccumulatedAndExpireWithTheNoiseWindow"
+      }
+    },
+    {
+      "id": "REG-1641",
+      "failure": "A restart on the same bounds but another display id or pixel size (a Space switch, a scale change) kept history whose rectangles meant nothing; the continuation key includes the display id and pixel size.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "aChangedScaleOrDisplayOnTheSameBoundsIsNotTheSameStream"
+      }
+    },
+    {
+      "id": "REG-1642",
+      "failure": "The early settle exit confirmed over the union of its candidate rectangles, which can span noise between them; each rectangle is compared on its own.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "eachCleanRectangleIsACandidateOnItsOwn"
+      }
+    },
+    {
+      "id": "REG-1643",
+      "failure": "The 8 px control padding was applied in frame pixels; on a 2x frame the focus ring still counted as a change elsewhere. The padding scales with the frame.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "theControlPaddingScalesWithTheFrame"
+      }
+    },
+    {
+      "id": "REG-1644",
+      "failure": "The watched segment opened at beginSession, before ScreenCaptureKit returned and before any frame, so every restart counted start-up as watched and a few restarts passed the 500 ms floor on a handful of frames. It opens at the session's first frame.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStoreTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStoreTests.swift",
+        "function": "repeatedRestartsWithSlowStartUpDoNotPassTheFloorOnFewFrames"
+      }
+    },
+    {
+      "id": "REG-1645",
+      "failure": "Carried watched time alone satisfied the gate, though noise that started during the blind gap is in neither the carried rectangles nor the new session's history. The running session must have watched at least 150 ms itself.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamPolicyTests.swift",
+        "function": "carriedTimeAloneDoesNotCoverNoiseThatStartedDuringTheBlindGap"
+      }
+    },
+    {
+      "id": "REG-1646",
+      "failure": "The per-rectangle confirm was guarded only in the policy function: an executor that compared over the union of the rectangles still passed. The app-level guard repaints something unreported between two reported rectangles.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "twoReportedRectanglesAreConfirmedEachOnItsOwnNotOverTheirUnion"
+      }
+    },
+    {
+      "id": "REG-1647",
+      "failure": "The scaled control padding was guarded only in the policy function: an executor passing the unscaled 8 px still passed. The app-level guard uses a 1.5x frame with a focus ring 10 pixels outside the button.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFocusRingOnAScaledFrameIsStillTheControl"
+      }
+    },
+    {
+      "id": "REG-1560",
+      "failure": "A broken or missing speaker model, or too little speech, would have made Voice ID block the wake word, so Hey Zeus went deaf instead of failing open.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aBrokenEmbedderNeverBlocksTheWakeWord"
+      }
+    },
+    {
+      "id": "REG-1561",
+      "failure": "A spoken yes from another voice, or one Voice ID could not judge, resolved the review card instead of leaving it for a click, or the verdict never reached the card decision in the turn controller (the wiring, not just the policy).",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
+      }
+    },
+    {
+      "id": "REG-1562",
+      "failure": "A spoken yes in a clip too short to judge passed Voice ID, so a short answer skipped the filter.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aShortYesIsUnjudgedSoTheCardStays"
+      }
+    },
+    {
+      "id": "REG-1563",
+      "failure": "A clip of room noise or under 0.8 s of speech was sent to the speaker model and scored as a voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+        "function": "underEightTenthsOfSpeechIsUnjudgedAndTheModelIsNeverAsked"
+      }
+    },
+    {
+      "id": "REG-1564",
+      "failure": "The voiceprint file could be left readable by other accounts, or survive Forget.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "forgetWipesTheVaultAndTheFileIsGone"
+      }
+    },
+    {
+      "id": "REG-1565",
+      "failure": "Turning Voice ID off still delayed the wake word or asked the model.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "withTheSwitchOffTheWakeWordProceedsAtOnceAndTheModelIsNeverAsked"
+      }
+    },
+    {
+      "id": "REG-1566",
+      "failure": "A wake verdict was kept as ambient state, so a stale match from one wake could approve a review card in a later turn, and an injected wake skipped the filter.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
+      }
+    },
+    {
+      "id": "REG-1567",
+      "failure": "A cold or hung speaker model on the wake path had no deadline and made Hey Zeus deaf.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
+      }
+    },
+    {
+      "id": "REG-1568",
+      "failure": "The voiceprint was stored as plain JSON with no integrity, so an edited file was accepted and the template landed in backups.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-VoiceIDGateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+        "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
+      }
+    },
+    {
+      "id": "REG-1648",
+      "failure": "Typed-text verify time was unasserted in the bench, so its rise from about 72 ms to about 158 ms (a reviewed typing step restarts the stream and gets no early settle exit) went unseen. It is asserted against the keyboard budget's ceiling, with the p50 target as a known issue.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks"
+      }
+    },
+    {
+      "id": "REG-1649",
+      "failure": "Raw click and hover verify kept only a 400 ms ceiling; the 120 ms pointer target is also asserted, as a known issue, so meeting it is noticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopBenchAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+        "function": "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow"
+      }
+    },
+    {
+      "id": "REG-1650",
+      "failure": "The scaled-padding guard measured the wait from the start of the step, including the slow first read; it is measured from the Accessibility press.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopFrameStreamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopFrameStreamAppTests.swift",
+        "function": "aFocusRingOnAScaledFrameIsStillTheControl"
+      }
+    },
+    {
+      "id": "REG-1670",
+      "failure": "A native check named a nested suite without its serialized parent, so its selector matched no compiled test and CI failed native discovery, leaving every partition unrun.",
       "features": [
         "F09"
       ],
       "check": "closed-loop-selftests",
       "guard": {
         "file": "qa/closed-loop/tests/test_contracts.py",
-        "function": "test_declared_known_issue_alone_passes"
+        "function": "test_every_nested_native_suite_is_mapped_with_its_parent"
       }
     },
-    {
-      "id": "REG-1695",
-      "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.",
-      "features": [
-        "F09"
-      ],
-      "check": "closed-loop-selftests",
-      "guard": {
-        "file": "qa/closed-loop/tests/test_native_evidence.py",
-        "function": "test_a_declared_known_issue_is_an_executed_pass"
-      }
-    },
-    {
-      "id": "REG-1696",
-      "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.",
-      "features": [
-        "F09"
-      ],
-      "check": "closed-loop-selftests",
-      "guard": {
-        "file": "qa/closed-loop/tests/test_contracts.py",
-        "function": "test_current_map_gives_no_native_test_to_two_partitions"
-      }
-    },
-    {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}},
-    {"id": "REG-1698", "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "sendingAFailedQuestionAgainShowsItOnce"}},
     {
       "id": "REG-1550",
       "failure": "A key, token, one-time code, card number or labelled password in a tool result, screen text, page text or a remembered fact reached a cloud model or a log, because requests and log lines were sent as built.",
@@ -11970,6 +12472,15 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
-    }
+    },
+    {"id": "REG-1690", "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "chatWithOnlyALocalModelIsAnswered"}},
+    {"id": "REG-1691", "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"}},
+    {"id": "REG-1692", "failure": "Typed chat removed the person's message when the provider failed before its first word.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"}},
+    {"id": "REG-1693", "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.", "features": ["F09"], "check": "native-VisualizeStageAppTests", "guard": {"file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift", "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"}},
+    {"id": "REG-1694", "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_contracts.py", "function": "test_declared_known_issue_alone_passes"}},
+    {"id": "REG-1695", "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_declared_known_issue_is_an_executed_pass"}},
+    {"id": "REG-1696", "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_contracts.py", "function": "test_current_map_gives_no_native_test_to_two_partitions"}},
+    {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}},
+    {"id": "REG-1698", "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "sendingAFailedQuestionAgainShowsItOnce"}}
   ]
 }

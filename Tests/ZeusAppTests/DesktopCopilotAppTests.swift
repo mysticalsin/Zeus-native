@@ -8,6 +8,36 @@ import ZeusCore
 @MainActor
 @Suite("Desktop Copilot native app integration", .serialized)
 struct DesktopCopilotAppTests {
+    /// The real host with every takeover input fixed: the pointer sits mid-display and nobody has typed for 1000 s,
+    /// so a developer using the Mac while the suite runs can never read as "you took control". Any review that no
+    /// test answered is declined at once instead of raising a real card that waits forever.
+    static func hermeticHost() -> SystemDesktopHost {
+        let host = SystemDesktopHost()
+        #if DEBUG
+        let primary = DesktopCopilotExecutor.primaryDisplayBounds()
+        host.testingPointerLocation = DesktopPoint(x: primary.x + primary.width / 2, y: primary.y + primary.height / 2)
+        host.testingSecondsSinceLastKeyDown = 1_000
+        #endif
+        return host
+    }
+
+    static func enterHermeticDesktop() -> any DesktopHost {
+        let executor = DesktopCopilotExecutor.shared
+        let prior = executor.host
+        executor.testingInstallHost(hermeticHost())
+        #if DEBUG
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = true
+        #endif
+        return prior
+    }
+
+    static func leaveHermeticDesktop(_ prior: any DesktopHost) {
+        DesktopCopilotExecutor.shared.testingInstallHost(prior)
+        #if DEBUG
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = false
+        #endif
+    }
+
     static func syntheticFrame(fillByte: UInt8) -> DesktopCopilotExecutor.FrameSnapshot {
         let width = 120
         let height = 120
@@ -68,6 +98,8 @@ struct DesktopCopilotAppTests {
 
     @Test func executorEnforcesReviewAndAbortsWhenTargetPatchChanges() async throws {
         let executor = DesktopCopilotExecutor.shared
+        let hermeticPriorHost = Self.enterHermeticDesktop()
+        defer { Self.leaveHermeticDesktop(hermeticPriorHost) }
         let review = DesktopActionReviewController.shared
         defer {
             executor.cancel()
@@ -110,6 +142,8 @@ struct DesktopCopilotAppTests {
 
     @Test func executorGatesRawPointerClicksBehindPhysicalPointerSettings() async throws {
         let executor = DesktopCopilotExecutor.shared
+        let hermeticPriorHost = Self.enterHermeticDesktop()
+        defer { Self.leaveHermeticDesktop(hermeticPriorHost) }
         let review = DesktopActionReviewController.shared
         defer {
             executor.cancel()
@@ -139,6 +173,8 @@ struct DesktopCopilotAppTests {
         testSettings.enabled = true
         let agent = DesktopCopilotAgent.shared
         let executor = DesktopCopilotExecutor.shared
+        let hermeticPriorHost = Self.enterHermeticDesktop()
+        defer { Self.leaveHermeticDesktop(hermeticPriorHost) }
         let overlay = DesktopOverlayMarksController.shared
         let priorSettings = agent.settings
         agent.settings = testSettings
@@ -194,6 +230,8 @@ struct DesktopCopilotAppTests {
         testSettings.enabled = true
         let agent = DesktopCopilotAgent.shared
         let executor = DesktopCopilotExecutor.shared
+        let hermeticPriorHost = Self.enterHermeticDesktop()
+        defer { Self.leaveHermeticDesktop(hermeticPriorHost) }
         let overlay = DesktopOverlayMarksController.shared
         let priorSettings = agent.settings
         agent.settings = testSettings
@@ -332,6 +370,7 @@ extension DesktopCopilotAppTests {
         let settings: DesktopCopilotSettings
         let priorSettings: DesktopCopilotSettings
         let httpCalls: CallCounter
+        let priorHost: any DesktopHost
     }
 
     private final class CallCounter: @unchecked Sendable {
@@ -347,8 +386,15 @@ extension DesktopCopilotAppTests {
         let settings = DesktopCopilotSettings(defaults: defaults)
         let agent = DesktopCopilotAgent.shared
         let executor = DesktopCopilotExecutor.shared
-        let rig = Rig(suiteName: suiteName, defaults: defaults, settings: settings, priorSettings: agent.settings, httpCalls: CallCounter())
+        let rig = Rig(suiteName: suiteName, defaults: defaults, settings: settings, priorSettings: agent.settings, httpCalls: CallCounter(), priorHost: executor.host)
         agent.settings = settings
+        // The real host with a fixed pointer: these tests never read where the developer's pointer happens to be
+        // (a pointer on a second display read as "Pointer outside the primary display").
+        let host = Self.hermeticHost()
+        #if DEBUG
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = true
+        #endif
+        executor.testingInstallHost(host)
         executor.accessibilityTrustedOverride = { false }
         executor.screenPermissionOverride = { true }
         executor.frameCaptureOverride = { Self.syntheticFrame(fillByte: 90) }
@@ -369,6 +415,10 @@ extension DesktopCopilotAppTests {
         agent.resetConversation()
         agent.settings = rig.priorSettings
         agent.httpTransportOverride = nil
+        executor.testingInstallHost(rig.priorHost)
+        #if DEBUG
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = false
+        #endif
         executor.accessibilityTrustedOverride = nil
         executor.screenPermissionOverride = nil
         executor.frameCaptureOverride = nil
@@ -1030,6 +1080,41 @@ extension DesktopCopilotAppTests {
                 #expect(Array(log.value.dropFirst(before)) == [title], "\(phrase) under \(autonomy)")
             }
         }
+    }
+
+    @Test func realInputCannotAffectATestRun() async throws {
+        let executor = DesktopCopilotExecutor.shared
+        let review = DesktopActionReviewController.shared
+        let prior = Self.enterHermeticDesktop()
+        defer { Self.leaveHermeticDesktop(prior); review.approvalOverride = nil }
+        // The takeover inputs come from the host, and the test host fixes them whatever the real pointer or keyboard do.
+        #expect(executor.host.pointerLocation() == Self.hermeticHost().pointerLocation())
+        #expect(executor.host.secondsSinceLastKeyDown() == 1_000)
+        #expect(!executor.userRecentlyTyped(), "a keystroke from the real keyboard is invisible to a test run")
+        // A review nobody answers is declined at once and counted; it never blocks on a real card.
+        let declinedBefore = review.unansweredReviewsDeclinedForTests
+        review.approvalOverride = nil
+        let approved = await review.requestApproval(DesktopActionReviewRequest(step: DesktopActionStep(action: .click, x: 10, y: 10), controlName: "Save", previewImage: nil, markerPoint: nil, previewSize: nil))
+        #expect(!approved)
+        #expect(!review.isReviewing)
+        #expect(review.unansweredReviewsDeclinedForTests == declinedBefore + 1)
+    }
+
+    @Test func aClickWithNoPointUsesThePointerTheHostReportsNotTheRealOne() async throws {
+        let rig = try makeRig()
+        let log = ReviewLog()
+        declineEveryReview(log)
+        let executor = DesktopCopilotExecutor.shared
+        let host = SystemDesktopHost()
+        #if DEBUG
+        host.testingPointerLocation = DesktopPoint(x: -50_000, y: -50_000)
+        #endif
+        executor.testingInstallHost(host)
+        defer { endReviewRig(); tearDown(rig) }
+        rig.settings.enabled = true
+        let reply = await DesktopCopilotAgent.shared.tryLocalOrPoint("click", fromVoice: false)
+        #expect(reply == DesktopExecutorError.pointerOutsideDisplay.localizedDescription, "the test read the real pointer")
+        #expect(log.value.isEmpty)
     }
 
     @Test func theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly() async throws {
