@@ -350,4 +350,30 @@ struct BuiltinBoardTests {
         #expect(!small.system.contains("\"path\""))
         #expect(!small.system.contains("timeline"))
     }
+
+    @Test func bothPromptsStateTheSameSheetLimits() {
+        let limits = [
+            "en": "at most \(ShowLimits.labelsPerBeat) labels per beat and \(ShowLimits.visibleItems) drawings "
+                + "on the sheet at once; older ones leave",
+            "fr": "au plus \(ShowLimits.labelsPerBeat) labels par étape et \(ShowLimits.visibleItems) dessins "
+                + "sur la feuille à la fois ; les plus anciens partent",
+        ]
+        for (language, limit) in limits {
+            for reduced in [false, true] {
+                let p = ShowPrompt.scene(topic: "sky", language: language, glyphs: ShowGlyphs.all,
+                                         today: "2026-12-22", reduced: reduced)
+                #expect(p.system.contains(limit), "\(language) \(reduced)")
+            }
+        }
+    }
+
+    @Test func bothPromptsAskForTheFirstLineAtOnce() {
+        // Without this line the model can think for many seconds before a French board starts.
+        let asks = ["en": "Start writing at once, without thinking it through first",
+                    "fr": "Commence à écrire tout de suite, sans réfléchir avant"]
+        for (language, ask) in asks {
+            let p = ShowPrompt.scene(topic: "sky", language: language, glyphs: ShowGlyphs.all, today: "2026-12-22")
+            #expect(p.system.contains(ask), "\(language)")
+        }
+    }
 }

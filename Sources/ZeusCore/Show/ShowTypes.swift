@@ -18,6 +18,10 @@ public enum ShowLimits {
     public static let relations = 16
     public static let labels = 8
     public static let facts = 16
+    /// New labels one beat may add, and what stays on the sheet at once: older ones leave.
+    public static let labelsPerBeat = 2
+    public static let visibleItems = 9
+    public static let visibleLabels = 7
     public static let plotSeries = 3
     public static let plotSamples = 64
 
