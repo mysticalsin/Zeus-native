@@ -19,27 +19,33 @@ enum DeepLinks {
     /// Wired by the app: opens the Settings window on a page (`GSSection` raw value, any case) or the last one.
     static var openSettings: ((String?) -> Void)?
 
+    private static var recentNotes: [Date] = []
+
     static func perform(_ link: ZeusDeepLink) {
+        guard DeepLinkGuard.allows(link, dictating: isDictating()) else { return }
         let dictation = DictationHub.shared.controller
         switch link {
         // An external link must never start the microphone itself; it only brings Zeus forward.
         case .dictationStart: if !isDictating() { requestDictationStart?() }
-        case .dictationStop: dictation?.finish()
-        case .dictationToggle:
-            if isDictating() { dictation?.toggle() } else { requestDictationStart?() }
-        case .dictationCancel: dictation?.cancel()
+        case .dictationStop, .dictationCancel: break // refused above: a recording is the person's to end
+        case .dictationToggle: requestDictationStart?()
         case .dictationMode(let key): dictation?.selectMode(key)
         case .chatNew:
-            ChatModel.shared.newChat()
+            // A new chat clears the box, so a half-written message stays where it is.
+            if ChatModel.shared.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ChatModel.shared.newChat() }
             ChatModel.shared.openWindow()
         case .prompter:
             PrompterHub.shared.toggle()
         case .settings(let section):
             openSettings?(section)
         case .stickyNew(let text):
+            let now = Date()
+            recentNotes = recentNotes.filter { now.timeIntervalSince($0) < DeepLinkGuard.noteWindow }
+            guard DeepLinkGuard.allowsNote(recent: recentNotes, now: now) else { return }
+            recentNotes.append(now)
             StickiesController.shared.new(text: text ?? "")
         case .chatOpen(let prefill):
-            if let prefill { ChatModel.shared.draft = prefill }
+            if let prefill { ChatModel.shared.draft = DeepLinkGuard.draft(prefill: prefill, existing: ChatModel.shared.draft) }
             ChatModel.shared.openWindow()
         }
     }
