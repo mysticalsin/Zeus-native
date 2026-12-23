@@ -610,6 +610,76 @@ extension DesktopCopilotAppTests {
         #expect(messages.count == 2)
     }
 
+    private final class CutOffBrain: BrainProvider, @unchecked Sendable {
+        let id: ProviderID = .claudeCLI
+        let capabilities: ProviderCapabilities = [.streaming]
+        func healthCheck() async -> ProviderHealth { .notInstalled }
+        func cancel(turn: UUID) async {}
+        func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+            AsyncThrowingStream {
+                $0.yield(.textDelta("Red, orange"))
+                $0.finish(throwing: ClaudeCLIProvider.ProviderError.failed("HTTP 500"))
+            }
+        }
+    }
+
+    @Test func sendingAFailedQuestionAgainShowsItOnce() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = FailingBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        _ = try await finishedMessages(model)
+        #expect(model.draft == Self.plainQuestion)
+        model.brain = ScriptedBrain()
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.map(\.text) == [Self.plainQuestion, "Scripted reply."])
+    }
+
+    @Test func sendingAgainWithNoAIShowsTheQuestionOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-g1-again-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ChatModel(store: ChatStore(root: root), router: Self.emptyMac())
+        model.draft = Self.plainQuestion
+        model.send()
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 2)
+        #expect(messages.first?.text == Self.plainQuestion && messages.last?.failed == true)
+    }
+
+    @Test func anEditedQuestionIsAddedBelowTheFailedOne() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = FailingBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        _ = try await finishedMessages(model)
+        model.brain = ScriptedBrain()
+        model.draft = Self.plainQuestion + " please"
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 4)
+        #expect(messages.first?.text == Self.plainQuestion)
+    }
+
+    @Test func aPartialAnswerIsNeverRemoved() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = CutOffBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        let first = try await finishedMessages(model)
+        #expect(first.last?.failed == true && first.last?.text.hasPrefix("Red, orange") == true)
+        model.brain = ScriptedBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 4)
+        #expect(Array(messages.prefix(2)) == first)
+    }
+
     @Test(arguments: [false, true])
     func plainChatHighlightPhrasesNeverReachTheCopilot(masterSwitchOn: Bool) throws {
         let rig = try makeRig()
