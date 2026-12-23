@@ -466,9 +466,28 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
     /// A model wrote the goal, so it names no site as the person's on a later run.
     public var modelWritten: Bool = true
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, goalTemplate, mode, startURL, placeholders, steps, createdAt, modelWritten
+    }
+
+    /// A file saved before the mark existed cannot say who wrote its goal, so it counts as model-written.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        goalTemplate = try values.decode(String.self, forKey: .goalTemplate)
+        mode = try values.decode(BrowserAgentMode.self, forKey: .mode)
+        startURL = try values.decodeIfPresent(String.self, forKey: .startURL)
+        placeholders = try values.decode([String].self, forKey: .placeholders)
+        steps = try values.decode([BrowserAgentWorkflowStep].self, forKey: .steps)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        modelWritten = try values.decodeIfPresent(Bool.self, forKey: .modelWritten) ?? true
+    }
+
     public init(id: String = UUID().uuidString, name: String, goalTemplate: String, mode: BrowserAgentMode = .act,
                 startURL: String? = nil, placeholders: [String] = [], steps: [BrowserAgentWorkflowStep] = [],
                 createdAt: Date = Date(), modelWritten: Bool = true) {
+        self.modelWritten = modelWritten
         self.id = id
         self.name = name
         self.goalTemplate = goalTemplate
@@ -500,7 +519,10 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
     public func loop(extra: String, extraIsThePersons: Bool, maxSteps: Int = BrowserAgentLoop.defaultMaxSteps,
                      mode: BrowserAgentMode = .act, planBeforeAct: Bool = false) -> BrowserAgentLoop {
         let goal = extra.isEmpty ? renderGoal() : "\(renderGoal())\nAdditional context: \(extra)"
-        return BrowserAgentLoop(goal: goal, maxSteps: maxSteps, mode: mode, planBeforeAct: planBeforeAct)
+        var loop = BrowserAgentLoop(goal: goal, maxSteps: maxSteps, mode: mode, planBeforeAct: planBeforeAct)
+        // The outline and start page in `goal` came from a past run, not from the person: they name nothing.
+        loop.guards.personWords = [modelWritten ? "" : goalTemplate, extraIsThePersons ? extra : ""].joined(separator: "\n")
+        return loop
     }
 
     /// Creates a value-free workflow from a completed run, replacing every typed string with `{{input_N}}`
@@ -566,7 +588,8 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
             startURL: startURL,
             placeholders: placeholders,
             steps: scrubbedSteps,
-            createdAt: now
+            createdAt: now,
+            modelWritten: modelWritten
         )
         if let problem = validateSafe(workflow) {
             return .failure(.containsSensitiveData(problem))

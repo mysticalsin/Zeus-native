@@ -30,7 +30,7 @@ final class BrowserAgentRunner {
     /// Continuation captured when a run hits `.stepLimit`, cleared on next start or completion.
     private(set) var lastContinuation: BrowserAgentContinuation?
     /// Last finished run snapshot, available to save as a scrubbed value-free workflow.
-    private(set) var lastCompletedRun: (goal: String, mode: BrowserAgentMode, history: [BrowserAgentRecord])?
+    private(set) var lastCompletedRun: (goal: String, mode: BrowserAgentMode, history: [BrowserAgentRecord], modelWritten: Bool)?
     let workflowStore = BrowserAgentWorkflowStore()
 
     private let stopFlag = StopFlag()
@@ -90,8 +90,6 @@ final class BrowserAgentRunner {
                 return finish(.failed("I couldn't find a saved browser workflow called \"\(wfName)\"."), speak: speak)
             }
             let extra = rawGoal.trimmingCharacters(in: .whitespacesAndNewlines)
-            let baseGoal = workflow.renderGoal()
-            effectiveGoal = extra.isEmpty ? baseGoal : "\(baseGoal)\nAdditional context: \(extra)"
             if let modeOverride {
                 effectiveMode = modeOverride
             } else if configuredSetting == .ask {
@@ -100,7 +98,9 @@ final class BrowserAgentRunner {
                 effectiveMode = workflow.mode
             }
             effectivePlanBeforeAct = planOverride ?? FeatureSettings.browserAgentPlanBeforeAct()
-            initialLoop = BrowserAgentLoop(goal: effectiveGoal, maxSteps: maxSteps, mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
+            initialLoop = workflow.loop(extra: extra, extraIsThePersons: !fromModel, maxSteps: maxSteps,
+                                        mode: effectiveMode, planBeforeAct: effectivePlanBeforeAct)
+            effectiveGoal = initialLoop.goal
         } else {
             let directive = BrowserAgentDirective.parse(rawGoal)
             let cleanGoal = directive.goal.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -237,7 +237,8 @@ final class BrowserAgentRunner {
             lastContinuation = nil
         }
         if !finishedLoop.history.isEmpty {
-            lastCompletedRun = (goal: finishedLoop.goal, mode: finishedLoop.mode, history: finishedLoop.history)
+            lastCompletedRun = (goal: finishedLoop.goal, mode: finishedLoop.mode, history: finishedLoop.history,
+                                modelWritten: finishedLoop.guards.personWords != nil)
         }
         if outcome.succeeded, let saveName = saveWorkflowName?.trimmingCharacters(in: .whitespacesAndNewlines), !saveName.isEmpty {
             switch saveLastRunAsWorkflow(name: saveName) {
@@ -267,7 +268,8 @@ final class BrowserAgentRunner {
     @discardableResult
     func saveLastRunAsWorkflow(name: String) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
         guard let run = lastCompletedRun else { return .failure(.emptyGoal) }
-        let scrubbed = BrowserAgentWorkflow.scrub(name: name, goal: run.goal, mode: run.mode, history: run.history)
+        let scrubbed = BrowserAgentWorkflow.scrub(name: name, goal: run.goal, mode: run.mode, history: run.history,
+                                                   modelWritten: run.modelWritten)
         switch scrubbed {
         case .failure(let error):
             return .failure(error)
