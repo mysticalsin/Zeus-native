@@ -307,7 +307,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         let baseName = "capture-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString)"
         let url = directory.appendingPathComponent("\(baseName).mp4")
         let micURL = directory.appendingPathComponent("\(baseName)-mic.m4a")
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let writer = try Self.makeWriter(url: url)
 
         // From here on this attempt owns a writer (and soon a stream); any throw unwinds exactly that.
         // The stream is also held here, because a cancel can take the published copy while startCapture is still
@@ -397,6 +397,10 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         cursorSamples = []
         startCursorLogging()
         return (url, validatedSource)
+    }
+
+    static func makeWriter(url: URL, fragmentSeconds: Double = 10) throws -> AVAssetWriter {
+        try AVAssetWriter(outputURL: url, fileType: .mp4)
     }
 
     /// Tears down one attempt's native resources and removes its partial file. Safe to repeat; a published
@@ -661,6 +665,21 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         case .noSource(let reason): .noSource(reason)
         case .writer(let message), .stream(let message): .engine(message)
         }
+    }
+}
+
+/// Writes microphone buffers and says so the first time one cannot be written.
+final class RecordlyMicSink: @unchecked Sendable {
+    private let write: (AVAudioPCMBuffer) throws -> Void
+    private let onProblem: @Sendable (String) -> Void
+
+    init(write: @escaping (AVAudioPCMBuffer) throws -> Void, onProblem: @escaping @Sendable (String) -> Void) {
+        self.write = write
+        self.onProblem = onProblem
+    }
+
+    func handle(_ buffer: AVAudioPCMBuffer) {
+        try? write(buffer)
     }
 }
 

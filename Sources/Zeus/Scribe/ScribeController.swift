@@ -842,6 +842,11 @@ final class ScribeController {
         }
     }
 
+    /// Meetings taken off the list. Their files stay until "Delete permanently".
+    private(set) var removedRecaps: [ScribeRecap] = []
+
+    func restoreRecap(_ id: ScribeSessionID) {}
+
     /// Takes the recap off the list. The meeting file stays on disk, marked dismissed; only
     /// `deletePermanently` removes it.
     func dismissRecap(_ id: ScribeSessionID) {

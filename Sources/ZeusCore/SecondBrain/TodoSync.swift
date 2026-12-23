@@ -51,6 +51,9 @@ public struct TodoSync: Sendable {
         }
     }
 
+    /// Connects (or disconnects) the note.
+    public mutating func connect(_ connection: BrainConnection?) { self.connection = connection }
+
     /// The note this list mirrors today, if any. Nil for read-only or unconnected brains.
     public func noteURL(on date: Date = Date()) -> URL? {
         guard let connection, connection.access == .readWrite, let url = connection.todoURL(on: date),

@@ -22,6 +22,8 @@ public struct RecordlyProject: Equatable, Codable, Sendable {
     public var audioMix: RecordlyAudioMixSettings
     public var cutRanges: [RecordlyCutRange]
     public var blurRegions: [RecordlyBlurRegion]
+    /// How long the microphone file runs before the first video frame. Absent in older projects.
+    public var micLeadSeconds: Double? = nil
 
     public init(
         version: Int = formatVersion,

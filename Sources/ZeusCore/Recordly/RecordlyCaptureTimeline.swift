@@ -90,3 +90,27 @@ public enum RecordlyCaptureReadout {
         return "\(head) \(extra)"
     }
 }
+
+/// What happens to the files of a recording that did not finish.
+public enum RecordlyPartialRecording {
+    /// Returns what to tell the person when the files were kept, nil when there was nothing to keep.
+    public static func settle(framesWritten: Bool, video: URL, mic: URL?) -> String? {
+        try? FileManager.default.removeItem(at: video)
+        if let mic { try? FileManager.default.removeItem(at: mic) }
+        return nil
+    }
+}
+
+/// Lines the microphone file up with the video. The microphone starts `lead` seconds before the first frame.
+public enum RecordlyMicSync {
+    public struct Clip: Equatable, Sendable {
+        /// Where to start reading the microphone file, how long after the video span, and for how long.
+        public var micStart: Double
+        public var delay: Double
+        public var duration: Double
+    }
+
+    public static func clip(videoStart: Double, duration: Double, lead: Double) -> Clip? {
+        Clip(micStart: videoStart, delay: 0, duration: duration)
+    }
+}

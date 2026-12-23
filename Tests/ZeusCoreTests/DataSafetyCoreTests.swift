@@ -1,0 +1,168 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import ZeusCore
+
+/// Durability rules for recordings, notes, memory pages and quitting. Temporary folders and synthetic data only.
+@Suite("Data safety")
+struct DataSafetyCoreTests {
+    private func folder() throws -> URL {
+        var path = NSTemporaryDirectory()
+        if let resolved = realpath(path, nil) { path = String(cString: resolved); free(resolved) }
+        let url = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("zeus-safety-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func names(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    // MARK: CORE-6
+
+    @Test func aDamagedStickyFileIsSetAsideNeverOverwritten() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("stickies.json")
+        let damaged = Data("{ not notes".utf8)
+        try damaged.write(to: file)
+        try StickyStore(url: file).save([StickyNote(text: "new")])
+        let aside = try #require(try names(in: root).first { $0.hasPrefix("stickies.json.bad-") })
+        #expect(try Data(contentsOf: root.appendingPathComponent(aside)) == damaged)
+        #expect(StickyStore(url: file).load().map(\.text) == ["new"])
+    }
+
+    @Test func loadingADamagedStickyFileKeepsIt() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("stickies.json")
+        try Data("[{".utf8).write(to: file)
+        #expect(StickyStore(url: file).load().isEmpty)
+        #expect(try names(in: root).contains { $0.hasPrefix("stickies.json.bad-") })
+    }
+
+    // MARK: DATA-7
+
+    @Test func anUnreadableMemoryPageIsSetAsideNeverOverwritten() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("topic-x.json")
+        let damaged = Data("{\"newer\":true}".utf8)
+        try damaged.write(to: file)
+        let page = WikiPage(id: "topic-x", title: "X", updatedAt: Date())
+        try WikiStore(root: root).save(page)
+        let aside = try #require(try names(in: root).first { $0.hasPrefix("topic-x.json.bad-") })
+        #expect(try Data(contentsOf: root.appendingPathComponent(aside)) == damaged)
+        #expect(WikiStore(root: root).loadPages().pages.map(\.id) == ["topic-x"])
+    }
+
+    // MARK: CAP-1
+
+    @Test func aMeetingStillBeingRecordedStaysOutOfMemory() {
+        let session = ScribeSessionID()
+        var record = ScribeMeetingRecord(
+            id: session.rawValue, title: "Budget review", endedAt: Date(), duration: 60,
+            notes: ScribeMeetingNotes(decisions: ["Ship the budget on Friday."]),
+            transcript: [ScribeTranscriptSegment(id: "1", session: session, speaker: .participant("Dana Fixture"),
+                start: 0, end: 1, text: "We decided to ship the budget on Friday.", isFinal: true)])
+        record.inProgress = true
+        let live = WikiCompiler.reconcile(meetings: [record], into: [], excluding: [], removeMissing: false, now: Date())
+        #expect(live.pages.isEmpty)
+        record.inProgress = nil
+        let done = WikiCompiler.reconcile(meetings: [record], into: [], excluding: [], removeMissing: false, now: Date())
+        #expect(!done.pages.isEmpty)
+    }
+
+    // MARK: CAP-4
+
+    @Test func aStillCursorIsStoredAsTheStartAndEndOfTheRun() {
+        var samples: [RecordlyCursorSample] = []
+        for tick in 0..<900 {
+            RecordlyCursorLog.append(&samples, time: Double(tick) / 30, point: CGPoint(x: 5, y: 5), clicked: false)
+        }
+        RecordlyCursorLog.append(&samples, time: 30, point: CGPoint(x: 9, y: 9), clicked: false)
+        #expect(samples.count == 3)
+        #expect(samples[1].time == 899.0 / 30)
+    }
+
+    @Test func threeHoursOfMovingCursorStillSaves() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let media = root.appendingPathComponent("capture.mp4")
+        try Data([1, 2, 3]).write(to: media)
+        let store = RecordlyCheckpointStore(mediaRoot: root.path, checkpointRoot: root.path + "/Checkpoints")
+        var samples = (0..<324_000).map {
+            RecordlyCursorSample(time: Double($0) / 30, point: CGPoint(x: Double($0 % 1920) + 0.25, y: 500.5), clicked: false)
+        }
+        samples[1_001].clicked = true
+        let project = RecordlyProject(source: .display(id: 1),
+                                      rawMediaPath: media.path, cursorSamples: samples)
+        try store.save(project)
+        guard case .found(let restored, let handle) = try store.load() else {
+            Issue.record("no checkpoint"); return
+        }
+        handle.close()
+        #expect(restored.cursorSamples.count > 1_000)
+        #expect(restored.cursorSamples.contains { $0.clicked })
+        #expect(restored.cursorSamples.last?.time == samples.last?.time)
+    }
+
+    // MARK: CAP-3
+
+    @Test func aFailedRecordingKeepsItsFilesOnceAFrameWasWritten() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let video = root.appendingPathComponent("capture.mp4"), mic = root.appendingPathComponent("capture-mic.m4a")
+        for file in [video, mic] { try Data([1]).write(to: file) }
+        let message = RecordlyPartialRecording.settle(framesWritten: true, video: video, mic: mic)
+        #expect(message?.contains(video.path) == true)
+        #expect(try names(in: root) == ["capture-mic.m4a", "capture.mp4"])
+        #expect(RecordlyPartialRecording.settle(framesWritten: false, video: video, mic: mic) == nil)
+        #expect(try names(in: root).isEmpty)
+    }
+
+    // MARK: CAP-6
+
+    @Test func theMicrophoneLeadIsTakenOffTheStart() throws {
+        let early = try #require(RecordlyMicSync.clip(videoStart: 0, duration: 10, lead: 0.5))
+        #expect(early.micStart == 0.5 && early.delay == 0 && early.duration == 10)
+        let late = try #require(RecordlyMicSync.clip(videoStart: 0, duration: 10, lead: -2))
+        #expect(late.micStart == 0 && late.delay == 2 && late.duration == 8)
+        #expect(RecordlyMicSync.clip(videoStart: 0, duration: 1, lead: -2) == nil)
+        var project = RecordlyProject(source: .display(id: 1), rawMediaPath: "/x.mp4")
+        project.micLeadSeconds = 0.5
+        #expect(try RecordlyProject.decode(project.encoded()).micLeadSeconds == 0.5)
+    }
+
+    // MARK: CAP-2
+
+    @Test func quitWaitsForWhatIsStillBeingRecorded() {
+        let id = ScribeSessionID()
+        let both = QuitRecordingWait(scribe: .recording(id, since: 0), scribeSaveFailed: false, screenRecording: true)
+        #expect(both.meeting && both.screen)
+        #expect(both.reason?.contains("meeting") == true && both.reason?.contains("screen recording") == true)
+        #expect(QuitRecordingWait(scribe: .processing(id), scribeSaveFailed: false, screenRecording: false).meeting)
+        // A save that already failed cannot finish by waiting.
+        #expect(!QuitRecordingWait(scribe: .processing(id), scribeSaveFailed: true, screenRecording: false).meeting)
+        let none = QuitRecordingWait(scribe: .idle, scribeSaveFailed: false, screenRecording: false)
+        #expect(none.isEmpty && none.reason == nil)
+    }
+
+    @MainActor @Test func theQuitWaitIsBounded() async {
+        var polls = 0
+        let finished = await QuitRecordingWait.wait(limit: 1, step: 0.25, sleep: { _ in polls += 1 }, done: { false })
+        #expect(!finished && polls == 4)
+        #expect(await QuitRecordingWait.wait(limit: 1, step: 0.25, sleep: { _ in }, done: { true }))
+    }
+
+    // MARK: UI-3
+
+    @Test func anotherKeyTurnsTheFnControlSwitchOff() {
+        let preset = Shortcut.stored(.functionControl), other = Shortcut.stored(.rightCommand)
+        #expect(DictationFnControlPreset.step(wanted: true, applied: false, current: other, saved: nil) == .write(key: preset, saved: other))
+        #expect(DictationFnControlPreset.step(wanted: true, applied: true, current: other, saved: "x") == .switchOff)
+        #expect(DictationFnControlPreset.step(wanted: true, applied: true, current: preset, saved: other) == .none)
+        #expect(DictationFnControlPreset.step(wanted: false, applied: true, current: preset, saved: other) == .write(key: other, saved: nil))
+        #expect(DictationFnControlPreset.step(wanted: false, applied: false, current: other, saved: nil) == .none)
+    }
+}
