@@ -2,6 +2,7 @@
   "schema_version": 1,
   "scope": "Finite acceptance obligations for the user-requested Friday13 and Sunday6 checklist, not an exhaustive inventory of all Zeus app features. Every obligation is mandatory for full mode; contract passes never imply device acceptance.",
   "checks": [
+    {"id": "native-CLILockdownTests", "kind": "native-fixture", "tier": "native-integration", "scope": "Fake CLI executables record argv and environment, spawn a grandchild and flood output. No real CLI, model or network.", "suite": "CLILockdownTests", "file": "Tests/ZeusAppTests/CLILockdownTests.swift"},
     {"id": "native-AffordanceActuatorReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceActuatorReviewFindingsAppTests", "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "scope": "Own-process actuator review findings with recording backends: approval tokens, live menu item re-read, terminal indeterminate outcomes, frontmost check for key chords. No real input."},
     {"id": "native-MenuIndexerReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MenuIndexerReviewFindingsAppTests", "file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "scope": "Own-process menu indexer on a fake menu tree: truncation, pruning, invalidation, exclusions, main-thread freedom. No real Accessibility call."},
     {"id": "native-AffordanceReviewGateAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceReviewGateAppTests", "file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "scope": "Own-process review gate with a recording presenter: tokens only after a full-text card, fail-closed on text the card cannot show, and a source scan that only the gate calls issue. No real card."},
@@ -11327,6 +11328,208 @@
             {
               "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
               "function": "aSeekableLineShowsThePlayhead"
+            }
+          ]
+        },
+        {
+          "id": "F12.cli-launch",
+          "check": "native-CLILockdownTests",
+          "acceptance": "A CLI child answering a question has a filtered environment and no tools where the CLI allows it; screen content never reaches an engine that keeps tools; cancel ends the tree; output is capped; CLI error text is never repeated.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "codexLaunchesAnswerOnlyWithAFilteredEnvironment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anEngineThatKeepsItsToolsNeverGetsScreenContent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "cancelStopsEverythingTheCLIStarted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aFloodOfOutputIsStoppedAtFourMegabytes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theCLIsOwnErrorTextIsNeverRepeated"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aBrowserAgentStepKillsItsTreeAndFiltersItsEnvironment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "noHelpProbeRunsWhereTheAnswerCannotChange"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aProbeThatTimedOutIsAskedAgainOnTheNextTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aCheckThatFailedSaysSoRatherThanBlamingTheCLI"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "everyClaudeLaunchIsWithoutToolsOrUserSettings"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anOutOfDateClaudeOrCodexIsNotStartedEvenForAPlainQuestion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "geminiAndGrokAreNotStartedUnlessChosenForAPlainQuestion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theTalkKeyDoesNotRetryAProbeThatTimedOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aSymlinkedCLIIsProbedAgainWhenItsTargetChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aBrowserAgentStepReadsItsPromptFromStdin"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theRewriterStartsNoClaudeThatKeepsItsTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theBrowserAgentSkipsACLIThatKeepsItsTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "researchStartsNothingItCannotHoldToWebToolsAndKeepsTheQuestionOutOfArgv"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "voiceRoutingLeavesOutAnEngineThatMayNotAnswer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anApiKeyHelperReachesClaudeThroughASettingsFileAndNeverArgv"
+            }
+          ]
+        },
+        {
+          "id": "F12.cli-policy",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Launch flags at both levels, the environment allowlist, screen marking and failure sentences are decided by one policy; only research asks for web tools; every Process launch is accounted for.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "webResearchClaudeHasOnlyTheWebTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "webResearchGeminiIsPlanModeWithoutExtensionsOrServers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aResearchLaunchKeepsItsPromptFirstAndAllowsOneToolList"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "onlyTheFastTierPinsACodexModel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aFailedCheckIsNotReportedAsKeepingTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "helpFlagsComeFromOptionLinesOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "claudeAnswerOnlyHasNoToolsSettingsOrSessions"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aClaudeThatCannotDropItsToolsIsNotToolFree"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "codexAnswerOnlyIsReadOnlyWithoutUserConfigOrTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "geminiCursorAndGrokAreRestrictedButNeverToolFree"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anUnreadableHelpKeepsEveryFlagAndTrustsNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "restrictionsSitWhereEachCLIReadsThem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anAnswerOnlyChildGetsOnlyAllowedVariables"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "bedrockCredentialsReachClaudeOnlyWhenBedrockIsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "everyKindOfScreenContentMarksTheRequest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "failuresAreFixedSentencesByKind"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "everyProcessLaunchIsAccountedFor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "onlyResearchAsksForWebTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "theLintCatchesALaunchThatSkipsThePolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "grokIsNeverGivenATurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anAnswerFromAScreenTurnKeepsTheNextTurnMarked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "onlySignInKeysComeFromTheClaudeSettingsFile"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aVisualContextCountsAsScreenOnlyForARealScreenOrTabReference"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aStatusOrVersionCheckGetsTheFilteredEnvironment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "claudeAndCodexNeedConfirmedFlagsForEveryTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "geminiAndCursorAnswerOnlyAPlainQuestionThePersonChoseThemFor"
             }
           ]
         }

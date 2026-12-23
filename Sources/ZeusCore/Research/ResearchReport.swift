@@ -30,16 +30,17 @@ public enum ResearchReport {
     }
 
     /// Arguments for one headless research run, model pinned by `ModelCap`. nil: no web tool.
-    public static func arguments(engine: RouterEngine, prompt: String, depth: ResearchDepth,
+    /// The question goes in on stdin, never argv.
+    public static func arguments(engine: RouterEngine, depth: ResearchDepth,
                                  defaults: UserDefaults = .standard) -> [String]? {
         let cap = ModelCap.arguments(for: engine, tier: depth.tier, defaults: defaults)
         switch engine {
         case .claude:
-            // The prompt comes first: --allowedTools takes a list and would swallow what follows it.
-            return ["-p", prompt] + cap + (depth == .deep ? ["--effort", "medium"] : [])
+            // --allowedTools takes a list and would swallow what follows it, so it comes last.
+            return ["-p"] + cap + (depth == .deep ? ["--effort", "medium"] : [])
                 + ["--allowedTools", "WebSearch,WebFetch"]
         case .gemini:
-            return cap + ["-p", prompt]
+            return cap + ["-p", BrowserAgentBrainLaunch.stdinStub]
         default:
             return nil
         }

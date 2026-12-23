@@ -94,9 +94,22 @@ public struct Exchange: Codable, Equatable, Sendable {
     public let user: String
     public let assistant: String
 
-    public init(user: String, assistant: String) {
+    /// The answer drew on the screen, a page or a file. It stays set, so a later turn that quotes it is treated the
+    /// same way as the turn that saw it.
+    public let fromScreen: Bool
+
+    public init(user: String, assistant: String, fromScreen: Bool = false) {
         self.user = user
         self.assistant = assistant
+        self.fromScreen = fromScreen
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        user = try values.decode(String.self, forKey: .user)
+        assistant = try values.decode(String.self, forKey: .assistant)
+        // Saved before the mark existed: it may quote the screen.
+        fromScreen = try values.decodeIfPresent(Bool.self, forKey: .fromScreen) ?? true
     }
 }
 
@@ -120,6 +133,9 @@ public struct BrainRequest: Sendable {
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
     public let maxTokens: Int?
+    /// Screenshots, screen or accessibility text, page content, an agent's memory, or an earlier answer drawn from them ride this request.
+    /// Such a request goes to no CLI that keeps its tools. It stays set when the pixels are dropped.
+    public let carriesScreenContent: Bool
 
     public init(
         turn: UUID = UUID(),
@@ -133,8 +149,16 @@ public struct BrainRequest: Sendable {
         firstTextBudget: TimeInterval? = nil,
         carriesDrawImage: Bool = false,
         screenReason: ScreenSightReason? = nil,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        carriesScreenContent: Bool = false
     ) {
+        // A plain context line (front app, clock) is one line; a window or page reading is more.
+        self.carriesScreenContent = carriesScreenContent || !screenshots.isEmpty || carriesDrawImage || activeTab != nil
+            || history.contains(where: \.fromScreen)
+            || axSummary?.contains("\n") == true
+            || [transcript, systemPrompt].contains {
+                $0.range(of: #"<untrusted_data nonce="[0-9a-f]{32}""#, options: .regularExpression) != nil
+            }
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
@@ -160,7 +184,8 @@ public struct BrainRequest: Sendable {
                      firstTextBudget: firstTextBudget ?? self.firstTextBudget,
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
                      screenReason: screenReason ?? self.screenReason,
-                     maxTokens: maxTokens ?? self.maxTokens)
+                     maxTokens: maxTokens ?? self.maxTokens,
+                     carriesScreenContent: carriesScreenContent)
     }
 }
 

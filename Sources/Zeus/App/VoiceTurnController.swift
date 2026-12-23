@@ -69,6 +69,8 @@ final class VoiceTurnController {
     private var pressCaptureMouse: CGPoint?
     private var pressCaptureAppPID: pid_t?
 
+    /// A test's agent folder; nil uses Zeus's own.
+    var agentStoreOverride: AgentStore?
     var engineCandidatesOverride: (() -> [(engine: BrainEngineID, id: String, provider: BrainProvider)])?
 
     let brain: BrainProvider
@@ -1311,7 +1313,7 @@ final class VoiceTurnController {
             buddy.showCaption(answer)
             buddy.hideCaption()
         }
-        remember(transcript, answer)
+        remember(transcript, answer, fromScreen: true) // names a file
         return TurnResult(spoken: answer, actions: ["files \(path)"])
     }
 
@@ -2180,7 +2182,7 @@ final class VoiceTurnController {
         VoiceLog.log("route", "visualize engine=\(result.engine.rawValue) steps=\(result.stepCount) builtin=\(result.usedBuiltin) refined=\(refining) shots=\(visualShots.count)")
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
-        remember(transcript, spoken)
+        remember(transcript, spoken, fromScreen: context.carriesScreenContent)
         scheduleFinishChime(for: currentTurn, speak: speaksNow)
         return TurnResult(spoken: spoken, actions: ["visualize.explain"])
     }
@@ -2373,7 +2375,7 @@ final class VoiceTurnController {
             VoiceLog.log("route", "whiteboard-explain engine=\(winnerID ?? "brain") beats=\(plan.beats.count) continuing=\(continuing)")
             buddy.showCaption(Self.captionTail(spoken))
             buddy.hideCaption()
-            remember(transcript, spoken)
+            remember(transcript, spoken, fromScreen: request.carriesScreenContent)
             scheduleFinishChime(for: currentTurn, speak: speaksNow)
             return TurnResult(spoken: spoken, actions: ["whiteboard.explain"])
         }
@@ -2389,7 +2391,7 @@ final class VoiceTurnController {
             if speaksNow { say(cleanedProse) }
             buddy.showCaption(Self.captionTail(cleanedProse))
             buddy.hideCaption()
-            remember(transcript, cleanedProse)
+            remember(transcript, cleanedProse, fromScreen: request.carriesScreenContent)
             scheduleFinishChime(for: currentTurn, speak: speaksNow)
             return TurnResult(spoken: cleanedProse)
         }
@@ -2726,8 +2728,8 @@ final class VoiceTurnController {
         return ScreenShot(jpegData: Data(), label: "illustration canvas", pixelWidth: pixels.width, pixelHeight: pixels.height, displayFrame: frame)
     }
 
-    func remember(_ user: String, _ assistant: String) {
-        history.append(Exchange(user: user, assistant: assistant))
+    func remember(_ user: String, _ assistant: String, fromScreen: Bool = false) {
+        history.append(Exchange(user: user, assistant: assistant, fromScreen: fromScreen))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
 
@@ -2744,7 +2746,7 @@ final class VoiceTurnController {
             showExplainPlan(plan, speak: speak)
             if speak { say(answer) }
             buddy.showCaption(plan.boltCaption(at: 0))
-            remember(transcript, answer)
+            remember(transcript, answer, fromScreen: true) // quotes notes
             return TurnResult(spoken: answer)
         }
         return speakInstant(answer, transcript: transcript, speak: speak)
@@ -2917,7 +2919,7 @@ final class VoiceTurnController {
                          forceSeeScreen: Bool = false,
                          allowLazyCapture: Bool = true) async -> TurnResult {
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
-        let agentStore = AgentStore()
+        let agentStore = agentStoreOverride ?? AgentStore()
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
         if let route, let note = route.remember {
             if AgentNoteDraw.hides(note) {
@@ -3010,8 +3012,11 @@ final class VoiceTurnController {
             }
         }
         let drawToken = UUID()
+        var carriesAgentMemory = false
         if let route {
-            system += "\n\n" + AgentRouter.preamble(route.agent, memory: agentStore.memory(for: route.agent))
+            let memory = agentStore.memory(for: route.agent)
+            carriesAgentMemory = !memory.promptBlock.isEmpty
+            system += "\n\n" + AgentRouter.preamble(route.agent, memory: memory)
             NSLog("[ZEUS] agent %@: routed turn", route.agent.name)
         }
         var result = TurnResult()
@@ -3025,7 +3030,10 @@ final class VoiceTurnController {
             systemPrompt: system,
             deep: deep,
             carriesDrawImage: sight.sendsImages,
-            screenReason: screenReason
+            screenReason: screenReason,
+            // Page text in the words, a screen reading in the instructions, or an agent's private memory: none of it
+            // goes to a CLI that keeps its tools.
+            carriesScreenContent: pageText || !awareness.promptPrefix.isEmpty || carriesAgentMemory
         )
         turnObserver?(TurnObservation(request: request, preferAppClaude: sight.sendsImages, shots: shots))
 
@@ -3235,10 +3243,14 @@ final class VoiceTurnController {
                 let taskKind = RouterTask.classify(transcript)
                 let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
                     task: taskKind, hasAnthropicKey: AnthropicAPIProvider.hasKey, claude: brain, preferAppClaude: sight.sendsImages)
-                let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+                // A CLI that may not take this turn is left out, not raced and failed.
+                let routed = await CLIEngineProvider.allowed(BrainLatencyBook.shared.ordered(candidates, id: \.id), for: request)
+                let ordered = routed.kept, refused = routed.refused
+                try Task.checkCancellation()
                 guard !ordered.isEmpty else {
                     VoiceLog.log("route", "brain (none)")
-                    throw ClaudeCLIProvider.ProviderError.failed(
+                    // Say why the only engines were left out, not that none answered.
+                    throw refused ?? ClaudeCLIProvider.ProviderError.failed(
                         taskKind == .privateLocal ? "no local AI is available for a private request" : "no AI answered")
                 }
                 // Every fast engine starts at once; the first to stream text speaks and the rest stop.
@@ -3299,7 +3311,8 @@ final class VoiceTurnController {
                             BrainLatencyBook.shared.record(id, firstTokenMs: Double(ms))
                         },
                         deliverDeep: { [weak self] text in
-                            self?.deliverDeepAnswer(text, transcript: transcript, speak: speak)
+                            self?.deliverDeepAnswer(text, transcript: transcript, speak: speak,
+                                                    fromScreen: request.carriesScreenContent)
                         }))
                 }
                 var race = makeRace(primary, request, deepTier: keepsDeep ? deepTier : nil, deepReason: keepsDeep ? deepReason : nil)
@@ -3402,7 +3415,7 @@ final class VoiceTurnController {
                 try? agentStore.save(memory, for: route.agent)
             }
             if !answer.isEmpty {
-                history.append(Exchange(user: transcript, assistant: answer))
+                history.append(Exchange(user: transcript, assistant: answer, fromScreen: request.carriesScreenContent))
                 if history.count > 10 { history.removeFirst(history.count - 10) }
             }
         } catch {
@@ -3584,7 +3597,7 @@ final class VoiceTurnController {
             buddy.showCaption(spoken)
             buddy.hideCaption()
         }
-        remember(transcript, spoken)
+        remember(transcript, spoken, fromScreen: true)
         return TurnResult(spoken: spoken)
     }
 
@@ -3617,7 +3630,7 @@ final class VoiceTurnController {
     /// The fuller answer from the background deep engine, after the quick one. It always shows in the notch caption;
     /// it is spoken only while the owner is still in the conversation (hands-free window, or within
     /// `FastTier.conversationWindowSeconds` of the quick answer) and not already talking again.
-    private func deliverDeepAnswer(_ text: String, transcript: String, speak: Bool) {
+    private func deliverDeepAnswer(_ text: String, transcript: String, speak: Bool, fromScreen: Bool) {
         var parser = ZeusTagStreamParser()
         var plain = ""
         for output in parser.feed(text) + parser.finish() {
@@ -3642,7 +3655,8 @@ final class VoiceTurnController {
             speaker.speak("Here is the fuller answer.")
             for sentence in sentences.prefix(4) { speaker.speak(Self.voiced(sentence)) }
         }
-        history.append(Exchange(user: "(fuller answer to: \(transcript.prefix(80)))", assistant: String(clean.prefix(400))))
+        history.append(Exchange(user: "(fuller answer to: \(transcript.prefix(80)))", assistant: String(clean.prefix(400)),
+                                fromScreen: fromScreen))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
 
@@ -3792,6 +3806,8 @@ final class VoiceTurnController {
         if RouterSettings.isQuotaError(text) {
             return "Every AI is out of quota; instant commands still work."
         }
+        // Says which sign-in settings Zeus used, so it is kept whole.
+        if lowered.contains("sign-in settings") { return text }
         if lowered.contains("login") || lowered.contains("auth") || lowered.contains("401") {
             return "That AI isn't signed in; check Settings."
         }
@@ -3806,6 +3822,7 @@ final class VoiceTurnController {
             return "The AI service is busy; try again in a moment."
         }
         if lowered.contains("can't find the claude") { return AckLines.clamp(text) ?? text }
+        if lowered.contains("with its tools off") { return text }
         if lowered.contains("network") || lowered.contains("offline") || lowered.contains("connect") {
             return "I couldn't reach Claude; check your connection."
         }

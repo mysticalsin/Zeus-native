@@ -32,8 +32,19 @@ enum KeyDownWarmer {
     static func talkKeyDown() {
         Task.detached(priority: .userInitiated) {
             let keys = currentKeys()
+            // Read each CLI's flags now, side by side and apart from the warming below, so neither the first turn nor
+            // the connection waits for another CLI's `--help`.
+            Task.detached(priority: .userInitiated) {
+                let installed = await RouterSettings.shared.installed
+                await withTaskGroup(of: Void.self) { group in
+                    for engine in [RouterEngine.codex, .gemini, .cursorAgent] {
+                        guard let path = installed[engine] else { continue }
+                        group.addTask { _ = await CLIHelpProbe.advertised(engine, path: path, warming: true) }
+                    }
+                }
+            }
             if keys.claudeCLI {
-                _ = ClaudeFlags.supportsNoSessionPersistence
+                await ClaudeFlags.ready(warming: true)
             }
             for target in VoiceTurnRoute.brain(keys).warm {
                 switch target {

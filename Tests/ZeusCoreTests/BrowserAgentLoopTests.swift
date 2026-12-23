@@ -363,18 +363,21 @@ struct BrowserAgentLoopTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("gemini-fixture-flash", forKey: "modelCap.gemini.fast")
-        #expect(BrowserAgentBrainLaunch.arguments(engine: .gemini, prompt: "p", defaults: defaults)
-            == ["-m", "gemini-fixture-flash", "-p", "p"])
+        #expect(BrowserAgentBrainLaunch.arguments(engine: .gemini, defaults: defaults)
+            == ["-m", "gemini-fixture-flash", "-p", BrowserAgentBrainLaunch.stdinStub])
     }
 
     @Test func everyStepIsPinnedToTheFastTier() {
         let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.browserAgent.\(UUID().uuidString)")!
-        let claude = BrowserAgentBrainLaunch.arguments(engine: .claude, prompt: "p", defaults: defaults)
-        #expect(claude.starts(with: ["--model", "haiku", "-p", "p"]))
+        let claude = BrowserAgentBrainLaunch.arguments(engine: .claude, defaults: defaults)
+        #expect(claude.starts(with: ["--model", "haiku", "-p"]))
         #expect(claude.contains("--strict-mcp-config"))
-        #expect(BrowserAgentBrainLaunch.arguments(engine: .gemini, prompt: "p", defaults: defaults).contains("-p"))
-        #expect(BrowserAgentBrainLaunch.arguments(engine: .codex, prompt: "p", defaults: defaults).contains(#"model_reasoning_effort="low""#))
+        #expect(BrowserAgentBrainLaunch.arguments(engine: .gemini, defaults: defaults).contains("-p"))
+        #expect(BrowserAgentBrainLaunch.arguments(engine: .codex, defaults: defaults).contains(#"model_reasoning_effort="low""#))
         #expect(!claude.contains { $0.lowercased().contains("opus") })
+        // The page text never rides in argv, where `ps` would show it.
+        let codex = BrowserAgentBrainLaunch.arguments(engine: .codex, defaults: defaults)
+        #expect(codex.first == "exec" && codex.last == "-")
     }
 }
 

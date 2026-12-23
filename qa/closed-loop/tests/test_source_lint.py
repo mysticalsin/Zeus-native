@@ -519,6 +519,7 @@ class LayaRemovedLint(unittest.TestCase):
 # "Talk to Zeus" latency (owner run of build 0405391: four engines tried one after another, 85 s of silence).
 VOICE_TURN = APP / "App/VoiceTurnController.swift"
 CLAUDE_PROVIDER = APP / "Brain/Providers/ClaudeCLIProvider.swift"
+CLI_POLICY = ROOT / "Sources/ZeusCore/Security/CLILaunchPolicy.swift"
 TURN_RACE_CORE = ROOT / "Sources/ZeusCore/Brain/TurnRace.swift"
 
 
@@ -546,8 +547,11 @@ class VoiceLatencyLint(unittest.TestCase):
 
     def test_spoken_claude_launch_is_lean(self):
         text = "\n".join(line for _, line in code_lines(CLAUDE_PROVIDER))
-        self.assertIn('"--safe-mode"', text)
-        self.assertIn('"--tools", ""', text)
+        # The flags live in the launch policy; every Claude launch takes its restriction.
+        self.assertIn("CLILaunchPolicy.restriction(.claude", text)
+        policy = "\n".join(line for _, line in code_lines(CLI_POLICY))
+        self.assertIn('"--safe-mode"', policy)
+        self.assertIn('"--tools", ""', policy)
         # The help probe must use the located binary: a GUI app's PATH has no ~/.local/bin.
         self.assertNotIn('"/usr/bin/env"', text)
 

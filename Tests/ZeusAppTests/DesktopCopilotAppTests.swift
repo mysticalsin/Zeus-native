@@ -619,6 +619,49 @@ extension DesktopCopilotAppTests {
         #expect(DesktopOverlayMarksController.shared.marks.isEmpty)
     }
 
+    // MARK: Screen marks
+
+    private func answered(_ model: ChatModel, _ phrase: String) async throws {
+        model.draft = phrase
+        model.send()
+        for _ in 0..<500 where model.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.isSending == false)
+    }
+
+    @Test func aChatReplyIsMarkedWhenItsTurnCarriedAScreenAnswer() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-marks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let brain = ScriptedBrain()
+        let model = ChatModel(store: ChatStore(root: root))
+        model.providerOverride = brain
+        try await answered(model, "Highlight the key risks in this plan")
+        #expect(brain.requests.last?.carriesScreenContent == false)
+        #expect(model.current.messages.last?.fromScreen == false)
+        model.recordExchange(user: "research", assistant: "from the web")
+        #expect(model.conversations.first?.messages.last?.fromScreen == true)
+        let research = try #require(model.conversations.first)
+        model.select(research.id)
+        try await answered(model, "Highlight the three biggest risks in this plan")
+        #expect(brain.requests.last?.carriesScreenContent == true)
+        #expect(model.current.messages.last?.fromScreen == true)
+    }
+
+    @Test func aDesktopCopilotExchangeIsMarkedInChatAndInItsOwnHistory() async throws {
+        let rig = try makeRig()
+        defer { tearDown(rig) }
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.draft = "/desktop highlight the save button"
+        model.send()
+        for _ in 0..<200 where model.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.current.messages.last?.fromScreen == true)
+        let agent = DesktopCopilotAgent.shared
+        agent.resetConversation()
+        defer { agent.resetConversation() }
+        agent.recordHistory(user: "what is on screen", assistant: "a form")
+        #expect(agent.history.map(\.fromScreen) == [true])
+    }
+
     // MARK: CLI
 
     @MainActor

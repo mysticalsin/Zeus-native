@@ -90,6 +90,9 @@ final class VisualizePresenter {
 
     // MARK: - Live On-The-Spot Streaming Presentation
 
+    /// The scene on show was drawn from a request that carried screen content.
+    private var sceneFromScreen = false
+
     func presentLive(
         topic: String,
         overrideEngine: String? = nil,
@@ -231,8 +234,13 @@ final class VisualizePresenter {
             firstTextBudget: effectiveScreenshots.isEmpty ? nil : 25,
             carriesDrawImage: !effectiveScreenshots.isEmpty,
             screenReason: nil,
-            maxTokens: 4096
+            maxTokens: 4096,
+            // A refinement of a scene drawn from the screen carries it on in the scene summary.
+            carriesScreenContent: effectiveContext.map {
+                $0.carriesScreenContent || ($0.activeSceneSummary != nil && sceneFromScreen)
+            } ?? false
         )
+        sceneFromScreen = request.carriesScreenContent
 
         var parser = VisualizeStreamParser()
         var receivedFirstFrame = false

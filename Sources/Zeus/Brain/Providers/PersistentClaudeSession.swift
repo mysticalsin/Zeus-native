@@ -4,7 +4,7 @@ import ZeusCore
 /// One lean `claude -p --input-format stream-json` process kept running between spoken turns, so a turn
 /// does not pay process start (the one-shot path took about 1.4 s to the first streamed text, most of it
 /// start-up). Flags come from `ClaudeCLIProvider.launchArguments`, the same list the one-shot path uses
-/// (`--safe-mode`: no hooks, plugins, MCP servers or tools). The process is started on the talk key,
+/// (`CLILaunchPolicy`: no hooks, plugins, MCP servers or tools). The process is started on the talk key,
 /// never at launch, and is replaced by `PersistentCLIPolicy` after a few turns or when its flags change.
 final class PersistentClaudeRunner: @unchecked Sendable {
     let launchKey: String
@@ -23,6 +23,7 @@ final class PersistentClaudeRunner: @unchecked Sendable {
     private var turnSawOutput = false
     private var carried = false
     private let errorTail = BoundedTail()
+    private let budget = CLIOutputBudget()
 
     var turnsServed: Int { lock.withLock { served } }
     /// True once a turn with a screenshot went in: the process keeps it in context until it is replaced.
@@ -39,7 +40,8 @@ final class PersistentClaudeRunner: @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
-        process.environment = environment
+        process.environment = CLILaunchPolicy.environment(
+            ClaudeSettingsSignIn.environment(environment, engine: .claude), engine: .claude)
         process.currentDirectoryURL = runDirectory
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
@@ -78,6 +80,7 @@ final class PersistentClaudeRunner: @unchecked Sendable {
         served += 1
         if carriesImage { carried = true }
         turnSawOutput = false
+        budget.reset()
         lock.unlock()
         let payload = message + Data([0x0A])
         let handle = stdinHandle
@@ -113,13 +116,18 @@ final class PersistentClaudeRunner: @unchecked Sendable {
             return parser
         }
         parser?.fail(reason)
-        if process.isRunning { process.terminate() }
+        if process.isRunning { CLIProcessTree.stop(process) }
     }
 
     private func consume(_ data: Data) {
         var lines: [Data] = []
+        let kept = budget.take(data.count)
+        if budget.exceeded {
+            kill(reason: CLIFailure.tooMuchOutput.message("Claude"))
+            return
+        }
         lock.lock()
-        buffer.append(data)
+        buffer.append(data.prefix(kept))
         while let newline = buffer.firstIndex(of: 0x0A) {
             lines.append(Data(buffer[buffer.startIndex..<newline]))
             buffer = Data(buffer[buffer.index(after: newline)...])
@@ -147,6 +155,7 @@ final class PersistentClaudeRunner: @unchecked Sendable {
     }
 
     private func terminated(status: Int32, signalled: Bool) {
+        CLIProcessTree.reap(process)
         let parser: StreamJSONParser? = lock.withLock {
             dead = true
             let parser = active?.parser
@@ -193,7 +202,10 @@ final class PersistentClaudeSession: @unchecked Sendable {
 
     /// Starts the fast-tier process if none is ready. Called on the talk key, off the main thread.
     func warm() {
-        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return }
+        // Nothing is started ahead of a turn that the turn itself would refuse.
+        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate),
+              CLILaunchPolicy.refusal(.claude, advertised: ClaudeFlags.advertised, screen: false, chosen: false) == nil
+        else { return }
         let arguments = ClaudeCLIProvider.launchArguments(base: ZeusPrompt.system, deep: false, voice: true)
         _ = runner(deep: false, executable: path, arguments: arguments)
     }

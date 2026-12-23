@@ -966,7 +966,8 @@ final class DesktopCopilotAgent {
                 history: Array(history.suffix(Self.maxHistoryExchanges)),
                 systemPrompt: pointQuery != nil && round == 0 ? DesktopCopilotPrompt.baseInstructions : systemPrompt,
                 carriesDrawImage: true,
-                maxTokens: pointQuery != nil && round == 0 ? 80 : 512
+                maxTokens: pointQuery != nil && round == 0 ? 80 : 512,
+                carriesScreenContent: true
             )
 
             updateStatus("Thinking...")
@@ -997,7 +998,8 @@ final class DesktopCopilotAgent {
                     screenshots: [],
                     history: [],
                     systemPrompt: systemPrompt,
-                    maxTokens: 512
+                    maxTokens: 512,
+                    carriesScreenContent: true
                 )
                 executor.armTakeoverMonitor()
                 let retried = try? await collectBrainReply(provider: provider, request: retryReq)
@@ -1121,7 +1123,8 @@ final class DesktopCopilotAgent {
                 transcript: prompt,
                 screenshots: [],
                 history: Array(history.suffix(Self.maxHistoryExchanges)),
-                systemPrompt: DesktopCopilotPrompt.conversationOnlyInstructions
+                systemPrompt: DesktopCopilotPrompt.conversationOnlyInstructions,
+                carriesScreenContent: true // earlier exchanges quote what was on screen
             )
             do {
                 let text = try await collectBrainReply(provider: provider, request: req)
@@ -1387,11 +1390,11 @@ final class DesktopCopilotAgent {
         onStatusChange?(text)
     }
 
-    private func recordHistory(user: String, assistant: String) {
+    func recordHistory(user: String, assistant: String) {
         let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
         let a = assistant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !u.isEmpty, !a.isEmpty else { return }
-        history.append(Exchange(user: u, assistant: a))
+        history.append(Exchange(user: u, assistant: a, fromScreen: true)) // every exchange here saw the screen
         if history.count > Self.maxHistoryExchanges {
             history.removeFirst(history.count - Self.maxHistoryExchanges)
         }
