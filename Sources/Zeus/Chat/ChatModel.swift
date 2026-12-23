@@ -406,10 +406,20 @@ final class ChatModel {
                 draft = ""
                 attachScreen = false
                 let ack = plan.ack ?? plan.summary
-                conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
+                let reply = ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant")
+                conversation.append(reply)
                 upsert(conversation)
                 onExchangeFinished()
-                Task { _ = await plan.run { } }
+                let conversationID = conversation.id
+                Task { [weak self] in
+                    // The acknowledgement was said up front: a problem takes its place.
+                    guard let problem = await plan.run({ }) else { return }
+                    self?.mutate(conversationID) { chat in
+                        guard let index = chat.messages.firstIndex(where: { $0.id == reply.id }) else { return }
+                        chat.messages[index].text = problem
+                        chat.messages[index].failed = true
+                    }
+                }
                 return
             case .ask(let question):
                 draft = ""
