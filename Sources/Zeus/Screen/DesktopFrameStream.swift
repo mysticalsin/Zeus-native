@@ -396,8 +396,8 @@ final class DesktopFrameStream {
     private static let retryBackoffMs: Double = 2_000
 
     /// Tests never open a real capture, whatever permission the developer's Mac has granted.
-    nonisolated static let isRunningUnderTests = NSClassFromString("XCTestCase") != nil
-        || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    /// The one shared check: a Swift Testing helper process does not always load XCTest.
+    nonisolated static var isRunningUnderTests: Bool { VoiceLog.isRunningTests }
 
     private init() {}
 
