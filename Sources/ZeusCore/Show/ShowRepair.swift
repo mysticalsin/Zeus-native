@@ -44,28 +44,34 @@ public enum ShowRepair {
         var beats: [BoardBeat] = []
         var beatIDs = Set<String>()
         var items: [String: String] = [:]
-        var labels = 0
+        var sheet = ShowSheet()
         for var beat in script.beats.prefix(ShowLimits.beats) {
             guard beatIDs.insert(beat.id).inserted else { continue }
             var kept: [BoardItem] = []
+            var fresh = Set<String>()
             for item in beat.items
-            where items[item.id] == nil && items.count < ShowLint.maxVisibleItems && ShowLint.isDrawable(item.ink) {
+            where !sheet.drawn.contains(item.id) && ShowLint.isDrawable(item.ink) && fresh.insert(item.id).inserted {
                 items[item.id] = item.id + " " + item.name
                 kept.append(aligned(item, with: beat.facts + beats.flatMap(\.facts)))
             }
             beat.items = kept
+            let reachable = sheet.visible.union(fresh)
 
             var relations: [BoardRelation] = []
             for relation in beat.relations {
-                guard let name = items[relation.from], items[relation.to] != nil,
+                guard let name = items[relation.from], reachable.contains(relation.from), reachable.contains(relation.to),
                       !ShowLint.contradicts(relation, others: relations, name: name, card: card) else { continue }
                 relations.append(relation)
             }
             beat.relations = relations
+            beat.labels = Array(beat.labels.filter { reachable.contains($0.target) }.prefix(ShowLint.maxLabelsPerBeat))
 
-            let room = max(0, min(ShowLint.maxLabelsPerBeat, ShowLint.maxVisibleLabels - labels))
-            beat.labels = Array(beat.labels.filter { items[$0.target] != nil }.prefix(room))
-            labels += beat.labels.count
+            // What is drawn now may push older drawings off, so references are checked again after it.
+            let refused = sheet.add(beat, refusing: true).refused
+            let visible = sheet.visible
+            beat.items.removeAll { refused.contains($0.id) }
+            beat.relations.removeAll { !visible.contains($0.from) || !visible.contains($0.to) }
+            beat.labels.removeAll { !visible.contains($0.target) }
 
             if let card {
                 beat.facts = beat.facts.map { fact in

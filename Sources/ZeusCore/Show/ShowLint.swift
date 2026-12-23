@@ -48,11 +48,13 @@ extension ShowIssue.Code {
 
 /// The editorial and truth rules for a board script. Nothing here calls a model or the network.
 ///
-/// Ids are shared across a script and items stay on the sheet, so a beat may refer back to earlier
-/// ones and the limit of seven counts everything added so far.
+/// Ids are shared across a script, so a beat may refer back to earlier ones for as long as they are
+/// still on the sheet. The limits are on what is visible at one moment, as `ShowSheet` tracks it.
 public enum ShowLint {
     public static let maxLabelsPerBeat = 2
-    public static let maxVisibleItems = 7
+    /// Mirrors `BoardCompiler.visibleItems`.
+    public static let maxVisibleItems = 9
+    /// Mirrors `BoardCompiler.visibleLabels`. Older labels leave the sheet, so this is never an error.
     public static let maxVisibleLabels = 7
     public static let spokenWords = 8...40
 
@@ -77,25 +79,19 @@ public enum ShowLint {
 
         if earlier.contains(where: { $0.id == beat.id }) { report(.duplicateID, "Two beats share one id.") }
 
-        var known = Set<String>(earlier.flatMap { $0.items.map(\.id) })
+        var sheet = ShowSheet()
+        for past in earlier { sheet.add(past) }
         var names: [String: String] = [:]
         for item in (earlier.flatMap(\.items) + beat.items) { names[item.id] = item.id + " " + item.name }
-        var visible = known.count
+        var drawn = sheet.drawn
         for item in beat.items {
-            if known.contains(item.id) {
-                report(.duplicateID, "Two drawings share one id.", item: item.id)
-            } else {
-                known.insert(item.id)
-                visible += 1
-            }
+            if !drawn.insert(item.id).inserted { report(.duplicateID, "Two drawings share one id.", item: item.id) }
             if !isDrawable(item.ink) { report(.badInk, "This drawing cannot be drawn.", item: item.id) }
         }
-        if visible > maxVisibleItems { report(.tooManyItems, "More than seven drawings are on the sheet.") }
+        if !sheet.add(beat).crowded.isEmpty { report(.tooManyItems, "Too many drawings are needed on the sheet at once.") }
+        let known = sheet.visible
 
-        let earlierLabels = earlier.reduce(0) { $0 + $1.labels.count }
-        if beat.labels.count > maxLabelsPerBeat || earlierLabels + beat.labels.count > maxVisibleLabels {
-            report(.tooManyLabels, "Too many labels.")
-        }
+        if beat.labels.count > maxLabelsPerBeat { report(.tooManyLabels, "Too many labels.") }
         for label in beat.labels where !known.contains(label.target) {
             report(.unknownID, "A label points at nothing.", item: label.target)
         }
@@ -298,6 +294,60 @@ public enum ShowLint {
         case .prototype: 3
         case .real: 4
         }
+    }
+}
+
+// MARK: - The sheet
+
+/// Which drawings are on the sheet, beat by beat, by the rule of `BoardCompiler`: when the sheet is
+/// full, the drawing made longest ago that this beat does not mention leaves, and never comes back.
+/// The compiler may also retire one early for lack of room, which depends on geometry and is not
+/// modelled here.
+struct ShowSheet {
+    /// Every id ever drawn.
+    private(set) var drawn: Set<String> = []
+    private var order: [(id: String, beat: Int)] = []
+    private var beatNumber = 0
+
+    var visible: Set<String> { Set(order.map(\.id)) }
+
+    /// Draws the new items of `beat`. `crowded` holds those that found the sheet full of drawings the
+    /// beat still needs; with `refusing`, they are left off.
+    @discardableResult
+    mutating func add(_ beat: BoardBeat, refusing: Bool = false) -> (crowded: Set<String>, refused: Set<String>) {
+        let items = Array(beat.items.prefix(ShowLimits.items))
+        let relations = Array(beat.relations.prefix(ShowLimits.relations))
+        var needed = Set<String>(items.map(\.id))
+        for relation in relations {
+            needed.insert(relation.from)
+            needed.insert(relation.to)
+        }
+        for label in beat.labels.prefix(ShowLimits.labels) { needed.insert(label.target) }
+
+        var seen = Set<String>()
+        var fresh: [BoardItem] = items.filter { seen.insert($0.id).inserted && !drawn.contains($0.id) }
+        if beat.layout == .forces {
+            // The compiler draws the body being pushed or pulled first, which decides what is oldest later.
+            let targets = Set(relations.filter { $0.kind.isForce }.map(\.to))
+            fresh = fresh.filter { targets.contains($0.id) } + fresh.filter { !targets.contains($0.id) }
+        }
+
+        var crowded = Set<String>()
+        for item in fresh {
+            while order.count >= ShowLint.maxVisibleItems {
+                guard let oldest = order.firstIndex(where: { $0.beat < beatNumber && !needed.contains($0.id) })
+                else { break }
+                order.remove(at: oldest)
+            }
+            if order.count >= ShowLint.maxVisibleItems {
+                crowded.insert(item.id)
+                if refusing { continue }
+            }
+            order.append((item.id, beatNumber))
+            drawn.insert(item.id)
+        }
+        beatNumber += 1
+        return (crowded, refusing ? crowded : [])
     }
 }
 
