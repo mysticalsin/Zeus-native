@@ -581,6 +581,8 @@ final class NotchController {
             await withCheckedContinuation { continuation in
                 let id = UUID().uuidString
                 var finished = false
+                var shownAt = ContinuousClock.now
+                let armingDelay = self.approvalArmingDelay
                 var pendingTrust: (@MainActor () -> Void)?
                 var timeoutTask: Task<Void, Never>?
                 var biometricTask: Task<Void, Never>?
@@ -633,6 +635,11 @@ final class NotchController {
                 }
                 let finish: @MainActor (HookDecision.Verdict) -> Void = { verdict in
                     guard !finished else { return }
+                    // A yes meant for the card before this one (a second key press) is not an answer to it.
+                    if verdict == .allow, ContinuousClock.now - shownAt < armingDelay {
+                        pendingTrust = nil
+                        return
+                    }
                     if verdict != .allow { pendingTrust = nil }
                     let enabled = SettingsStore.shared.bool(BiometricApproval.settingID)
                     let step = BiometricApprovalSession.shared.userChose(
@@ -661,6 +668,7 @@ final class NotchController {
                 if let onTrust = trust?.onTrust {
                     trustChat = { pendingTrust = onTrust; finish(.allow) }
                 }
+                shownAt = .now
                 model.approval = NotchModel.Approval(
                     id: id, agent: agent, project: project, tool: tool, command: command, risk: risk,
                     deadline: Date().addingTimeInterval(seconds), timeoutNote: note, detail: detail,
