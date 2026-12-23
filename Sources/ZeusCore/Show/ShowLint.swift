@@ -51,11 +51,11 @@ extension ShowIssue.Code {
 /// Ids are shared across a script, so a beat may refer back to earlier ones for as long as they are
 /// still on the sheet. The limits are on what is visible at one moment, as `ShowSheet` tracks it.
 public enum ShowLint {
-    public static let maxLabelsPerBeat = 2
+    public static let maxLabelsPerBeat = ShowLimits.labelsPerBeat
     /// Mirrors `BoardCompiler.visibleItems`.
-    public static let maxVisibleItems = 9
+    public static let maxVisibleItems = ShowLimits.visibleItems
     /// Mirrors `BoardCompiler.visibleLabels`. Older labels leave the sheet, so this is never an error.
-    public static let maxVisibleLabels = 7
+    public static let maxVisibleLabels = ShowLimits.visibleLabels
     public static let spokenWords = 8...40
 
     /// Every rule, over the whole script.

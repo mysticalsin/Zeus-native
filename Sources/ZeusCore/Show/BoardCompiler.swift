@@ -12,9 +12,9 @@ import Foundation
 public enum BoardCompiler {
     public static let minimumRenderedWidth: Double = 760
     public static let minimumRenderedText: Double = 15
-    public static let visibleLabels = 7
-    public static let newLabelsPerBeat = 2
-    public static let visibleItems = 9
+    public static let visibleLabels = ShowLimits.visibleLabels
+    public static let newLabelsPerBeat = ShowLimits.labelsPerBeat
+    public static let visibleItems = ShowLimits.visibleItems
 
     /// How much larger than its design size a style must be reserved to stay readable at the minimum width.
     public static func textScale(_ style: BoardTextStyle) -> Double {

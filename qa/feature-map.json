@@ -1734,6 +1734,48 @@
       "suite": "ShowDirectorTests",
       "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
       "scope": "Show Director with fake speech, fake engines, an injected clock and a windowless stage; the panel content is drawn offscreen. No audio, visible window or network."
+    },
+    {
+      "id": "portable-show-contracts",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "show-contracts"
+    },
+    {
+      "id": "portable-show-intent",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "show-intent"
+    },
+    {
+      "id": "portable-show-layout",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "show-layout"
+    },
+    {
+      "id": "portable-show-ink",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "show-ink"
+    },
+    {
+      "id": "portable-show-script",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "show-script"
+    },
+    {
+      "id": "portable-voice-effect-spec",
+      "kind": "portable",
+      "tier": "contract",
+      "scope": "Pure show and voice logic with fixtures; no model, audio or window.",
+      "group": "voice-effect-spec"
     }
   ],
   "features": [
@@ -7989,6 +8031,389 @@
               "function": "theHarnessWritesOnePicturePerBeatAndAContactSheet"
             }
           ]
+        },
+        {
+          "id": "F09.show-contracts",
+          "check": "portable-show-contracts",
+          "acceptance": "The board script is read within its bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "everyInkSourceRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "optionalPartsDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "decodeRejectsOversizedScript"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "nonFiniteNumbersAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "geometryAndTextMeasureAreDeterministic"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "relationsStateTheirDirection"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "drawingHoldsCuedElements"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-intent",
+          "check": "portable-show-intent",
+          "acceptance": "Only an ask for an explanation or a show is taken, never a private or page ask.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "genericPeopleRoutes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "privateAsksStayAsToday"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "planRoutes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "spokenEnglish"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "spokenFrench"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "pageBuilds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "followUpsOnTheShow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "controlsNeedAShow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "staysAsToday"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "staysAsTodayWithAShowOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "tableIsBigEnough"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "whyIsTheSkyBlueIsAShow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "coffeeShopPageIsNotACodingTask"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "personalQuestionsAreNeverShows"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "frenchMatchesEnglish"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "topicKeepsThePersonsWording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "walkingThroughKeepsTheQuestionWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "freshFacts"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "existingCommandsStayCommands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "hostileInputIsBounded"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ShowIntentClassifierTests.swift",
+              "function": "classifyingIsQuick"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-layout",
+          "check": "portable-show-layout",
+          "acceptance": "A board is laid out readably and stays within the sheet limits.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "labelsNeverOverlapAcrossSeeds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "sameInputGivesIdenticalOutput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "compileStaysFast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "itemsKeepTheirPlaceAsBeatsArrive"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "everyLayoutHasAFocalItemAndItsOwnComposition"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "forceArrowsPointAsStated"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "forceArrowLengthFollowsTheStatedValue"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "flowArrowsRunFromEdgeToEdge"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "longFrenchLabelsFit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "labelsAwayFromTheirItemGetALeader"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "statusTagsAreWrittenInTheScriptLanguage"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "cuesFollowTheAnchorWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "plotTicksAreRoundAndCoverTheData"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "impossibleInputGivesIssuesNotCrashes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
+              "function": "theExampleScriptCompilesClean"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-ink",
+          "check": "portable-show-ink",
+          "acceptance": "Drawings are stroked and painted within bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "sameSeedSameStrokes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "strokesStayNearTheirPathAndVaryInWidth"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "partialDrawingFollowsThePen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "dashedStatusLeavesGaps"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "hatchingStaysInsideItsShape"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "pathParserRejectsUnknownCommands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "everyRequiredGlyphIsDrawn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "glyphsAreFoundByOtherNamesAndFitTheirFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "themeTokensAreTheDesign"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "renderedTextMeetsContrast"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "thePenDrawsOverTimeAndEarlierBeatsDim"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "sameDrawingSamePicture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "hostileDrawingsDoNotCrash"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "aFullBoardDrawsQuickly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "statusWordsAndNumbersFollowTheLanguage"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "measurerMatchesItsLines"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/InkTests.swift",
+              "function": "writeEvidence"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-script",
+          "check": "portable-show-script",
+          "acceptance": "A written board is parsed, checked for truth and repaired, and both prompts state the same limits.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "partialStreamStillPlays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "fencesProseCRLFUnknownFieldsAndSplitChunks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "wholeWrappedScriptStreamsBeatByBeat"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "aBrokenLineDoesNotSwallowTheNextOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "rejectedBeatIsReportedByItsId"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "thirtyHostileRepliesNeverCrashOrHang"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "cleanScriptHasNoIssues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "unbackedNumberIsRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "arithmeticIsRecomputed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "editorialRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "aLongScriptIsLegalWhenLittleIsVisibleAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "tooMuchNeededAtOnceIsOverTheLimit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "aDrawingThatLeftTheSheetCannotBeNamed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "titleMustSayAnIdea"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "statusMustMatchAndTeslaRulesHold"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "oldCardDropsLatestWording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "repairAsksOnlyForBrokenBeats"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "repairPolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "localFixLeavesNothingToFix"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "curatedBoardsLintClean"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "teslaOpenerCorrectsThePremise"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "topicRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "compoundNumbersAreComputed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "promptStaysSmallAndKeepsTheTopicAsData"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "bothPromptsStateTheSameSheetLimits"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardScriptTests.swift",
+              "function": "bothPromptsAskForTheFirstLineAtOnce"
+            }
+          ]
         }
       ]
     },
@@ -11060,6 +11485,25 @@
           "check": "missing-voice-id-device",
           "acceptance": "A person on a Mac enrolls, says Hey Zeus, and only they wake Zeus and answer a review card by voice. This is not claimed from this host.",
           "cases": []
+        },
+        {
+          "id": "F11.voice-effect-spec",
+          "check": "portable-voice-effect-spec",
+          "acceptance": "The voice effect stays within its stated bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecClampsToSafeRanges"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecNeverKeepsNonFiniteOrTooManyBands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "neutralEffectIsNeutral"
+            }
+          ]
         }
       ]
     },
