@@ -1152,6 +1152,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             }
         }
         watchdog.cancel()
+        if progress.gotAudio, mayCommitAudio(), systemRenderID == myRenderID { chain.endLine() }
         if !progress.gotAudio, mayCommitAudio(), systemRenderID == myRenderID {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.

@@ -76,6 +76,14 @@ private func measured(_ samples: [Float], sampleRate: Double = 24_000) -> VoiceM
     return VoiceMetrics.measure(Array(samples[edge..<(samples.count - edge)]), sampleRate: sampleRate)
 }
 
+/// What the estimator reads on a vowel synthesised directly at the target: the ground truth for that pitch.
+/// Harmonics sample a resonance only every `f0` hertz, so the reading itself sits up to a few percent off
+/// the nominal number; comparing like with like takes that out.
+private func reference(f0: Double, scale: Double) -> VoiceMetrics {
+    measured(SyntheticVoice.vowel(f0: f0, formants: [(700 * scale, 90 * scale), (1220 * scale, 110 * scale),
+                                                     (2600 * scale, 160 * scale)]))
+}
+
 @Suite struct VoiceDSPTests {
     @Test func metricsReadASyntheticVowel() {
         let m = measured(SyntheticVoice.vowel())
@@ -95,19 +103,32 @@ private func measured(_ samples: [Float], sampleRate: Double = 24_000) -> VoiceM
     @Test(arguments: [0.8, 0.9, 1.2])
     func formantMovesWhilePitchStays(ratio: Double) {
         let out = SyntheticVoice.run(SyntheticVoice.vowel(), VoiceEffectSpec(formantRatio: ratio))
-        let m = measured(out)
+        let m = measured(out), truth = reference(f0: 120, scale: ratio)
         #expect(close(m.f0Hz, 120, within: 0.01), "f0 \(String(describing: m.f0Hz))")
-        #expect(close(m.formant1Hz, 700 * ratio, within: 0.05), "F1 \(String(describing: m.formant1Hz))")
-        #expect(close(m.formant2Hz, 1220 * ratio, within: 0.05), "F2 \(String(describing: m.formant2Hz))")
+        #expect(close(m.formant1Hz, truth.formant1Hz ?? 0, within: 0.05), "F1 \(String(describing: m.formant1Hz))")
+        #expect(close(m.formant2Hz, truth.formant2Hz ?? 0, within: 0.05), "F2 \(String(describing: m.formant2Hz))")
+    }
+
+    /// The character settings are also held to the nominal numbers.
+    @Test func monolithSizeAndPitchShiftsHitTheNominalFormants() {
+        let smaller = measured(SyntheticVoice.run(SyntheticVoice.vowel(), VoiceEffectSpec(formantRatio: 0.9)))
+        #expect(close(smaller.formant1Hz, 630, within: 0.05), "F1 \(String(describing: smaller.formant1Hz))")
+        #expect(close(smaller.formant2Hz, 1098, within: 0.05), "F2 \(String(describing: smaller.formant2Hz))")
+        for cents in [-300.0, -60] {
+            let m = measured(SyntheticVoice.run(SyntheticVoice.vowel(), VoiceEffectSpec(pitchCents: cents)))
+            #expect(close(m.formant1Hz, 700, within: 0.05), "F1 \(String(describing: m.formant1Hz))")
+            #expect(close(m.formant2Hz, 1220, within: 0.05), "F2 \(String(describing: m.formant2Hz))")
+        }
     }
 
     @Test(arguments: [-300.0, -60.0, 400.0])
     func pitchMovesWhileFormantStays(cents: Double) {
         let out = SyntheticVoice.run(SyntheticVoice.vowel(), VoiceEffectSpec(pitchCents: cents))
-        let m = measured(out)
-        #expect(close(m.f0Hz, 120 * pow(2, cents / 1200), within: 0.01), "f0 \(String(describing: m.f0Hz))")
-        #expect(close(m.formant1Hz, 700, within: 0.05), "F1 \(String(describing: m.formant1Hz))")
-        #expect(close(m.formant2Hz, 1220, within: 0.05), "F2 \(String(describing: m.formant2Hz))")
+        let pitch = 120 * pow(2, cents / 1200)
+        let m = measured(out), truth = reference(f0: pitch, scale: 1)
+        #expect(close(m.f0Hz, pitch, within: 0.01), "f0 \(String(describing: m.f0Hz))")
+        #expect(close(m.formant1Hz, truth.formant1Hz ?? 0, within: 0.05), "F1 \(String(describing: m.formant1Hz))")
+        #expect(close(m.formant2Hz, truth.formant2Hz ?? 0, within: 0.05), "F2 \(String(describing: m.formant2Hz))")
     }
 
     @Test func pitchAndFormantMoveTogetherButIndependently() {
@@ -265,6 +286,18 @@ private func measured(_ samples: [Float], sampleRate: Double = 24_000) -> VoiceM
         #expect(VoiceEffectPresets.monolith.pitchCents < VoiceEffectPresets.steward.pitchCents)
         #expect(VoiceEffectPresets.monolith.ringModulation != nil)
         #expect(VoiceEffectPresets.steward.limiter != nil && VoiceEffectPresets.monolith.limiter != nil)
+    }
+
+    /// Turning a character on must not make Zeus noticeably quieter or louder.
+    @Test func theCharactersKeepRoughlyTheSameLoudness() {
+        // A speech-like level: about -16 LUFS, what the Mac voices come out at.
+        var line = SyntheticVoice.vowel(seconds: 2, peak: 1)
+        let gain = Float(pow(10, (-16 - VoiceMetrics.measure(line, sampleRate: 24_000).loudnessLUFS) / 20))
+        line = line.map { $0 * gain }
+        for spec in [VoiceEffectPresets.steward, VoiceEffectPresets.monolith] {
+            let after = VoiceMetrics.measure(SyntheticVoice.run(line, spec), sampleRate: 24_000)
+            #expect(abs(after.loudnessLUFS - -16) < 2.5, "\(after.loudnessLUFS)")
+        }
     }
 
     @Test func theSliderScalesMonolith() {

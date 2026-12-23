@@ -4,43 +4,13 @@ import Foundation
 import ZeusCore
 import ZeusObjCGuard
 
-/// The effect nodes for one AVAudioEngine: pitch down, EQ, a little radio-tower distortion, a short
-/// comb for the metallic sheen, and a small room. All wet amounts come from `UltronEffectParameters`.
+/// Where the voice meets one AVAudioEngine: the source wired into the main mixer, with the checks that
+/// keep AVAudioEngine.connect from raising. The effect itself is not made of engine units: it is
+/// `VoiceEffectProcessor`, run on each buffer before it is queued, so none of Zeus's code is on the
+/// realtime audio thread.
 final class UltronEffectGraph {
-    let timePitch = AVAudioUnitTimePitch()
-    let eq = AVAudioUnitEQ(numberOfBands: 2)
-    let distortion = AVAudioUnitDistortion()
-    let comb = AVAudioUnitDelay()
-    /// Mono in, stereo out: the reverb refuses a one-channel bus (-10868), so it and the limiter run in stereo.
-    let upmix = AVAudioMixerNode()
-    let reverb = AVAudioUnitReverb()
-    /// Peak limiter last in the chain, so the added warmth and edge can never clip the output.
-    let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
-        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-
-    var nodes: [AVAudioNode] { [timePitch, eq, distortion, comb, upmix, reverb, limiter] }
-
-    init() {
-        distortion.loadFactoryPreset(.speechRadioTower)
-        distortion.preGain = -3
-        reverb.loadFactoryPreset(.plate)
-        // The highest overlap AVAudioUnitTimePitch offers: the cleanest pitch shift, at a little more CPU.
-        timePitch.overlap = 32
-        comb.lowPassCutoff = 8_000
-        let low = eq.bands[0]
-        low.filterType = .lowShelf
-        low.frequency = 140
-        low.bypass = false
-        let high = eq.bands[1]
-        high.filterType = .highShelf
-        high.frequency = 4_500
-        high.bypass = false
-    }
-
-    func attach(to engine: AVAudioEngine) {
-        for node in nodes { engine.attach(node) }
-    }
+    /// No units to add today; kept so callers build the graph the same way.
+    func attach(to engine: AVAudioEngine) {}
 
     /// Whether `format` can be handed to AVAudioEngine.connect. An invalid format makes AVFAudio raise an
     /// Objective-C exception (error -10868), which Swift cannot catch and which ends the process.
@@ -63,52 +33,20 @@ final class UltronEffectGraph {
         return nil
     }
 
-    /// Wires source -> effects -> main mixer. Returns the reason it did not (nothing is connected then
-    /// and the caller falls back to passthrough); it never reaches AVAudioEngine.connect with a format
-    /// or device AVFAudio would reject. For offline use call `enableManualRenderingMode` first.
+    /// Wires source -> main mixer. Returns the reason it did not (nothing is connected then and the
+    /// caller reports no output); it never reaches AVAudioEngine.connect with a format or device
+    /// AVFAudio would reject. For offline use call `enableManualRenderingMode` first.
     @discardableResult
     func connect(from source: AVAudioNode, format: AVAudioFormat, engine: AVAudioEngine) -> String? {
         if let reason = Self.unavailableReason(engine: engine, format: format) { return reason }
-        let destination = engine.mainMixerNode
-        let chain = nodes
-        // AVFAudio raises (not throws) when a unit refuses the format, for example -10868 on a Mac
-        // whose output device vanished. Caught here, the partial wiring is undone and the caller
-        // falls back to passthrough instead of the process ending.
-        // The voice stays in `format` up to the upmix; from there on the same rate in stereo.
-        guard let stereo = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 2,
-                                         interleaved: false) else { return "no stereo format at \(format.sampleRate) Hz" }
+        // AVFAudio raises (not throws) when it refuses a format, for example on a Mac whose output
+        // device vanished. Caught here, so the process does not end.
         let failure = ZeusCatchObjCException {
-            var previous = source
-            var link = format
-            for node in chain {
-                engine.connect(previous, to: node, format: link)
-                if node === upmix { link = stereo }
-                previous = node
-            }
-            engine.connect(previous, to: destination, format: link)
+            engine.connect(source, to: engine.mainMixerNode, format: format)
         }
         guard let failure else { return nil }
-        for node in [source] + chain { engine.disconnectNodeOutput(node) }
+        engine.disconnectNodeOutput(source)
         return "audio engine refused the chain (\(failure))"
-    }
-
-    func apply(_ p: UltronEffectParameters) {
-        timePitch.pitch = p.pitchCents
-        timePitch.bypass = p.pitchCents == 0
-        eq.bands[0].gain = p.lowShelfGainDB
-        eq.bands[1].gain = p.highShelfGainDB
-        eq.globalGain = p.outputGainDB
-        eq.bypass = p.lowShelfGainDB == 0 && p.highShelfGainDB == 0 && p.outputGainDB == 0
-        distortion.wetDryMix = p.distortionWetPercent
-        distortion.bypass = p.distortionWetPercent == 0
-        comb.delayTime = p.combDelaySeconds
-        comb.feedback = p.combFeedbackPercent
-        comb.wetDryMix = p.combWetPercent
-        comb.bypass = p.combWetPercent == 0
-        reverb.wetDryMix = p.reverbWetPercent
-        reverb.bypass = p.reverbWetPercent == 0
-        // At 0 % every node is bypassed: the voice passes through untouched.
-        limiter.bypass = p.isNeutral
     }
 }
 
@@ -161,8 +99,9 @@ final class PlaybackLedger {
     }
 }
 
-/// Every engine's audio goes through here: one player node into the Ultron effect graph into the
-/// speakers. Buffers of any format are converted to 24 kHz mono float first.
+/// Every engine's audio goes through here: converted to 24 kHz mono float, given the persona effect,
+/// queued on one player node into the speakers. With the effect on, up to about 45 ms of a line waits
+/// inside the effect until `endLine()`; with it off, buffers are queued exactly as converted.
 @MainActor
 final class UltronAudioChain {
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
@@ -170,6 +109,7 @@ final class UltronAudioChain {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let graph = UltronEffectGraph()
+    private var effect = VoiceEffectProcessor(spec: .neutral, sampleRate: 24_000)
     private let pending = PendingBuffers()
     let ledger = PlaybackLedger()
     /// Seconds of audio queued on the player. Visuals must not run past this.
@@ -207,7 +147,6 @@ final class UltronAudioChain {
     init() {
         engine.attach(player)
         graph.attach(to: engine)
-        graph.apply(UltronVoiceEffect.parameters)
         // A device change stops the engine and can change the output format; the next prepare()
         // re-validates the output and restarts. The wiring uses the fixed chain format, so it stays.
         configObserver = NotificationCenter.default.addObserver(
@@ -233,6 +172,7 @@ final class UltronAudioChain {
         retained.removeAll()
         retainedFrames = 0
         carry = nil
+        effect.reset()
         if engine.isRunning { engine.stop() }
         wired = false
         onDeviceChange?()
@@ -260,7 +200,8 @@ final class UltronAudioChain {
     /// Applies the current Settings values and starts the engine. False when no output is available.
     @discardableResult
     func prepare() -> Bool {
-        graph.apply(UltronVoiceEffect.parameters)
+        let spec = VoiceEffectPresets.ultron(UltronVoiceEffect.parameters)
+        if spec != effect.spec { effect = VoiceEffectProcessor(spec: spec, sampleRate: Self.format.sampleRate) }
         guard wire() else { return false }
         if !engine.isRunning {
             engine.prepare()
@@ -273,6 +214,26 @@ final class UltronAudioChain {
     @discardableResult
     func schedule(_ buffer: AVAudioPCMBuffer) -> Bool {
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
+        if effect.isNeutral {
+            enqueue(converted)
+        } else if let processed = Self.buffer(from: effect.process(Self.samples(of: converted))) {
+            enqueue(processed)
+        }
+        return true
+    }
+
+    /// The end of a sentence: queues what the effect still holds, with a short ring-out. Does nothing
+    /// with the effect off.
+    func endLine() {
+        guard !effect.isNeutral, let rest = Self.buffer(from: effect.finish(tailSeconds: Self.lineTailSeconds)),
+              prepare() else { return }
+        enqueue(rest)
+    }
+
+    private static let lineTailSeconds = 0.12
+
+    /// Queues audio that already carries the effect.
+    private func enqueue(_ converted: AVAudioPCMBuffer) {
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
         releaseDuck(newSchedule: true, drained: false)
@@ -301,7 +262,6 @@ final class UltronAudioChain {
             }
         }
         if !player.isPlaying { player.play() }
-        return true
     }
 
     /// Publishes bass and mid for the optional orb. Classic skips the work, and playback itself is unchanged.
@@ -326,7 +286,9 @@ final class UltronAudioChain {
         if fadeHead || fadeTail { Self.fadeEdges(buffer, head: fadeHead, tail: fadeTail) }
         // A sentence ends here: an odd leftover byte must not leak into the next sentence's first sample.
         if fadeTail { carry = nil }
-        return schedule(buffer)
+        let scheduled = schedule(buffer)
+        if fadeTail { endLine() }
+        return scheduled
     }
 
     /// A few milliseconds of fade at a sentence's first or last buffer, only where that edge is not already
@@ -342,8 +304,9 @@ final class UltronAudioChain {
     @discardableResult
     func scheduleFile(_ url: URL) -> Bool {
         defer { try? FileManager.default.removeItem(at: url) }
-        guard let buffer = Self.read(url) else { return false }
-        return schedule(buffer)
+        guard let buffer = Self.read(url), schedule(buffer) else { return false }
+        endLine()
+        return true
     }
 
     func drained() async {
@@ -364,6 +327,7 @@ final class UltronAudioChain {
         retainedFrames = 0
         player.volume = muted ? 0 : 1
         carry = nil
+        effect.reset()
         firstScheduledAt = nil
     }
 
@@ -404,9 +368,9 @@ final class UltronAudioChain {
         discardCueTimeline()
         retainScheduledAudio = false
         defer { retainScheduledAudio = true }
-        for piece in pieces {
-            guard schedule(piece) else { return false }
-        }
+        // Retained audio already carries the effect: queued as it is, never processed twice.
+        guard prepare() else { return false }
+        for piece in pieces { enqueue(piece) }
         return true
     }
 
@@ -514,6 +478,21 @@ final class UltronAudioChain {
 
     // MARK: Pure helpers (no engine)
 
+    nonisolated static func samples(of buffer: AVAudioPCMBuffer) -> [Float] {
+        guard let channel = buffer.floatChannelData?[0] else { return [] }
+        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+    }
+
+    /// A chain-format buffer holding `samples`; nil when there are none.
+    nonisolated static func buffer(from samples: [Float]) -> AVAudioPCMBuffer? {
+        guard !samples.isEmpty,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let out = buffer.floatChannelData?[0] else { return nil }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        for (index, sample) in samples.enumerated() { out[index] = sample }
+        return buffer
+    }
+
     nonisolated static func buffer(fromInt16 bytes: Data) -> AVAudioPCMBuffer? {
         let frames = bytes.count / 2
         guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
@@ -559,55 +538,18 @@ final class UltronAudioChain {
     }
 }
 
-/// The same chain run offline (no speakers): used by the silent preview and by tests.
+/// The same effect run offline (no engine, no speakers): used by the silent preview and by tests.
 enum UltronOfflineRender {
-    /// The processed audio, with room for the reverb tail. Nil when the engine cannot render.
+    /// The processed audio with its ring-out. Neutral parameters return the converted input unchanged.
+    /// Nil when the input cannot be converted.
     nonisolated static func render(_ input: AVAudioPCMBuffer, parameters: UltronEffectParameters) -> AVAudioPCMBuffer? {
         guard let source = UltronAudioChain.convert(input) else { return nil }
-        let format = UltronAudioChain.format
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        let graph = UltronEffectGraph()
-        engine.attach(player)
-        graph.attach(to: engine)
-        let chunk: AVAudioFrameCount = 4_096
-        // Manual mode first: the engine then renders on its own clock and never asks for hardware, so
-        // this runs on a machine with no audio device. Connecting before it would bind the mixer to
-        // the (absent) output device's format.
-        do { try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: chunk) } catch {
-            NSLog("[ZEUS] voice: offline render unavailable (%@); passthrough", error.localizedDescription)
-            return source
-        }
-        if let reason = graph.connect(from: player, format: format, engine: engine) {
-            NSLog("[ZEUS] voice: offline effect graph not connected (%@); passthrough", reason)
-            return source
-        }
-        graph.apply(parameters)
-        do { try engine.start() } catch {
-            NSLog("[ZEUS] voice: offline engine did not start (%@); passthrough", error.localizedDescription)
-            return source
-        }
-        defer { engine.stop() }
-        player.scheduleBuffer(source)
-        player.play()
-        let total = Int(source.frameLength) + Int(format.sampleRate * 0.6)
-        guard let result = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(total)),
-              let scratch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk),
-              let target = result.floatChannelData?[0] else { return nil }
-        var written = 0
-        while written < total {
-            let want = AVAudioFrameCount(min(Int(chunk), total - written))
-            let status: AVAudioEngineManualRenderingStatus
-            do { status = try engine.renderOffline(want, to: scratch) } catch { return nil }
-            guard status == .success || status == .insufficientDataFromInputNode,
-                  let rendered = scratch.floatChannelData?[0] else { break }
-            let count = Int(scratch.frameLength)
-            for index in 0..<count { target[written + index] = rendered[index] }
-            written += count
-            if count == 0 { break }
-        }
-        result.frameLength = AVAudioFrameCount(written)
-        return result
+        var effect = VoiceEffectProcessor(spec: VoiceEffectPresets.ultron(parameters),
+                                          sampleRate: UltronAudioChain.format.sampleRate)
+        guard !effect.isNeutral else { return source }
+        var samples = effect.process(UltronAudioChain.samples(of: source))
+        samples += effect.finish(tailSeconds: 0.6)
+        return UltronAudioChain.buffer(from: samples)
     }
 
     nonisolated static func writeProcessedCopy(from source: URL, to destination: URL, parameters: UltronEffectParameters) throws {
