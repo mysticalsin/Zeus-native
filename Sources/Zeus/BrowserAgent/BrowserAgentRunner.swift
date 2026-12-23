@@ -128,7 +128,7 @@ final class BrowserAgentRunner {
         }
         // A free auth-status check per CLI, once per launch, so a signed-out engine is skipped.
         if AIConnections.shared.signedIn.isEmpty { await AIConnections.shared.checkAllSignIns() }
-        let brains = Self.brains(for: effectiveGoal)
+        let brains = await Self.brains(for: effectiveGoal)
         guard !brains.isEmpty else {
             return finish(.failed("no AI is connected. Connect one in Settings, Integrations."), speak: speak)
         }
@@ -436,7 +436,7 @@ final class BrowserAgentRunner {
     /// The router's choice for the goal first, then the other installed engines for that kind of
     /// task (never a cloud one for a private goal), then the Any LLM endpoint. A CLI found signed
     /// out in Settings is skipped. Every launch uses ModelCap's fast tier.
-    static func brains(for goal: String) -> [Brain] {
+    static func brains(for goal: String) async -> [Brain] {
         let router = RouterSettings.shared
         let task = RouterTask.classify(goal)
         let decision = router.decide(task)
@@ -444,18 +444,22 @@ final class BrowserAgentRunner {
         order += task.ranking.filter { !order.contains($0) && decision.skipped[$0] == nil }
         let signedIn = AIConnections.shared.signedIn
         let localModel = UserDefaults.standard.string(forKey: "router.ollamaModel") ?? "llama3.2"
-        var brains: [Brain] = order.compactMap { engine in
-            guard let path = router.installed[engine] else { return nil }
-            if let provider = AIProvider.allCases.first(where: { $0.routerEngine == engine }), signedIn[provider] == false { return nil }
+        var brains: [Brain] = []
+        for engine in order {
+            guard let path = router.installed[engine], CLILaunchPolicy.fixedConfinement(engine) != false else { continue }
+            if let provider = AIProvider.allCases.first(where: { $0.routerEngine == engine }), signedIn[provider] == false { continue }
             // Every step's prompt holds page content, so a CLI that keeps its tools is skipped.
-            let advertised = CLIHelpProbe.advertised(engine, path: path)
-            guard CLILaunchPolicy.restriction(engine, advertised: advertised).confined else { return nil }
-            return Brain(name: engine.title) { prompt in
+            var advertised: Set<String>?
+            if CLILaunchPolicy.fixedConfinement(engine) == nil {
+                advertised = await CLIHelpProbe.advertised(engine, path: path)
+                guard advertised != nil, CLILaunchPolicy.restriction(engine, advertised: advertised).confined else { continue }
+            }
+            brains.append(Brain(name: engine.title) { [advertised] prompt in
                 let arguments = BrowserAgentBrainLaunch.arguments(engine: engine, prompt: prompt.combined, localModel: localModel)
                 return try await oneShot(path: path,
                                          arguments: CLILaunchPolicy.restricted(arguments, engine: engine, advertised: advertised),
                                          engine: engine)
-            }
+            })
         }
         let connections = AIConnections.shared
         let config = connections.anyLLM
@@ -476,10 +480,10 @@ final class BrowserAgentRunner {
         return brains
     }
 
-    /// One headless CLI answer, killed with everything it started after `timeout` or when the run stops. Answer-only
-    /// unless a named `owner` caller asks for the owner's setup, which a prompt with screen content never may.
+    /// One headless CLI answer, killed with everything it started after `timeout` or when the run stops. The caller
+    /// passes arguments already restricted by `CLILaunchPolicy`; the environment is filtered here.
     nonisolated static func oneShot(path: String, arguments: [String], engine: RouterEngine,
-                                    owner: CLILaunchPolicy.OwnerCaller? = nil, timeout: TimeInterval = 60) async throws -> String {
+                                    timeout: TimeInterval = 60) async throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -487,8 +491,7 @@ final class BrowserAgentRunner {
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
         environment["NO_COLOR"] = "1"
-        let level = CLILaunchPolicy.level(owner: owner, carriesScreenContent: false)
-        process.environment = CLILaunchPolicy.environment(environment, engine: engine, level: level)
+        process.environment = CLILaunchPolicy.environment(environment, engine: engine)
         let directory = ZeusPaths.runDirectory(turn: UUID())
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         process.currentDirectoryURL = directory

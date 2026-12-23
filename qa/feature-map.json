@@ -11162,6 +11162,22 @@
             },
             {
               "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "noHelpProbeRunsWhereTheAnswerCannotChange"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aProbeThatTimedOutIsAskedAgainOnTheNextTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aCheckThatFailedSaysSoRatherThanBlamingTheCLI"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
               "function": "everyClaudeLaunchIsWithoutToolsOrUserSettings"
             }
           ]
@@ -11169,11 +11185,27 @@
         {
           "id": "F12.cli-policy",
           "check": "native-ZeusCoreTests",
-          "acceptance": "Launch flags, the environment allowlist, screen marking and failure sentences are decided by one policy, and every Process launch is accounted for.",
+          "acceptance": "Launch flags at both levels, the environment allowlist, screen marking and failure sentences are decided by one policy; only research asks for web tools; every Process launch is accounted for.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
-              "function": "screenContentIsAnswerOnlyWhateverTheCallerAsked"
+              "function": "webResearchClaudeHasOnlyTheWebTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "webResearchGeminiIsPlanModeWithoutExtensionsOrServers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aResearchLaunchKeepsItsPromptFirstAndAllowsOneToolList"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "onlyTheFastTierPinsACodexModel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aFailedCheckIsNotReportedAsKeepingTools"
             },
             {
               "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
@@ -11222,6 +11254,10 @@
             {
               "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
               "function": "everyProcessLaunchIsAccountedFor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "onlyResearchAsksForWebTools"
             },
             {
               "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",

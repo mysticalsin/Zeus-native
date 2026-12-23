@@ -3238,11 +3238,20 @@ final class VoiceTurnController {
                 let candidates = engineCandidatesOverride?() ?? RouterSettings.shared.brainEngineCandidates(
                     task: taskKind, hasAnthropicKey: AnthropicAPIProvider.hasKey, claude: brain, preferAppClaude: sight.sendsImages)
                 // A CLI that keeps its tools is left out of a turn with screen content, not raced and failed.
-                let ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
-                    .filter { ($0.provider as? CLIEngineProvider)?.accepts(request) ?? true }
+                var ordered = BrainLatencyBook.shared.ordered(candidates, id: \.id)
+                var refused: ClaudeCLIProvider.ProviderError?
+                for candidate in ordered {
+                    guard let cli = candidate.provider as? CLIEngineProvider else { continue }
+                    let access = await cli.screenAccess(for: request)
+                    guard access != .allowed else { continue }
+                    ordered.removeAll { $0.id == candidate.id }
+                    refused = cli.refusal(access)
+                }
+                try Task.checkCancellation()
                 guard !ordered.isEmpty else {
                     VoiceLog.log("route", "brain (none)")
-                    throw ClaudeCLIProvider.ProviderError.failed(
+                    // Say why the only engines were left out, not that none answered.
+                    throw refused ?? ClaudeCLIProvider.ProviderError.failed(
                         taskKind == .privateLocal ? "no local AI is available for a private request" : "no AI answered")
                 }
                 // Every fast engine starts at once; the first to stream text speaks and the rest stop.

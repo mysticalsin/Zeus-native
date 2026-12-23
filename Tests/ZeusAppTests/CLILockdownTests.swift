@@ -137,21 +137,23 @@ import ZeusCore
 
     private let screen = BrainRequest(transcript: "hi", systemPrompt: "s", carriesScreenContent: true)
 
+    /// The help stays unprinted until a job on the main actor opens the gate, and that job is queued behind this
+    /// test: it can only run if waiting for the probe suspends. A blocking wait ends in the probe's timeout instead.
+    /// No clock decides the result, so other suites holding the main actor only delay it.
     @MainActor @Test func aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce() async throws {
-        let fake = try Fake(help: "sleep 1")
+        let fake = try Fake(help: "while [ ! -f $DIR/go ]; do sleep 0.05; done")
         defer { fake.remove() }
         let provider = CLIEngineProvider(engine: .codex, path: fake.path), path = fake.path, request = screen
-        var ticks = 0
-        let ticker = Task { @MainActor in
-            while !Task.isCancelled { ticks += 1; try? await Task.sleep(for: .milliseconds(20)) }
-        }
-        // The warmer and the turn ask at the same time.
-        let warmer = Task.detached { _ = await CLIHelpProbe.advertised(.codex, path: path) }
+        // The warmer starts the probe; the turn below joins it. The long timeout only ends a broken run.
+        let warmer = Task.detached { _ = await CLIHelpProbe.advertised(.codex, path: path, timeout: 120) }
+        for _ in 0..<6000 where fake.probes == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(fake.probes == 1)
+        let gate = fake.folder.appendingPathComponent("go").path
+        let release = Task { @MainActor in _ = FileManager.default.createFile(atPath: gate, contents: nil) }
         let accepted = await provider.accepts(request)
+        await release.value
         await warmer.value
-        ticker.cancel()
         #expect(accepted)
-        #expect(ticks > 10)
         #expect(fake.probes == 1)
     }
 

@@ -40,7 +40,7 @@ final class PersistentClaudeRunner: @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
         environment["ZEUS_INTERNAL"] = "1"
-        process.environment = CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly)
+        process.environment = CLILaunchPolicy.environment(environment, engine: .claude)
         process.currentDirectoryURL = runDirectory
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin

@@ -42,7 +42,10 @@ public enum CLIFailure: CaseIterable, Sendable {
         return incomplete ? "\(text) The answer is incomplete." : text
     }
 
-    public static func couldNotCheck(_ title: String) -> String { keepsTools(title) }
+    /// The help probe gave nothing (a slow Mac, a broken install): not the same as a CLI that keeps its tools.
+    public static func couldNotCheck(_ title: String) -> String {
+        "Zeus couldn't check whether \(title) can run with its tools off, so it didn't show it the screen. Try again."
+    }
 
     /// What an engine that cannot run without tools says instead of reading the screen.
     public static func keepsTools(_ title: String) -> String {

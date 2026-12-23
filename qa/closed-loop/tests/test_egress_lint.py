@@ -149,7 +149,11 @@ class EgressCallSiteLint(unittest.TestCase):
         text = code(ROUTER)
         send = body(text, r"func send\(_ \w+: BrainRequest\)[^{]*\{")
         guard = send.index("EgressGuard.clean(")
-        self.assertLess(guard, send.index("process.arguments"), "scrub must come before the process is configured")
+        # The process is configured in `launch`, which runs after the help probe: it is handed the scrubbed request.
+        self.assertLess(guard, send.index("launch(request,"), "scrub must come before the launch")
+        launch = body(text, r"private func launch\(_ request: BrainRequest[^{]*\{")
+        self.assertIn("process.arguments", launch)
+        self.assertNotRegex(launch, r"\boriginal\b", "the launch reads the unscrubbed request")
         # The only request an engine process may read is the scrubbed one: the raw parameter is not used after the guard.
         parameter = re.search(r"func send\(_ (\w+): BrainRequest\)", text).group(1)
         after = send[guard:]

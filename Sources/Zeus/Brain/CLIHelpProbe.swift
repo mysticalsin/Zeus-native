@@ -2,29 +2,88 @@ import Foundation
 import ZeusCore
 
 /// Which flags an installed CLI defines, read from its `--help` (nothing is sent to a model) and kept until the
-/// binary changes.
+/// binary changes. The launch runs off the caller's actor, and callers that arrive while it runs share it.
 enum CLIHelpProbe {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var known: [String: Set<String>] = [:]
     nonisolated(unsafe) private static var failed: [String: Date] = [:]
+    nonisolated(unsafe) private static var running: [String: Task<Set<String>?, Never>] = [:]
     private static let retryCooldown: TimeInterval = 45
 
-    static func advertised(_ engine: RouterEngine, path: String, timeout: TimeInterval = 5) -> Set<String>? {
-        guard let arguments = CLILaunchPolicy.helpArguments(for: engine) else { return nil }
+    private static func key(_ engine: RouterEngine, _ path: String) -> String {
         let changed = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
-        let key = "\(engine.rawValue)|\(path)|\(changed?.timeIntervalSince1970 ?? 0)"
-        let state: (flags: Set<String>?, cooling: Bool) = lock.withLock {
-            (known[key], failed[key].map { Date().timeIntervalSince($0) < retryCooldown } ?? false)
+        return "\(engine.rawValue)|\(path)|\(changed?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// What an earlier probe read. Never launches anything, so it is safe on the main actor.
+    static func cached(_ engine: RouterEngine, path: String) -> Set<String>? {
+        let key = key(engine, path)
+        return lock.withLock { known[key] }
+    }
+
+    /// Nil: the CLI's help could not be read.
+    static func advertised(_ engine: RouterEngine, path: String, timeout: TimeInterval = 5) async -> Set<String>? {
+        guard let arguments = CLILaunchPolicy.helpArguments(for: engine) else { return nil }
+        let key = key(engine, path)
+        let (flags, probe): (Set<String>?, Task<Set<String>?, Never>?) = lock.withLock {
+            if let flags = known[key] { return (flags, nil) }
+            if let since = failed[key], Date().timeIntervalSince(since) < retryCooldown { return (nil, nil) }
+            if let probe = running[key] { return (nil, probe) }
+            let probe = Task.detached(priority: .userInitiated) {
+                await read(engine, path: path, arguments: arguments, timeout: timeout, key: key)
+            }
+            running[key] = probe
+            return (nil, probe)
         }
-        if let flags = state.flags { return flags }
-        if state.cooling { return nil }
+        guard let probe else { return flags }
+        return await probe.value
+    }
+
+    private static func read(_ engine: RouterEngine, path: String, arguments: [String], timeout: TimeInterval,
+                             key: String) async -> Set<String>? {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
-        let result = BoundedSubprocess.run(path, arguments,
-            environment: CLILaunchPolicy.environment(environment, engine: engine, level: .answerOnly),
-            ownProcessGroup: true, timeout: 5, maxOutputBytes: 512 * 1024)
+        let allowed = CLILaunchPolicy.environment(environment, engine: engine)
+        let result = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: BoundedSubprocess.run(path, arguments, environment: allowed,
+                    ownProcessGroup: true, timeout: timeout, maxOutputBytes: 512 * 1024))
+            }
+        }
         let flags = result.status == 0 ? CLILaunchPolicy.flags(inHelp: result.output + "\n" + result.error) : []
-        lock.withLock { if flags.isEmpty { failed[key] = Date() } else { known[key] = flags } }
-        return flags.isEmpty ? nil : flags
+        return lock.withLock {
+            running[key] = nil
+            guard flags.isEmpty else { known[key] = flags; return flags }
+            // A timeout is the Mac being slow, not the CLI: ask again on the next turn.
+            if result.status != 124 { failed[key] = Date() }
+            return nil
+        }
+    }
+}
+
+/// A cancel that may arrive before the child exists, since the help probe runs first.
+final class CLILaunchGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var stop: (@Sendable () -> Void)?
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func cancel() {
+        let stop = lock.withLock {
+            cancelled = true
+            defer { self.stop = nil }
+            return self.stop
+        }
+        stop?()
+    }
+
+    /// Call once the child is running. A turn cancelled in between is stopped at once.
+    func onCancel(_ stop: @escaping @Sendable () -> Void) {
+        let late = lock.withLock {
+            if !cancelled { self.stop = stop }
+            return cancelled
+        }
+        if late { stop() }
     }
 }

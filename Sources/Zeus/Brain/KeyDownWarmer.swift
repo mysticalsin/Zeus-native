@@ -33,11 +33,11 @@ enum KeyDownWarmer {
         Task.detached(priority: .userInitiated) {
             let keys = currentKeys()
             if keys.claudeCLI {
-                _ = ClaudeFlags.supportsNoSessionPersistence
+                await ClaudeFlags.ready()
             }
             // Read each CLI's flags now, so the first turn does not wait for a `--help`.
             for engine in [RouterEngine.codex, .gemini, .cursorAgent] {
-                if let path = await RouterSettings.shared.installed[engine] { _ = CLIHelpProbe.advertised(engine, path: path) }
+                if let path = await RouterSettings.shared.installed[engine] { _ = await CLIHelpProbe.advertised(engine, path: path) }
             }
             for target in VoiceTurnRoute.brain(keys).warm {
                 switch target {

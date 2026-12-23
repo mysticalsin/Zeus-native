@@ -11947,14 +11947,14 @@
     },
     {
       "id": "REG-1685",
-      "failure": "The CLI's own error text was repeated to the person.",
+      "failure": "A CLI --help probe ran on the main actor and could freeze the app for seconds per engine; the warmer and the turn launched it twice.",
       "features": [
         "F12"
       ],
       "check": "native-CLILockdownTests",
       "guard": {
         "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
-        "function": "theCLIsOwnErrorTextIsNeverRepeated"
+        "function": "aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce"
       }
     },
     {
@@ -11971,38 +11971,38 @@
     },
     {
       "id": "REG-1687",
-      "failure": "A request with screen content was not marked, so the caller's tool level applied to it.",
+      "failure": "Research read web pages with the owner's whole CLI setup: --allowedTools removes no tool and no MCP server.",
       "features": [
         "F12"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
-        "function": "everyKindOfScreenContentMarksTheRequest"
+        "function": "webResearchClaudeHasOnlyTheWebTools"
       }
     },
     {
       "id": "REG-1688",
-      "failure": "CLI children inherited every environment variable, including unrelated secrets.",
+      "failure": "Every Codex launch was pinned to the voice model, deep turns included.",
       "features": [
         "F12"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
-        "function": "anAnswerOnlyChildGetsOnlyAllowedVariables"
+        "function": "onlyTheFastTierPinsACodexModel"
       }
     },
     {
       "id": "REG-1689",
-      "failure": "A new AI CLI launch could be added without the launch policy.",
+      "failure": "A help probe that merely failed was reported as a CLI that keeps its tools, and a timeout cooled down for 45 seconds.",
       "features": [
         "F12"
       ],
-      "check": "native-ZeusCoreTests",
+      "check": "native-CLILockdownTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
-        "function": "everyProcessLaunchIsAccountedFor"
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "aCheckThatFailedSaysSoRatherThanBlamingTheCLI"
       }
     }
   ]

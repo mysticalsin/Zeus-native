@@ -22,6 +22,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
 
     private let lock = NSLock()
     private var running: [UUID: Process] = [:]
+    private var gates: [UUID: CLILaunchGate] = [:]
 
     private var executable: String? {
         CLILocator.tools.first { $0.name == "claude" }.flatMap(CLILocator.locate)
@@ -34,127 +35,138 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
 
     func cancel(turn: UUID) async {
         PersistentClaudeSession.shared.cancel(turn: turn)
-        let process = lock.withLock { running.removeValue(forKey: turn) }
+        let (process, gate) = lock.withLock { (running.removeValue(forKey: turn), gates.removeValue(forKey: turn)) }
         if let process, process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) }
+        gate?.cancel()
     }
 
     func send(_ original: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
-        // Screenshots go only to a launch that keeps them out of the saved session (`--no-session-persistence`,
-        // detected directly or via `--safe-mode`). An older claude gets text and an honest note.
-        let request = TalkSightPolicy.launchRequest(EgressGuard.clean(original, engine: "claude"), voice: original.firstTextBudget != nil,
-                                                    supportsNoSessionPersistence: ClaudeFlags.supportsNoSessionPersistence,
-                                                    drawInstructions: ZeusPrompt.drawInstructions())
+        let scrubbed = EgressGuard.clean(original, engine: "claude")
         return AsyncThrowingStream { continuation in
             guard let path = executable else {
                 continuation.finish(throwing: ProviderError.notInstalled)
                 return
             }
-            if request.carriesScreenContent,
-               !CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).confined {
-                continuation.finish(throwing: ProviderError.failed(CLIFailure.keepsTools("Claude")))
-                return
-            }
-
-            // Only the fixed persona rides in argv (visible to `ps`); remembered facts, screen and
-            // agent context in the rest of the system prompt go in on stdin.
-            let split = Self.splitSystemPrompt(request.systemPrompt, base: ZeusPrompt.system)
-            let voice = request.firstTextBudget != nil
-            let carriesImages = !request.screenshots.isEmpty
-            let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice,
-                                                 carriesImages: carriesImages)
-            // A spoken turn reuses a lean `claude` process that is already running (started on the talk
-            // key, or by the previous turn), so the turn does not pay process start. Anything else
-            // (chat, routines, a busy or dead session) takes the one-shot path below.
-            if voice, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
-               runner.begin(turn: request.turn, message: Self.userMessage(for: request, context: split.context),
-                            continuation: continuation, firstByteBudget: request.firstTextBudget ?? 8,
-                            carriesImage: carriesImages || request.carriesDrawImage) {
-                VoiceLog.log("brain", "engine=claude persistent=yes turns=\(runner.turnsServed)")
-                continuation.onTermination = { termination in
-                    if case .cancelled = termination { runner.cancel(turn: request.turn) }
-                }
-                return
-            }
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = arguments
-            var environment = ProcessInfo.processInfo.environment
-            environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
-            environment["ZEUS_INTERNAL"] = "1"
-            process.environment = CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly)
-
-            let runDirectory = ZeusPaths.runDirectory(turn: request.turn)
-            try? FileManager.default.createDirectory(at: runDirectory, withIntermediateDirectories: true)
-            process.currentDirectoryURL = runDirectory
-
-            let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
-            process.standardInput = stdin
-            process.standardOutput = stdout
-            process.standardError = stderr
-
-            let parser = StreamJSONParser(continuation: continuation)
-            let state = CLIRunState()
-            let errorTail = BoundedTail()
-            let budget = CLIOutputBudget()
-            stdout.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if data.isEmpty {
-                    handle.readabilityHandler = nil
-                } else {
-                    state.mark(output: true)
-                    parser.consume(data.prefix(budget.take(data.count)))
-                    if budget.exceeded {
-                        handle.readabilityHandler = nil
-                        parser.fail(CLIFailure.tooMuchOutput.message("Claude"))
-                        CLIProcessTree.stop(process)
-                    }
-                }
-            }
-            // Drained while it runs (only a bounded tail is kept) so a chatty claude never blocks on stderr.
-            stderr.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if data.isEmpty { handle.readabilityHandler = nil; return }
-                errorTail.append(data)
-            }
-            // No deadline used to apply: stop a claude that is silent for 90 s at the start or 120 s mid-stream.
-            CLIEngineProvider.watch(process, state: state, firstByte: request.firstTextBudget ?? 90) {
-                parser.fail("Claude gave no answer in time")
-            }
-
-            process.terminationHandler = { [weak self] finished in
-                stdout.fileHandleForReading.readabilityHandler = nil
-                stderr.fileHandleForReading.readabilityHandler = nil
-                CLIProcessTree.reap(finished)
-                let rest = stdout.fileHandleForReading.readDataToEndOfFile()
-                parser.consume(rest.prefix(budget.take(rest.count)))
-                errorTail.append(stderr.fileHandleForReading.readDataToEndOfFile())
-                self?.forget(turn: request.turn)
-                try? FileManager.default.removeItem(at: runDirectory)
-                if state.timedOut {
-                    parser.fail("Claude gave no answer in time")
-                } else {
-                    parser.finish(status: finished.terminationStatus, signalled: finished.terminationReason == .uncaughtSignal, stderr: errorTail.text)
-                }
-            }
-
+            let gate = CLILaunchGate(), turn = scrubbed.turn
+            lock.withLock { gates[turn] = gate }
             continuation.onTermination = { [weak self] termination in
-                if case .cancelled = termination, process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) }
-                self?.forget(turn: request.turn)
+                if case .cancelled = termination { gate.cancel() }
+                self?.forget(gate: gate, turn: turn)
             }
-
-            do {
-                try process.run()
-            } catch {
-                continuation.finish(throwing: ProviderError.failed("Couldn't start claude."))
-                return
+            Task.detached(priority: .userInitiated) { [self] in
+                let advertised = await ClaudeFlags.ready()
+                // Screenshots go only to a launch that keeps them out of the saved session
+                // (`--no-session-persistence`, or `--safe-mode`). An older claude gets text and an honest note.
+                let request = TalkSightPolicy.launchRequest(scrubbed, voice: scrubbed.firstTextBudget != nil,
+                                                            supportsNoSessionPersistence: ClaudeFlags.supportsNoSessionPersistence,
+                                                            drawInstructions: ZeusPrompt.drawInstructions())
+                if request.carriesScreenContent,
+                   !CLILaunchPolicy.restriction(.claude, advertised: advertised).confined {
+                    continuation.finish(throwing: ProviderError.failed(
+                        advertised == nil ? CLIFailure.couldNotCheck("Claude") : CLIFailure.keepsTools("Claude")))
+                    return
+                }
+                guard !gate.isCancelled else { return continuation.finish(throwing: CancellationError()) }
+                launch(request, path: path, gate: gate, continuation: continuation)
             }
-            lock.lock()
-            running[request.turn] = process
-            lock.unlock()
-
-            let message = Self.userMessage(for: request, context: split.context)
-            StdinFeeder.feed(message + Data([0x0A]), to: stdin.fileHandleForWriting)
         }
+    }
+
+    private func launch(_ request: BrainRequest, path: String, gate: CLILaunchGate,
+                        continuation: AsyncThrowingStream<BrainEvent, Error>.Continuation) {
+        // Only the fixed persona rides in argv (visible to `ps`); remembered facts, screen and
+        // agent context in the rest of the system prompt go in on stdin.
+        let split = Self.splitSystemPrompt(request.systemPrompt, base: ZeusPrompt.system)
+        let voice = request.firstTextBudget != nil
+        let carriesImages = !request.screenshots.isEmpty
+        let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice,
+                                             carriesImages: carriesImages)
+        // A spoken turn reuses a lean `claude` process that is already running (started on the talk
+        // key, or by the previous turn), so the turn does not pay process start. Anything else
+        // (chat, routines, a busy or dead session) takes the one-shot path below.
+        if voice, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
+           runner.begin(turn: request.turn, message: Self.userMessage(for: request, context: split.context),
+                        continuation: continuation, firstByteBudget: request.firstTextBudget ?? 8,
+                        carriesImage: carriesImages || request.carriesDrawImage) {
+            VoiceLog.log("brain", "engine=claude persistent=yes turns=\(runner.turnsServed)")
+            gate.onCancel { runner.cancel(turn: request.turn) }
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
+        environment["ZEUS_INTERNAL"] = "1"
+        process.environment = CLILaunchPolicy.environment(environment, engine: .claude)
+
+        let runDirectory = ZeusPaths.runDirectory(turn: request.turn)
+        try? FileManager.default.createDirectory(at: runDirectory, withIntermediateDirectories: true)
+        process.currentDirectoryURL = runDirectory
+
+        let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        let parser = StreamJSONParser(continuation: continuation)
+        let state = CLIRunState()
+        let errorTail = BoundedTail()
+        let budget = CLIOutputBudget()
+        stdout.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                state.mark(output: true)
+                parser.consume(data.prefix(budget.take(data.count)))
+                if budget.exceeded {
+                    handle.readabilityHandler = nil
+                    parser.fail(CLIFailure.tooMuchOutput.message("Claude"))
+                    CLIProcessTree.stop(process)
+                }
+            }
+        }
+        // Drained while it runs (only a bounded tail is kept) so a chatty claude never blocks on stderr.
+        stderr.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil; return }
+            errorTail.append(data)
+        }
+        // No deadline used to apply: stop a claude that is silent for 90 s at the start or 120 s mid-stream.
+        CLIEngineProvider.watch(process, state: state, firstByte: request.firstTextBudget ?? 90) {
+            parser.fail("Claude gave no answer in time")
+        }
+
+        process.terminationHandler = { [weak self] finished in
+            stdout.fileHandleForReading.readabilityHandler = nil
+            stderr.fileHandleForReading.readabilityHandler = nil
+            CLIProcessTree.reap(finished)
+            let rest = stdout.fileHandleForReading.readDataToEndOfFile()
+            parser.consume(rest.prefix(budget.take(rest.count)))
+            errorTail.append(stderr.fileHandleForReading.readDataToEndOfFile())
+            self?.forget(turn: request.turn)
+            try? FileManager.default.removeItem(at: runDirectory)
+            if state.timedOut {
+                parser.fail("Claude gave no answer in time")
+            } else {
+                parser.finish(status: finished.terminationStatus, signalled: finished.terminationReason == .uncaughtSignal, stderr: errorTail.text)
+            }
+        }
+
+        do {
+            try process.run()
+        } catch {
+            continuation.finish(throwing: ProviderError.failed("Couldn't start claude."))
+            return
+        }
+        lock.lock()
+        running[request.turn] = process
+        lock.unlock()
+        gate.onCancel { if process.isRunning { CLIProcessTree.stop(process, signal: SIGINT) } }
+
+        let message = Self.userMessage(for: request, context: split.context)
+        StdinFeeder.feed(message + Data([0x0A]), to: stdin.fileHandleForWriting)
     }
 
     /// The full argv of one launch. The same list starts a one-shot process and a persistent one.
@@ -184,6 +196,10 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             return (base, String(full.dropFirst(base.count)).trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return (base, full)
+    }
+
+    private func forget(gate: CLILaunchGate, turn: UUID) {
+        lock.withLock { if gates[turn] === gate { gates[turn] = nil } }
     }
 
     private func forget(turn: UUID) {
@@ -317,87 +333,22 @@ enum StdinFeeder {
     }
 }
 
-/// Cached `claude --help` check. Warmed on key-down so a voice turn does not wait on it.
+/// The flags of the installed `claude`, read once through `CLIHelpProbe`. The properties never launch anything;
+/// `ready()` does, off the caller's actor. Unread means every restriction is passed and nothing is trusted.
 enum ClaudeFlags {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var cached: Bool?
-    nonisolated(unsafe) private static var cachedSafeMode: Bool?
-    nonisolated(unsafe) private static var cachedNoSessionPersistence: Bool?
-    nonisolated(unsafe) private static var cachedToolsFlag: Bool?
-    nonisolated(unsafe) private static var cachedFlags: Set<String>?
-    nonisolated(unsafe) private static var lastFailedProbe: Date?
-    private static let retryCooldown: TimeInterval = 45
+    // A GUI app's PATH has no ~/.local/bin, so the located binary is asked, never `env claude`.
+    private static var path: String? { CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) }
 
-    /// Every flag `claude --help` defines. Nil until a probe succeeds.
-    static var advertised: Set<String>? {
-        _ = enabled
-        return lock.withLock { cachedFlags }
-    }
+    static var advertised: Set<String>? { path.flatMap { CLIHelpProbe.cached(.claude, path: $0) } }
 
-    static func warm() {
-        Task.detached { _ = enabled }
-    }
-
-    static var enabled: Bool {
-        let state: (cached: Bool?, coolingDown: Bool) = lock.withLock {
-            if let cached { return (cached, false) }
-            let cooling = lastFailedProbe.map { Date().timeIntervalSince($0) < retryCooldown } ?? false
-            return (nil, cooling)
-        }
-        if let cached = state.cached { return cached }
-        if state.coolingDown { return false }
-        guard let value = probe() else {
-            lock.withLock { lastFailedProbe = Date() }
-            return false
-        }
-        return lock.withLock {
-            lastFailedProbe = nil
-            cached = value.strictMCP
-            cachedSafeMode = value.safeMode
-            cachedNoSessionPersistence = value.noSessionPersistence
-            cachedToolsFlag = value.toolsFlag
-            cachedFlags = value.flags
-            return value.strictMCP
-        }
-    }
-
-    /// `claude --help` lists `--safe-mode` (Claude Code 2.1.x). Read off the same cached probe.
-    static var supportsSafeMode: Bool {
-        _ = enabled
-        return lock.withLock { cachedSafeMode ?? false }
+    @discardableResult
+    static func ready() async -> Set<String>? {
+        guard let path else { return nil }
+        return await CLIHelpProbe.advertised(.claude, path: path)
     }
 
     /// `claude --help` lists `--no-session-persistence` (or `--safe-mode`), allowing private screenshot turns.
     static var supportsNoSessionPersistence: Bool {
-        _ = enabled
-        return lock.withLock { cachedNoSessionPersistence ?? false }
-    }
-
-    /// `claude --help` lists `--tools` (or `--safe-mode`), allowing lean tool-free voice turns.
-    static var supportsToolsFlag: Bool {
-        _ = enabled
-        return lock.withLock { cachedToolsFlag ?? false }
-    }
-
-    private static func probe() -> (strictMCP: Bool, safeMode: Bool, noSessionPersistence: Bool, toolsFlag: Bool, flags: Set<String>)? {
-        // A GUI app's PATH has no ~/.local/bin, so `env claude` failed here and the probe wrongly said
-        // "no --strict-mcp-config": every claude.ai connector then loaded on each voice turn.
-        // Return nil when absent so a later install retries after cooldown instead of poisoning the cache.
-        guard let path = CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate) else { return nil }
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = CLILocator.searchDirectories.joined(separator: ":")
-        let result = BoundedSubprocess.run(path, ["--help"],
-            environment: CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly),
-            ownProcessGroup: true, timeout: 5, maxOutputBytes: 512 * 1024)
-        guard result.status == 0 else { return nil }
-        let text = result.output + result.error
-        guard !text.isEmpty else { return nil }
-        return (
-            ClaudeLaunch.supportsStrictMCP(text),
-            ClaudeLaunch.supportsSafeMode(text),
-            ClaudeLaunch.supportsNoSessionPersistence(text),
-            ClaudeLaunch.supportsToolsFlag(text),
-            CLILaunchPolicy.flags(inHelp: text)
-        )
+        advertised.map { $0.contains("--no-session-persistence") || $0.contains("--safe-mode") } ?? false
     }
 }

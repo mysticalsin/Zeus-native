@@ -9,21 +9,20 @@ public enum CLILaunchPolicy {
     public enum Level: Sendable {
         /// No tools, MCP servers, user settings, hooks, plugins, slash commands or session files; read-only sandbox.
         case answerOnly
-        /// The owner's own setup, as in their terminal.
-        case ownerSetup
+        /// Web search and fetch and nothing else, for research on the owner's own question. Only `ResearchRunner`
+        /// asks for it. Nothing that carries a `BrainRequest`, and so maybe screen content, has a level to choose.
         case webResearch
     }
 
-    /// The callers that need a CLI's tools. Coding jobs are not here: they open in a terminal the owner watches
-    /// (`TerminalLauncher`), not as a child of Zeus.
-    public enum OwnerCaller: Sendable {
-        /// Research needs web search.
-        case research
-    }
+    static let webTools = "WebSearch,WebFetch"
 
-    /// Screen content always wins over what the caller asked for.
-    public static func level(owner: OwnerCaller?, carriesScreenContent: Bool) -> Level {
-        owner != nil && !carriesScreenContent ? .ownerSetup : .answerOnly
+    /// The `answerOnly` answer for the CLIs where no help text can change it. Nil: read the CLI's help.
+    public static func fixedConfinement(_ engine: RouterEngine) -> Bool? {
+        switch engine {
+        case .gemini, .cursorAgent, .grok: false
+        case .ollama: true
+        case .claude, .codex: nil
+        }
     }
 
     /// The options a `--help` text defines. A flag only mentioned in another option's description is not one.
@@ -55,17 +54,19 @@ public enum CLILaunchPolicy {
 
     public struct Restriction: Equatable, Sendable {
         public var arguments: [String]
-        /// True only when the CLI is known to run without tools. Screen content goes to no other CLI.
+        /// True only when the CLI is known to hold to the level: no tools at all, or web tools only.
+        /// Screen content goes to no CLI that is not confined.
         public var confined: Bool
     }
 
-    /// The `answerOnly` arguments for one CLI. `advertised` is its help's flags; nil or empty (help unreadable) keeps
+    /// The arguments that hold one CLI to `level`. `advertised` is its help's flags; nil or empty (help unreadable) keeps
     /// every flag, so an unknown CLI fails rather than running open, and is never trusted with screen content.
     public static func restriction(_ engine: RouterEngine, level: Level = .answerOnly, advertised: Set<String>?) -> Restriction {
         let known = advertised.flatMap { $0.isEmpty ? nil : $0 }
         func has(_ flag: String) -> Bool { known?.contains(flag) ?? true }
         func add(_ flag: String, _ values: [String] = []) -> [String] { has(flag) ? [flag] + values : [] }
         func all(_ flags: [String]) -> Bool { known.map { set in flags.allSatisfy(set.contains) } ?? false }
+        if level == .webResearch { return webResearch(engine, known: known, answerOnly: has) }
         switch engine {
         case .claude:
             let safe = known?.contains("--safe-mode") ?? true
@@ -113,15 +114,38 @@ public enum CLILaunchPolicy {
         }
     }
 
+    private static func webResearch(_ engine: RouterEngine, known: Set<String>?, answerOnly has: (String) -> Bool) -> Restriction {
+        func add(_ flag: String, _ values: [String] = []) -> [String] { has(flag) ? [flag] + values : [] }
+        func all(_ flags: Set<String>) -> Bool { known.map { flags.isSubset(of: $0) } ?? false }
+        switch engine {
+        case .claude:
+            // `--allowedTools` only adds permissions; `--tools` is what takes Bash and Edit away, and
+            // `--strict-mcp-config` with no config what takes the servers away.
+            let safe = known?.contains("--safe-mode") == true ? ["--safe-mode"] : []
+            let arguments = safe + add("--strict-mcp-config") + add("--tools", [webTools]) + add("--no-session-persistence")
+                + add("--setting-sources", [""]) + add("--disable-slash-commands") + add("--allowedTools", [webTools])
+            return Restriction(arguments: arguments, confined: all(["--tools", "--strict-mcp-config",
+                "--no-session-persistence", "--setting-sources", "--allowedTools"]))
+        case .gemini:
+            // Plan mode keeps Google web search (its read-only policy) and refuses writes and shell.
+            return Restriction(arguments: add("--approval-mode", ["plan"]) + add("--extensions", ["none"])
+                + add("--allowed-mcp-server-names", ["zeus-none"]),
+                confined: all(["--approval-mode", "--extensions", "--allowed-mcp-server-names"]))
+        case .codex, .cursorAgent, .grok, .ollama:
+            return Restriction(arguments: [], confined: false) // no web research through these
+        }
+    }
+
     /// `arguments` (a whole headless command line) with the restrictions where that CLI reads them.
     public static func restricted(_ arguments: [String], engine: RouterEngine, level: Level = .answerOnly,
                                   tier: ModelTier = .fast, advertised: Set<String>?) -> [String] {
-        let extra = restriction(engine, advertised: advertised).arguments
+        let extra = restriction(engine, level: level, advertised: advertised).arguments
         switch engine {
         case .codex:
             let start = arguments.firstIndex(of: "--skip-git-repo-check").map { $0 + 1 } ?? min(1, arguments.count)
-            // The account default model may be a large one, and the owner's config (ignored here) no longer picks it.
-            let model = arguments.contains("-m") ? [] : ["-m", ModelCap.codexVoiceModel]
+            // A quick turn is pinned to the voice model; a deep one keeps Codex's own default, with the effort cap
+            // already in `arguments`. The owner's config is ignored here, so it picks neither.
+            let model = tier != .fast || arguments.contains("-m") ? [] : ["-m", ModelCap.codexVoiceModel]
             return Array(arguments[..<start]) + extra + model + Array(arguments[start...])
         case .claude:
             var merged = arguments
@@ -183,9 +207,8 @@ public enum CLILaunchPolicy {
             && !address.isEmpty && !address.contains("/")
     }
 
-    /// The environment for one child. `answerOnly` keeps an allowlist; values are never logged.
-    public static func environment(_ base: [String: String], engine: RouterEngine, level: Level = .answerOnly) -> [String: String] {
-        guard level == .answerOnly else { return base }
+    /// The environment for one child, at either level: an allowlist; values are never logged.
+    public static func environment(_ base: [String: String], engine: RouterEngine) -> [String: String] {
         let signIn = signInVariables(engine, base: base)
         return base.filter { name, value in
             if ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"].contains(name.uppercased()) { return isPlainProxy(name, value) }

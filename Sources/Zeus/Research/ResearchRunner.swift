@@ -100,9 +100,18 @@ final class ResearchRunner {
         var lastError: String?
         for engine in order {
             guard let path = router.installed[engine], let arguments = ResearchReport.arguments(engine: engine, prompt: prompt, depth: depth) else { continue }
+            // Research reads web pages, which may carry instructions: web tools only, or this engine is skipped.
+            let advertised = await CLIHelpProbe.advertised(engine, path: path)
+            guard CLILaunchPolicy.restriction(engine, level: .webResearch, advertised: advertised).confined else {
+                lastError = advertised == nil ? "Zeus couldn't check \(engine.title)'s options. Try again."
+                    : "\(engine.title) can't be limited to web tools."
+                continue
+            }
             do {
-                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: arguments, engine: engine,
-                                                              owner: .research, timeout: depth.timeout)
+                let restricted = CLILaunchPolicy.restricted(arguments, engine: engine, level: .webResearch,
+                                                            tier: depth.tier, advertised: advertised)
+                let raw = try await BrowserAgentRunner.oneShot(path: path, arguments: restricted, engine: engine,
+                                                              timeout: depth.timeout)
                 return (ResearchReport.parse(raw), engine.title, nil)
             } catch {
                 if Task.isCancelled || stopped { return (nil, engine.title, nil) }

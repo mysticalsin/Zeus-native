@@ -116,9 +116,9 @@ enum ClaudeRewriter {
         guard let tool = CLILocator.tools.first(where: { $0.name == "claude" }),
               let path = CLILocator.locate(tool) else { throw Failure.notInstalled }
         // The words may be a selection from the screen, so only a claude without tools gets them.
-        let advertised = ClaudeFlags.advertised
+        let advertised = await ClaudeFlags.ready()
         guard CLILaunchPolicy.restriction(.claude, advertised: advertised).confined else {
-            throw Failure.failed(CLIFailure.keepsTools("Claude"))
+            throw Failure.failed(advertised == nil ? CLIFailure.couldNotCheck("Claude") : CLIFailure.keepsTools("Claude"))
         }
         let args = cliArguments(advertised: advertised)
         let running = RunningProcessBox()
@@ -131,7 +131,7 @@ enum ClaudeRewriter {
                     var environment = ProcessInfo.processInfo.environment
                     environment["PATH"] = (CLILocator.searchDirectories + ["/usr/bin", "/bin"]).joined(separator: ":")
                     environment["ZEUS_INTERNAL"] = "1"
-                    process.environment = CLILaunchPolicy.environment(environment, engine: .claude, level: .answerOnly)
+                    process.environment = CLILaunchPolicy.environment(environment, engine: .claude)
                     process.currentDirectoryURL = FileManager.default.temporaryDirectory
                     let input = Pipe(), output = Pipe(), errors = Pipe()
                     process.standardInput = input
