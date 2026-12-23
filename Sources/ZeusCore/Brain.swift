@@ -116,6 +116,9 @@ public struct BrainRequest: Sendable {
     /// The screenshot is attached because talk drawing is on. A persistent Claude process that took it is replaced
     /// before the next turn; with drawing off nothing is flagged and the process is reused as before.
     public let carriesDrawImage: Bool
+    /// A restricted command-line turn: nothing from another turn may reach it and it may reach no other turn,
+    /// so a provider must not serve it from a kept conversation.
+    public let isolated: Bool
     /// Why `screenshots` is empty, when it is. Nil reads as "not captured this turn".
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
@@ -133,8 +136,10 @@ public struct BrainRequest: Sendable {
         firstTextBudget: TimeInterval? = nil,
         carriesDrawImage: Bool = false,
         screenReason: ScreenSightReason? = nil,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        isolated: Bool = false
     ) {
+        self.isolated = isolated
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
@@ -160,7 +165,7 @@ public struct BrainRequest: Sendable {
                      firstTextBudget: firstTextBudget ?? self.firstTextBudget,
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
                      screenReason: screenReason ?? self.screenReason,
-                     maxTokens: maxTokens ?? self.maxTokens)
+                     maxTokens: maxTokens ?? self.maxTokens, isolated: isolated)
     }
 }
 

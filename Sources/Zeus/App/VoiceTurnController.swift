@@ -145,6 +145,9 @@ final class VoiceTurnController {
     private var lastAnswerAt: Date?
 
     private var history: [Exchange] = []
+    /// Where personal memory and named agents live. Tests point these at temporary folders.
+    var memoryPersistence = UserMemoryPersistence.shared
+    var agentStore = AgentStore()
 
     /// True from release (or a wake phrase) until the turn's work is done.
     var turnRunning: Bool { turnRun.isActive }
@@ -2762,7 +2765,7 @@ final class VoiceTurnController {
 
     private func handleMemory(_ transcript: String, speak: Bool) -> TurnResult? {
         guard let cmd = UserMemoryCommands.parse(transcript) else { return nil }
-        let persistence = UserMemoryPersistence.shared
+        let persistence = memoryPersistence
         var reply: String
         var shown: MemoryKeptDraw?
         var pendingFact: String?
@@ -2917,7 +2920,6 @@ final class VoiceTurnController {
                          forceSeeScreen: Bool = false,
                          allowLazyCapture: Bool = true) async -> TurnResult {
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
-        let agentStore = AgentStore()
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
         if let route, let note = route.remember {
             if AgentNoteDraw.hides(note) {
@@ -2973,7 +2975,7 @@ final class VoiceTurnController {
             system += "\n\n" + awareness.promptPrefix
             NSLog("[ZEUS] screen awareness: axTokens=%d preferPixels=%@", awareness.axTokenEstimate, awareness.preferPixels ? "yes" : "no")
         }
-        let memoryBlock = UserMemoryPersistence.shared.load().promptBlock(for: transcript)
+        let memoryBlock = memoryPersistence.load().promptBlock(for: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         var attemptedLiveCapture = false
