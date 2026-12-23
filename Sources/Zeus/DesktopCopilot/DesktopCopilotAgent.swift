@@ -259,6 +259,13 @@ final class DesktopCopilotAgent {
                 return reply
             }
 
+            // The agent routes a desktop run that will look at the screen: the only thing that asks for the frame
+            // stream. A local command or a conversation-only reply never gets here, and a key press never starts it.
+            // A stop or a takeover that landed while the task waited in tryLocalOrPoint already sent its
+            // sessionEnd; opening a session now would leave a stream nothing will ever end.
+            guard self.runGeneration == gen, !Task.isCancelled else { return self.statusText }
+            self.executor.noteFrameStream(.sessionStart)
+
             let reply: String
             switch settings.connection {
             case .geminiLive:
@@ -528,7 +535,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             // Drop screenshots from earlier turns so context stays bounded to the latest desktop frame.
@@ -667,7 +674,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             updateStatus("Thinking...")
@@ -804,7 +811,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             updateStatus("Thinking...")
@@ -935,7 +942,7 @@ final class DesktopCopilotAgent {
             guard let frame = await executor.capturePrimaryFrame(allowCached: round > 0) else {
                 return "Allow Screen Recording in System Settings so Zeus can see your screen."
             }
-            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames)
+            let hints = await executor.observe(frame: frame, shareHints: settings.shareControlNames, prepareJPEG: true)
             guard runGeneration == gen, !Task.isCancelled else { return "Cancelled." }
 
             let shot = ScreenShot(
