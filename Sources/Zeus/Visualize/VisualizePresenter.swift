@@ -166,6 +166,9 @@ final class VisualizePresenter {
         screenshots: [ScreenShot] = [],
         history: [Exchange] = []
     ) async -> PresentationResult {
+        // Read before the running lesson is torn down: is this a follow-up to the scene on screen?
+        let refinesScene = !history.isEmpty
+            && VisualizeRouter.shouldRefineActiveScene(topic, hasActiveScene: isVisible)
         endLessonIfActive()
         generation &+= 1
         let gen = generation
@@ -209,9 +212,9 @@ final class VisualizePresenter {
         lastContext = effectiveContext
 
         let route = VisualizeRouter.route(topic, override: overrideEngine)
-        let bypassBuiltin = (effectiveContext?.requiresLiveContextGeneration == true)
+        let bypassBuiltin = (effectiveContext?.requiresAdaptedScene == true)
             || !effectiveScreenshots.isEmpty
-            || !history.isEmpty
+            || refinesScene
 
         // 1. Instant flagship match (zero latency when prompt is a clean signature topic without custom context)
         if overrideEngine == nil, let builtin = VisualizeBuiltinScenes.matchBuiltin(for: topic, hasContext: bypassBuiltin) {
@@ -906,16 +909,21 @@ extension VisualizePresenter {
         context: VisualizeContext? = nil,
         history: [Exchange] = []
     ) async -> PresentationResult {
-        // A flagship topic with an instant built-in scene stays instant, exactly as in the Studio flow.
-        let bypassesBuiltin = (context?.requiresLiveContextGeneration == true) || !history.isEmpty
-        if VisualizeBuiltinScenes.matchBuiltin(for: topic, hasContext: bypassesBuiltin) != nil {
-            return await presentLive(
-                topic: topic, candidates: candidates, speaker: speaker, speak: speaker != nil,
-                context: context, history: history
-            )
-        }
         let preferredSetting = VisualizePresentation.parse(SettingsStore.shared.string("visualize.presentation"))
         let chosenPresentation = VisualizeRouter.lessonPresentation(for: topic, preferred: preferredSetting)
+        // A flagship topic with an instant built-in scene needs no model: it is narrated beat by beat at once.
+        let bypassesBuiltin = (context?.requiresAdaptedScene == true)
+            || (!history.isEmpty && VisualizeRouter.shouldRefineActiveScene(topic, hasActiveScene: isVisible))
+        if let builtin = VisualizeBuiltinScenes.matchBuiltin(for: topic, hasContext: bypassesBuiltin) {
+            // The hologram draws 3D parts only; a flat built-in keeps its Studio window.
+            guard builtin.header.engine == .engineA else {
+                return await presentLive(
+                    topic: topic, candidates: candidates, speaker: speaker, speak: speaker != nil,
+                    context: context, history: history
+                )
+            }
+            return presentBuiltinLesson(builtin, topic: topic, presentation: chosenPresentation, speaker: speaker)
+        }
         let route = VisualizeRouter.route(topic)
         guard !candidates.isEmpty else {
             let fallback = VisualizeBuiltinScenes.fallbackScene(for: topic, route: route)
@@ -1010,6 +1018,28 @@ extension VisualizePresenter {
         return PresentationResult(
             title: fallback.header.title, engine: fallback.header.engine,
             spoken: fallback.combinedNarration, stepCount: fallback.steps.count, usedBuiltin: true
+        )
+    }
+
+    private func presentBuiltinLesson(
+        _ builtin: VisualizeScene,
+        topic: String,
+        presentation chosen: VisualizePresentation,
+        speaker: (any LineSpeaking)?
+    ) -> PresentationResult {
+        _ = beginLesson(topic: topic, title: builtin.header.title, presentation: chosen,
+                        speaker: speaker, clock: SystemLessonClock())
+        var scene = builtin
+        scene.header.mode = .lesson
+        scene.header.presentation = chosen
+        mountScene(scene, resetState: true)
+        narrator?.appendBeats(scene.steps.map {
+            VisualizeLessonNarrator.Beat(narration: $0.narration, labels: $0.callouts)
+        })
+        narrator?.endBeatStream()
+        return PresentationResult(
+            title: scene.header.title, engine: scene.header.engine,
+            spoken: scene.combinedNarration, stepCount: scene.steps.count, usedBuiltin: true
         )
     }
 

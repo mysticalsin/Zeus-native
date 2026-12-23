@@ -6731,7 +6731,7 @@
         {
           "id": "F09.visualize-hologram-native",
           "check": "native-VisualizeHologramAppTests",
-          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts.",
+          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts. A built-in topic opens in the hologram with its own narrated beats and calls no model; unrelated chat history keeps it, and a refinement of the scene on screen goes to the model.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
@@ -6823,7 +6823,11 @@
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
-              "function": "aTopicWithAnInstantBuiltinSceneStaysInstantAndNeverCallsTheModel"
+              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "unrelatedChatHistoryKeepsABuiltInAndARefinementOfTheSceneOnScreenDoesNot"
             }
           ]
         },

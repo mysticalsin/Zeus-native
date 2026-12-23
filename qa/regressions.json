@@ -11970,6 +11970,7 @@
         "file": "qa/closed-loop/tests/test_egress_lint.py",
         "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
       }
-    }
+    },
+    {"id": "REG-1699", "failure": "A first-turn flagship lesson opened the plain Studio window instead of the hologram, and any chat history turned the instant built-in scenes off.", "features": ["F09"], "check": "native-VisualizeHologramAppTests", "guard": {"file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift", "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"}}
   ]
 }
