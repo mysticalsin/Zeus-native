@@ -145,14 +145,15 @@ private func faults(_ d: BoardDrawing) -> [String] {
                 let ownStat = a.itemID == ink.id && a.id.hasPrefix("stat.") && ink.frame.contains(a.frame)
                 if !ownStat { found.append("text \(a.id) on ink \(ink.id)") }
             }
-            for arrow in arrows where crosses(arrow.from, arrow.to, shrunk(a.frame)) {
+            for arrow in arrows where legs(arrow).contains(where: { crosses($0.0, $0.1, shrunk(a.frame)) }) {
                 found.append("arrow \(arrow.id) over text \(a.id)")
             }
         }
         for arrow in arrows {
             // An arrow may cross what it acts on, and whatever is attached to that.
             let ends = Set([arrow.fromItemID, arrow.toItemID].compactMap { id in inks.first { $0.id == id }.map(root) })
-            for ink in inks where crosses(arrow.from, arrow.to, shrunk(ink.frame)) && !ends.contains(root(ink)) {
+            for ink in inks where legs(arrow).contains(where: { crosses($0.0, $0.1, shrunk(ink.frame)) })
+                && !ends.contains(root(ink)) {
                 found.append("arrow \(arrow.id) over ink \(ink.id)")
             }
         }
@@ -162,6 +163,8 @@ private func faults(_ d: BoardDrawing) -> [String] {
     }
     return found
 }
+
+private func legs(_ arrow: BoardArrow) -> [(BoardPoint, BoardPoint)] { Array(zip(arrow.path, arrow.path.dropFirst())) }
 
 private func edgeDistance(_ p: BoardPoint, _ r: BoardRect) -> Double {
     let dx = max(r.minX - p.x, 0, p.x - r.maxX)

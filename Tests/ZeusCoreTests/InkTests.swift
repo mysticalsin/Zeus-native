@@ -367,7 +367,7 @@ struct InkRendererTests {
         let measure = CoreTextBoardTextMeasurer()
         let one = measure.size("weight pulls down", style: .label)
         let two = measure.size("weight\npulls down", style: .label)
-        #expect(one.height == 23 && two.height == 46)
+        #expect(one.height == BoardTextStyle.label.lineHeight && two.height == 2 * BoardTextStyle.label.lineHeight)
         #expect(two.width < one.width && two.width > 40)
     }
 

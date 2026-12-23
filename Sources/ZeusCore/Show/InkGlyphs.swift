@@ -395,7 +395,6 @@ public enum InkGlyphs {
             detail("low", "M 2 92 C 48 58 132 58 178 92"),
             detail("middle", "M 2 66 C 48 30 132 30 178 66"),
             detail("high", "M 2 40 C 48 2 132 2 178 40"),
-            detail("cloud", "M 62 90 C 54 90 54 81 62 81 C 62 73 75 71 78 78 C 84 73 94 77 92 83 C 100 83 100 90 93 90 Z"),
         ] + dots, ["surface": (90, 97), "top": (90, 12), "lower": (90, 76)])
     }
 

@@ -81,8 +81,6 @@ public enum BuiltinBoards {
         FactClaim(value: value, unit: unit, status: status, asOf: asOf, source: source, expression: expression)
     }
 
-    private static let moonPath = "M 66 8 C 32 8 8 28 8 52 C 8 78 30 94 58 92 C 40 82 30 68 30 50 C 30 30 44 16 66 8 Z"
-
     // MARK: - Tesla
 
     private static let press = "Aviation Week, NBC News, Electrek, Space.com"
@@ -257,12 +255,11 @@ public enum BuiltinBoards {
 
     private static func skyMix(_ french: Bool) -> BoardBeat {
         let say = french
-            ? "La lumière du Soleil paraît blanche, mais elle mélange toutes les couleurs. Un prisme le montre : il étale un faisceau blanc en arc-en-ciel."
-            : "Sunlight looks white, but it is every colour mixed together. A prism shows this: it fans a white beam out into a rainbow."
-        let prism = art("prism", ShowGlyphs.prism, french ? "Un prisme" : "A prism", .energy, at: french ? "prisme" : "prism")
-        return BoardBeat(id: "mix", say: say, layout: .rays, items: [prism],
-                         relations: [arrow(.flowsTo, "sun", "prism")],
-                         labels: [tag("prism", french ? "blanc = toutes les couleurs" : "white = every colour")])
+            ? "La lumière du Soleil paraît blanche, mais elle mélange toutes les couleurs. Une goutte de pluie le montre : elle l'étale en arc-en-ciel."
+            : "Sunlight looks white, but it is every colour mixed together. A raindrop shows this: it fans the white light out into a rainbow."
+        return BoardBeat(id: "mix", say: say, layout: .rays,
+                         labels: [tag("sun", french ? "blanc = toutes les couleurs" : "white = every colour",
+                                      at: french ? "blanche" : "white")])
     }
 
     private static func skyMolecules(_ french: Bool) -> BoardBeat {
@@ -304,17 +301,18 @@ public enum BuiltinBoards {
             ? "Au coucher du Soleil, la lumière traverse bien plus d'air. Le bleu est éparpillé en route, et il vous reste les rouges et les oranges."
             : "At sunset, light crosses far more air. The blue is scattered away before it reaches you, leaving you the reds and oranges."
         return BoardBeat(id: "sunset", say: say, layout: .rays,
-                         labels: [tag("air", french ? "le soir : long trajet, rouge" : "evening: long path, red",
-                                      at: french ? "rouges" : "reds", part: "surface")])
+                         relations: [BoardRelation(kind: .flowsTo, from: "sun", to: "eye",
+                                                   anchorWord: french ? "traverse" : "crosses", role: .force)],
+                         labels: [tag("eye", french ? "le soir : long trajet, rouge" : "evening: long path, red",
+                                      at: french ? "rouges" : "reds")])
     }
 
     private static func skyMoon(_ french: Bool) -> BoardBeat {
         let say = french
             ? "À retenir : le ciel bleu, c'est de la lumière qui a fait un détour. Sur la Lune, sans air, le ciel est noir même en plein jour."
             : "Remember: a blue sky is sunlight that took a detour. On the Moon, with no air, the sky is black even in broad daylight."
-        let moon = sketch("moon", moonPath, french ? "La Lune, sans air" : "The Moon, with no air", at: french ? "Lune" : "Moon")
-        return BoardBeat(id: "remember", say: say, layout: .compare, items: [moon],
-                         labels: [tag("moon", french ? "Lune : pas d'air, ciel noir" : "Moon: no air, black sky",
+        return BoardBeat(id: "remember", say: say, layout: .compare,
+                         labels: [tag("air", french ? "Lune : pas d'air, ciel noir" : "Moon: no air, black sky",
                                       at: french ? "noir" : "black")],
                          moves: [move("air", .scatter)])
     }
@@ -451,13 +449,15 @@ public enum BuiltinBoards {
         let plot = PlotSpec(kind: .line, xLabel: french ? "années" : "years", yLabel: french ? "euros" : "dollars",
                             series: [curve, flat])
         let item = BoardItem(id: "curve", ink: .plot(plot), name: french ? "La courbe qui s'envole" : "The curve taking off",
-                             role: .energy, status: .hypothetical, anchorWord: french ? "intérêts" : "interest")
+                             role: .energy, status: .hypothetical, anchorWord: french ? "intérêts" : "interest",
+                             premise: french ? "7 %" : "7%")
         let ball = art("ball", ShowGlyphs.snowball, french ? "Une boule de neige" : "A snowball",
                        at: french ? "boule" : "snowball")
         let facts: [FactClaim] = [fact(7, "percent", .hypothetical, sums)]
         return BoardBeat(id: "answer", say: say, layout: .hero, items: [item, ball],
                          labels: [tag("ball", french ? "elle grossit en roulant" : "it grows as it rolls")],
-                         facts: facts, moves: [move("ball", .pulse, at: french ? "boule" : "snowball")])
+                         facts: facts, moves: [move("ball", .pulse, at: french ? "boule" : "snowball"),
+                                               BoardMove(target: "curve", kind: .reveal, upTo: 10)])
     }
 
     private static func coinsFirstYear(_ french: Bool) -> BoardBeat {
@@ -477,7 +477,7 @@ public enum BuiltinBoards {
         return BoardBeat(id: "first", say: say, layout: .flow, items: [coins],
                          relations: [arrow(.flowsTo, "coins", "curve")],
                          labels: [tag("coins", french ? "départ : \(start), à 7 %" : "start: \(start) at 7%", at: "7")],
-                         facts: facts)
+                         facts: facts, moves: [BoardMove(target: "curve", kind: .reveal, upTo: 10)])
     }
 
     private static func coinsLater(_ french: Bool) -> BoardBeat {
@@ -489,10 +489,11 @@ public enum BuiltinBoards {
             fact(10, "years", .hypothetical, sums), fact(20, "years", .hypothetical, sums),
             sum(grown(10), french, "1000*1.07^10"), sum(grown(20), french, "1000*1.07^20"),
         ]
+        let line = french ? "composés" : "compound"
         return BoardBeat(id: "later", say: say, layout: .plot,
-                         labels: [tag("curve", french ? "vers \(ten), puis \(twenty)" : "about \(ten), then \(twenty)",
-                                      at: french ? "somme" : "money")],
-                         facts: facts)
+                         labels: [BoardLabel(target: "curve", text: ten, anchorWord: ten, part: line, x: 10),
+                                  BoardLabel(target: "curve", text: twenty, anchorWord: twenty, part: line, x: 20)],
+                         facts: facts, moves: [BoardMove(target: "curve", kind: .reveal, anchorWord: ten, upTo: 20)])
     }
 
     private static func coinsThirty(_ french: Bool) -> BoardBeat {
@@ -500,21 +501,16 @@ public enum BuiltinBoards {
         let say = french
             ? "Après 30 ans, on atteint environ \(total) euros. Si seuls les \(money(deposit, french)) euros de départ rapportaient, vous n'en auriez que \(flat)."
             : "After 30 years it reaches about \(total) dollars. If only your first deposit ever earned interest, you would have just \(flat)."
-        let big = StatSpec(value: grown(30), unit: french ? "euros" : "dollars",
-                           caption: french ? "composés" : "compounded", status: .hypothetical)
-        let small = StatSpec(value: simple(30), unit: french ? "euros" : "dollars",
-                             caption: french ? "sans composer" : "not compounded", status: .hypothetical)
-        let items: [BoardItem] = [
-            BoardItem(id: "total", ink: .stat(big), name: french ? "Avec composition" : "Compounded", role: .energy,
-                      status: .hypothetical, anchorWord: total),
-            BoardItem(id: "flat", ink: .stat(small), name: french ? "Sans composition" : "Not compounded",
-                      status: .hypothetical, anchorWord: flat),
-        ]
         let facts: [FactClaim] = [
             fact(30, "years", .hypothetical, sums), sum(deposit, french),
             sum(grown(30), french, "1000*1.07^30"), sum(simple(30), french, "1000+1000*0.07*30"),
         ]
-        return BoardBeat(id: "thirty", say: say, layout: .compare, items: items, facts: facts)
+        return BoardBeat(id: "thirty", say: say, layout: .compare,
+                         labels: [BoardLabel(target: "curve", text: total, anchorWord: total,
+                                             part: french ? "composés" : "compound", x: 30),
+                                  BoardLabel(target: "curve", text: flat, anchorWord: flat,
+                                             part: french ? "simples" : "simple", x: 30)],
+                         facts: facts, moves: [BoardMove(target: "curve", kind: .reveal, upTo: 30)])
     }
 
     private static func coinsSurprise(_ french: Bool) -> BoardBeat {

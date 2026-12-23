@@ -67,15 +67,19 @@ public struct PlotSpec: Codable, Equatable, Sendable {
     public var xLabel: String
     public var yLabel: String
     public var series: [PlotSeries]
+    /// Words under the bars or points, one for each x of the first series, in order.
+    public var categories: [String]
 
-    public init(kind: Kind = .line, xLabel: String = "", yLabel: String = "", series: [PlotSeries]) {
+    public init(kind: Kind = .line, xLabel: String = "", yLabel: String = "", series: [PlotSeries],
+                categories: [String] = []) {
+        self.categories = categories
         self.kind = kind
         self.xLabel = xLabel
         self.yLabel = yLabel
         self.series = series
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, xLabel, yLabel, series }
+    private enum CodingKeys: String, CodingKey { case kind, xLabel, yLabel, series, categories }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,6 +87,7 @@ public struct PlotSpec: Codable, Equatable, Sendable {
         xLabel = try c.showString(.xLabel, max: ShowLimits.caption, default: "")
         yLabel = try c.showString(.yLabel, max: ShowLimits.caption, default: "")
         series = try c.showArray(PlotSeries.self, .series, max: ShowLimits.plotSeries, required: true)
+        categories = try c.showArray(String.self, .categories, max: 8).map { String($0.prefix(12)) }
     }
 }
 
@@ -184,7 +189,11 @@ public struct BoardAttachment: Codable, Equatable, Sendable {
 /// A small movement that carries meaning. `rise` lifts an item (and what is attached to it) off its
 /// ground line and keeps it there; `stream` sends particles out of a part; `scatter` sends them out in
 /// every direction; `pulse` makes an item beat.
-public enum BoardMoveKind: String, Codable, CaseIterable, Sendable { case rise, stream, pulse, scatter }
+/// `vanish` takes an item off the sheet; `reveal` draws a chart's lines up to `upTo` on its x axis;
+/// `link` draws arcs between an item's word tiles.
+public enum BoardMoveKind: String, Codable, CaseIterable, Sendable {
+    case rise, stream, pulse, scatter, vanish, reveal, link
+}
 
 public struct BoardMove: Codable, Equatable, Sendable {
     public var target: String
@@ -194,9 +203,12 @@ public struct BoardMove: Codable, Equatable, Sendable {
     /// Which way a stream goes; nil is down.
     public var toward: BoardDirection?
     public var anchorWord: String?
+    /// How far along the x axis a `reveal` draws.
+    public var upTo: Double?
 
     public init(target: String, kind: BoardMoveKind, part: String? = nil, toward: BoardDirection? = nil,
-                anchorWord: String? = nil) {
+                anchorWord: String? = nil, upTo: Double? = nil) {
+        self.upTo = upTo
         self.target = target
         self.kind = kind
         self.part = part
@@ -204,7 +216,7 @@ public struct BoardMove: Codable, Equatable, Sendable {
         self.anchorWord = anchorWord
     }
 
-    private enum CodingKeys: String, CodingKey { case target, kind, part, toward, anchorWord }
+    private enum CodingKeys: String, CodingKey { case target, kind, part, toward, anchorWord, upTo }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -212,6 +224,7 @@ public struct BoardMove: Codable, Equatable, Sendable {
         kind = try c.decode(BoardMoveKind.self, forKey: .kind)
         part = try c.showOptionalString(.part, max: ShowLimits.glyphName)
         toward = try c.decodeIfPresent(BoardDirection.self, forKey: .toward)
+        upTo = try c.decodeIfPresent(Double.self, forKey: .upTo).flatMap { $0.isFinite ? $0 : nil }
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
     }
 }
@@ -228,9 +241,16 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
     public var anchorWord: String?
     /// Set when the item belongs on, in or under another item instead of in a place of its own.
     public var at: BoardAttachment?
+    /// Words drawn as tiles, one tile each, such as the tokens of a sentence.
+    public var words: [String]
+    /// What a "What if" item supposes, such as "7%".
+    public var premise: String?
 
     public init(id: String, ink: InkSource, name: String = "", role: BoardRole = .neutral,
-                status: FactStatus = .real, anchorWord: String? = nil, at: BoardAttachment? = nil) {
+                status: FactStatus = .real, anchorWord: String? = nil, at: BoardAttachment? = nil,
+                words: [String] = [], premise: String? = nil) {
+        self.words = words
+        self.premise = premise
         self.id = id
         self.ink = ink
         self.name = name
@@ -240,7 +260,7 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
         self.at = at
     }
 
-    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord, at }
+    private enum CodingKeys: String, CodingKey { case id, ink, name, role, status, anchorWord, at, words, premise }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -251,6 +271,8 @@ public struct BoardItem: Codable, Equatable, Sendable, Identifiable {
         status = try c.decodeIfPresent(FactStatus.self, forKey: .status) ?? .real
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
         at = try c.decodeIfPresent(BoardAttachment.self, forKey: .at)
+        words = try c.showArray(String.self, .words, max: 6).map { String($0.prefix(10)) }
+        premise = try c.showOptionalString(.premise, max: 12)
     }
 }
 
@@ -285,11 +307,15 @@ public struct BoardRelation: Codable, Equatable, Sendable {
     public var anchorWord: String?
     /// The part of `to` the arrow reaches.
     public var toPart: String?
+    /// The colour of a flow, when it is not the usual blue.
+    public var role: BoardRole?
 
     /// Actors a force may name that are not drawn: weight needs no drawing of the planet.
     public static let unseenActors: Set<String> = ["gravity", "thrust"]
 
-    public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil, toPart: String? = nil) {
+    public init(kind: BoardRelationKind, from: String, to: String, anchorWord: String? = nil, toPart: String? = nil,
+                role: BoardRole? = nil) {
+        self.role = role
         self.kind = kind
         self.from = from
         self.to = to
@@ -297,7 +323,7 @@ public struct BoardRelation: Codable, Equatable, Sendable {
         self.toPart = toPart
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord, toPart }
+    private enum CodingKeys: String, CodingKey { case kind, from, to, anchorWord, toPart, role }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -306,6 +332,7 @@ public struct BoardRelation: Codable, Equatable, Sendable {
         to = try c.showString(.to, max: ShowLimits.identifier, allowEmpty: false)
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
         toPart = try c.showOptionalString(.toPart, max: ShowLimits.glyphName)
+        role = try c.decodeIfPresent(BoardRole.self, forKey: .role)
     }
 }
 
@@ -317,15 +344,18 @@ public struct BoardLabel: Codable, Equatable, Sendable {
     public var anchorWord: String?
     /// The part of the target the words point at.
     public var part: String?
+    /// On a chart, the point of the line named by `part` that the words belong to.
+    public var x: Double?
 
-    public init(target: String, text: String, anchorWord: String? = nil, part: String? = nil) {
+    public init(target: String, text: String, anchorWord: String? = nil, part: String? = nil, x: Double? = nil) {
+        self.x = x
         self.target = target
         self.text = text
         self.anchorWord = anchorWord
         self.part = part
     }
 
-    private enum CodingKeys: String, CodingKey { case target, text, anchorWord, part }
+    private enum CodingKeys: String, CodingKey { case target, text, anchorWord, part, x }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -333,6 +363,7 @@ public struct BoardLabel: Codable, Equatable, Sendable {
         text = try c.showString(.text, max: ShowLimits.labelText, allowEmpty: false)
         anchorWord = try c.showOptionalString(.anchorWord, max: ShowLimits.anchorWord)
         part = try c.showOptionalString(.part, max: ShowLimits.glyphName)
+        x = try c.decodeIfPresent(Double.self, forKey: .x).flatMap { $0.isFinite ? $0 : nil }
     }
 }
 
@@ -555,11 +586,11 @@ public enum BoardTextStyle: String, Codable, CaseIterable, Sendable {
     public var pointSize: Double {
         switch self {
         case .title: 34
-        case .label: 19
-        case .caption: 16
+        case .label: 24
+        case .caption: 20
         case .number: 44
-        case .unit: 20
-        case .tag: 15
+        case .unit: 25
+        case .tag: 19
         }
     }
 
@@ -574,11 +605,11 @@ public enum BoardTextStyle: String, Codable, CaseIterable, Sendable {
     public var lineHeight: Double {
         switch self {
         case .title: 38
-        case .label: 23
-        case .caption: 23
+        case .label: 29
+        case .caption: 25
         case .number: 48
-        case .unit: 24
-        case .tag: 18
+        case .unit: 30
+        case .tag: 23
         }
     }
 }
@@ -642,6 +673,7 @@ public struct BoardPlacedInk: Equatable, Sendable, Identifiable {
     /// The id of the host this ink sits on, in or under.
     public var attachedTo: String?
     public var place: BoardPlace?
+    public var words: [String] = []
 
     public init(id: String, source: InkSource, frame: BoardRect, role: BoardRole = .neutral,
                 status: FactStatus = .real, cue: BoardCue, attachedTo: String? = nil, place: BoardPlace? = nil) {
@@ -719,6 +751,11 @@ public struct BoardArrow: Equatable, Sendable, Identifiable {
     public var role: BoardRole
     public var status: FactStatus
     public var cue: BoardCue
+    /// Corners an arrow turns at on its way, when a straight one would cross something.
+    public var via: [BoardPoint] = []
+
+    /// `from`, the corners, then `to`.
+    public var path: [BoardPoint] { [from] + via + [to] }
 
     public init(id: String, from: BoardPoint, to: BoardPoint, relation: BoardRelationKind? = nil,
                 fromItemID: String? = nil, toItemID: String? = nil, role: BoardRole = .neutral,

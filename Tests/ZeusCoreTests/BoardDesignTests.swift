@@ -127,9 +127,121 @@ struct BoardDesignTests {
                 #expect(needed <= text.frame.height + 2, "\(sample.name) \(text.id)")
             }
         }
-        #expect(BoardTextStyle.label.drawnPointSize(viewScale: 1) == 19)
-        #expect(BoardTextStyle.label.drawnPointSize(viewScale: .nan) == 19)
-        #expect(BoardTextStyle.tag.drawnPointSize(viewScale: 0.001) < 24)
+        #expect(BoardTextStyle.label.drawnPointSize(viewScale: 1) == 24)
+        #expect(BoardTextStyle.label.drawnPointSize(viewScale: .nan) == 24)
+        #expect(BoardTextStyle.tag.drawnPointSize(viewScale: 0.001) < 30)
+    }
+
+    @Test func theSubjectFillsMostOfTheSheetUnderTheTitle() throws {
+        for sample in try samples() {
+            let d = compiled(sample.script).drawing
+            let subject = try #require(d.inks.first { $0.id == d.subjectID }, "\(sample.name)")
+            #expect(subject.frame.width >= 0.3 * d.size.width || subject.frame.height >= 0.6 * 498, "\(sample.name)")
+        }
+    }
+
+    @Test func leadersCrossNoArrowAndNoOtherLeader() throws {
+        for sample in try samples() {
+            let d = compiled(sample.script).drawing
+            for beat in 0..<d.beatCount {
+                let shown = d.arrows.filter { $0.cue.beat <= beat && ($0.cue.lastBeat ?? d.beatCount) >= beat }
+                for leader in shown where leader.relation == nil {
+                    for other in shown where other.id != leader.id {
+                        for (a, b) in zip(other.path, other.path.dropFirst()) {
+                            #expect(!BoardGeometry.intersect(leader.from, leader.to, a, b),
+                                    "\(sample.name) beat \(beat): \(leader.id) crosses \(other.id)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func aForceIsNamedRightBesideItsArrow() throws {
+        let script = car([], relations: [BoardRelation(kind: .pullsDown, from: "gravity", to: "car")],
+                         labels: [BoardLabel(target: "gravity", text: "weight pulls it down")])
+        let d = compiled(script).drawing
+        let label = try #require(d.texts.first { $0.id.hasPrefix("label.") })
+        let arrow = try #require(d.arrows.first { $0.relation == .pullsDown })
+        #expect(!d.arrows.contains { $0.id == "leader." + label.id })
+        let gap = max(0, max(arrow.from.x - label.frame.maxX, label.frame.minX - arrow.from.x))
+        #expect(gap <= 45, "beside the shaft, not across the sheet")
+    }
+
+    @Test func aFlowIntoAPartComesInFromTheNearestOpenSide() throws {
+        let engine = BoardItem(id: "engine", ink: .glyph("jetEngine"))
+        let fuel = BoardItem(id: "fuel", ink: .glyph("waterDrop"))
+        let script = BoardScript(title: "Fuel burns inside the engine", beats: [
+            BoardBeat(id: "a", say: "Air goes into the engine at the front.", layout: .hero, items: [engine]),
+            BoardBeat(id: "b", say: "Fuel is sprayed into the squeezed air.", layout: .hero, items: [fuel],
+                      relations: [BoardRelation(kind: .flowsTo, from: "fuel", to: "engine", toPart: "combustor")]),
+        ])
+        let d = compiled(script).drawing
+        let arrow = try #require(d.arrows.first { $0.relation == .flowsTo })
+        let host = try #require(d.inks.first { $0.id == "engine" }).frame
+        let bend = try #require(arrow.via.last, "it does not cut across the casing")
+        #expect(abs(bend.x - arrow.to.x) < 1 || abs(bend.y - arrow.to.y) < 1)
+        #expect(abs(bend.x - arrow.to.x) < 1 && (bend.y < arrow.to.y) == (arrow.to.y - host.minY < host.maxY - arrow.to.y))
+    }
+
+    @Test func theLastBeatKeepsTheSubjectAndOneTakeaway() throws {
+        for sample in try samples() where sample.script.beats.count >= 3 {
+            let d = compiled(sample.script).drawing
+            let last = d.beatCount - 1
+            let subject = try #require(d.inks.first { $0.id == d.subjectID })
+            #expect(subject.cue.lastBeat == nil, "\(sample.name)")
+            let stale = d.texts.filter {
+                $0.id.hasPrefix("label.") && !$0.id.hasSuffix(".value") && $0.cue.beat < last && ($0.cue.lastBeat ?? last) >= last
+            }
+            #expect(stale.isEmpty, "\(sample.name): \(stale.map(\.text))")
+        }
+    }
+
+    @Test func theWhatIfTagSaysWhatItSupposesAndCoversNothing() throws {
+        let board = try #require(BuiltinBoards.all(language: "en").first { $0.id == "compound-interest" })
+        let d = compiled(board.script).drawing
+        let tag = try #require(d.texts.first { $0.id.hasPrefix("tag.") })
+        #expect(tag.text.hasSuffix("7%?"), "\(tag.text)")
+        for other in d.texts where other.id != tag.id && other.cue.beat == 0 {
+            #expect(!other.frame.intersects(tag.frame), "\(other.id)")
+        }
+    }
+
+    @Test func anInsetStaysInsideTheOutlineItSitsIn() {
+        let factory = BoardItem(id: "r", ink: .glyph("ribosome"), at: BoardAttachment(item: "cell", part: "mitochondrion2", place: .inside))
+        let d = compiled(BoardScript(title: "A cell builds the spike", beats: [
+            BoardBeat(id: "a", say: "A ribosome sits inside the cell.", layout: .hero,
+                      items: [BoardItem(id: "cell", ink: .glyph("cell")), factory]),
+        ])).drawing
+        let host = d.inks.first { $0.id == "cell" }
+        let inset = d.inks.first { $0.id == "r" }
+        #expect(host != nil && inset != nil)
+        if let host, let inset { #expect(BoardGeometry.isWithinOutline(inset.frame, of: host.frame)) }
+    }
+
+    @Test func aChartIsDrawnAsFarAsTheStoryHasGot() throws {
+        let board = try #require(BuiltinBoards.all(language: "en").first { $0.id == "compound-interest" })
+        let d = compiled(board.script).drawing
+        let reveals = d.motions.filter { $0.kind == .reveal }.map(\.length)
+        #expect(reveals == reveals.sorted() && reveals.last == 30 && (reveals.first ?? 30) == 10)
+        let values = d.texts.filter { $0.id.hasSuffix(".value") }
+        #expect(values.count == 4, "the sums are written on their lines: \(values.map(\.text))")
+    }
+
+    @Test func whatTheStorySaysIsGoneLeavesTheSheet() throws {
+        let fixture = try #require(ShowDesignFixtures.all.first { $0.name == "mrna-vaccine" })
+        let d = compiled(try BoardScript.decode(json: Data(fixture.json.utf8))).drawing
+        let recipe = try #require(d.inks.first { $0.id == "recipe" })
+        #expect(recipe.cue.lastBeat == d.beatCount - 2)
+    }
+
+    @Test func wordTilesCarryTheScriptsWords() throws {
+        let fixture = try #require(ShowDesignFixtures.all.first { $0.name == "llm-next-word" })
+        let d = compiled(try BoardScript.decode(json: Data(fixture.json.utf8))).drawing
+        #expect(d.inks.first { $0.id == "words" }?.words == ["THE", "CAT", "SAT", "ON", "THE"])
+        #expect(d.inks.first { $0.id == "picked" }?.words == ["MAT"])
+        #expect(d.motions.contains { $0.kind == .link })
+        #expect(d.arrows.contains { $0.fromItemID == "picked" && $0.toItemID == "words" }, "the loop is drawn")
     }
 
     @Test func wordsAreNeverCutShort() throws {

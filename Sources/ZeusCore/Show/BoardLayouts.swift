@@ -189,10 +189,10 @@ struct BoardStage {
     init(_ layout: BoardLayout, plot: Bool) {
         // Each opening layout keeps its own rhythm; the reading order is the same.
         let shape: (BoardRect, [Double]) = switch layout {
-        case .forces: (BoardRect(x: 326, y: 236, width: 548, height: 340), [190, 354, 518])
-        case .cutaway: (BoardRect(x: 306, y: 224, width: 588, height: 360), [190, 354, 518])
-        case .cycle: (BoardRect(x: 340, y: 244, width: 520, height: 328), [190, 354, 518])
-        default: (BoardRect(x: 318, y: 228, width: 564, height: 350), [190, 354, 518])
+        case .forces: (BoardRect(x: 286, y: 206, width: 628, height: 400), [186, 354, 518])
+        case .cutaway: (BoardRect(x: 282, y: 200, width: 636, height: 410), [186, 354, 518])
+        case .cycle: (BoardRect(x: 292, y: 212, width: 616, height: 392), [186, 354, 518])
+        default: (BoardRect(x: 284, y: 204, width: 632, height: 404), [186, 354, 518])
         }
         let area = shape.0
         subject = plot ? BoardSlot(420, 262, 460, 290, below: 84)
@@ -200,14 +200,36 @@ struct BoardStage {
         let rows = shape.1
         // Top, then bottom, then between: two on a side leave room for their words.
         let order = [rows[0], rows[2], rows[1]]
-        left = order.map { BoardSlot(56, $0, 200, 140, below: 16) }
-        right = order.map { BoardSlot(944, $0, 200, 140, below: 16) }
+        left = order.map { BoardSlot(48, $0, 200, 140, below: 16) }
+        right = order.map { BoardSlot(952, $0, 200, 140, below: 16) }
     }
 }
 
 // MARK: - Geometry
 
+extension BoardRect {
+    func contains(_ p: BoardPoint) -> Bool { p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY }
+}
+
 enum BoardGeometry {
+    /// Whether a box lies inside the round outline that fits `host`.
+    static func isWithinOutline(_ box: BoardRect, of host: BoardRect) -> Bool {
+        let rx = host.width / 2, ry = host.height / 2
+        guard rx > 0, ry > 0 else { return false }
+        return [(box.minX, box.minY), (box.maxX, box.minY), (box.minX, box.maxY), (box.maxX, box.maxY)].allSatisfy {
+            let dx = ($0.0 - host.midX) / rx, dy = ($0.1 - host.midY) / ry
+            return dx * dx + dy * dy <= 0.86
+        }
+    }
+
+    /// Whether two straight marks cross somewhere other than at their ends.
+    static func intersect(_ a: BoardPoint, _ b: BoardPoint, _ c: BoardPoint, _ d: BoardPoint) -> Bool {
+        func side(_ p: BoardPoint, _ q: BoardPoint, _ r: BoardPoint) -> Double {
+            (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        }
+        return side(a, b, c) * side(a, b, d) < -1 && side(c, d, a) * side(c, d, b) < -1
+    }
+
     static func inflate(_ r: BoardRect, _ by: Double) -> BoardRect {
         BoardRect(x: r.minX - by, y: r.minY - by, width: r.width + by * 2, height: r.height + by * 2)
     }

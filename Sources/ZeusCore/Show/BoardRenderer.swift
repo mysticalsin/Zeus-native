@@ -173,7 +173,10 @@ public enum BoardRenderer {
         for ink in drawing.inks.prefix(maxElements) {
             guard isOnSheet(ink.cue, at: time) else { continue }
             let frame = clamped(ink.frame)
-            let composition = composition(for: ink, frame: frame, options: options)
+            let reveal = drawing.motions.last {
+                $0.kind == .reveal && $0.cue.beat <= time.beat && $0.itemIDs.contains(ink.id)
+            }
+            let composition = composition(for: ink, frame: frame, options: options, upTo: reveal.map(\.length))
             let progress = strokeProgress(ink.cue, at: time, natural: composition.sketch.duration, options: options)
             guard progress > 0 else { continue }
             let alpha = elementAlpha(ink.cue, at: time, keeps: ink.id == drawing.subjectID || recap, old: 0.72,
@@ -201,6 +204,13 @@ public enum BoardRenderer {
 
         for motion in drawing.motions.prefix(maxElements) where motion.kind == .stream || motion.kind == .scatter {
             particles(motion, at: time, recap: recap, theme: theme, options: options, in: context)
+        }
+
+        for motion in drawing.motions.prefix(maxElements) where motion.kind == .link && motion.cue.beat <= time.beat {
+            guard let ink = drawing.inks.first(where: { motion.itemIDs.contains($0.id) && isOnSheet($0.cue, at: time) })
+            else { continue }
+            links(ink, progress: strokeProgress(motion.cue, at: time, natural: 0.8, options: options),
+                  theme: theme, in: context)
         }
 
         for arrow in drawing.arrows.prefix(maxElements) {
@@ -364,7 +374,7 @@ public enum BoardRenderer {
 
     private static func particles(_ motion: BoardPlacedMotion, at time: BoardTime, recap: Bool, theme: BoardTheme,
                                   options: BoardRenderOptions, in context: CGContext) {
-        guard motion.cue.beat <= time.beat else { return }
+        guard motion.cue.beat <= time.beat, time.beat <= (motion.cue.lastBeat ?? .max) else { return }
         let live = motion.cue.beat == time.beat || recap
         let shown = live ? strokeProgress(motion.cue, at: time, natural: 0.5, options: options) : 1
         guard shown > 0 else { return }
@@ -418,15 +428,46 @@ public enum BoardRenderer {
         }
     }
 
+    /// Arcs from the last tile back to each earlier one: every word looking at the others.
+    private static func links(_ ink: BoardPlacedInk, progress: Double, theme: BoardTheme, in context: CGContext) {
+        let boxes = tiles(ink.words.count, in: clamped(ink.frame))
+        // Arcs stay over the first row, so no letter is struck through.
+        let row = boxes.filter { $0.minY == boxes.first?.minY }
+        guard row.count > 1, progress > 0 else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setStrokeColor(color(theme.color(for: .flow), alpha: progress))
+        context.setLineWidth(2.4)
+        for (a, first) in row.enumerated() {
+            for second in row.dropFirst(a + 1) {
+                let rise = 14 + (second.midX - first.midX) * 0.16
+                context.move(to: CGPoint(x: first.midX, y: first.minY))
+                context.addQuadCurve(to: CGPoint(x: second.midX, y: second.minY),
+                                     control: CGPoint(x: (first.midX + second.midX) / 2, y: first.minY - rise * 2))
+            }
+        }
+        context.strokePath()
+    }
+
     /// Dots that run along a flow arrow, showing which way things go.
     private static func travellers(_ arrow: BoardArrow, seconds: Double, theme: BoardTheme, in context: CGContext) {
-        let from = clamped(arrow.from)
-        let to = clamped(arrow.to)
+        let path = arrow.path.prefix(6).map(clamped)
+        let legs = zip(path, path.dropFirst()).map { ($0, $1, InkGeometry.distance($0, $1)) }
+        let total = legs.reduce(0) { $0 + $1.2 }
+        guard total > 1 else { return }
         context.setFillColor(color(theme.color(for: arrow.role)))
         for index in 0..<3 {
-            let t = (seconds * 0.6 + Double(index) / 3).truncatingRemainder(dividingBy: 1) * 0.86
-            context.fillEllipse(in: CGRect(x: from.x + (to.x - from.x) * t - 4.5, y: from.y + (to.y - from.y) * t - 4.5,
-                                           width: 9, height: 9))
+            var along = (seconds * 0.6 + Double(index) / 3).truncatingRemainder(dividingBy: 1) * 0.86 * total
+            for (a, b, length) in legs where length > 0 {
+                if along > length {
+                    along -= length
+                    continue
+                }
+                let t = along / length
+                context.fillEllipse(in: CGRect(x: a.x + (b.x - a.x) * t - 4.5, y: a.y + (b.y - a.y) * t - 4.5,
+                                               width: 9, height: 9))
+                break
+            }
         }
     }
 
@@ -593,11 +634,13 @@ public enum BoardRenderer {
 
     private static let cache = CompositionCache()
 
-    static func composition(for ink: BoardPlacedInk, frame: BoardRect, options: BoardRenderOptions) -> Composition {
+    static func composition(for ink: BoardPlacedInk, frame: BoardRect, options: BoardRenderOptions,
+                            upTo: Double? = nil) -> Composition {
         let key = "\(ink.id.prefix(ShowLimits.identifier))|\(frame.minX),\(frame.minY),\(frame.width),\(frame.height)"
-            + "|\(ink.status.rawValue)|\(options.french)"
+            + "|\(ink.status.rawValue)|\(options.french)|\(upTo ?? .infinity)|\(ink.words.joined(separator: " "))"
         return cache.value(key, source: ink.source) {
             var random = InkRandom(seed: InkRandom.seed(ink.id))
+            if !ink.words.isEmpty { return tileComposition(ink.words, frame: frame, random: &random) }
             switch ink.source {
             case .glyph(let name):
                 guard let glyph = InkGlyphs.glyph(named: name) else { return Composition() }
@@ -605,7 +648,7 @@ public enum BoardRenderer {
             case .path(let text):
                 return pathComposition(text, frame: frame, status: ink.status, random: &random)
             case .plot(let spec):
-                return plotComposition(spec, frame: frame, status: ink.status, random: &random)
+                return plotComposition(spec, frame: frame, status: ink.status, upTo: upTo, random: &random)
             case .stat:
                 // A stat is all words, and the compiler places them.
                 return Composition()
@@ -661,7 +704,43 @@ public enum BoardRenderer {
 
     /// Axes, tick marks and lines only; every word of a plot is a text placed by the compiler. The frame is
     /// the plot area, mapped with `BoardPlotScale`, so the lines meet the tick words.
-    private static func plotComposition(_ spec: PlotSpec, frame: BoardRect, status: FactStatus,
+    /// Word tiles, at most three to a row.
+    static func tiles(_ count: Int, in frame: BoardRect) -> [BoardRect] {
+        let count = min(6, max(0, count))
+        guard count > 0 else { return [] }
+        let columns = min(3, count)
+        let rows = (count + columns - 1) / columns
+        let width = min(96, (frame.width - Double(columns - 1) * 6) / Double(columns))
+        let height = min(48, (frame.height - Double(rows - 1) * 8) / Double(rows))
+        return (0..<count).map { index in
+            let row = index / columns
+            let inRow = min(columns, count - row * columns)
+            let left = frame.midX - (Double(inRow) * width + Double(inRow - 1) * 6) / 2
+            let top = frame.midY - (Double(rows) * height + Double(rows - 1) * 8) / 2
+            return BoardRect(x: left + Double(index % columns) * (width + 6), y: top + Double(row) * (height + 8),
+                             width: width, height: height)
+        }
+    }
+
+    private static func tileComposition(_ words: [String], frame: BoardRect, random: inout InkRandom) -> Composition {
+        var result = Composition()
+        for (word, box) in zip(words, tiles(words.count, in: frame)) {
+            let outline: [InkCommand] = [
+                .move(BoardPoint(x: box.minX, y: box.minY)), .line(BoardPoint(x: box.maxX, y: box.minY)),
+                .line(BoardPoint(x: box.maxX, y: box.maxY)), .line(BoardPoint(x: box.minX, y: box.maxY)), .close,
+            ]
+            result.add(InkPen.marks(outline, style: InkPenStyle(width: 2.2, overshoot: false), random: &random))
+            let text = String(word.prefix(10))
+            let wide = BoardFonts.width(BoardFonts.line(text, font: BoardFonts.font(.label), color: nil, kern: 0))
+            let scale = min(1, max(0.5, (box.width - 8) / max(1, wide)))
+            result.runs.append(Composition.Run(text: text, style: .label, scale: scale,
+                                               x: box.midX - wide * scale / 2, baseline: box.midY + 8 * scale,
+                                               role: .neutral))
+        }
+        return result
+    }
+
+    private static func plotComposition(_ spec: PlotSpec, frame: BoardRect, status: FactStatus, upTo: Double?,
                                         random: inout InkRandom) -> Composition {
         var result = Composition()
         let series = spec.series.prefix(ShowLimits.plotSeries).map { one in
@@ -688,7 +767,20 @@ public enum BoardRenderer {
                                     style: axis, random: &random), role: .neutral)
         }
         for (index, one) in series.enumerated() where !one.samples.isEmpty {
-            let samples = one.samples.sorted { $0.x < $1.x }
+            var samples = one.samples.sorted { $0.x < $1.x }
+            // A line revealed so far ends exactly at the limit.
+            if let upTo, let after = samples.firstIndex(where: { $0.x > upTo }) {
+                if spec.kind == .line, after > 0, samples[after].x > samples[after - 1].x {
+                    var end = samples[after]
+                    let t = (upTo - samples[after - 1].x) / (end.x - samples[after - 1].x)
+                    end.y = samples[after - 1].y + (end.y - samples[after - 1].y) * t
+                    end.x = upTo
+                    samples = samples[..<after] + [end]
+                } else {
+                    samples = Array(samples[..<after])
+                }
+                if samples.isEmpty { continue }
+            }
             if spec.kind == .bar {
                 let gap = samples.count > 1 ? zip(samples, samples.dropFirst()).map { $1.x - $0.x }.min() ?? 1 : 1
                 let room = across.upper > across.lower ? gap / (across.upper - across.lower) * frame.width : frame.width
@@ -724,7 +816,8 @@ public enum BoardRenderer {
     private static func composition(for arrow: BoardArrow) -> Composition {
         var result = Composition()
         var random = InkRandom(seed: InkRandom.seed(arrow.id))
-        let from = clamped(arrow.from)
+        let corners = arrow.via.prefix(4).map(clamped)
+        let from = corners.last ?? clamped(arrow.from)
         let to = clamped(arrow.to)
         let length = InkGeometry.distance(from, to)
         guard length > 1 else { return result }
@@ -743,6 +836,11 @@ public enum BoardRenderer {
         }
         let head = min(length * 0.45, force ? 17.0 : 12.0)
         let shaftEnd = force ? back(head * 0.8, 0) : to
+        // Straight legs up to the last corner, then the leg that carries the head.
+        let stops = corners.isEmpty ? [] : [clamped(arrow.from)] + corners
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            result.add(InkPen.marks(segment(a, b), style: style, random: &random))
+        }
         result.add(InkPen.marks(segment(from, shaftEnd), style: style, random: &random))
         if force {
             result.add(InkPen.solid([.move(to), .line(back(head, head * 0.56)), .line(back(head * 0.74, 0)),

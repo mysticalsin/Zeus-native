@@ -49,26 +49,29 @@ enum ShowDesignFixtures {
      "labels":[{"target":"antibody","text":"antibodies learn it","anchorWord":"antibodies"}],
      "moves":[{"target":"antibody","kind":"pulse","anchorWord":"antibodies"}]},
     {"id":"b5","say":"The recipe soon breaks down, but the memory stays. If the real virus arrives, your defences are ready.","layout":"hero",
-     "labels":[{"target":"cell","text":"recipe gone, memory stays","anchorWord":"memory"}]}
+     "labels":[{"target":"cell","text":"recipe gone, memory stays","anchorWord":"memory"}],
+     "moves":[{"target":"recipe","kind":"vanish","anchorWord":"recipe"}]}
     ]}
     """#
 
     static let llm = #"""
     {"title":"A language model guesses the next word, again and again","subtitle":"How does an LLM predict the next word?","language":"en","beats":[
     {"id":"b1","say":"A language model has one job: given some words, guess which word is likely to come next.","layout":"hero",
-     "items":[{"id":"model","ink":{"glyph":"network"},"name":"The model","role":"flow"},{"id":"words","ink":{"glyph":"tokenBlock"},"name":"Your words","anchorWord":"words"}],
+     "items":[{"id":"model","ink":{"glyph":"network"},"name":"The model","role":"flow"},{"id":"words","ink":{"glyph":"tokenBlock"},"name":"Your words","anchorWord":"words","words":["THE","CAT","SAT","ON","THE"]}],
      "relations":[{"kind":"flowsTo","from":"words","to":"model","anchorWord":"guess"}],
      "labels":[{"target":"words","text":"your words go in","anchorWord":"words"},{"target":"model","text":"the model","anchorWord":"model"}]},
     {"id":"b2","say":"It cuts your text into small pieces called tokens and turns each token into a list of numbers.","layout":"hero",
      "labels":[{"target":"words","text":"cut into tokens, then numbers","anchorWord":"tokens"}]},
     {"id":"b3","say":"Those numbers pass through many layers, where every word looks at the others to work out what they mean together.","layout":"hero",
      "labels":[{"target":"model","text":"each word checks the others","anchorWord":"looks"}],
-     "moves":[{"target":"model","kind":"pulse","anchorWord":"layers"}]},
+     "moves":[{"target":"model","kind":"pulse","anchorWord":"layers"},{"target":"words","kind":"link","anchorWord":"looks"}]},
     {"id":"b4","say":"Out comes a score for every possible word. After the cat sat on the, the word mat scores far above banana.","layout":"hero",
-     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"mat, sofa, roof","yLabel":"chance","series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores for the next word","role":"energy","status":"hypothetical","anchorWord":"score"}],
+     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"next word","yLabel":"chance","categories":["mat","sofa","roof"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores for the next word","role":"energy","status":"hypothetical","premise":"62%","anchorWord":"score"}],
      "relations":[{"kind":"flowsTo","from":"model","to":"scores","anchorWord":"comes"}],
      "labels":[{"target":"model","text":"mat scores highest","anchorWord":"mat"}]},
     {"id":"b5","say":"It picks a word, adds it to your text, and starts over. That simple loop writes whole answers.","layout":"hero",
+     "items":[{"id":"picked","ink":{"glyph":"tokenBlock"},"name":"The chosen word","role":"energy","anchorWord":"picks","words":["MAT"]}],
+     "relations":[{"kind":"flowsTo","from":"scores","to":"picked","anchorWord":"picks"},{"kind":"flowsTo","from":"picked","to":"words","anchorWord":"adds"}],
      "labels":[{"target":"model","text":"guess, add, repeat","anchorWord":"loop"}],
      "moves":[{"target":"model","kind":"pulse"}]}
     ]}
@@ -86,7 +89,10 @@ enum ShowDesignFixtures {
      "relations":[{"kind":"flowsTo","from":"sun","to":"earth","toPart":"south","anchorWord":"light"}],
      "labels":[{"target":"earth","part":"south","text":"south: slanted light, winter","anchorWord":"south"}]},
     {"id":"b4","say":"Surprise: in January the Earth is actually closest to the Sun, and the north is still freezing.","layout":"rays",
-     "labels":[{"target":"earth","text":"January: closest, yet cold","anchorWord":"January"}]},
+     "items":[{"id":"sunJan","ink":{"glyph":"sun"},"name":"The January Sun","role":"energy","anchorWord":"January"}],
+     "relations":[{"kind":"flowsTo","from":"sunJan","to":"earth","toPart":"south","anchorWord":"closest"}],
+     "labels":[{"target":"earth","text":"January: closest, yet cold","anchorWord":"January"}],
+     "moves":[{"target":"sun","kind":"vanish","anchorWord":"January"}]},
     {"id":"b5","say":"Remember: it is the lean, not the distance. Six months later the north leans away and the seasons swap.","layout":"hero",
      "labels":[{"target":"earth","text":"tilt makes seasons","anchorWord":"lean"}]}
     ]}
