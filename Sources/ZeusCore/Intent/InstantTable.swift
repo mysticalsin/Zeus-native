@@ -38,8 +38,11 @@ public enum InstantTable {
         if matchesCapabilities(key) {
             return "Voice, dictation, agents, your day in the notch, and whatever you point at on screen."
         }
-        if matchesTime(key) { return timeAnswer(now: now, timeZone: timeZone) }
-        if matchesDate(key) { return dateAnswer(now: now, timeZone: timeZone) }
+        var asked = Utterance(transcript)
+        asked.stripFiller()
+        let question = asked.words.joined(separator: " ")
+        if timeQuestions.contains(question) { return timeAnswer(now: now, timeZone: timeZone) }
+        if matchesDate(question) { return dateAnswer(now: now, timeZone: timeZone) }
         if let math = PersonaArithmetic.answer(for: transcript) { return math }
         return nil
     }
@@ -112,15 +115,25 @@ public enum InstantTable {
             || (key.contains("help") && (key.contains("can you") || key.hasSuffix("help me")))
     }
 
-    private static func matchesTime(_ key: String) -> Bool {
-        // Apostrophes are already folded ("what's" → "what"), so match the words that remain.
-        key == "time" || key.contains("what time") || key.contains("what the time") || key.contains("what is the time")
-            || key.contains("tell me the time") || key.contains("current time")
-    }
+    // The whole question, never a phrase inside it: "what time is my meeting" belongs to the model.
+    // Apostrophe-s is already gone ("what's" → "what", "today's" → "today").
+    private static let timeQuestions: Set<String> = [
+        "time", "the time", "current time", "what time", "what time is it", "what time it is", "what the time",
+        "what the time is", "what is the time", "whats the time", "what is the current time", "what the current time",
+        "tell me the time", "tell me what time it is", "tell me the current time", "do you have the time",
+        "have you got the time",
+    ]
 
-    private static func matchesDate(_ key: String) -> Bool {
-        key.contains("what day") || key.contains("what the date") || key.contains("what is the date")
-            || key.contains("today date") || key == "date"
+    private static let dateQuestions: Set<String> = [
+        "date", "what day", "what day is", "what day is it", "what day it is", "what the day", "what is the day",
+        "what day of the week is it", "what date", "what date is it", "what date is", "what date it is",
+        "what the date", "what is the date", "whats the date", "tell me the date", "today date", "what today date",
+        "what is today date", "tell me today date", "what today day",
+    ]
+
+    private static func matchesDate(_ question: String) -> Bool {
+        if dateQuestions.contains(question) { return true }
+        return question.hasSuffix(" today") && dateQuestions.contains(String(question.dropLast(6)))
     }
 }
 

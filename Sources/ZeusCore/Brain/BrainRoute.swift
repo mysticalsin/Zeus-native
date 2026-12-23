@@ -144,7 +144,9 @@ public struct AheadBrain: Equatable, Sendable {
     /// Questions can start early. Commands, page reads, and "on screen" stay put so a dropped run cannot act or answer the wrong picture.
     /// An explain request is answered locally, so a speculative model run must not start.
     public static func canStart(_ text: String) -> Bool {
-        if ExplainShowcase.blocksModelRace(text)
+        // A routine is saved on the Mac: a run started early would be replayed as the reply instead.
+        if RoutineVoiceParse.parse(text) != nil
+            || ExplainShowcase.blocksModelRace(text)
             || VoiceVisualExplainRouter.handles(text)
             || ScreenAwareness.isScreenQuestion(text)
             || BrainTurnPrep.usesFrontContext(transcript: text)

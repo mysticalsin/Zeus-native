@@ -23,7 +23,9 @@ public struct RoutineSavedDraw: Equatable, Sendable {
         let clock = hour % 12 == 0 ? 12 : hour % 12
         let suffix = hour < 12 ? "AM" : "PM"
         let days = daily ? "Every day" : "Weekdays"
-        return "\(days) at \(clock) \(suffix)"
+        let minute = min(max(minute, 0), 59)
+        let time = minute == 0 ? "\(clock)" : String(format: "%d:%02d", clock, minute)
+        return "\(days) at \(time) \(suffix)"
     }
 
     /// Nil when the name is blank.

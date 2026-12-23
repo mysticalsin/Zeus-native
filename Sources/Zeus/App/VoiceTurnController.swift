@@ -2893,7 +2893,8 @@ final class VoiceTurnController {
         RoutineRunner.shared.add(routine)
         let reply = "Routine saved."
         buddy.idle()
-        let when = RoutineSavedDraw.whenLine(daily: parsed.schedule.days == .daily, hour: parsed.schedule.hour)
+        let when = RoutineSavedDraw.whenLine(daily: parsed.schedule.days == .daily, hour: parsed.schedule.hour,
+                                             minute: parsed.schedule.minute)
         if let plan = RoutineSavedDraw.plan(name: parsed.name, when: when) {
             showExplainPlan(plan, speak: speak)
             if speak { say(reply) } else { buddy.showCaption(reply); buddy.hideCaption() }
