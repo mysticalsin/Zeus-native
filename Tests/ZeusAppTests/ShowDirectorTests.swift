@@ -131,6 +131,14 @@ final class ShowTestRig {
         for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
+    /// The line said while the script is written, heard to its end.
+    func endOpener() {
+        speaker.start()
+        pass(0.5)
+        speaker.finish()
+        pass(0.2)
+    }
+
     /// Speaks every line to its end.
     func playThrough() async {
         await until { !director.isAuthoring }
@@ -184,6 +192,7 @@ struct ShowDirectorTests {
         #expect(rig.director.phase == .drafting)
         engine.feed(ShowReply.third)
         #expect(await run.value == .played)
+        rig.endOpener()
         #expect(rig.director.phase == .playing)
         #expect(rig.speaker.lines.last?.hasPrefix("The vaccine carries") == true)
         engine.feed(ShowReply.fourth)
@@ -321,6 +330,7 @@ struct ShowDirectorTests {
         await rig.until { !engine.requests.isEmpty }
         engine.feed(ShowReply.header + ShowReply.first + ShowReply.second + ShowReply.third)
         _ = await run.value
+        rig.endOpener()
         rig.speaker.start()
         // Just after the first word: the pen is still on the first mark.
         rig.pass(0.05)
@@ -360,6 +370,138 @@ struct ShowDirectorTests {
         rig.pass(200, step: 0.5)
         #expect(rig.director.phase == .finished)
         #expect(rig.speaker.lines.isEmpty)
+    }
+
+    // MARK: The opener, while a script is written
+
+    /// A show that has to be written, with an engine that has not answered yet.
+    private func ask(_ rig: ShowTestRig, _ engine: FakeShowEngine, _ question: String,
+                     language: String = "en") async -> Task<ShowOutcome, Never> {
+        let run = Task { await rig.director.run(rig.intent(question, language: language), turn: UUID(), speaker: rig.speaker) }
+        await rig.until { !engine.requests.isEmpty }
+        return run
+    }
+
+    @Test func aShowBeingWrittenSaysAnOpenerNamingTheTopicAtOnce() async {
+        for (question, language, word) in [("how does a refrigerator work", "en", "refrigerator"),
+                                           ("comment fonctionne une pompe à chaleur", "fr", "pompe à chaleur")] {
+            let engine = FakeShowEngine()
+            let rig = ShowTestRig(engines: [engine])
+            _ = await ask(rig, engine, question, language: language)
+            #expect(rig.speaker.lines.count == 1)
+            let line = rig.speaker.lines.first ?? ""
+            #expect(line.localizedCaseInsensitiveContains(word))
+            #expect(!line.contains { $0.isNumber })
+            rig.speaker.start()
+            #expect(rig.director.caption == line)
+            #expect(rig.director.phase == .drafting)
+            rig.director.close()
+        }
+    }
+
+    @Test func beatOneFollowsTheOpenerAndNeverTalksOverIt() async {
+        let engine = FakeShowEngine()
+        let rig = ShowTestRig(engines: [engine])
+        let run = await ask(rig, engine, "How do mRNA vaccines work?")
+        rig.speaker.start()
+        engine.feed(ShowReply.all)
+        #expect(await run.value == .played)
+        rig.pass(1)
+        #expect(rig.speaker.lines.count == 1)
+        rig.speaker.finish()
+        rig.pass(0.1)
+        #expect(rig.speaker.lines.count == 2)
+        #expect(rig.speaker.lines.last?.hasPrefix("The vaccine carries") == true)
+        #expect(rig.speaker.stops == 0)
+        rig.director.close()
+    }
+
+    @Test func aScriptThatArrivesAfterTheOpenerStartsAtOnce() async {
+        let engine = FakeShowEngine()
+        let rig = ShowTestRig(engines: [engine])
+        let run = await ask(rig, engine, "How do mRNA vaccines work?")
+        rig.endOpener()
+        engine.feed(ShowReply.all)
+        _ = await run.value
+        #expect(rig.speaker.lines.count == 2)
+        #expect(rig.director.phase == .playing)
+        rig.director.close()
+    }
+
+    @Test func curatedUnavailableAndMutedShowsSayNoOpener() async {
+        let curated = ShowTestRig(engines: [FakeShowEngine()])
+        _ = await curated.director.run(curated.intent("Why is the sky blue?"), turn: UUID(), speaker: curated.speaker)
+        #expect(curated.speaker.lines.count == 1)
+        #expect(curated.speaker.lines.first?.hasPrefix("The sky") == true || curated.director.phase == .playing)
+        curated.director.close()
+
+        let none = ShowTestRig()
+        _ = await none.director.run(none.intent("How do mRNA vaccines work?"), turn: UUID(), speaker: none.speaker)
+        #expect(none.speaker.lines.isEmpty)
+
+        let engine = FakeShowEngine()
+        let muted = ShowTestRig(engines: [engine])
+        muted.speaks = false
+        let run = await ask(muted, engine, "How do mRNA vaccines work?")
+        engine.feed(ShowReply.all)
+        _ = await run.value
+        #expect(muted.director.phase == .playing)
+        #expect(muted.speaker.lines.isEmpty)
+        muted.director.close()
+    }
+
+    @Test func theOpenerStopsWithPauseInterruptAndClose() async {
+        for stop in [{ (d: ShowDirector) in d.pause() }, { $0.interrupt() }, { $0.close() }] {
+            let engine = FakeShowEngine()
+            let rig = ShowTestRig(engines: [engine])
+            _ = await ask(rig, engine, "How do mRNA vaccines work?")
+            rig.speaker.start()
+            stop(rig.director)
+            #expect(rig.speaker.stops == 1)
+            #expect(!rig.speaker.isSpeaking)
+            engine.feed(ShowReply.all)
+            try? await Task.sleep(for: .milliseconds(30))
+            rig.pass(2)
+            #expect(rig.speaker.lines.count == 1)
+            rig.director.close()
+        }
+    }
+
+    @Test func pausingOnceTheScriptIsInKeepsTheShow() async {
+        let engine = FakeShowEngine()
+        let rig = ShowTestRig(engines: [engine])
+        let run = await ask(rig, engine, "How do mRNA vaccines work?")
+        rig.speaker.start()
+        engine.feed(ShowReply.all)
+        _ = await run.value
+        rig.director.pause()
+        #expect(rig.director.phase == .paused)
+        rig.director.resume()
+        #expect(rig.speaker.lines.last?.hasPrefix("The vaccine carries") == true)
+        rig.director.close()
+    }
+
+    @Test func theOpenerVariesAndAFailedOneDoesNotStallTheShow() async {
+        let rig = ShowTestRig()
+        var openers: Set<String> = []
+        for _ in 0..<3 {
+            let engine = FakeShowEngine()
+            rig.engines = [engine]
+            _ = await ask(rig, engine, "how do boats float")
+            openers.insert(rig.speaker.lines.last ?? "")
+            rig.director.close()
+        }
+        #expect(openers.count >= 2)
+
+        rig.speaker.broken = true
+        let engine = FakeShowEngine()
+        rig.engines = [engine]
+        let run = await ask(rig, engine, "How do mRNA vaccines work?")
+        engine.feed(ShowReply.all)
+        _ = await run.value
+        rig.pass(1)
+        #expect(rig.director.phase == .playing)
+        rig.director.close()
     }
 
     // MARK: Voice turns
