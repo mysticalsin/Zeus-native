@@ -16,7 +16,7 @@ struct BrainSceneEngine: SceneAuthoring {
 
     func stream(_ parts: ShowPromptParts, turn: UUID) -> AsyncThrowingStream<String, Error> {
         let request = BrainRequest(turn: turn, transcript: parts.user, systemPrompt: parts.system,
-                                   deep: true, firstTextBudget: 15, maxTokens: 6000)
+                                   deep: true, firstTextBudget: 15, maxTokens: 6000, standalone: true)
         let events = provider.send(request)
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -65,6 +65,19 @@ enum SceneEvent: Sendable, Equatable {
     case failed(SceneFailure)
 }
 
+/// What happened while a scene was written, for the debug run that times a real engine.
+enum SceneTrace: Sendable, Equatable {
+    case request
+    case firstText
+    case title
+    case accepted(Int)
+    case rejected(id: String, reasons: [String])
+    case repair(ids: [String])
+    case done
+}
+
+typealias SceneTracer = @Sendable (SceneTrace) -> Void
+
 /// Writes the scene for one question: a curated board when one matches, else a signed-in engine. Beats
 /// are parsed, checked and compiled off the main thread as they arrive. Nothing is shown until three
 /// beats are good, so a picture is never made of less than that.
@@ -72,6 +85,7 @@ struct SceneAuthor: Sendable {
     static let minimumBeats = ShowRepair.minimumBeats
 
     var engines: [any SceneAuthoring]
+    var trace: SceneTracer?
 
     func stream(_ brief: SceneBrief) -> AsyncStream<SceneEvent> {
         AsyncStream { continuation in
@@ -108,20 +122,23 @@ struct SceneAuthor: Sendable {
 
     private func attempt(_ engine: any SceneAuthoring, brief: SceneBrief,
                          emit: @Sendable (SceneEvent) -> Void) async -> Attempt {
-        var take = Take(brief: brief)
+        var take = Take(brief: brief, trace: trace)
         let parts = ShowPrompt.scene(topic: brief.topic, language: brief.language, glyphs: ShowGlyphs.all,
                                      today: Self.day(brief.today))
         let turn = UUID()
         var received = false
+        trace?(.request)
         do {
             try await withTaskCancellationHandler {
                 var parser = BoardScriptParser()
                 for try await chunk in engine.stream(parts, turn: turn) {
                     try Task.checkCancellation()
+                    if !received, !chunk.isEmpty { trace?(.firstText) }
                     received = received || !chunk.isEmpty
                     for event in parser.feed(chunk) { take.read(event, emit: emit) }
                 }
                 _ = parser.finish()
+                trace?(.done)
             } onCancel: {
                 Task { await engine.cancel(turn: turn) }
             }
@@ -144,6 +161,7 @@ struct SceneAuthor: Sendable {
     /// One more call, naming only the broken beats. Good replacements go back where the bad ones were.
     private func repair(_ take: inout Take, engine: any SceneAuthoring) async {
         let ids = take.rejected.map(\.beat.id)
+        trace?(.repair(ids: ids))
         let parts = ShowPrompt.repair(topic: take.brief.topic, language: take.brief.language,
                                       script: take.script(take.accepted), issues: take.rejected.flatMap(\.issues),
                                       beatIDs: ids, glyphs: ShowGlyphs.all)
@@ -157,7 +175,7 @@ struct SceneAuthor: Sendable {
         } catch {
             VoiceLog.logContent("show", error.localizedDescription, prefix: "repair failed: ")
         }
-        var rebuilt = Take(brief: take.brief)
+        var rebuilt = Take(brief: take.brief, trace: trace)
         rebuilt.header = take.header
         for id in take.order {
             if let beat = take.accepted.first(where: { $0.id == id }) ?? replacements[id] {
@@ -170,6 +188,7 @@ struct SceneAuthor: Sendable {
     /// The beats of one engine's reply.
     private struct Take {
         var brief: SceneBrief
+        var trace: SceneTracer?
         var header: (title: String, subtitle: String)?
         var accepted: [BoardBeat] = []
         var rejected: [(beat: BoardBeat, issues: [ShowIssue])] = []
@@ -185,6 +204,7 @@ struct SceneAuthor: Sendable {
             switch event {
             case .header(let title, let subtitle, _):
                 header = (title, subtitle)
+                trace?(.title)
                 emit(.title(title))
             case .beat(let beat):
                 guard add(beat) else { return }
@@ -201,7 +221,10 @@ struct SceneAuthor: Sendable {
             order.append(source.id)
             let beat = SceneAuthor.sourcedOnly(source)
             let fixed = ShowRepair.fixLocally(script(accepted + [beat]), card: nil)
-            guard fixed.beats.count == accepted.count + 1, let last = fixed.beats.last else { return false }
+            guard fixed.beats.count == accepted.count + 1, let last = fixed.beats.last else {
+                trace?(.rejected(id: source.id, reasons: ["dropped by the local fix"]))
+                return false
+            }
             var issues = ShowLint.check(beat: last, after: accepted, language: brief.language, card: nil,
                                         today: brief.today)
             if SceneAuthor.unhedgedEstimate(last) {
@@ -210,9 +233,11 @@ struct SceneAuthor: Sendable {
             }
             guard issues.isEmpty else {
                 rejected.append((source, issues))
+                trace?(.rejected(id: source.id, reasons: issues.map(\.message)))
                 return false
             }
             accepted.append(last)
+            trace?(.accepted(accepted.count))
             return true
         }
 

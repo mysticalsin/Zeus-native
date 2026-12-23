@@ -43,6 +43,20 @@ final class BoardStageNSView: NSView {
     private var link: CADisplayLink?
     private var shown: Frame?
 
+    /// Screen points per sheet point.
+    static func viewScale(width: CGFloat, sheetWidth: Double) -> Double {
+        sheetWidth > 0 && width > 0 ? Double(width) / sheetWidth : 1
+    }
+
+    /// How a frame is painted at that scale. The renderer's own `viewScale` option, when it has one, is set
+    /// here and nowhere else.
+    static func renderOptions(for frame: Frame, viewScale: Double) -> BoardRenderOptions {
+        let nib: BoardRenderOptions.Nib = frame.reduceMotion ? .hidden
+            : frame.drafting ? .tapping(seconds: frame.time.seconds) : frame.waiting ? .resting : .whileDrawing
+        return BoardRenderOptions(language: frame.language, reduceMotion: frame.reduceMotion, nib: nib,
+                                  paused: frame.paused)
+    }
+
     override var isFlipped: Bool { true }
     var isAnimating: Bool { link != nil }
 
@@ -108,14 +122,12 @@ final class BoardStageNSView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let frame = shown, let drawing = frame.drawing,
               let context = NSGraphicsContext.current?.cgContext, drawing.size.width > 0 else { return }
-        let scale = bounds.width / CGFloat(drawing.size.width)
+        let viewScale = Self.viewScale(width: bounds.width, sheetWidth: drawing.size.width)
+        let scale = CGFloat(viewScale)
         let night = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         context.scaleBy(x: scale, y: scale)
-        let nib: BoardRenderOptions.Nib = frame.reduceMotion ? .hidden
-            : frame.drafting ? .tapping(seconds: frame.time.seconds) : frame.waiting ? .resting : .whileDrawing
         BoardRenderer.draw(drawing, at: frame.time, theme: night ? .night : .day, in: context,
-                           options: BoardRenderOptions(language: frame.language, reduceMotion: frame.reduceMotion,
-                                                       nib: nib, paused: frame.paused))
+                           options: Self.renderOptions(for: frame, viewScale: viewScale))
     }
 }
 

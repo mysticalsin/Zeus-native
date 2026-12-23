@@ -52,15 +52,14 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
 
             // Only the fixed persona rides in argv (visible to `ps`); remembered facts, screen and
             // agent context in the rest of the system prompt go in on stdin.
-            let split = Self.splitSystemPrompt(request.systemPrompt, base: ZeusPrompt.system)
+            let split = Self.launch(for: request)
             let voice = request.firstTextBudget != nil
             let carriesImages = !request.screenshots.isEmpty
-            let arguments = Self.launchArguments(base: split.argument, deep: request.deep, voice: voice,
-                                                 carriesImages: carriesImages)
+            let arguments = split.arguments
             // A spoken turn reuses a lean `claude` process that is already running (started on the talk
             // key, or by the previous turn), so the turn does not pay process start. Anything else
             // (chat, routines, a busy or dead session) takes the one-shot path below.
-            if voice, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
+            if split.joinsVoiceSession, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
                runner.begin(turn: request.turn, message: Self.userMessage(for: request, context: split.context),
                             continuation: continuation, firstByteBudget: request.firstTextBudget ?? 8,
                             carriesImage: carriesImages || request.carriesDrawImage) {
@@ -144,8 +143,21 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
         }
     }
 
+    /// The argv of a request, what of its system prompt goes on stdin, and whether the running voice
+    /// process takes it.
+    static func launch(for request: BrainRequest) -> (arguments: [String], context: String, joinsVoiceSession: Bool) {
+        let split = request.standalone ? (argument: request.systemPrompt, context: "")
+            : splitSystemPrompt(request.systemPrompt, base: ZeusPrompt.system)
+        let voice = request.firstTextBudget != nil
+        let arguments = launchArguments(base: split.argument, deep: request.deep, voice: voice,
+                                        carriesImages: !request.screenshots.isEmpty,
+                                        effort: request.standalone ? "low" : nil)
+        return (arguments, split.context, voice && !request.standalone)
+    }
+
     /// The full argv of one launch. The same list starts a one-shot process and a persistent one.
-    static func launchArguments(base: String, deep: Bool, voice: Bool, carriesImages: Bool = false) -> [String] {
+    static func launchArguments(base: String, deep: Bool, voice: Bool, carriesImages: Bool = false,
+                                effort: String? = nil) -> [String] {
         [
             "-p",
             "--input-format", "stream-json",
@@ -154,7 +166,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             "--verbose",
             "--system-prompt", base,
         ] + ModelCap.arguments(for: .claude, tier: deep ? .deep : .fast)
-          + (deep ? ["--effort", "medium"] : [])
+          + (deep ? ["--effort", effort ?? "medium"] : [])
           + leanArguments(voice: voice, carriesImages: carriesImages)
     }
 

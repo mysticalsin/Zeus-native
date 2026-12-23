@@ -27,7 +27,7 @@ enum ShowRenderHarness {
 
     /// A voice that records when each line was asked for and "speaks" at 2.6 words a second.
     @MainActor
-    private final class SilentVoice: LineSpeaking {
+    final class SilentVoice: LineSpeaking {
         var clock: () -> TimeInterval = { 0 }
         private var until: TimeInterval = 0
         private var pending: (@MainActor () -> Void)?
@@ -51,23 +51,24 @@ enum ShowRenderHarness {
     }
 
     @MainActor
-    private final class NoStage: ShowStaging {
+    final class NoStage: ShowStaging {
         func present(_ director: ShowDirector) {}
         func dismiss() {}
     }
 
     @MainActor
-    private final class VirtualClock { var now: TimeInterval = 0 }
+    final class VirtualClock { var now: TimeInterval = 0 }
 
     @MainActor
-    static func render(question: String, folder: URL, engines: [any SceneAuthoring]) async throws -> Report {
+    static func render(question: String, folder: URL, engines: [any SceneAuthoring],
+                       trace: SceneTracer? = nil) async throws -> Report {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let clock = VirtualClock()
         let voice = SilentVoice()
         voice.clock = { clock.now }
         let director = ShowDirector(environment: ShowDirector.Environment(
             now: { clock.now }, stage: NoStage(), engines: { engines }, speaksReplies: { true },
-            reduceMotion: { false }, makeSpeaker: { _ in voice }, heartbeat: false))
+            reduceMotion: { false }, makeSpeaker: { _ in voice }, heartbeat: false, trace: trace))
         var intent = ShowIntentClassifier.classify(question, active: nil)
             ?? ShowIntent(verb: .explain, stage: .board, topic: question, confidence: 1)
         intent.stage = .board
@@ -96,7 +97,7 @@ enum ShowRenderHarness {
         log += "first ink ms: \(report.firstInkMs)\nfirst word ms (line handed to the voice): \(report.firstWordMs)\n"
 
         var seen = -1
-        for _ in 0..<100_000 where director.phase == .playing {
+        for _ in 0..<100_000 where director.phase == .playing || director.phase == .drafting {
             voice.start()
             if director.beatIndex != seen {
                 seen = director.beatIndex
@@ -174,6 +175,9 @@ enum ShowRenderHarness {
     /// Returns false when the process was not started with `--show-render`.
     @MainActor
     static func runIfRequested() -> Bool {
+        #if DEBUG
+        if ShowDebugRuns.runIfRequested() { return true }
+        #endif
         let arguments = CommandLine.arguments
         guard let at = arguments.firstIndex(of: "--show-render") else { return false }
         guard arguments.count > at + 2 else {

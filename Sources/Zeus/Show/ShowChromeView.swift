@@ -45,7 +45,6 @@ struct ShowChromeView: View {
                     .lineLimit(1)
                     .accessibilityHidden(true)
                 Spacer(minLength: 8)
-                if director.phase == .paused { Text(word("Paused", "En pause")).font(.caption) }
                 if failed {
                     Button(word("Try again", "Réessayer")) { Task { await director.retry() } }
                 } else {

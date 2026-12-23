@@ -40,6 +40,7 @@ final class ShowDirector {
         /// True when a finished beat has something that keeps moving.
         var beatHasMotion: (BoardDrawing, Int) -> Bool = { _, _ in false }
         var today: () -> Date = { Date() }
+        var trace: SceneTracer?
     }
 
     enum Phase: Equatable {
@@ -81,6 +82,9 @@ final class ShowDirector {
     @ObservationIgnored private var line = 0
     @ObservationIgnored private var asked: TimeInterval = 0
     @ObservationIgnored private var voice = Voice.none
+    /// When the line said while the script is written was asked for; nil once it is over.
+    @ObservationIgnored private var openerAsked: TimeInterval?
+    @ObservationIgnored private var openings = 0
     @ObservationIgnored private var pace = VisualizeLessonTiming.wordsPerSecond
     @ObservationIgnored private var drawEnds: [Int: Double] = [:]
 
@@ -106,6 +110,7 @@ final class ShowDirector {
     var isAuthoring: Bool { authorTask != nil }
     var hasLiveWork: Bool { authorTask != nil || heartbeatTask != nil }
     var beatCount: Int { script?.beats.count ?? 0 }
+    var hasScene: Bool { script != nil }
     var stage: any ShowStaging { environment.stage }
     var reduceMotion: Bool { environment.reduceMotion() }
 
@@ -151,6 +156,7 @@ final class ShowDirector {
         environment.stage.present(self)
         startHeartbeat()
         refreshMotion()
+        sayOpener(topic: intent.topic, number)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 pending = continuation
@@ -177,6 +183,7 @@ final class ShowDirector {
             title = Self.heading(question)
             caption = note
             drawing = SceneAuthor.titleSheet(title, language: language)
+            boardTime = .end(ofBeat: 0)
             phase = .failed(note)
             environment.stage.present(self)
             return .failed(reason: note)
@@ -185,11 +192,53 @@ final class ShowDirector {
         return await run(intent, turn: UUID(), speaker: nil)
     }
 
+    // MARK: The opener
+
+    /// One short line while a script is written, so the wait is not silent. Not for a curated board, which
+    /// is instant, nor when nothing could write one.
+    private func sayOpener(topic: String, _ number: Int) {
+        guard speaks, environment.speaksReplies(), let speaker,
+              BuiltinBoards.match(topic: topic, language: language) == nil,
+              !(engineSet ?? environment.engines()).isEmpty else { return }
+        let text = VoiceTurnController.voiced(Self.opener(topic: topic, language: language, variant: openings))
+        openings += 1
+        openerAsked = environment.now()
+        speaker.speak(text) { [weak self] in
+            guard let self, self.show == number, self.openerAsked != nil else { return }
+            self.caption = text
+        }
+    }
+
+    /// Names the topic and claims nothing. A long topic, or one carrying figures, is not repeated.
+    static func opener(topic: String, language: String, variant: Int) -> String {
+        let french = language.lowercased().hasPrefix("fr")
+        let named = topic.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+        let pick = max(0, variant) % 3
+        guard !named.isEmpty, named.count <= 70, !named.contains(where: \.isNumber) else {
+            return (french ? ["Je vous dessine ça.", "Voyons ça en dessin.", "Je dessine en expliquant."]
+                : ["Let me draw that for you.", "Let me sketch this one.", "I'll draw it as I go."])[pick]
+        }
+        let heading = heading(named)
+        return (french ? ["Je vous dessine ça : \(named).", "\(heading) : voyons ça en dessin.", "Bonne question, \(named). Je dessine."]
+            : ["Let me draw this one: \(named).", "\(heading): let me sketch it.", "Good one, \(named). I'll draw it."])[pick]
+    }
+
+    /// Whether the opener has been heard out, or is not going to be.
+    private func openerIsOver(_ asked: TimeInterval, _ now: TimeInterval) -> Bool {
+        let waited = now - asked
+        if waited > Self.slowLineLimit {
+            speaker?.stop()
+            return true
+        }
+        // A voice that has not started by now has failed; one that has is over when it goes quiet.
+        return speaker?.isSpeaking != true && waited > (caption.isEmpty ? Self.failedLineGrace : 0.3)
+    }
+
     private func author(_ number: Int) {
         guard let intent else { return }
         let brief = SceneBrief(topic: intent.topic, language: language, needsFreshFacts: intent.needsFreshFacts,
                                today: environment.today())
-        let events = SceneAuthor(engines: engineSet ?? environment.engines()).stream(brief)
+        let events = SceneAuthor(engines: engineSet ?? environment.engines(), trace: environment.trace).stream(brief)
         authorTask = Task { [weak self] in
             for await event in events {
                 guard let self, self.show == number, !Task.isCancelled else { return }
@@ -212,7 +261,8 @@ final class ShowDirector {
             drawEnds = [:]
             if first {
                 if phase == .drafting {
-                    begin(beat: 0)
+                    // With the opener still being said, the next tick after it starts beat one.
+                    if openerAsked == nil { begin(beat: 0) }
                     resolve(.played)
                 }
             } else if phase == .waiting, beatIndex + 1 < beatCount {
@@ -240,7 +290,10 @@ final class ShowDirector {
             reason = french ? "Je n'ai pas réussi à bien le dessiner. Voici la réponse courte."
                 : "I couldn't draw this one properly. Here is the short answer."
         }
+        silence()
         caption = reason
+        // The title stays on the sheet, fully lettered.
+        boardTime = .end(ofBeat: 0)
         phase = .failed(reason)
         stopHeartbeat()
         refreshMotion()
@@ -264,7 +317,13 @@ final class ShowDirector {
             stopHeartbeat()
             refreshMotion()
         case .drafting:
-            close()
+            guard script != nil else { return close() }
+            silence()
+            beatIndex = 0
+            boardTime = BoardTime(beat: 0, seconds: Self.floor(0))
+            phase = .paused
+            stopHeartbeat()
+            refreshMotion()
         case .idle, .paused, .finished, .failed:
             break
         }
@@ -325,6 +384,10 @@ final class ShowDirector {
 
     private func silence() {
         line += 1
+        if openerAsked != nil {
+            openerAsked = nil
+            speaker?.stop()
+        }
         switch voice {
         case .asked, .speaking: speaker?.stop()
         case .none, .silent: break
@@ -377,7 +440,11 @@ final class ShowDirector {
         switch phase {
         case .drafting:
             boardTime = BoardTime(beat: 0, seconds: now - asked)
-            if now - asked > Self.authorLimit {
+            if let said = openerAsked, openerIsOver(said, now) {
+                openerAsked = nil
+                if script != nil { begin(beat: 0) }
+            }
+            if script == nil, now - asked > Self.authorLimit {
                 authorTask?.cancel()
                 authorTask = nil
                 fail(.unreachable)
@@ -529,15 +596,21 @@ extension ShowDirector.Environment {
         ShowDirector.Environment(
             now: { ProcessInfo.processInfo.systemUptime },
             stage: ShowPanel(),
-            engines: { ShowDirector.signedInEngines() },
+            // The app's own claude provider, so a show launches it the same way from a turn and from a link.
+            engines: { ShowDirector.signedInEngines(claude: ClaudeCLIProvider()) },
             speaksReplies: { SettingsStore.shared.bool("voice.speakReplies") },
             reduceMotion: { Motion.reduced },
             makeSpeaker: { Speaker(languageCode: $0 == "fr" ? "fr-FR" : "en-US") },
-            heartbeat: true)
+            heartbeat: true,
+            beatHasMotion: ShowDirector.beatHasMotion)
     }
 }
 
 extension ShowDirector {
+    /// Whether a finished beat keeps moving. No drawing reports movement yet; once the sheet carries
+    /// `motions`, this becomes `drawing.motions.contains { $0.cue.beat == beat }`.
+    static func beatHasMotion(_ drawing: BoardDrawing, _ beat: Int) -> Bool { false }
+
     /// The engines the router would use for a written answer, in the person's own order.
     static func signedInEngines(claude: BrainProvider? = nil) -> [any SceneAuthoring] {
         engines(RouterSettings.shared.brainEngineCandidates(task: .longWriting, hasAnthropicKey: AnthropicAPIProvider.hasKey,

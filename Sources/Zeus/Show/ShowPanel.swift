@@ -52,6 +52,15 @@ final class ShowPanel: ShowStaging {
         return window
     }
 
+    /// What the panel shows: the sheet, the caption and the controls.
+    static func makeContent(_ director: ShowDirector, size: NSSize, save: @escaping () -> Void) -> NSView {
+        let host = NSHostingView(rootView: ShowChromeView(director: director, save: save))
+        host.sizingOptions = []
+        host.frame = NSRect(origin: .zero, size: size)
+        host.wantsLayer = true
+        return host
+    }
+
     func present(_ director: ShowDirector) {
         self.director = director
         guard !TopBarStyle.isSnapshot else { return }
@@ -62,9 +71,7 @@ final class ShowPanel: ShowStaging {
                                           safeAreaTop: screen.safeAreaInsets.top)
         let panel = window ?? Self.makeWindow(size: frame.size)
         panel.setFrame(frame, display: false)
-        let host = NSHostingView(rootView: ShowChromeView(director: director, save: { [weak self] in self?.save() }))
-        host.frame = NSRect(origin: .zero, size: frame.size)
-        host.wantsLayer = true
+        let host = Self.makeContent(director, size: frame.size, save: { [weak self] in self?.save() })
         panel.contentView = host
         ZeusWindowSharing.apply(to: panel, visibleInShare: Self.visibleInShare(), surface: .zeusStandard, force: true)
         window = panel

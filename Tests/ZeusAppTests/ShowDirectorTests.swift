@@ -248,6 +248,52 @@ struct ShowDirectorTests {
         #expect(offline.director.drawing?.inks.isEmpty != false)
     }
 
+    private final class Keeping: BrainProvider, @unchecked Sendable {
+        let id: ProviderID = .claudeCLI
+        let capabilities: ProviderCapabilities = [.streaming]
+        private let lock = NSLock()
+        private var kept: BrainRequest?
+        var request: BrainRequest? { lock.withLock { kept } }
+        func healthCheck() async -> ProviderHealth { .ready(version: "fake") }
+        func cancel(turn: UUID) async {}
+        func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+            lock.withLock { kept = request }
+            return AsyncThrowingStream { $0.finish() }
+        }
+    }
+
+    @Test func aShowRequestStandsAloneAndAsksForLittleReasoning() async throws {
+        let provider = Keeping()
+        let engine = BrainSceneEngine(name: "claude", provider: provider)
+        for try await _ in engine.stream(ShowPromptParts(system: "Write a board.", user: "Boats"), turn: UUID()) {}
+        let request = try #require(provider.request)
+        #expect(request.standalone && request.deep)
+        #expect(request.screenshots.isEmpty && request.history.isEmpty)
+        #expect(request.with(turn: UUID()).standalone)
+
+        let launch = ClaudeCLIProvider.launch(for: request)
+        let system = try #require(launch.arguments.firstIndex(of: "--system-prompt"))
+        #expect(launch.arguments[system + 1] == "Write a board.")
+        let effort = try #require(launch.arguments.firstIndex(of: "--effort"))
+        #expect(launch.arguments[effort + 1] == "low")
+        #expect(launch.context.isEmpty)
+        #expect(!launch.joinsVoiceSession)
+
+        // An ordinary spoken turn is as it was.
+        let spoken = ClaudeCLIProvider.launch(for: BrainRequest(transcript: "hi", systemPrompt: "Standing facts.",
+                                                                deep: true, firstTextBudget: 15))
+        #expect(spoken.joinsVoiceSession && spoken.context == "Standing facts.")
+        let medium = try #require(spoken.arguments.firstIndex(of: "--effort"))
+        #expect(spoken.arguments[medium + 1] == "medium")
+    }
+
+    @Test func aFailedSheetStillCarriesItsTitle() async {
+        let rig = ShowTestRig()
+        _ = await rig.director.run(rig.intent("How do mRNA vaccines work?"), turn: UUID(), speaker: rig.speaker)
+        // The title is lettered in the first fifth of a second of the sheet's own time.
+        #expect(rig.director.boardTime.seconds > 1)
+    }
+
     @Test func anEngineThatNeverAnswersIsGivenUpOn() async {
         let engine = FakeShowEngine()
         let rig = ShowTestRig(engines: [engine])
@@ -653,6 +699,37 @@ struct ShowDirectorTests {
         let wide = ShowPanelLayout.frame(screen: NSRect(x: 0, y: 0, width: 3008, height: 1692),
                                          visible: NSRect(x: 0, y: 0, width: 3008, height: 1667), safeAreaTop: 0)
         #expect(wide.width == 1180)
+    }
+
+    @Test func theRealPanelContentDrawsInEveryStateDayAndNight() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("panel-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await ShowDebugRuns.panels(folder: folder)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.count == ShowDebugRuns.panelStates.count * 2 * 2)
+        #expect(names.contains("failed-760-night.png"))
+    }
+
+    @Test func theSheetPaintsAtTheScaleOfItsWidthWithoutInventedMovement() {
+        #expect(BoardStageNSView.viewScale(width: 760, sheetWidth: 1200) == 760.0 / 1200)
+        #expect(BoardStageNSView.viewScale(width: 0, sheetWidth: 1200) == 1)
+        let empty = SceneAuthor.titleSheet("Boats", language: "en")
+        #expect(!ShowDirector.beatHasMotion(empty, 0))
+    }
+
+    @Test func aTimedRunHearsEveryStageOfAWrittenScene() async {
+        let lock = NSLock()
+        nonisolated(unsafe) var seen: [SceneTrace] = []
+        let bad = ShowReply.beat("b9", "Too short.")
+        let author = SceneAuthor(engines: [FakeShowEngine(chunks: [ShowReply.all + bad])],
+                                 trace: { event in lock.withLock { seen.append(event) } })
+        for await _ in author.stream(SceneBrief(topic: "How do mRNA vaccines work?", language: "en",
+                                                needsFreshFacts: false, today: Date())) {}
+        let heard = lock.withLock { seen }
+        #expect(heard.first == .request)
+        #expect(heard.contains(.firstText) && heard.contains(.title) && heard.contains(.accepted(3)))
+        #expect(heard.contains { if case .rejected("b9", let reasons) = $0 { !reasons.isEmpty } else { false } })
+        #expect(heard.contains(.done))
     }
 
     @Test func theHarnessWritesOnePicturePerBeatAndAContactSheet() async throws {

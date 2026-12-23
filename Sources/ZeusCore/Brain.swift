@@ -120,6 +120,10 @@ public struct BrainRequest: Sendable {
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
     public let maxTokens: Int?
+    /// A self-contained writing job: the system prompt is the whole system prompt and holds nothing
+    /// personal. It takes no voice persona and no part in the spoken conversation, and asks for little
+    /// reasoning so that text starts at once.
+    public let standalone: Bool
 
     public init(
         turn: UUID = UUID(),
@@ -133,8 +137,10 @@ public struct BrainRequest: Sendable {
         firstTextBudget: TimeInterval? = nil,
         carriesDrawImage: Bool = false,
         screenReason: ScreenSightReason? = nil,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        standalone: Bool = false
     ) {
+        self.standalone = standalone
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
@@ -160,7 +166,7 @@ public struct BrainRequest: Sendable {
                      firstTextBudget: firstTextBudget ?? self.firstTextBudget,
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
                      screenReason: screenReason ?? self.screenReason,
-                     maxTokens: maxTokens ?? self.maxTokens)
+                     maxTokens: maxTokens ?? self.maxTokens, standalone: standalone)
     }
 }
 
