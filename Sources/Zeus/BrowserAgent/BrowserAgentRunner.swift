@@ -625,6 +625,7 @@ actor BrainChain {
     var currentName: String { brains.indices.contains(current) ? brains[current].name : "none" }
 
     func think(_ prompt: BrowserAgentPrompt) async throws -> String {
+        let prompt = prompt.egressScrubbed()
         while true {
             let brain = brains[current]
             do {

@@ -12,7 +12,7 @@ public struct RecordedEvent: Equatable, Codable, Sendable {
 }
 
 /// Takes secrets out of text before it is kept or exported: API keys, bearer tokens, `token=...` pairs, JWTs,
-/// long hex strings, and the home folder name.
+/// long hex strings, one-time codes, card numbers and labelled passwords (the egress scrubber), and the home folder name.
 public enum DiagnosticsRedactor {
     public static let mask = "[redacted]"
 
@@ -22,12 +22,12 @@ public enum DiagnosticsRedactor {
             // key = value pairs keep the key so the log still reads. The key may carry an identifier prefix
             // (DUST_API_KEY, GITLAB_TOKEN, AWS_SECRET_ACCESS_KEY); the prefix is capped so a long run of word
             // characters stays cheap. A Bearer or Basic scheme word is consumed with its value.
-            (rx("(?i)([A-Za-z0-9_]{0,40}?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret[_-]?access[_-]?key|secret[_-]?key|secret|private[_-]?key|credentials?|password|passwd|authorization|license[_-]?key|licence))([\"']?\\s*[:=]\\s*[\"']?)((?:Bearer|Basic)\\s+)?[^\\s\"',;&}]+"), "$1$2" + mask),
+            (rx("(?i)(" + SecretPatterns.assignmentKeyName + ")([\"']?\\s*[:=]\\s*[\"']?)((?:Bearer|Basic)\\s+)?[^\\s\"',;&}]+"), "$1$2" + mask),
             (rx("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=\\-]{8,}"), "Bearer " + mask),
             (rx("\\bsk-[A-Za-z0-9_\\-]{12,}"), mask),
             (rx("\\b(?:ghp|gho|ghs|github_pat|xox[abprs]|AIza|AKIA)[A-Za-z0-9_\\-]{10,}"), mask),
             (rx("\\beyJ[A-Za-z0-9_\\-]{5,}\\.[A-Za-z0-9_\\-]{5,}\\.[A-Za-z0-9_\\-]{5,}"), mask),
-            (rx("\\b[A-Fa-f0-9]{32,}\\b"), mask),
+            (rx(SecretPatterns.longHex), mask),
         ]
     }()
 
@@ -36,6 +36,7 @@ public enum DiagnosticsRedactor {
         for (regex, template) in patterns {
             out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: template)
         }
+        out = EgressScrubber.scrubbed(out)
         if home.count > 1 { out = out.replacingOccurrences(of: home, with: "~") }
         return out
     }

@@ -11730,6 +11730,246 @@
       }
     },
     {"id": "REG-1697", "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.", "features": ["F09"], "check": "closed-loop-selftests", "guard": {"file": "qa/closed-loop/tests/test_native_evidence.py", "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"}},
-    {"id": "REG-1698", "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "sendingAFailedQuestionAgainShowsItOnce"}}
+    {"id": "REG-1698", "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.", "features": ["F09"], "check": "native-DesktopCopilotAppTests", "guard": {"file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift", "function": "sendingAFailedQuestionAgainShowsItOnce"}},
+    {
+      "id": "REG-1550",
+      "failure": "A key, token, one-time code, card number or labelled password in a tool result, screen text, page text or a remembered fact reached a cloud model or a log, because requests and log lines were sent as built.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift",
+        "function": "everyTextFieldLosesItsSecretsAndTheCountAddsUp"
+      }
+    },
+    {
+      "id": "REG-1551",
+      "failure": "A prompt sent through the Codex, Gemini, Grok or Cursor Agent CLI reached its cloud with keys, codes and card numbers in it, because CLIEngineProvider.send never ran the request through the egress guard.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_cli_engine_provider_scrubs_before_the_prompt_is_written"
+      }
+    },
+    {
+      "id": "REG-1552",
+      "failure": "A new or edited Brain provider could send a request to a cloud engine without the egress guard, and no test noticed the missing call.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_every_brain_provider_send_runs_the_request_through_the_guard"
+      }
+    },
+    {
+      "id": "REG-1553",
+      "failure": "Desktop Copilot posted tool results, screen text and accessibility hints to its model gateway unscrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_desktop_copilot_gateway_scrubs_chat_messages_before_the_http_body"
+      }
+    },
+    {
+      "id": "REG-1554",
+      "failure": "A Gemini Live or OpenAI Realtime session sent a tool result, its instructions, a typed turn or a screen label with a key, code or card number in it.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/LiveSessionEgressTests.swift",
+        "function": "geminiToolResponsesHideSecretsAndStayValidJSON"
+      }
+    },
+    {
+      "id": "REG-1555",
+      "failure": "Scrubbing a tool call's JSON replaced a quoted password with a bare marker and left the arguments unparseable, so the tool call failed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "scrubbedJSONStillParsesAndKeepsItsQuotes"
+      }
+    },
+    {
+      "id": "REG-1556",
+      "failure": "OPENAI_API_KEY=, DB_PASSWORD=, AWS_SECRET_ACCESS_KEY= and a bare token= reached the cloud, because a word boundary does not hold after an underscore.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "prefixedEnvironmentNamesAndBareTokensAreHidden"
+      }
+    },
+    {
+      "id": "REG-1557",
+      "failure": "The scrubber rewrote code (password = request.password, apiKey = Keychain.get(), dates and phone numbers next to the words verification code, and a second pass changed the text again.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "codeSnippetsAndLookalikeNumbersAreLeftAlone"
+      }
+    },
+    {
+      "id": "REG-1558",
+      "failure": "A page title, URL, control label or an invisible character could forge the end of the untrusted-data block, because its closing tag had no nonce and the data rule sat inside the block.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/UntrustedEnvelopeTests.swift",
+        "function": "zeroWidthAndBidiCharactersCannotHideAForgedTagOrASecret"
+      }
+    },
+    {
+      "id": "REG-1559",
+      "failure": "Any string that began with data: skipped the secret scan, so a key could be hidden behind that prefix.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "onlyARealBase64DataUrlSkipsTheScan"
+      }
+    },
+    {
+      "id": "REG-1610",
+      "failure": "The browser agent sent page text and the goal to a CLI or endpoint brain with keys, codes and passwords in it, because its prompt was never scrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_browser_agent_scrubs_one_prompt_for_every_brain"
+      }
+    },
+    {
+      "id": "REG-1611",
+      "failure": "A dictation rewrite went to the Claude CLI on stdin with the dictated secret still in it.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_claude_rewriter_cli_scrubs_what_it_writes_to_stdin"
+      }
+    },
+    {
+      "id": "REG-1612",
+      "failure": "The explanation and pointing cloud requests carried the scene, the history and the screen context unscrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_explanation_and_pointing_requests_share_one_scrubbed_prompt_builder"
+      }
+    },
+    {
+      "id": "REG-1613",
+      "failure": "The Jev decision request sent screen state and questions to api.typesafe.ai unscrubbed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressCoverageTests.swift",
+        "function": "theJevDecisionRequestLosesItsSecretsAndStaysValidJSON"
+      }
+    },
+    {
+      "id": "REG-1614",
+      "failure": "JSON that was serialised twice (a scene or tool argument inside a JSON string) kept its password, because the scrubber only knew unescaped quotes.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressScrubberTests.swift",
+        "function": "jsonInsideJSONStaysValidAfterTheScrub"
+      }
+    },
+    {
+      "id": "REG-1615",
+      "failure": "The research question went into a Claude or Gemini CLI argument with a secret in it, and a dictation rewrite could paste a hidden-secret marker into the user's document.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_the_research_question_is_scrubbed_before_it_reaches_a_cli"
+      }
+    },
+    {
+      "id": "REG-1616",
+      "failure": "The 32-hex envelope nonce matched the long-hex rule, so every untrusted page was sent with a hidden-secret marker in its delimiter.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressCoverageTests.swift",
+        "function": "theEnvelopeNonceSurvivesTheScrubAndASecretInsideStillGoes"
+      }
+    },
+    {
+      "id": "REG-1617",
+      "failure": "Tool-call ids in chat messages were rewritten as hidden secrets, so a model could not match a tool result to its call.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressCoverageTests.swift",
+        "function": "protocolFieldsKeepTheirIdsAndContentStillGoes"
+      }
+    },
+    {
+      "id": "REG-1618",
+      "failure": "An unterminated private-key header hid the rest of the document, and a long dotted run made the URL-credential rule quadratic.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressCoverageTests.swift",
+        "function": "anUnterminatedPrivateKeyHidesAtMostFourKilobytes"
+      }
+    },
+    {
+      "id": "REG-1619",
+      "failure": "A new send site (process, socket, HTTP body) could ship without anyone deciding whether it carries user text.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_egress_lint.py",
+        "function": "test_every_raw_send_site_is_listed_and_every_scrubbed_one_still_scrubs"
+      }
+    }
   ]
 }
