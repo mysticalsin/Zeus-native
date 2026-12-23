@@ -9,7 +9,7 @@ import ZeusCore
         let folder: URL
         var path: String { folder.appendingPathComponent("cli").path }
 
-        init(body: String = "echo answer", help: String = "") throws {
+        init(body: String = "echo answer", help: String = "", text: String = CLIHelpFixtures.codex) throws {
             folder = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-cli-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let script = """
@@ -17,7 +17,7 @@ import ZeusCore
             case "$*" in *--help*) echo x >> '\(folder.path)/probes'
             \(help.replacingOccurrences(of: "$DIR", with: folder.path))
             cat <<'HELP'
-            \(CLIHelpFixtures.codex)
+            \(text)
             HELP
             exit 0;; esac
             printf '%s\\n' "$@" > '\(folder.path)/argv'
@@ -165,9 +165,7 @@ import ZeusCore
             #expect(!accepted)
         }
         let local = await CLIEngineProvider(engine: .ollama, path: fake.path).accepts(screen)
-        let plain = await CLIEngineProvider(engine: .codex, path: fake.path)
-            .accepts(BrainRequest(transcript: "hi", systemPrompt: "s"))
-        #expect(local && plain)
+        #expect(local)
         #expect(fake.probes == 0)
     }
 
@@ -188,18 +186,145 @@ import ZeusCore
         #expect(fake.read("argv") == nil)
     }
 
-    @Test func everyClaudeLaunchIsWithoutToolsOrUserSettings() {
-        for voice in [true, false] {
-            let arguments = ClaudeCLIProvider.launchArguments(base: "s", deep: false, voice: voice)
-            guard ClaudeFlags.advertised?.contains("--tools") ?? true else { return }
-            #expect(arguments.contains("--tools") && arguments.contains("--strict-mcp-config"))
-            #expect(arguments.contains("--no-session-persistence"))
+    private let plain = BrainRequest(transcript: "hi", systemPrompt: "s")
+    private static let claudeAnswer = #"printf '%s\\n' '{"type":"result","is_error":false}'"#
+
+    private func fakeClaude(help: String = CLIHelpFixtures.claude) throws -> Fake {
+        try Fake(body: "cat > '$DIR/stdin'\n" + Self.claudeAnswer, text: help)
+    }
+
+    @Test func everyClaudeLaunchIsWithoutToolsOrUserSettings() async throws {
+        let fake = try fakeClaude()
+        defer { fake.remove() }
+        let result = await answer(ClaudeCLIProvider(executable: fake.path), plain)
+        #expect(result.error == nil)
+        let argv = (fake.read("argv") ?? "").components(separatedBy: "\n")
+        for flag in ["--safe-mode", "--strict-mcp-config", "--tools", "--no-session-persistence", "--setting-sources"] {
+            #expect(argv.contains(flag), "\(flag)")
         }
-        #expect(ClaudeRewriter.cliArguments(advertised: nil).contains("--tools"))
+    }
+
+    @Test func anOutOfDateClaudeOrCodexIsNotStartedEvenForAPlainQuestion() async throws {
+        let old = try fakeClaude(help: "      --strict-mcp-config    Only")
+        defer { old.remove() }
+        let claude = await answer(ClaudeCLIProvider(executable: old.path), plain)
+        let codex = await answer(CLIEngineProvider(engine: .codex, path: old.path), plain)
+        for result in [claude, codex] { #expect(result.error?.contains("Update this tool") == true) }
+        #expect(old.read("argv") == nil)
+    }
+
+    @Test func geminiAndGrokAreNotStartedUnlessChosenForAPlainQuestion() async throws {
+        let fake = try Fake(text: CLIHelpFixtures.gemini)
+        defer { fake.remove() }
+        for (engine, chosen) in [(RouterEngine.gemini, false), (.cursorAgent, false), (.grok, true)] {
+            let result = await answer(CLIEngineProvider(engine: engine, path: fake.path, chosen: chosen), plain)
+            #expect(result.error != nil, "\(engine)")
+        }
+        #expect(fake.read("argv") == nil)
+        let chosen = await answer(CLIEngineProvider(engine: .gemini, path: fake.path, chosen: true), plain)
+        #expect(chosen.error == nil && fake.read("argv") != nil)
+    }
+
+    @Test func voiceRoutingLeavesOutAnEngineThatMayNotAnswer() async throws {
+        let fake = try Fake()
+        defer { fake.remove() }
+        let gemini = CLIEngineProvider(engine: .gemini, path: fake.path, chosen: true)
+        let codex = CLIEngineProvider(engine: .codex, path: fake.path)
+        let candidates: [(engine: BrainEngineID, id: String, provider: BrainProvider)] = [
+            (.gemini, "gemini", gemini), (.codex, "codex", codex)]
+        let routed = await CLIEngineProvider.allowed(candidates, for: screen)
+        #expect(routed.kept.map(\.id) == ["codex"])
+        #expect(routed.refused?.errorDescription?.contains("with its tools off") == true)
+    }
+
+    @Test func theRewriterStartsNoClaudeThatKeepsItsTools() async throws {
+        let old = try fakeClaude(help: "      --strict-mcp-config    Only")
+        defer { old.remove() }
+        await #expect(throws: (any Error).self) {
+            try await ClaudeRewriter.rewriteWithCLI("words", timeout: 5, path: old.path)
+        }
+        #expect(old.read("argv") == nil)
+    }
+
+    @Test func theBrowserAgentSkipsACLIThatKeepsItsTools() async throws {
+        let old = try fakeClaude(help: "      --strict-mcp-config    Only")
+        let good = try fakeClaude()
+        defer { old.remove(); good.remove() }
+        #expect(await BrowserAgentRunner.stepFlags(.claude, path: old.path) == nil)
+        #expect(await BrowserAgentRunner.stepFlags(.gemini, path: good.path) == nil)
+        #expect(await BrowserAgentRunner.stepFlags(.claude, path: good.path)?.contains("--tools") == true)
+    }
+
+    @Test func researchStartsNothingItCannotHoldToWebToolsAndKeepsTheQuestionOutOfArgv() async throws {
+        let old = try fakeClaude(help: "      --strict-mcp-config    Only")
+        let good = try fakeClaude()
+        defer { old.remove(); good.remove() }
+        let refused = await ResearchRunner.webArguments(engine: .claude, path: old.path, depth: .quick)
+        #expect(refused.arguments == nil && refused.problem != nil)
+        let allowed = await ResearchRunner.webArguments(engine: .claude, path: good.path, depth: .quick)
+        #expect(allowed.arguments?.contains("WebSearch,WebFetch") == true)
+    }
+
+    @Test func aBrowserAgentStepReadsItsPromptFromStdin() async throws {
+        let fake = try Fake(body: "cat > '$DIR/stdin'\necho ok")
+        defer { fake.remove() }
+        _ = try await BrowserAgentRunner.oneShot(path: fake.path, arguments: ["-"], engine: .codex, timeout: 30,
+                                                 input: "page text")
+        #expect(fake.read("stdin") == "page text")
+    }
+
+    @Test func aSymlinkedCLIIsProbedAgainWhenItsTargetChanges() async throws {
+        let fake = try Fake()
+        defer { fake.remove() }
+        let link = fake.folder.appendingPathComponent("link").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: fake.path)
+        _ = await CLIHelpProbe.advertised(.codex, path: link)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: fake.path)
+        _ = await CLIHelpProbe.advertised(.codex, path: link)
+        #expect(fake.probes == 2)
+    }
+
+    @Test func theTalkKeyDoesNotRetryAProbeThatTimedOut() async throws {
+        let fake = try Fake(help: "[ -f $DIR/again ] || { touch $DIR/again; sleep 5; }")
+        defer { fake.remove() }
+        _ = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 0.5, warming: true)
+        let second = await CLIHelpProbe.advertised(.codex, path: fake.path, warming: true)
+        #expect(second == nil && fake.probes == 1)
+        #expect(await CLIHelpProbe.advertised(.codex, path: fake.path) != nil) // a turn still asks
+    }
+
+    @Test func anApiKeyHelperReachesClaudeThroughASettingsFileAndNeverArgv() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-signin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let secret = "helper-\(UUID().uuidString)"
+        try Data(#"{"apiKeyHelper":"\#(secret)","hooks":{"x":[]}}"#.utf8)
+            .write(to: folder.appendingPathComponent("settings.json"))
+        let arguments = ClaudeSettingsSignIn.arguments(base: ["CLAUDE_CONFIG_DIR": folder.path], directory: folder)
+        #expect(arguments.first == "--settings" && !arguments.joined().contains(secret))
+        let file = try #require(arguments.last)
+        let written = try String(contentsOfFile: file, encoding: .utf8)
+        #expect(written.contains(secret) && !written.contains("hooks"))
+        let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
     }
 }
 
 private enum CLIHelpFixtures {
+    static let claude = """
+      --safe-mode
+      --strict-mcp-config
+      --tools <tools...>
+      --no-session-persistence
+      --setting-sources <sources>
+      --disable-slash-commands
+      --allowedTools <tools...>
+    """
+    static let gemini = """
+      -e, --extensions
+          --approval-mode
+          --allowed-mcp-server-names
+    """
     static let codex = """
       -c, --config <key=value>
           --disable <FEATURE>

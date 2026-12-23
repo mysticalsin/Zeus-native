@@ -6,7 +6,7 @@ import Testing
 @Suite struct CLILaunchLintTests {
     /// Files that launch something else (system tools, terminals, helpers, `--version` checks), with their launch count.
     static let notAIPrompts: [String: Int] = [
-        "Zeus/App/PermissionSweepRunner.swift": 1, "Zeus/Brain/CLILocator.swift": 1, "Zeus/Brain/SpotlightClient.swift": 1,
+        "Zeus/App/PermissionSweepRunner.swift": 1, "Zeus/Brain/SpotlightClient.swift": 1,
         "Zeus/BrowserAgent/BrowserUseSetup.swift": 1, "Zeus/BrowserAgent/MCPStdioClient.swift": 1,
         "Zeus/DesktopCopilot/DesktopCopilotExecutor+Input.swift": 1,
         // `open`, and `ollama serve` (a local server, no prompt).
@@ -26,6 +26,41 @@ import Testing
         "Zeus/Brain/Providers/ClaudeCLIProvider.swift": 1, "Zeus/Brain/Providers/PersistentClaudeSession.swift": 1,
         "Zeus/Brain/Router.swift": 1, "Zeus/BrowserAgent/BrowserAgentRunner.swift": 1, "Zeus/Dictation/ClaudeRewriter.swift": 1,
     ]
+
+    /// `--version` and status checks: no prompt, but still an AI CLI, so they get the filtered environment.
+    static let checks = ["Zeus/Brain/CLILocator.swift"]
+
+    /// What proves each prompt launch takes the policy's arguments, not only its environment.
+    static let restrictedBy: [String: String] = [
+        "Zeus/Brain/Providers/ClaudeCLIProvider.swift": "CLILaunchPolicy.restriction(.claude",
+        "Zeus/Brain/Providers/PersistentClaudeSession.swift": "ClaudeCLIProvider.launchArguments(",
+        "Zeus/Brain/Router.swift": "CLILaunchPolicy.restricted(",
+        "Zeus/BrowserAgent/BrowserAgentRunner.swift": "CLILaunchPolicy.restricted(",
+        "Zeus/Dictation/ClaudeRewriter.swift": "CLILaunchPolicy.restricted(",
+        // Starts its CLI through `BrowserAgentRunner.oneShot`.
+        "Zeus/Research/ResearchRunner.swift": "CLILaunchPolicy.restricted(",
+    ]
+
+    /// `BoundedSubprocess.run` callers, and whether what they run is an AI CLI.
+    static let boundedLaunches: [String: Bool] = [
+        "Zeus/Brain/CLIHelpProbe.swift": true, "Zeus/Integrations/AIConnectActions.swift": true,
+        "Zeus/Affordance/ScriptRunner.swift": false, "Zeus/Affordance/ShortcutsBridge.swift": false,
+        "Zeus/Voice/LocalPython.swift": false,
+    ]
+
+    static func boundedProblems(in source: String, path: String) -> [String] {
+        var found: [String] = []
+        if let token = restrictedBy[path], !source.contains(token) { found.append("\(path): no \(token)") }
+        if checks.contains(path), !source.contains("CLILaunchPolicy.environment(") {
+            found.append("\(path): a CLI check without the policy environment")
+        }
+        guard source.contains("BoundedSubprocess.run(") else { return found }
+        guard let isCLI = boundedLaunches[path] else { return found + ["\(path): unlisted BoundedSubprocess launch"] }
+        if isCLI, !source.contains("CLILaunchPolicy.environment(") {
+            found.append("\(path): a BoundedSubprocess launch without the policy environment")
+        }
+        return found
+    }
 
     static func problems(in source: String, path: String) -> [String] {
         let lines = source.components(separatedBy: "\n")
@@ -48,7 +83,7 @@ import Testing
             if !source.contains("CLIProcessTree") { found.append("\(path): does not stop its process tree") }
             return found
         }
-        let expected = notAIPrompts[path] ?? 0
+        let expected = checks.contains(path) ? 1 : notAIPrompts[path] ?? 0
         return launches.count == expected ? [] : ["\(path): \(launches.count) launches, expected \(expected)"]
     }
 
@@ -59,7 +94,7 @@ import Testing
         var problems: [String] = [], seen = 0
         for case let name as String in names where name.hasSuffix(".swift") {
             let source = try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8)
-            problems += Self.problems(in: source, path: name)
+            problems += Self.problems(in: source, path: name) + Self.boundedProblems(in: source, path: name)
             seen += 1
         }
         #expect(seen > 100)
@@ -84,5 +119,8 @@ import Testing
         let bad = "let p = Process()\np.executableURL = codex\ntry p.run()\n"
         #expect(!Self.problems(in: bad, path: "Zeus/New/NewRunner.swift").isEmpty)
         #expect(!Self.problems(in: bad, path: "Zeus/Brain/Router.swift").isEmpty)
+        #expect(!Self.boundedProblems(in: "BoundedSubprocess.run(codex, [])", path: "Zeus/New/NewRunner.swift").isEmpty)
+        #expect(!Self.boundedProblems(in: "BoundedSubprocess.run(codex, [])", path: "Zeus/Brain/CLIHelpProbe.swift").isEmpty)
+        #expect(!Self.boundedProblems(in: "process.arguments = raw", path: "Zeus/Brain/Router.swift").isEmpty)
     }
 }

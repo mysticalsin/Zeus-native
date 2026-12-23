@@ -77,8 +77,8 @@ import Testing
     }
 
     @Test func aFailedCheckIsNotReportedAsKeepingTools() {
-        let text = CLIFailure.couldNotCheck("Codex")
-        #expect(text != CLIFailure.keepsTools("Codex"))
+        let text = CLIRefusal.unchecked.message("Codex")
+        #expect(text != CLIRefusal.screen.message("Codex"))
         // The spoken-error path passes sentences with this phrase through.
         #expect(text.contains("couldn't check") && text.contains("with its tools off"))
     }
@@ -183,6 +183,95 @@ import Testing
         // Dropping the pixels for a text-only engine does not drop the mark.
         #expect(request(shots: [shot]).with(screenshots: []).carriesScreenContent)
         #expect(request(flag: true).egressScrubbed().request.carriesScreenContent)
+    }
+
+    private var claudeFlags: Set<String> { flags(Self.claudeHelp) }
+    private var codexFlags: Set<String> { flags(Self.codexHelp) }
+
+    /// Plain or not, Claude and Codex start only with their restriction flags confirmed: none is silently dropped.
+    @Test func claudeAndCodexNeedConfirmedFlagsForEveryTurn() {
+        for screen in [false, true] {
+            #expect(CLILaunchPolicy.refusal(.claude, advertised: claudeFlags, screen: screen, chosen: false) == nil)
+            #expect(CLILaunchPolicy.refusal(.codex, advertised: codexFlags, screen: screen, chosen: false) == nil)
+            #expect(CLILaunchPolicy.refusal(.claude, advertised: ["--safe-mode"], screen: screen, chosen: true) == .outdated)
+            #expect(CLILaunchPolicy.refusal(.codex, advertised: ["--sandbox"], screen: screen, chosen: true) == .outdated)
+            #expect(CLILaunchPolicy.refusal(.claude, advertised: nil, screen: screen, chosen: true) == .unchecked)
+        }
+        for refusal in [CLIRefusal.outdated, .unchecked, .noLockdown, .notChosen, .screen] {
+            #expect(refusal.message("Codex").contains("with its tools off"))
+        }
+        #expect(CLIRefusal.outdated.message("Codex").contains("Update this tool"))
+    }
+
+    @Test func grokIsNeverGivenATurn() {
+        for chosen in [false, true] {
+            #expect(CLILaunchPolicy.refusal(.grok, advertised: ["--x"], screen: false, chosen: chosen) == .noLockdown)
+        }
+    }
+
+    @Test func geminiAndCursorAnswerOnlyAPlainQuestionThePersonChoseThemFor() {
+        for (engine, help) in [(RouterEngine.gemini, Self.geminiHelp), (.cursorAgent, Self.cursorHelp)] {
+            let known = flags(help)
+            #expect(CLILaunchPolicy.refusal(engine, advertised: known, screen: false, chosen: true) == nil)
+            #expect(CLILaunchPolicy.refusal(engine, advertised: known, screen: false, chosen: false) == .notChosen)
+            #expect(CLILaunchPolicy.refusal(engine, advertised: known, screen: true, chosen: true) == .screen)
+            #expect(CLILaunchPolicy.refusal(engine, advertised: ["--other"], screen: false, chosen: true) == .outdated)
+        }
+        #expect(CLILaunchPolicy.automatic([.claude, .codex, .gemini, .cursorAgent, .grok, .ollama], chosen: nil)
+            == [.claude, .codex, .ollama])
+        #expect(CLILaunchPolicy.automatic([.claude, .gemini], chosen: .gemini) == [.claude, .gemini])
+        // Nothing else installed: the engine stays listed so that its refusal says what to do.
+        #expect(CLILaunchPolicy.automatic([.gemini], chosen: nil) == [.gemini])
+    }
+
+    @Test func anAnswerFromAScreenTurnKeepsTheNextTurnMarked() throws {
+        let screen = Exchange(user: "u", assistant: "a", fromScreen: true)
+        let request = BrainRequest(transcript: "and now?", history: [screen], systemPrompt: "s")
+        #expect(request.carriesScreenContent)
+        #expect(request.egressScrubbed().request.history.first?.fromScreen == true)
+        #expect(!BrainRequest(transcript: "hi", history: [Exchange(user: "u", assistant: "a")], systemPrompt: "s")
+            .carriesScreenContent)
+        var chat = ChatConversation()
+        chat.append(ChatMessage(role: .user, text: "what is this?"))
+        chat.append(ChatMessage(role: .assistant, text: "a payment page", fromScreen: true))
+        #expect(chat.exchanges().first?.fromScreen == true)
+        let old = try JSONDecoder().decode(Exchange.self, from: Data(#"{"user":"u","assistant":"a"}"#.utf8))
+        #expect(!old.fromScreen)
+    }
+
+    @Test func aVisualContextCountsAsScreenOnlyForARealScreenOrTabReference() {
+        #expect(!VisualizeContext(appName: "Safari", windowContext: "w").carriesScreenContent)
+        #expect(!VisualizeContext(recentExchanges: [.init(user: "u", assistant: "a")]).carriesScreenContent)
+        #expect(VisualizeContext(hasScreenshot: true).carriesScreenContent)
+        #expect(VisualizeContext(activeTabTitle: "t").carriesScreenContent)
+        #expect(VisualizeContext(activeTabExcerpt: "page").carriesScreenContent)
+        #expect(VisualizeContext(windowContext: "w", screenReferenced: true).carriesScreenContent)
+    }
+
+    @Test func onlySignInKeysComeFromTheClaudeSettingsFile() {
+        let secret = ["synthetic", UUID().uuidString].joined(separator: "-")
+        let settings = Data("""
+        {"env": {"ANTHROPIC_API_KEY": "\(secret)", "CLAUDE_CODE_USE_BEDROCK": "1", "AWS_PROFILE": "p",
+                 "AWS_CONFIG_FILE": "/c", "PATH": "/evil", "GITHUB_TOKEN": "t"},
+         "apiKeyHelper": "/usr/local/bin/key-helper", "hooks": {}, "permissions": {"allow": ["Bash"]}}
+        """.utf8)
+        let signIn = ClaudeSignIn(settings: settings)
+        #expect(signIn.apiKeyHelper == "/usr/local/bin/key-helper")
+        let merged = signIn.merged(into: ["PATH": "/bin"])
+        #expect(merged["ANTHROPIC_API_KEY"] == secret && merged["AWS_PROFILE"] == "p" && merged["AWS_CONFIG_FILE"] == "/c")
+        #expect(merged["PATH"] == "/bin" && merged["GITHUB_TOKEN"] == nil)
+        #expect(ClaudeSignIn(settings: nil).merged(into: ["PATH": "/bin"]) == ["PATH": "/bin"])
+        let base = ["CLAUDE_CODE_USE_BEDROCK": "1", "AWS_SHARED_CREDENTIALS_FILE": "/s", "AWS_CA_BUNDLE": "/b",
+                    "AWS_CONFIG_FILE": "/c"]
+        #expect(CLILaunchPolicy.environment(base, engine: .claude) == base)
+        let message = CLIFailure.notSignedIn.message("Claude")
+        #expect(message.contains("not signed in") && message.contains("sign-in settings"))
+    }
+
+    @Test func aStatusOrVersionCheckGetsTheFilteredEnvironment() {
+        let base = ["PATH": "/bin", "OPENAI_API_KEY": "k", "ANTHROPIC_API_KEY": "a", "GITHUB_TOKEN": "t"]
+        #expect(CLILaunchPolicy.environment(base, tool: "codex") == ["PATH": "/bin", "OPENAI_API_KEY": "k"])
+        #expect(CLILaunchPolicy.environment(base, tool: "git") == ["PATH": "/bin"])
     }
 
     @Test func failuresAreFixedSentencesByKind() {

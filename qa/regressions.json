@@ -12592,6 +12592,174 @@
         "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
         "function": "aCheckThatFailedSaysSoRatherThanBlamingTheCLI"
       }
+    },
+    {
+      "id": "REG-2330",
+      "failure": "A plain question started Claude or Codex with restriction flags silently left out on an out-of-date CLI.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "anOutOfDateClaudeOrCodexIsNotStartedEvenForAPlainQuestion"
+      }
+    },
+    {
+      "id": "REG-2331",
+      "failure": "Grok, which cannot run with its tools off, was given spoken, chat and routine turns.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "grokIsNeverGivenATurn"
+      }
+    },
+    {
+      "id": "REG-2332",
+      "failure": "Gemini or Cursor Agent answered without being chosen, as an automatic fallback from Claude or Codex.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "geminiAndGrokAreNotStartedUnlessChosenForAPlainQuestion"
+      }
+    },
+    {
+      "id": "REG-2333",
+      "failure": "An answer from a screen turn lost its mark in history and reached a CLI that keeps its tools.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "anAnswerFromAScreenTurnKeepsTheNextTurnMarked"
+      }
+    },
+    {
+      "id": "REG-2334",
+      "failure": "Dropping the user settings also dropped the Claude sign-in env keys and apiKeyHelper.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "onlySignInKeysComeFromTheClaudeSettingsFile"
+      }
+    },
+    {
+      "id": "REG-2335",
+      "failure": "Any visual context at all marked a request as carrying screen content.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "aVisualContextCountsAsScreenOnlyForARealScreenOrTabReference"
+      }
+    },
+    {
+      "id": "REG-2336",
+      "failure": "Every talk key press started a help probe that had already timed out.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "theTalkKeyDoesNotRetryAProbeThatTimedOut"
+      }
+    },
+    {
+      "id": "REG-2337",
+      "failure": "The help probe cache was keyed on a symlink, so an updated CLI kept its old flags.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "aSymlinkedCLIIsProbedAgainWhenItsTargetChanges"
+      }
+    },
+    {
+      "id": "REG-2338",
+      "failure": "CLI status and version checks inherited the whole app environment.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "aStatusOrVersionCheckGetsTheFilteredEnvironment"
+      }
+    },
+    {
+      "id": "REG-2339",
+      "failure": "Browser agent page text rode in argv, where any local process could read it.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "aBrowserAgentStepReadsItsPromptFromStdin"
+      }
+    },
+    {
+      "id": "REG-2340",
+      "failure": "The dictation rewriter's screen gate had no test.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "theRewriterStartsNoClaudeThatKeepsItsTools"
+      }
+    },
+    {
+      "id": "REG-2341",
+      "failure": "The browser agent's screen gate had no test.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "theBrowserAgentSkipsACLIThatKeepsItsTools"
+      }
+    },
+    {
+      "id": "REG-2342",
+      "failure": "Research's web-tools gate had no test.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "researchStartsNothingItCannotHoldToWebToolsAndKeepsTheQuestionOutOfArgv"
+      }
+    },
+    {
+      "id": "REG-2343",
+      "failure": "Voice routing's gate had no test.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-CLILockdownTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+        "function": "voiceRoutingLeavesOutAnEngineThatMayNotAnswer"
+      }
     }
   ]
 }
