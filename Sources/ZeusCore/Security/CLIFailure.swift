@@ -42,6 +42,8 @@ public enum CLIFailure: CaseIterable, Sendable {
         return incomplete ? "\(text) The answer is incomplete." : text
     }
 
+    public static func couldNotCheck(_ title: String) -> String { keepsTools(title) }
+
     /// What an engine that cannot run without tools says instead of reading the screen.
     public static func keepsTools(_ title: String) -> String {
         "\(title) can't run with its tools off, so Zeus didn't show it the screen."

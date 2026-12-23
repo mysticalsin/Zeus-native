@@ -66,6 +66,20 @@ import Testing
         #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
     }
 
+    /// The one level with tools is for research on the owner's own question. No path that carries a `BrainRequest`
+    /// (and so maybe screen content) may name it.
+    @Test func onlyResearchAsksForWebTools() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/Zeus")
+        let names = try #require(FileManager.default.enumerator(atPath: sources.path))
+        var users: Set<String> = []
+        for case let name as String in names where name.hasSuffix(".swift") {
+            let source = try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8)
+            if source.contains(".webResearch") { users.insert(name) }
+        }
+        #expect(users == ["Research/ResearchRunner.swift"])
+    }
+
     @Test func theLintCatchesALaunchThatSkipsThePolicy() {
         let bad = "let p = Process()\np.executableURL = codex\ntry p.run()\n"
         #expect(!Self.problems(in: bad, path: "Zeus/New/NewRunner.swift").isEmpty)

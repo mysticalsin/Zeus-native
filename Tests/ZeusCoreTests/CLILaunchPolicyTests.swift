@@ -40,10 +40,47 @@ import Testing
         arguments.indices.filter { arguments[$0] == flag && $0 + 1 < arguments.count }.map { arguments[$0 + 1] }
     }
 
-    @Test func screenContentIsAnswerOnlyWhateverTheCallerAsked() {
-        #expect(CLILaunchPolicy.level(owner: .research, carriesScreenContent: true) == .answerOnly)
-        #expect(CLILaunchPolicy.level(owner: nil, carriesScreenContent: false) == .answerOnly)
-        #expect(CLILaunchPolicy.level(owner: .research, carriesScreenContent: false) == .ownerSetup)
+    /// Research reads web pages, which may carry instructions: web tools and nothing else.
+    @Test func webResearchClaudeHasOnlyTheWebTools() {
+        let claude = CLILaunchPolicy.restriction(.claude, level: .webResearch, advertised: flags(Self.claudeHelp + "\n  --allowedTools <tools...>"))
+        #expect(claude.confined)
+        #expect(pairs(claude.arguments, "--tools") == ["WebSearch,WebFetch"])
+        #expect(pairs(claude.arguments, "--allowedTools") == ["WebSearch,WebFetch"])
+        #expect(pairs(claude.arguments, "--setting-sources") == [""])
+        for flag in ["--strict-mcp-config", "--no-session-persistence"] { #expect(claude.arguments.contains(flag)) }
+        // `--allowedTools` only adds permissions: without `--tools` this claude is not used for research.
+        #expect(!CLILaunchPolicy.restriction(.claude, level: .webResearch,
+                                             advertised: ["--safe-mode", "--strict-mcp-config", "--allowedTools"]).confined)
+        #expect(!CLILaunchPolicy.restriction(.claude, level: .webResearch, advertised: nil).confined)
+    }
+
+    @Test func webResearchGeminiIsPlanModeWithoutExtensionsOrServers() {
+        let gemini = CLILaunchPolicy.restriction(.gemini, level: .webResearch, advertised: flags(Self.geminiHelp))
+        #expect(gemini.confined)
+        #expect(gemini.arguments == ["--approval-mode", "plan", "--extensions", "none", "--allowed-mcp-server-names", "zeus-none"])
+        #expect(!CLILaunchPolicy.restriction(.gemini, level: .webResearch, advertised: ["--approval-mode"]).confined)
+        #expect(!CLILaunchPolicy.restriction(.codex, level: .webResearch, advertised: flags(Self.codexHelp)).confined)
+    }
+
+    @Test func aResearchLaunchKeepsItsPromptFirstAndAllowsOneToolList() {
+        let base = ["-p", "P", "--model", "haiku", "--allowedTools", "WebSearch,WebFetch"]
+        let claude = CLILaunchPolicy.restricted(base, engine: .claude, level: .webResearch, advertised: nil)
+        #expect(claude.starts(with: base))
+        #expect(claude.filter { $0 == "--allowedTools" }.count == 1)
+        #expect(pairs(claude, "--tools") == ["WebSearch,WebFetch"])
+    }
+
+    @Test func onlyTheFastTierPinsACodexModel() {
+        let base = ["exec", "--skip-git-repo-check", "-"]
+        #expect(pairs(CLILaunchPolicy.restricted(base, engine: .codex, tier: .fast, advertised: nil), "-m") == [ModelCap.codexVoiceModel])
+        #expect(pairs(CLILaunchPolicy.restricted(base, engine: .codex, tier: .deep, advertised: nil), "-m").isEmpty)
+    }
+
+    @Test func aFailedCheckIsNotReportedAsKeepingTools() {
+        let text = CLIFailure.couldNotCheck("Codex")
+        #expect(text != CLIFailure.keepsTools("Codex"))
+        // The spoken-error path passes sentences with this phrase through.
+        #expect(text.contains("couldn't check") && text.contains("with its tools off"))
     }
 
     @Test func helpFlagsComeFromOptionLinesOnly() {
@@ -53,21 +90,21 @@ import Testing
 
     @Test func claudeAnswerOnlyHasNoToolsSettingsOrSessions() {
         let claude = CLILaunchPolicy.restriction(.claude, advertised: flags(Self.claudeHelp))
-        #expect(claude.toolFree)
+        #expect(claude.confined)
         #expect(claude.arguments == ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
                                      "--setting-sources", "", "--disable-slash-commands"])
     }
 
     @Test func aClaudeThatCannotDropItsToolsIsNotToolFree() {
         let old = CLILaunchPolicy.restriction(.claude, advertised: ["--strict-mcp-config", "--disallowedTools"])
-        #expect(!old.toolFree)
+        #expect(!old.confined)
         #expect(old.arguments.contains("--disallowedTools"))
         #expect(!old.arguments.contains("--tools"))
     }
 
     @Test func codexAnswerOnlyIsReadOnlyWithoutUserConfigOrTools() {
         let codex = CLILaunchPolicy.restriction(.codex, advertised: flags(Self.codexHelp))
-        #expect(codex.toolFree)
+        #expect(codex.confined)
         #expect(pairs(codex.arguments, "--sandbox") == ["read-only"])
         for flag in ["--ignore-user-config", "--ignore-rules", "--ephemeral"] { #expect(codex.arguments.contains(flag)) }
         #expect(pairs(codex.arguments, "-c").contains(#"web_search="disabled""#))
@@ -79,21 +116,21 @@ import Testing
 
     @Test func geminiCursorAndGrokAreRestrictedButNeverToolFree() {
         let gemini = CLILaunchPolicy.restriction(.gemini, advertised: flags(Self.geminiHelp))
-        #expect(!gemini.toolFree)
+        #expect(!gemini.confined)
         #expect(gemini.arguments == ["--approval-mode", "plan", "--extensions", "none", "--allowed-mcp-server-names", "zeus-none"])
         let cursor = CLILaunchPolicy.restriction(.cursorAgent, advertised: flags(Self.cursorHelp))
-        #expect(!cursor.toolFree)
+        #expect(!cursor.confined)
         #expect(cursor.arguments == ["--mode", "ask", "--sandbox", "enabled"])
-        #expect(!CLILaunchPolicy.restriction(.grok, advertised: ["--anything"]).toolFree)
-        #expect(CLILaunchPolicy.restriction(.ollama, advertised: nil).toolFree)
+        #expect(!CLILaunchPolicy.restriction(.grok, advertised: ["--anything"]).confined)
+        #expect(CLILaunchPolicy.restriction(.ollama, advertised: nil).confined)
     }
 
     @Test func anUnreadableHelpKeepsEveryFlagAndTrustsNothing() {
         let codex = CLILaunchPolicy.restriction(.codex, advertised: nil)
-        #expect(!codex.toolFree)
+        #expect(!codex.confined)
         #expect(codex.arguments.contains("--ignore-user-config"))
         #expect(CLILaunchPolicy.restriction(.claude, advertised: nil).arguments.contains("--tools"))
-        #expect(!CLILaunchPolicy.restriction(.claude, advertised: []).toolFree)
+        #expect(!CLILaunchPolicy.restriction(.claude, advertised: []).confined)
     }
 
     @Test func restrictionsSitWhereEachCLIReadsThem() {
@@ -113,18 +150,17 @@ import Testing
             "OPENAI_API_KEY": secret, "ANTHROPIC_API_KEY": secret,
             "HTTPS_PROXY": "http://127.0.0.1:8888", "http_proxy": "http://user:\(secret)@proxy:80", "NO_PROXY": "localhost",
         ]
-        let codex = CLILaunchPolicy.environment(base, engine: .codex, level: .answerOnly)
+        let codex = CLILaunchPolicy.environment(base, engine: .codex)
         #expect(Set(codex.keys) == ["PATH", "HOME", "LC_CTYPE", "TMPDIR", "ZEUS_INTERNAL", "OPENAI_API_KEY",
                                     "HTTPS_PROXY", "NO_PROXY"])
-        let claude = CLILaunchPolicy.environment(base, engine: .claude, level: .answerOnly)
+        let claude = CLILaunchPolicy.environment(base, engine: .claude)
         #expect(claude["ANTHROPIC_API_KEY"] == secret && claude["OPENAI_API_KEY"] == nil && claude["AWS_SECRET_ACCESS_KEY"] == nil)
-        #expect(CLILaunchPolicy.environment(base, engine: .claude, level: .ownerSetup) == base)
     }
 
     @Test func bedrockCredentialsReachClaudeOnlyWhenBedrockIsOn() {
         let base = ["CLAUDE_CODE_USE_BEDROCK": "1", "AWS_PROFILE": "p", "AWS_REGION": "r"]
-        #expect(CLILaunchPolicy.environment(base, engine: .claude, level: .answerOnly) == base)
-        #expect(CLILaunchPolicy.environment(["AWS_PROFILE": "p"], engine: .claude, level: .answerOnly).isEmpty)
+        #expect(CLILaunchPolicy.environment(base, engine: .claude) == base)
+        #expect(CLILaunchPolicy.environment(["AWS_PROFILE": "p"], engine: .claude).isEmpty)
     }
 
     @Test func everyKindOfScreenContentMarksTheRequest() {

@@ -117,7 +117,7 @@ enum ClaudeRewriter {
               let path = CLILocator.locate(tool) else { throw Failure.notInstalled }
         // The words may be a selection from the screen, so only a claude without tools gets them.
         let advertised = ClaudeFlags.advertised
-        guard CLILaunchPolicy.restriction(.claude, advertised: advertised).toolFree else {
+        guard CLILaunchPolicy.restriction(.claude, advertised: advertised).confined else {
             throw Failure.failed(CLIFailure.keepsTools("Claude"))
         }
         let args = cliArguments(advertised: advertised)

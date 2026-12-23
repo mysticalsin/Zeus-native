@@ -9,12 +9,14 @@ import ZeusCore
         let folder: URL
         var path: String { folder.appendingPathComponent("cli").path }
 
-        init(body: String = "echo answer") throws {
+        init(body: String = "echo answer", help: String = "") throws {
             folder = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-cli-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let script = """
             #!/bin/sh
-            case "$*" in *--help*) cat <<'HELP'
+            case "$*" in *--help*) echo x >> '\(folder.path)/probes'
+            \(help.replacingOccurrences(of: "$DIR", with: folder.path))
+            cat <<'HELP'
             \(CLIHelpFixtures.codex)
             HELP
             exit 0;; esac
@@ -27,6 +29,7 @@ import ZeusCore
         }
 
         func read(_ name: String) -> String? { try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) }
+        var probes: Int { read("probes")?.split(separator: "\n").count ?? 0 }
         func remove() { try? FileManager.default.removeItem(at: folder) }
     }
 
@@ -130,6 +133,57 @@ import ZeusCore
         #expect(await gone(pid))
         _ = try? await run.value
         #expect(fake.read("env")?.contains(name) == false)
+    }
+
+    private let screen = BrainRequest(transcript: "hi", systemPrompt: "s", carriesScreenContent: true)
+
+    @MainActor @Test func aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce() async throws {
+        let fake = try Fake(help: "sleep 1")
+        defer { fake.remove() }
+        let provider = CLIEngineProvider(engine: .codex, path: fake.path), path = fake.path, request = screen
+        var ticks = 0
+        let ticker = Task { @MainActor in
+            while !Task.isCancelled { ticks += 1; try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        // The warmer and the turn ask at the same time.
+        let warmer = Task.detached { _ = await CLIHelpProbe.advertised(.codex, path: path) }
+        let accepted = await provider.accepts(request)
+        await warmer.value
+        ticker.cancel()
+        #expect(accepted)
+        #expect(ticks > 10)
+        #expect(fake.probes == 1)
+    }
+
+    @Test func noHelpProbeRunsWhereTheAnswerCannotChange() async throws {
+        let fake = try Fake()
+        defer { fake.remove() }
+        for engine in [RouterEngine.gemini, .cursorAgent, .grok] {
+            let accepted = await CLIEngineProvider(engine: engine, path: fake.path).accepts(screen)
+            #expect(!accepted)
+        }
+        let local = await CLIEngineProvider(engine: .ollama, path: fake.path).accepts(screen)
+        let plain = await CLIEngineProvider(engine: .codex, path: fake.path)
+            .accepts(BrainRequest(transcript: "hi", systemPrompt: "s"))
+        #expect(local && plain)
+        #expect(fake.probes == 0)
+    }
+
+    @Test func aProbeThatTimedOutIsAskedAgainOnTheNextTurn() async throws {
+        let fake = try Fake(help: "[ -f $DIR/again ] || { touch $DIR/again; sleep 5; }")
+        defer { fake.remove() }
+        let first = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 0.5)
+        let second = await CLIHelpProbe.advertised(.codex, path: fake.path)
+        #expect(first == nil)
+        #expect(second?.contains("--sandbox") == true)
+    }
+
+    @Test func aCheckThatFailedSaysSoRatherThanBlamingTheCLI() async throws {
+        let fake = try Fake(help: "exit 1")
+        defer { fake.remove() }
+        let result = await answer(CLIEngineProvider(engine: .codex, path: fake.path), screen)
+        #expect(result.error?.contains("couldn't check") == true)
+        #expect(fake.read("argv") == nil)
     }
 
     @Test func everyClaudeLaunchIsWithoutToolsOrUserSettings() {

@@ -9,7 +9,7 @@ enum CLIHelpProbe {
     nonisolated(unsafe) private static var failed: [String: Date] = [:]
     private static let retryCooldown: TimeInterval = 45
 
-    static func advertised(_ engine: RouterEngine, path: String) -> Set<String>? {
+    static func advertised(_ engine: RouterEngine, path: String, timeout: TimeInterval = 5) -> Set<String>? {
         guard let arguments = CLILaunchPolicy.helpArguments(for: engine) else { return nil }
         let changed = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
         let key = "\(engine.rawValue)|\(path)|\(changed?.timeIntervalSince1970 ?? 0)"

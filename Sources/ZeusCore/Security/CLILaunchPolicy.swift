@@ -11,6 +11,7 @@ public enum CLILaunchPolicy {
         case answerOnly
         /// The owner's own setup, as in their terminal.
         case ownerSetup
+        case webResearch
     }
 
     /// The callers that need a CLI's tools. Coding jobs are not here: they open in a terminal the owner watches
@@ -55,12 +56,12 @@ public enum CLILaunchPolicy {
     public struct Restriction: Equatable, Sendable {
         public var arguments: [String]
         /// True only when the CLI is known to run without tools. Screen content goes to no other CLI.
-        public var toolFree: Bool
+        public var confined: Bool
     }
 
     /// The `answerOnly` arguments for one CLI. `advertised` is its help's flags; nil or empty (help unreadable) keeps
     /// every flag, so an unknown CLI fails rather than running open, and is never trusted with screen content.
-    public static func restriction(_ engine: RouterEngine, advertised: Set<String>?) -> Restriction {
+    public static func restriction(_ engine: RouterEngine, level: Level = .answerOnly, advertised: Set<String>?) -> Restriction {
         let known = advertised.flatMap { $0.isEmpty ? nil : $0 }
         func has(_ flag: String) -> Bool { known?.contains(flag) ?? true }
         func add(_ flag: String, _ values: [String] = []) -> [String] { has(flag) ? [flag] + values : [] }
@@ -83,7 +84,7 @@ public enum CLILaunchPolicy {
                 let safeMode = set.contains("--safe-mode")
                 return (safeMode || set.isSuperset(of: ["--tools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources"]))
             } ?? false
-            return Restriction(arguments: arguments, toolFree: free)
+            return Restriction(arguments: arguments, confined: free)
         case .codex:
             var arguments = add("--sandbox", ["read-only"]) + add("--ignore-user-config") + add("--ignore-rules") + add("--ephemeral")
             arguments += ["-c", #"web_search="disabled""#, "-c", "project_doc_max_bytes=0"]
@@ -97,23 +98,24 @@ public enum CLILaunchPolicy {
                 arguments += ["-c", "features.\(feature)=false"]
             }
             return Restriction(arguments: arguments,
-                               toolFree: all(["--sandbox", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--disable"]))
+                               confined: all(["--sandbox", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--disable"]))
         case .gemini:
             // Plan mode is read-only but keeps its read and web tools, and user hooks still run.
             return Restriction(arguments: add("--approval-mode", ["plan"]) + add("--extensions", ["none"])
-                + add("--allowed-mcp-server-names", ["zeus-none"]), toolFree: false)
+                + add("--allowed-mcp-server-names", ["zeus-none"]), confined: false)
         case .cursorAgent:
             // Ask mode is read-only but can still read files and use the owner's MCP servers.
-            return Restriction(arguments: add("--mode", ["ask"]) + add("--sandbox", ["enabled"]), toolFree: false)
+            return Restriction(arguments: add("--mode", ["ask"]) + add("--sandbox", ["enabled"]), confined: false)
         case .grok:
-            return Restriction(arguments: [], toolFree: false) // no flag verified
+            return Restriction(arguments: [], confined: false) // no flag verified
         case .ollama:
-            return Restriction(arguments: [], toolFree: true) // `ollama run` only generates text
+            return Restriction(arguments: [], confined: true) // `ollama run` only generates text
         }
     }
 
     /// `arguments` (a whole headless command line) with the restrictions where that CLI reads them.
-    public static func restricted(_ arguments: [String], engine: RouterEngine, advertised: Set<String>?) -> [String] {
+    public static func restricted(_ arguments: [String], engine: RouterEngine, level: Level = .answerOnly,
+                                  tier: ModelTier = .fast, advertised: Set<String>?) -> [String] {
         let extra = restriction(engine, advertised: advertised).arguments
         switch engine {
         case .codex:
@@ -182,7 +184,7 @@ public enum CLILaunchPolicy {
     }
 
     /// The environment for one child. `answerOnly` keeps an allowlist; values are never logged.
-    public static func environment(_ base: [String: String], engine: RouterEngine, level: Level) -> [String: String] {
+    public static func environment(_ base: [String: String], engine: RouterEngine, level: Level = .answerOnly) -> [String: String] {
         guard level == .answerOnly else { return base }
         let signIn = signInVariables(engine, base: base)
         return base.filter { name, value in

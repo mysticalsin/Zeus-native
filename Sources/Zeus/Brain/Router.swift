@@ -49,7 +49,7 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
 
     /// Screen content goes only to a CLI that can run without tools; the next engine answers instead.
     func accepts(_ request: BrainRequest) -> Bool {
-        !request.carriesScreenContent || CLILaunchPolicy.restriction(engine, advertised: advertised).toolFree
+        !request.carriesScreenContent || CLILaunchPolicy.restriction(engine, advertised: advertised).confined
     }
 
     /// The system prompt and recent turns folded into one prompt, since these CLIs take a

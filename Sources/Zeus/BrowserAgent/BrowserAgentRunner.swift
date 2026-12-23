@@ -449,7 +449,7 @@ final class BrowserAgentRunner {
             if let provider = AIProvider.allCases.first(where: { $0.routerEngine == engine }), signedIn[provider] == false { return nil }
             // Every step's prompt holds page content, so a CLI that keeps its tools is skipped.
             let advertised = CLIHelpProbe.advertised(engine, path: path)
-            guard CLILaunchPolicy.restriction(engine, advertised: advertised).toolFree else { return nil }
+            guard CLILaunchPolicy.restriction(engine, advertised: advertised).confined else { return nil }
             return Brain(name: engine.title) { prompt in
                 let arguments = BrowserAgentBrainLaunch.arguments(engine: engine, prompt: prompt.combined, localModel: localModel)
                 return try await oneShot(path: path,

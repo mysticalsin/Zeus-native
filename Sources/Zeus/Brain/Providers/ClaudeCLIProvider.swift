@@ -50,7 +50,7 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
                 return
             }
             if request.carriesScreenContent,
-               !CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).toolFree {
+               !CLILaunchPolicy.restriction(.claude, advertised: ClaudeFlags.advertised).confined {
                 continuation.finish(throwing: ProviderError.failed(CLIFailure.keepsTools("Claude")))
                 return
             }
