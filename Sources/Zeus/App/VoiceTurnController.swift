@@ -3241,7 +3241,7 @@ final class VoiceTurnController {
                         parser.feed(delta).forEach(handle)
                     }
                     replayed = true
-                } catch where spoken.isEmpty && !Task.isCancelled {
+                } catch where spoken.isEmpty && !Task.isCancelled && !(error is CancellationError) {
                     // The speculative run failed before saying anything: answer from a fresh race instead.
                     VoiceLog.logContent("route", error.localizedDescription, prefix: "speculative \(replay.id) failed; racing; detail ")
                 }
@@ -3324,7 +3324,7 @@ final class VoiceTurnController {
                 VoiceLatency.shared.mark(.requestSent)
                 do {
                     try await race.run { delta in parser.feed(delta).forEach(handle) }
-                } catch where !fallback.isEmpty && !Task.isCancelled
+                } catch where !fallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                     && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                     // The image engine failed before saying anything: the text engines answer, and say they cannot see.
                     VoiceLog.log("route", "image engine failed; racing text engines \(fallback.map(\.id).joined(separator: " + "))")
@@ -3341,7 +3341,7 @@ final class VoiceTurnController {
                     fastRace = race
                     do {
                         try await race.run { delta in parser.feed(delta).forEach(handle) }
-                    } catch where !extraFallback.isEmpty && !Task.isCancelled
+                    } catch where !extraFallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                         && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                         VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
                         parser = ZeusTagStreamParser()
@@ -3349,7 +3349,7 @@ final class VoiceTurnController {
                         fastRace = race
                         try await race.run { delta in parser.feed(delta).forEach(handle) }
                     }
-                } catch where !extraFallback.isEmpty && !Task.isCancelled
+                } catch where !extraFallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                     && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                     // All fast-tier engines failed before saying anything: try remaining installed CLIs/local models.
                     VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
@@ -3420,7 +3420,7 @@ final class VoiceTurnController {
             }
             if !answer.isEmpty { remember(transcript, answer) }
         } catch {
-            guard !Task.isCancelled else { return TurnResult(cancelled: true) }
+            guard !Task.isCancelled, !(error is CancellationError) else { return TurnResult(cancelled: true) }
             buddy.idle()
             let message = Self.spokenError(error)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "brain: ")

@@ -42,6 +42,8 @@ final class FastRaceRun {
     private var deepTurn: UUID?
     private var errors: [String] = []
     private var ticker: Task<Void, Never>?
+    private var cancelled = false
+    private var endStream: () -> Void = {}
 
     var winnerID: String? { state.winner }
     var phase: TurnRacePhase { state.phase }
@@ -62,7 +64,9 @@ final class FastRaceRun {
 
     /// Streams the winner's text through `onDelta`. Throws when no tier answers (all failed, or silent past 8 s).
     func run(onDelta: (String) -> Void) async throws {
+        if cancelled { throw CancellationError() }
         let (channel, sink) = AsyncStream<Message>.makeStream()
+        endStream = { sink.finish() }
         var fatal: Error?
         func apply(_ event: TurnRaceEvent) {
             for effect in state.reduce(event) {
@@ -150,7 +154,7 @@ final class FastRaceRun {
             }
             if let fatal { throw fatal }
         }
-        if Task.isCancelled {
+        if cancelled || Task.isCancelled {
             _ = state.reduce(.cancelled)
             throw CancellationError()
         }
@@ -158,6 +162,8 @@ final class FastRaceRun {
 
     /// A new key press or a stop: nothing from this run may speak after this.
     func cancel() {
+        cancelled = true
+        defer { endStream() }
         for effect in state.reduce(.cancelled) {
             switch effect {
             case .cancel(let id): stop(id)
