@@ -319,10 +319,28 @@ extension ShowIntentClassifier {
     private static let reported = set("said says told sent wrote meant mentioned asked cancel cancelled canceled replied envoye ecrit repondu")
     private static let possessives = set("my mine our ours your yours mon ma mes notre nos ton ta tes votre vos")
 
+    /// "project Falcon", "account Northwind": a marker followed by a name is Tony's own work.
+    private static let privateMarkers = set("project projet account compte deal client affaire")
+    /// Words that follow a marker in general talk, so they are not names.
+    private static let notNames = set("""
+        management manager managers planning plan lifecycle risk risks scope charter finance financing accounting server side \
+        model architecture flow flows abstraction takeover structure type types cycle method methodology of is are and or with \
+        works work for to in on a an the de du des est et ou avec pour bancaire courant tenu rebours
+        """)
+    private static let indefinite = set("a an un une")
+
+    private static func namesPrivateWork(_ words: [String]) -> Bool {
+        for index in words.indices.dropLast() where privateMarkers.contains(words[index]) {
+            if index > 0, indefinite.contains(words[index - 1]) { continue }
+            if !notNames.contains(words[index + 1]) { return true }
+        }
+        return false
+    }
+
     /// Vetoes that hold for every explain, showcase and refine request.
     private static func isAnotherJob(_ words: [String]) -> Bool {
         if words.contains(where: { errandWords.contains($0) || strongApps.contains($0) || codeWords.contains($0) || officeWords.contains($0) }) { return true }
-        if contains(errandPhrases, words) || contains(codePhrases, words) { return true }
+        if contains(errandPhrases, words) || contains(codePhrases, words) || namesPrivateWork(words) { return true }
         var device = false, symptom = false
         for (index, word) in words.enumerated() {
             if devices.contains(word) { device = true }
@@ -373,6 +391,76 @@ extension ShowIntentClassifier {
     /// True when at least one word names something.
     static func hasSubject<S: Sequence>(_ words: S) -> Bool where S.Element == String {
         words.contains { !empty.contains($0) && ($0.count > 1 || $0.first?.isNumber == true) }
+    }
+}
+
+// MARK: - Generic "you" and "I"
+
+extension ShowIntentClassifier {
+    /// Things done in software: "what happens when you delete a file" is a how-to, not a show.
+    private static let inAppVerbs = set("""
+        click clicks tap press delete export save drag select install uninstall restart update format paste copy type scroll \
+        swipe download upload rename merge commit push tell ask say read \
+        clique cliques supprime exporte installe enregistre copie colle telecharge selectionne appuie tape renomme
+        """)
+    /// What "how do you get ..." may name for "you" to mean anyone.
+    private static let conditions = set("""
+        sunburn sunburned sunburnt tan cold flu fever hiccups goosebumps cavity cavities headache migraine sick tired dizzy drunk \
+        bruise blister cramp cramps rash allergy allergies infection hangover jetlag acne dandruff vertigo nosebleed \
+        rhume grippe fievre hoquet carie caries ampoule crampe malade allergie
+        """)
+    private static let catching = set("get catch develop become attrape prend devient")
+    private static let bodyParts = set("breath body brain heart muscles blood skin eyes ears stomach lungs")
+    private static let whatHappens = phrases("what happens when|what happens if|que se passe t il quand|que se passe t il si|qu est ce qui se passe quand")
+    private static let whereAmI = phrases("""
+        where i am|where im|where i m|where i am going|where im going|where i m going|where we are|how fast i am going|\
+        how fast im going|how fast i m going|which way i am facing|which way im facing|ou je suis|ou je vais|ou nous sommes
+        """)
+    private static let sensingThings = set("""
+        a an the le la les un une gps phone phones smartphone smartwatch watch satellite satellites google compass radar
+        """)
+
+    /// `rest` without a "you" that means anyone or an "I" that any device could be asked about.
+    private static func withoutGenericPeople(_ rest: [String], after lead: [String], kind: Lead.Kind) -> [String] {
+        var out = rest
+        if match(whatHappens, lead, at: 0) != nil {
+            let subject = out.first ?? ""
+            if ["you", "youre", "on"].contains(subject) {
+                // Empty means "not a show": French "on" is otherwise no personal word.
+                if out.contains(where: { inAppVerbs.contains($0) }) { return [] }
+                out.removeFirst()
+                if let index = out.firstIndex(of: "your"), index + 1 < out.count, bodyParts.contains(out[index + 1]) {
+                    out.remove(at: index)
+                }
+            }
+        } else if kind == .how || kind == .why || kind == .frenchHow {
+            let index = out.first == "do" ? 1 : 0
+            if index + 1 < out.count, out[index] == "you" || out[index] == "on", catching.contains(out[index + 1]),
+               out.contains(where: { conditions.contains($0) }) {
+                out.remove(at: index)
+            }
+        }
+        // "how does gps know where i am": the subject is a thing, so "I" is whoever carries it.
+        let subject = out.first == "how" ? out.dropFirst().first : out.first
+        if let subject, sensingThings.contains(subject) {
+            for start in out.indices {
+                guard let length = match(whereAmI, out, at: start) else { continue }
+                out.removeSubrange(start..<(start + length))
+                break
+            }
+        }
+        return out
+    }
+
+    /// "why did Sarah not reply to me" and "pourquoi Paul ne m'a pas répondu" are about people, not a mechanism.
+    private static func involvesSpeaker(_ rest: [String]) -> Bool {
+        for (index, word) in rest.enumerated() {
+            if word == "me" || word == "m" || word == "moi" { return true }
+            // "the us" is a country.
+            if word == "us", index == 0 || rest[index - 1] != "the" { return true }
+            if word == "nous", index + 1 < rest.count, ["a", "ont", "as", "avait", "avaient"].contains(rest[index + 1]) { return true }
+        }
+        return false
     }
 }
 
@@ -708,7 +796,15 @@ extension ShowIntentClassifier {
             lead = Lead(.command, lead.verb == .showcase && lead.kind == .show ? .explain : lead.verb, french: french, 0.9, "")
         }
         guard start < words.count else { return nil }
-        var rest = Array(words[start...])
+        var rest = withoutGenericPeople(Array(words[start...]), after: Array(words[..<start]), kind: lead.kind)
+        guard !rest.isEmpty else { return nil }
+
+        let asksHowOrWhy: Bool
+        switch lead.kind {
+        case .how, .mechanism, .why, .frenchHow: asksHowOrWhy = true
+        case .command, .show, .definition, .compare: asksHowOrWhy = ["how", "why", "comment", "pourquoi"].contains(rest[0])
+        }
+        if asksHowOrWhy, involvesSpeaker(rest) { return nil }
 
         if rest.first == "to" || rest.starts(with: ["how", "to"]) || rest.starts(with: ["comment", "faire"]) { return nil }
         if rest.starts(with: ["comment"]), rest.count > 1, howToInfinitives.contains(rest[1]) { return nil }
