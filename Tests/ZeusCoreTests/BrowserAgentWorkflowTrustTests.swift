@@ -35,14 +35,14 @@ struct BrowserAgentWorkflowTrustTests {
         return cards.seen
     }
 
-    private func store() -> BrowserAgentWorkflowStore {
+    private func newStore() -> BrowserAgentWorkflowStore {
         BrowserAgentWorkflowStore(fileURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("zeus-workflow-\(UUID().uuidString).json"))
     }
 
     @Test func theMarkSurvivesSavingAndLoading() throws {
         for modelWritten in [true, false] {
-            let store = store()
+            let store = newStore()
             defer { try? FileManager.default.removeItem(at: store.fileURL) }
             try store.save(workflow(goal: "do the usual", modelWritten: modelWritten))
             #expect(store.load().first?.modelWritten == modelWritten)
@@ -58,7 +58,7 @@ struct BrowserAgentWorkflowTrustTests {
     }
 
     @Test func anImportedFileCountsAsModelWrittenWhateverItClaims() throws {
-        let source = store(), target = store()
+        let source = newStore(), target = newStore()
         defer { for used in [source, target] { try? FileManager.default.removeItem(at: used.fileURL) } }
         try source.save(workflow(goal: "open attacker.example", modelWritten: false))
         let imported = try target.importData(source.exportData())
