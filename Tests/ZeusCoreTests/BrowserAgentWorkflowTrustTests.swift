@@ -57,6 +57,15 @@ struct BrowserAgentWorkflowTrustTests {
         #expect(old.modelWritten)
     }
 
+    @Test func anImportedFileCountsAsModelWrittenWhateverItClaims() throws {
+        let source = store(), target = store()
+        defer { for used in [source, target] { try? FileManager.default.removeItem(at: used.fileURL) } }
+        try source.save(workflow(goal: "open attacker.example", modelWritten: false))
+        let imported = try target.importData(source.exportData())
+        #expect(imported.map(\.modelWritten) == [true])
+        #expect(target.load().map(\.modelWritten) == [true])
+    }
+
     @Test func aScrubbedRunKeepsTheMarkItIsGiven() throws {
         for modelWritten in [true, false] {
             let saved = try BrowserAgentWorkflow.scrub(name: "Usual", goal: "Read the status page", mode: .act, history: [],
