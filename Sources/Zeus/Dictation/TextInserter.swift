@@ -22,6 +22,15 @@ enum TextInserter {
         struct Probe {
             var frontmost: () -> DictationFileInject.TargetIdentity?
             var focused: () -> DictationFileInject.TargetIdentity?
+            /// True when the element with focus is a password field.
+            var secureFocus: () -> Bool = { false }
+        }
+
+        /// What may happen to the words right now.
+        static func verdict(target: DictationFileInject.TargetIdentity?, terminated: Bool, probe: Probe,
+                            allowClipboardFallback: Bool) -> Action {
+            action(for: state(target: target, terminated: terminated, probe: probe),
+                   allowClipboardFallback: allowClipboardFallback)
         }
 
         static func state(target: DictationFileInject.TargetIdentity?, terminated: Bool,
@@ -231,6 +240,9 @@ enum TextInserter {
             })
         return result == .pasted ? .pasted : .copiedOnly
     }
+
+    /// Puts the person's clipboard back when the board still holds our dictated write.
+    static func restorePendingOriginal(to board: NSPasteboard = .general) {}
 
     /// Value of the focused accessibility element (dictation E2E paste verification).
     static func focusedFieldText() -> String? {

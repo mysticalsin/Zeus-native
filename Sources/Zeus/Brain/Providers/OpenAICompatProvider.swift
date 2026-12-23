@@ -10,11 +10,14 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
     let model: String
     let key: String?
     let keepAlive: String?
+    private let session: URLSession
 
     private let lock = NSLock()
     private var running: [UUID: Task<Void, Never>] = [:]
 
-    init(id: ProviderID, baseURL: URL, model: String, key: String?, keepAlive: String?) {
+    init(id: ProviderID, baseURL: URL, model: String, key: String?, keepAlive: String?,
+         session: URLSession = BrainHTTP.session) {
+        self.session = session
         self.id = id
         self.capabilities = id == .openAIAPI ? [.images, .streaming] : [.streaming]
         self.baseURL = baseURL
@@ -80,7 +83,7 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                 var firstTokenLogged = false
                 do {
                     let httpRequest = self.urlRequest(for: request, maxTokens: request.maxTokens ?? (request.deep ? 1024 : 512))
-                    let (bytes, response) = try await BrainHTTP.session.bytes(for: httpRequest)
+                    let (bytes, response) = try await session.bytes(for: httpRequest)
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()
                         for try await byte in bytes { data.append(byte); if data.count > 2048 { break } }

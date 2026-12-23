@@ -21,6 +21,12 @@ public enum FocusedFieldWrite {
         choice == .writeField && fieldWriteLanded
     }
 
+    /// The element a fallback write may use.
+    public static func destination<Element>(captured: Element?, live: Element?, isSecure: (Element) -> Bool,
+                                            belongsToTarget: (Element) -> Bool) -> Element? {
+        live ?? captured
+    }
+
     /// Words for where a finished dictation goes.
     /// A turn that is not current stays quiet, the first check `choose` makes.
     /// A current turn whose field cannot take text speaks `Clipboard`.

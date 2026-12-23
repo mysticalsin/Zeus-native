@@ -53,6 +53,7 @@ final class ChatModel {
 
     private let store: ChatStore
     private let router: RouterSettings
+    private let fast: FastActions
     private var turn: UUID?
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
@@ -61,9 +62,10 @@ final class ChatModel {
     /// Unsaved new chat, kept apart so an empty one never appears in history.
     private var scratch = ChatConversation()
 
-    init(store: ChatStore = .standard, router: RouterSettings = .shared) {
+    init(store: ChatStore = .standard, router: RouterSettings = .shared, fast: FastActions = .shared) {
         self.store = store
         self.router = router
+        self.fast = fast
         conversations = store.all()
         currentID = conversations.first?.id
     }
@@ -399,7 +401,7 @@ final class ChatModel {
             return
         }
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
-            switch FastActions.shared.resolve(intent) {
+            switch fast.resolve(intent) {
             case .plan(let plan):
                 draft = ""
                 attachScreen = false

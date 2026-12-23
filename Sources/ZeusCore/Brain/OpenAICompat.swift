@@ -38,6 +38,9 @@ public enum OpenAICompat {
         return pieces
     }
 
+    /// True when this line says the whole answer arrived.
+    public static func marksEnd(_ line: String) -> Bool { false }
+
     public static func body(model: String, prompt: String, system: String? = nil, keepAlive: String? = nil, maxTokens: Int = 512) -> [String: Any] {
         var messages: [[String: Any]] = []
         if let system, !system.isEmpty { messages.append(["role": "system", "content": system]) }

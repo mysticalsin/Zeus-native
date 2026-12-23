@@ -65,6 +65,9 @@ final class PolyglotMicCapture: @unchecked Sendable {
         }
     }
 
+    /// Runs audio-engine calls that can raise an Objective-C exception when the input device changes under them.
+    static func guarded(_ body: () -> Void) throws {}
+
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil

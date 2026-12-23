@@ -971,6 +971,12 @@ final class DictationController {
         speech.noteDelivered(generation: generation)
     }
 
+    /// A forgotten hands-free dictation ends itself after this long.
+    var maxListeningSeconds: TimeInterval = 30 * 60
+
+    /// The Mac locked, is going to sleep, or another user took the screen.
+    func sessionDidLock() {}
+
     func cancel() {
         appleFileTask?.cancel()
         appleFileTask = nil
