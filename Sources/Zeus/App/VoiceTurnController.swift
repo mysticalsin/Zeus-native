@@ -1001,6 +1001,14 @@ final class VoiceTurnController {
                 buddy.hideCaptionNow()
                 return TurnResult(spoken: "")
             }
+            guard ApprovalPhrases.voiceMayApply(verdict, risk: approval.risk) else {
+                let answer = "That one is high risk, so it needs a click."
+                buddy.idle()
+                say(answer)
+                buddy.showCaption(answer)
+                buddy.hideCaption()
+                return TurnResult(spoken: answer)
+            }
             approval.resolve(verdict)
             buddy.idle()
             let result = verdict == .allow ? "Approved" : verdict == .ask ? "Over to the app" : "Denied"
@@ -1090,6 +1098,9 @@ final class VoiceTurnController {
                          activeTab: TabContext?, turn: UUID, deep: Bool, speak: Bool, awaitActions: Bool,
                          loadCaptures: Bool) async -> TurnResult {
         beginFinishChimeReply(turn)
+        if CLIAccess.turnRestricted {
+            return await deliverRestricted(transcript: transcript, turn: turn, deep: deep, speak: speak, awaitActions: awaitActions)
+        }
         let route = InstantTable.route(transcript)
         if case .files(let query) = route {
             return await openFound(query, transcript: transcript, speak: speak)
@@ -2730,6 +2741,8 @@ final class VoiceTurnController {
     }
 
     func remember(_ user: String, _ assistant: String) {
+        // A restricted command-line turn leaves no trace for a later turn to read.
+        guard !CLIAccess.turnRestricted else { return }
         history.append(Exchange(user: user, assistant: assistant))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
@@ -2910,7 +2923,7 @@ final class VoiceTurnController {
         return TurnResult(spoken: reply)
     }
 
-    private func runTurn(transcript: String, screenshots: [ScreenShot], activeTab: TabContext?, turn: UUID,
+    func runTurn(transcript: String, screenshots: [ScreenShot], activeTab: TabContext?, turn: UUID,
                          deep: Bool, speak: Bool, awaitActions: Bool,
                          replay: (id: String, events: AsyncThrowingStream<BrainEvent, Error>)? = nil,
                          pageText: Bool = false,
@@ -2961,11 +2974,11 @@ final class VoiceTurnController {
         VoiceAnswerLatency.beginTurn()
         var system = ZeusPrompt.system
         let spokenTranscript = route?.request ?? transcript
-        let includeFront = BrainTurnPrep.usesFrontContext(transcript: spokenTranscript)
-        // A CLI turn without 'Allow command-line control': no screen, no window controls, no actions.
+        // A CLI turn without 'Allow command-line control': no screen, no window text, no actions.
         let restricted = CLIAccess.turnRestricted
+        let includeFront = !restricted && BrainTurnPrep.usesFrontContext(transcript: spokenTranscript)
         // Single AX walk per turn, keeping controls alongside Chrome activeTab and including Quartz bounds for grounding.
-        let axSummary = includeFront ? Self.context(controls: !restricted, includeFrames: true) : nil
+        let axSummary = includeFront ? Self.context(controls: true, includeFrames: true) : nil
         let awareness = ScreenAwareness.plan(transcript: spokenTranscript,
                                              axSummary: axSummary,
                                              tab: activeTab)
@@ -2975,7 +2988,8 @@ final class VoiceTurnController {
             system += "\n\n" + awareness.promptPrefix
             NSLog("[ZEUS] screen awareness: axTokens=%d preferPixels=%@", awareness.axTokenEstimate, awareness.preferPixels ? "yes" : "no")
         }
-        let memoryBlock = memoryPersistence.load().promptBlock(for: transcript)
+        // The owner's memory and earlier turns never enter a restricted prompt.
+        let memoryBlock = restricted ? "" : memoryPersistence.load().promptBlock(for: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         var attemptedLiveCapture = false
@@ -3023,11 +3037,12 @@ final class VoiceTurnController {
             screenshots: requestShots,
             axSummary: axSummary,
             activeTab: activeTab,
-            history: history,
+            history: restricted ? [] : history,
             systemPrompt: system,
             deep: deep,
             carriesDrawImage: sight.sendsImages,
-            screenReason: screenReason
+            screenReason: screenReason,
+            isolated: restricted
         )
         turnObserver?(TurnObservation(request: request, preferAppClaude: sight.sendsImages, shots: shots))
 
@@ -3252,7 +3267,7 @@ final class VoiceTurnController {
                 let extraFallback = ordered.filter { !racedIDs.contains($0.id) }
                 // `zeus --deep` keeps its long first-text allowance; a spoken turn gets 8 s.
                 let budget: TimeInterval = deep ? 45 : Double(FastTier.firstTextBudgetMs) / 1000
-                let deepReason = deep ? nil : DeepTrigger.reason(for: transcript, task: taskKind)
+                let deepReason = deep || restricted ? nil : DeepTrigger.reason(for: transcript, task: taskKind)
                 let deepTier = FastTier.deepEngine(order: engines).flatMap { engine in
                     ordered.first { $0.engine == engine }.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) }
                 }
@@ -3403,10 +3418,7 @@ final class VoiceTurnController {
                 memory.remember("Asked: \(route.request.prefix(160)) / Answered: \(answer.prefix(200))")
                 try? agentStore.save(memory, for: route.agent)
             }
-            if !answer.isEmpty {
-                history.append(Exchange(user: transcript, assistant: answer))
-                if history.count > 10 { history.removeFirst(history.count - 10) }
-            }
+            if !answer.isEmpty { remember(transcript, answer) }
         } catch {
             guard !Task.isCancelled else { return TurnResult(cancelled: true) }
             buddy.idle()
