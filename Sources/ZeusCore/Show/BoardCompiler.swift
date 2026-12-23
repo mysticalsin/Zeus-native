@@ -20,7 +20,7 @@ public enum BoardCompiler {
     public static let newLabelsPerBeat = ShowLimits.labelsPerBeat
     public static let visibleItems = ShowLimits.visibleItems
     /// The least room between two labels, in sheet points, so that they never read as one line.
-    public static let labelGap: Double = 10
+    public static let labelGap: Double = 8
 
     /// How much larger than its design size a style must be reserved to stay readable at the minimum width.
     public static func textScale(_ style: BoardTextStyle) -> Double {
