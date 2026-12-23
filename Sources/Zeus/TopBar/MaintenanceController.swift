@@ -1055,7 +1055,9 @@ final class MaintenanceController {
         validate: ((URL) -> String?)? = nil,
         present: ((Tab) -> Void)? = nil
     ) {
-        if let failure = (validate ?? validateUninstallTarget)(appURL) {
+        let failure: String?
+        if let validate { failure = validate(appURL) } else { failure = validateUninstallTarget(appURL: appURL) }
+        if let failure {
             lastStatus = failure
             return
         }
@@ -1065,7 +1067,7 @@ final class MaintenanceController {
             return
         }
         let version = (bundle.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
-        (present ?? { self.openWindow(tab: $0) })(.uninstaller)
+        if let present { present(.uninstaller) } else { openWindow(tab: .uninstaller) }
         let path = appURL.standardizedFileURL.path
         Task { @MainActor [weak self] in
             let size = await Task.detached(priority: .userInitiated) {

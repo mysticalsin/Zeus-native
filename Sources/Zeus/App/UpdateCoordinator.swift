@@ -20,7 +20,7 @@ final class UpdateCoordinator {
     private var lastFeedSucceeded = false
     private var retrySchedule = LiveDataRetrySchedule(delays: [15, 60, 300, 3600])
 
-    private let feedSettings: () -> (auto: Bool, url: String)
+    private let feedSettings: @MainActor () -> (auto: Bool, url: String)
     /// What the last "Check now" found, in words.
     private(set) var checkNote: String?
     /// Kept so a background refresh with automatic checks off does not erase what "Check now" found.
@@ -29,7 +29,7 @@ final class UpdateCoordinator {
     init(
         defaults: UserDefaults = .standard,
         source: (any UpdateSource)? = nil,
-        feedSettings: @escaping () -> (auto: Bool, url: String) = {
+        feedSettings: @escaping @MainActor () -> (auto: Bool, url: String) = {
             (SettingsStore.shared.bool("about.autoUpdate"), SettingsStore.shared.string("about.updateFeedURL"))
         }
     ) {

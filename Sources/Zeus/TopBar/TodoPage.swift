@@ -396,10 +396,10 @@ struct BrainTodayCard: View {
                 PageScroll(.vertical) {
                     VStack(alignment: .leading, spacing: 5) {
                         if model.partial {
-                    Text("Only the first 6000 notes were read.")
-                        .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
-                }
-                ForEach(model.tasks) { task in
+                            Text("Only the first 6000 notes were read.")
+                                .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
+                        }
+                        ForEach(model.tasks) { task in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Circle().fill(task.dueToday ? Theme.bolt : (task.highPriority ? Theme.ember : Theme.cloudQuiet))
                                     .frame(width: 5, height: 5)
