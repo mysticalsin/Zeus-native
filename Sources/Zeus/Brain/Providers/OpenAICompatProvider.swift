@@ -10,11 +10,14 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
     let model: String
     let key: String?
     let keepAlive: String?
+    private let session: URLSession
 
     private let lock = NSLock()
     private var running: [UUID: Task<Void, Never>] = [:]
 
-    init(id: ProviderID, baseURL: URL, model: String, key: String?, keepAlive: String?) {
+    init(id: ProviderID, baseURL: URL, model: String, key: String?, keepAlive: String?,
+         session: URLSession = BrainHTTP.session) {
+        self.session = session
         self.id = id
         self.capabilities = id == .openAIAPI ? [.images, .streaming] : [.streaming]
         self.baseURL = baseURL
@@ -29,6 +32,13 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
 
     static func openAI(model: String, key: String) -> OpenAICompatProvider {
         OpenAICompatProvider(id: .openAIAPI, baseURL: URL(string: "https://api.openai.com/v1")!, model: model, key: key, keepAlive: nil)
+    }
+
+    /// The person's Any LLM endpoint as a chat brain. Nil until a permitted address and a model are set.
+    static func anyLLM(_ config: AnyLLMConfig, key: String?) -> OpenAICompatProvider? {
+        guard config.isComplete, let chat = config.chatURL, AnyLLMEndpointPolicy.permits(chat) else { return nil }
+        return OpenAICompatProvider(id: .anyLLM, baseURL: chat.deletingLastPathComponent().deletingLastPathComponent(),
+                                    model: config.model.trimmingCharacters(in: .whitespaces), key: key, keepAlive: nil)
     }
 
     func healthCheck() async -> ProviderHealth { .ready(version: model) }
@@ -73,7 +83,7 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                 var firstTokenLogged = false
                 do {
                     let httpRequest = self.urlRequest(for: request, maxTokens: request.maxTokens ?? (request.deep ? 1024 : 512))
-                    let (bytes, response) = try await BrainHTTP.session.bytes(for: httpRequest)
+                    let (bytes, response) = try await session.bytes(for: httpRequest)
                     if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                         var data = Data()
                         for try await byte in bytes { data.append(byte); if data.count > 2048 { break } }
@@ -81,8 +91,10 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                         return
                     }
                     var pending = ""
+                    var ended = false
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
+                        if OpenAICompat.marksEnd(line) { ended = true }
                         pending += line + "\n"
                         for piece in OpenAICompat.parse(chunk: pending) {
                             switch piece {
@@ -100,6 +112,12 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
                             }
                         }
                         pending = ""
+                    }
+                    // Text that already streamed stays on screen; the error marks it incomplete.
+                    if !ended, !Task.isCancelled {
+                        continuation.finish(throwing: ClaudeCLIProvider.ProviderError.failed("The answer was cut off before it finished."))
+                        self.lock.withLock { _ = self.running.removeValue(forKey: request.turn) }
+                        return
                     }
                     continuation.yield(.done(nil))
                     let done = Int(Date().timeIntervalSince(started) * 1000)

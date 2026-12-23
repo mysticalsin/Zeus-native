@@ -8,6 +8,7 @@ import subprocess
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import contracts as c
 import native_evidence as n
 from contracts import Invalid, digest, source_snapshot
 
@@ -144,6 +145,80 @@ class NativeEventEvidenceTests(unittest.TestCase):
         rows = self.events(); rows.insert(-3, self.event("testCaseStarted", self.ident, case="invented"))
         with self.assertRaises(Invalid):
             self.verify(rows)
+
+    def known_issue_events(self, known=True, symbol="passWithKnownIssue", ended="passWithKnownIssue"):
+        """Wire v0 as Swift Testing writes it for `withKnownIssue`."""
+        issue = self.event("issueRecorded", self.ident, symbol)
+        issue["payload"]["issue"] = {"isKnown": known}
+        return self.events()[:-3] + [issue, self.event("testEnded", self.ident, ended),
+                                     self.event("testEnded", self.suite, ended), self.event("runEnded", symbol=ended)]
+
+    def declare_known(self, *names):
+        self.definitions[0]["known_issues"] = list(names)
+
+    def test_a_declared_known_issue_is_an_executed_pass(self):
+        self.declare_known("example")
+        metrics = self.verify(self.known_issue_events())
+        self.assertEqual([row["function"] for row in metrics["passed_cases"]], ["example"])
+
+    def test_only_a_declared_known_issue_is_excused(self):
+        self.declare_known("example")
+        unflagged = self.known_issue_events()
+        del unflagged[-4]["payload"]["issue"]["isKnown"]
+        rows = {
+            "real issue": self.known_issue_events(known=False, symbol="fail", ended="fail"),
+            "truthy but not true": self.known_issue_events(known=1),
+            "no flag": unflagged,
+            "crash after the known issue": self.known_issue_events()[:-3],
+            "failed test": self.known_issue_events(ended="fail"),
+        }
+        for name, events in rows.items():
+            with self.subTest(name), self.assertRaises(Invalid):
+                self.verify(events)
+
+    def test_a_known_issue_must_be_declared_by_name_and_really_fail(self):
+        for names in ((), ("other",)):
+            self.declare_known(*names)
+            with self.subTest(declared=names), self.assertRaisesRegex(Invalid, "undeclared known issue"):
+                self.verify(self.known_issue_events())
+        self.declare_known("example")
+        with self.assertRaisesRegex(Invalid, "no longer fails"):
+            self.verify(self.events())
+
+    def nested_app_suites(self):
+        source = self.repo / "Tests/ZeusAppTests/NestedTests.swift"
+        source.parent.mkdir(parents=True)
+        source.write_text("import Testing\nstruct Parent {\n    @Test func direct() {}\n}\n"
+                          "extension Parent {\n    struct Child {\n        @Test func inner() {}\n    }\n}\n")
+        for ident, name, line, column in [("ZeusAppTests.Parent/direct()/NestedTests.swift:3:6", "direct()", 3, 6),
+                                          ("ZeusAppTests.Parent/Child/inner()/NestedTests.swift:7:10", "inner()", 7, 10)]:
+            self.declarations.append({"kind": "test", "version": 0, "payload": {
+                "kind": "function", "id": ident, "name": name, "isParameterized": False,
+                "sourceLocation": {"_filePath": str(source), "fileID": "ZeusAppTests/NestedTests.swift",
+                                   "line": line, "column": column}}})
+        fixture = lambda ident, suite: {"id": ident, "kind": "native-fixture", "suite": suite,
+                                        "file": "Tests/ZeusAppTests/NestedTests.swift"}
+        core = [{**row, "id": "native-Core"} for row in self.definitions]
+        return core + [fixture("native-Parent", "Parent"), fixture("native-Child", "Parent/Child")]
+
+    def test_a_nested_suite_bound_on_its_own_runs_in_exactly_one_partition(self):
+        definitions = c.nest_native_suites(self.nested_app_suites())
+        compiled = n.discovery(self.write("nested.jsonl", self.declarations), definitions, self.repo)
+        for ident in compiled["functions"]:
+            owners = [row["id"] for row in definitions if n.selected(ident, [row])]
+            self.assertEqual(len(owners), 1, f"{ident}: {owners}")
+        self.assertEqual(len(compiled["functions"]), 3)
+
+    def test_discovery_names_a_test_that_two_partitions_would_run(self):
+        definitions = self.nested_app_suites()
+        with self.assertRaises(Invalid) as caught:
+            n.discovery(self.write("overlap.jsonl", self.declarations), definitions, self.repo)
+        for expected in ("native-Parent", "native-Child", "Parent/Child/inner()"):
+            self.assertIn(expected, str(caught.exception))
+
+    def test_a_nested_suite_without_its_own_binding_stays_with_its_parent(self):
+        definitions = c.nest_native_suites(self.nested_app_suites()[:-1])
+        self.assertTrue(n.selected("ZeusAppTests.Parent/Child/inner()/NestedTests.swift:7:10", [definitions[-1]]))
 
     def test_protocol_version_and_duplicate_json_keys_fail_closed(self):
         for version in [1, True, "0"]:

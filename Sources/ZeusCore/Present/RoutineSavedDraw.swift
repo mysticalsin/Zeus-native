@@ -18,12 +18,14 @@ public struct RoutineSavedDraw: Equatable, Sendable {
     }
 
     /// "Weekdays at 8 AM" or "Every day at 3 PM". Hour 0 is 12 AM. Hour 12 is 12 PM.
-    public static func whenLine(daily: Bool, hour: Int) -> String {
+    public static func whenLine(daily: Bool, hour: Int, minute: Int = 0) -> String {
         let hour = min(max(hour, 0), 23)
         let clock = hour % 12 == 0 ? 12 : hour % 12
         let suffix = hour < 12 ? "AM" : "PM"
         let days = daily ? "Every day" : "Weekdays"
-        return "\(days) at \(clock) \(suffix)"
+        let minute = min(max(minute, 0), 59)
+        let time = minute == 0 ? "\(clock)" : String(format: "%d:%02d", clock, minute)
+        return "\(days) at \(time) \(suffix)"
     }
 
     /// Nil when the name is blank.

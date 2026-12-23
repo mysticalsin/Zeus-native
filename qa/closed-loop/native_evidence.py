@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import native_app_host
 
-from contracts import (ROOT, Invalid, digest, fields, require, runnable_functions, swift_summary,
+from contracts import (ROOT, Invalid, declared_known_issues, digest, fields, require, runnable_functions, swift_summary,
                        load, source_snapshot, validate_native_build)
 
 NATIVE_KINDS = {"native-fixture", "native-module"}
@@ -49,7 +49,9 @@ def selector(definitions):
             require(definition["module"] == "ZeusCoreTests", "only the audited Core module may run in full")
             parts.append(r"^ZeusCoreTests(?:\.|/)")
         elif definition["kind"] == "native-fixture":
-            parts.append("^" + module_for(definition) + r"\." + definition["suite"] + "/")
+            nested = definition.get("nested")
+            parts.append("^" + module_for(definition) + r"\." + definition["suite"] + "/"
+                         + ("(?!(?:" + "|".join(nested) + ")/)" if nested else ""))
     require(parts and len(parts) == len(set(parts)), "native selection is empty or duplicated")
     return "|".join(parts)
 
@@ -162,6 +164,11 @@ def discovery(path, definitions, repo=ROOT, recorded_root=None, *, _file_cache=N
                 require(ident not in functions, "duplicate compiled test ID")
                 functions[ident] = descriptor(payload, repo, recorded_root, require_cases=False, _file_cache=file_cache)
     require(functions, "selection has no compiled tests")
+    # Checked here, before any suite runs: the receipts would only fail after every partition had passed.
+    for ident in functions:
+        owners = [str(row.get("id", row.get("suite"))) for row, matcher in zip(definitions, def_matchers)
+                  if matcher.match(ident) is not None]
+        require(len(owners) == 1, f"native partitions would run a test more than once: {ident} is in {', '.join(owners)}")
     for matcher in def_matchers:
         require(any(matcher.match(ident) is not None for ident in functions), "mapped native selection has no compiled tests")
     # `list` omits implicit structs without @Suite, even though execution emits
@@ -194,6 +201,11 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
     require(expected, "native execution has no selected discovery identities")
     allowed_suites = {suite for suite in compiled["suites"]
                       if any(ident.startswith(suite + "/") or ident.startswith(suite + ".") for ident in expected)}
+    # Identity to declaring row: only these tests may record a known issue, and each of them must.
+    may_fail = {ident for row in definitions for ident, item in expected.items()
+                if row.get("known_issues") and selected(ident, [row])
+                and item["function"].split("(")[0] in row["known_issues"]}
+    recorded = set()
     declared, started, ended = {}, set(), set()
     case_started, case_ended = set(), set()
     suite_started, suite_ended = set(), set()
@@ -221,15 +233,19 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
         messages = payload.get("messages", [])
         require(type(messages) is list and all(type(m) is dict for m in messages), "event messages invalid")
         symbols = {m.get("symbol") for m in messages}
+        # A declared `withKnownIssue` is recorded with `isKnown`; an unexpected pass of one is a real issue.
+        known = kind == "issueRecorded" and type(payload.get("issue")) is dict and payload["issue"].get("isKnown") is True
         require(not symbols.intersection({"fail", "skip", "knownIssue", "issue"})
-                and kind not in {"issueRecorded", "testSkipped"}, "native event contains an issue or skipped test")
+                and kind != "testSkipped" and (known or kind != "issueRecorded"),
+                "native event contains an issue or skipped test")
+        passed = bool(symbols.intersection({"pass", "passWithKnownIssue"}))
         if kind == "runStarted":
             runs_started += 1
             require(runs_started == 1 and runs_ended == 0, "duplicate or unordered run start")
             continue
         require(runs_started == 1 and runs_ended == 0, "event outside its active run")
         if kind == "runEnded":
-            require("pass" in symbols, "native run has no successful terminal event")
+            require(passed, "native run has no successful terminal event")
             runs_ended += 1
             continue
         ident = payload.get("testID")
@@ -240,7 +256,7 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
                 require(ident not in suite_started, "duplicate suite start")
                 suite_started.add(ident)
             else:
-                require(ident in suite_started and ident not in suite_ended and "pass" in symbols, "suite did not finish successfully")
+                require(ident in suite_started and ident not in suite_ended and passed, "suite did not finish successfully")
                 suite_ended.add(ident)
             continue
         require(ident in declared, "test ran without its qualified declaration")
@@ -258,12 +274,18 @@ def execution(path, compiled, definitions, repo=ROOT, recorded_root=None, *, _fi
             else:
                 require(key in case_started and key not in case_ended, "missing or duplicate parameter completion")
                 case_ended.add(key)
+        elif kind == "issueRecorded":
+            require(ident in started and ident not in ended, "known issue outside its test")
+            require(ident in may_fail, "undeclared known issue: " + declared[ident]["function"])
+            recorded.add(ident)
         elif kind == "testEnded":
-            require(ident in started and ident not in ended and "pass" in symbols, "test did not finish successfully")
+            require(ident in started and ident not in ended and passed, "test did not finish successfully")
             ended.add(ident)
         else:
             raise Invalid("unsupported native execution event")
     require(runs_started == runs_ended == 1, "native run is incomplete")
+    require(recorded == may_fail, "declared known issue no longer fails: "
+            + ", ".join(sorted(expected[ident]["function"] for ident in may_fail - recorded)))
     require(set(declared) == started == ended == set(expected), "compiled selected tests were omitted or did not complete")
     require(suite_started == suite_ended == allowed_suites, "selected native suite was omitted or did not complete")
     cases = {(ident, case) for ident, row in declared.items() for case in row["parameter_cases"]}
@@ -341,7 +363,7 @@ def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, 
     if native_app_host.selected(definitions):
         native_app_host.validate_artifacts(files, ident)
     metrics = execution(files[ident + "/events.jsonl"], compiled, definitions, repo, recorded_repo, _file_cache=_file_cache)
-    count, suites, _ = swift_summary(files[ident + "/test.log"].read_text(), 0)
+    count, suites, _ = swift_summary(files[ident + "/test.log"].read_text(), 0, declared_known_issues(definitions))
     require((count, suites) == (metrics["tests"], metrics["suites"]), "native summary differs from qualified execution")
     for key in ("tests", "suites", "parameter_cases", "passed_cases"):
         if key != "passed_cases":

@@ -424,6 +424,7 @@ final class DictationController {
 
     func start() {
         DictationHub.shared.controller = self
+        watchForLock()
         RecorderPill.shared.attach(topBar)
         // Pruning only follows a clean read: a corrupt history file is set aside, never pruned around.
         if reloadModesAndHistory() { store.prune(olderThanDays: settings.keepDays) }
@@ -610,6 +611,14 @@ final class DictationController {
         let (next, effects) = DictationFlow.reduce(before, event)
         let sound = DictationCueRule.cue(for: event, before: before)
         flow = next
+        if next.isListening != before.isListening {
+            listeningLimit?.cancel()
+            listeningLimit = next.isListening ? Task { [weak self, seconds = maxListeningSeconds] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                self?.stopUnattended()
+            } : nil
+        }
         for effect in effects {
             switch effect {
             case .invalidateTurn:
@@ -971,6 +980,35 @@ final class DictationController {
         speech.noteDelivered(generation: generation)
     }
 
+    /// A forgotten hands-free dictation ends itself after this long.
+    var maxListeningSeconds: TimeInterval = 30 * 60
+    private var listeningLimit: Task<Void, Never>?
+    private var lockObservers: [NSObjectProtocol] = []
+
+    /// The Mac locked, is going to sleep, or another user took the screen.
+    func sessionDidLock() { stopUnattended() }
+
+    /// Nobody is at the keyboard: keep the words, close the microphone, and never press Return.
+    private func stopUnattended() {
+        guard flow.isListening else { return }
+        holdReleaseShift = nil
+        finish(unattended: true)
+        if flow.isListening { cancel() }
+    }
+
+    private func watchForLock() {
+        guard lockObservers.isEmpty else { return }
+        let stop: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.sessionDidLock() }
+        }
+        lockObservers.append(DistributedNotificationCenter.default().addObserver(
+            forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: stop))
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            lockObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main, using: stop))
+        }
+    }
+
     func cancel() {
         appleFileTask?.cancel()
         appleFileTask = nil
@@ -1000,7 +1038,7 @@ final class DictationController {
         return turn
     }
 
-    func finish() {
+    func finish(unattended: Bool = false) {
         let shiftAtRelease = holdReleaseShift
         holdReleaseShift = nil
         guard flow.isListening else { return }
@@ -1009,7 +1047,7 @@ final class DictationController {
         topBar.dictationHasSelection = false
         // Everything below reads this turn's context, never the shared vars a replacement rewrites.
         guard let context = turnContext, ownership.owns(generation: context.generation) else { return }
-        let pressReturn = DictationPushToTalkReturn.pressesReturn(
+        let pressReturn = !unattended && DictationPushToTalkReturn.pressesReturn(
             autoSend: context.mode.autoSend,
             holdRelease: shiftAtRelease != nil,
             shiftAtRelease: shiftAtRelease ?? false)
@@ -1420,10 +1458,9 @@ final class DictationController {
     private func deliveryVerdict(for context: DictationTurnContext, allowClipboardFallback: Bool) -> TextInserter.DeliveryGate.Action {
         guard ownership.owns(generation: context.generation) else { return .abort }
         let target = context.targetApp.map { TextInserter.DeliveryGate.identity(of: $0) }
-        let state = TextInserter.DeliveryGate.state(
+        return TextInserter.DeliveryGate.verdict(
             target: target, terminated: context.targetApp?.isTerminated ?? true,
-            probe: TextInserter.DeliveryGate.live)
-        return TextInserter.DeliveryGate.action(for: state, allowClipboardFallback: allowClipboardFallback)
+            probe: TextInserter.DeliveryGate.live, allowClipboardFallback: allowClipboardFallback)
     }
 
     private func deliver(_ text: String, context: DictationTurnContext, allowClipboardFallback: Bool,
@@ -1506,17 +1543,22 @@ final class DictationController {
     private func writeWarmField(_ text: String, context: DictationTurnContext,
                                 onTextReady: (@MainActor (String) -> Void)?) -> Bool {
         guard ownership.owns(generation: context.generation) else { return false }
-        guard WarmFieldWriter.write(text, captured: context.insertionField?.element) else { return false }
+        guard WarmFieldWriter.write(text, captured: context.insertionField?.element,
+                                    target: context.targetApp.map(TextInserter.DeliveryGate.identity(of:))) else { return false }
+        if settings.restoreClipboard { TextInserter.restorePendingOriginal() }
         onTextReady?("field")
         return true
     }
 
-    /// Writes into the focused field when it can take text. Does not touch the clipboard.
+    /// Writes into the turn's field, or the target app's focused one, when it can take text.
     private func insertFocusedField(_ text: String, context: DictationTurnContext,
                                     onTextReady: (@MainActor (String) -> Void)?) -> Bool {
+        let field = TextInserter.fallbackField(captured: context.insertionField?.element,
+                                               target: context.targetApp.map(TextInserter.DeliveryGate.identity(of:)))
         let choice = FocusedFieldWrite.choose(turnCurrent: ownership.owns(generation: context.generation),
-                                              fieldWritable: TextInserter.focusedFieldCanTakeText())
-        guard choice == .writeField, TextInserter.writeFocusedField(text) else { return false }
+                                              fieldWritable: field.map { AXFinder.isSettable($0, kAXValueAttribute) } ?? false)
+        guard choice == .writeField, let field, TextInserter.writeField(text, into: field) else { return false }
+        if settings.restoreClipboard { TextInserter.restorePendingOriginal() }
         onTextReady?("field")
         return true
     }

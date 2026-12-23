@@ -12832,6 +12832,259 @@
         "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
         "function": "aFolderThatCannotBeReadIsNotOld"
       }
+    },
+    {
+      "id": "REG-1690",
+      "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithOnlyALocalModelIsAnswered"
+      }
+    },
+    {
+      "id": "REG-1691",
+      "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+      }
+    },
+    {
+      "id": "REG-1692",
+      "failure": "Typed chat removed the person's message when the provider failed before its first word.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+      }
+    },
+    {
+      "id": "REG-1693",
+      "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeStageAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+        "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+      }
+    },
+    {
+      "id": "REG-1694",
+      "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_declared_known_issue_alone_passes"
+      }
+    },
+    {
+      "id": "REG-1695",
+      "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_declared_known_issue_is_an_executed_pass"
+      }
+    },
+    {
+      "id": "REG-1696",
+      "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_current_map_gives_no_native_test_to_two_partitions"
+      }
+    },
+    {
+      "id": "REG-1697",
+      "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"
+      }
+    },
+    {
+      "id": "REG-1698",
+      "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "sendingAFailedQuestionAgainShowsItOnce"
+      }
+    },
+    {
+      "id": "REG-2060",
+      "failure": "A password field focused at delivery could be pasted into and submitted.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+      }
+    },
+    {
+      "id": "REG-2061",
+      "failure": "Dictation wrote into wherever focus had moved.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+      }
+    },
+    {
+      "id": "REG-2062",
+      "failure": "A forgotten dictation kept the microphone open.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aForgottenDictationEndsItself"
+      }
+    },
+    {
+      "id": "REG-2063",
+      "failure": "Hey Zeus woke during a meeting recording or Polyglot.",
+      "features": [
+        "F02",
+        "S02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "theWakeWordPausesForEveryCaptureZeusRuns"
+      }
+    },
+    {
+      "id": "REG-2064",
+      "failure": "A changing microphone could crash Polyglot.",
+      "features": [
+        "S02"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+      }
+    },
+    {
+      "id": "REG-2065",
+      "failure": "An unread date set a reminder for today or tomorrow.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderParseTests.swift",
+        "function": "aDateTheReaderCannotReadGivesNoTimeInsteadOfTodayOrTomorrow"
+      }
+    },
+    {
+      "id": "REG-2066",
+      "failure": "Any request containing every or daily saved a routine.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "wordsThatOnlyContainEveryOrDailyAreNotARoutine"
+      }
+    },
+    {
+      "id": "REG-2067",
+      "failure": "Routines lost pm and minutes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "amPmAndMinutesAreReadAndTheScheduleLeavesThePrompt"
+      }
+    },
+    {
+      "id": "REG-2068",
+      "failure": "Questions about a meeting's time got the current time.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "aQuestionThatMentionsTimeOrDayReachesTheModel"
+      }
+    },
+    {
+      "id": "REG-2069",
+      "failure": "Chat claimed success for a failed fast command.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aFastCommandThatFailsSaysSoInTheChat"
+      }
+    },
+    {
+      "id": "REG-2070",
+      "failure": "Split characters in command line output were corrupted.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+      }
+    },
+    {
+      "id": "REG-2071",
+      "failure": "A cut-off stream showed as a complete answer.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
+      }
     }
   ]
 }

@@ -47,7 +47,8 @@ public enum ReminderParse {
         let found = scan(norm, french: french)
         let task = clean(rest.enumerated().filter { !found.consumed.contains($0.offset) }.map(\.element))
         let whole = clean(rest)
-        guard let due = found.hasTime ? resolve(found, now: now, calendar: calendar) : nil else {
+        let unread = hasUnreadDate(norm, found: found, french: french)
+        guard let due = found.hasTime && !unread ? resolve(found, now: now, calendar: calendar) : nil else {
             return whole.isEmpty ? nil : Result(task: whole, text: whole, due: nil, hasClock: false, relativeSeconds: nil, isFrench: french)
         }
         guard !task.isEmpty else { return nil }
@@ -458,6 +459,68 @@ public enum ReminderParse {
             guard marked || adjacent || placed else { return nil }
         }
         return (Clock(hour: hour, minute: minute, fixed: hour == 0 || hour >= 12, twelveHour: hour == 12), length)
+    }
+
+    // MARK: Dates the reader does not read
+
+    private static let monthWords: Set<String> = [
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+        "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+        "janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre",
+    ]
+
+    private static let ordinalWords: Set<String> = [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
+        "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth",
+        "twentieth", "thirtieth", "premier",
+    ]
+
+    /// "5", "5th", "1er": a number that can be the day of a month. `ordinalOnly` leaves a plain number out.
+    private static func isDayNumber(_ word: String, ordinalOnly: Bool = false) -> Bool {
+        if ordinalWords.contains(word) { return true }
+        var digits = Substring(word)
+        let suffixed = ["st", "nd", "rd", "th", "er"].contains { digits.hasSuffix($0) }
+        if suffixed { digits = digits.dropLast(2) }
+        guard suffixed || !ordinalOnly, let day = Int(digits) else { return false }
+        return (1...31).contains(day)
+    }
+
+    /// A month date or "next week" that was not read. Taking the clock time alone would set it for today or tomorrow.
+    /// "may" and "march" are ordinary words, so a month counts only beside a day number. A day the reader did read
+    /// as today or tomorrow, or a duration, wins: the date then belongs to the task.
+    private static func hasUnreadDate(_ n: [String], found: Found, french: Bool) -> Bool {
+        if found.relative != nil { return false }
+        if case .offset? = found.day { return false }
+        for index in n.indices where !found.consumed.contains(index) {
+            let word = n[index]
+            let previous = index > 0 ? n[index - 1] : ""
+            let next = index + 1 < n.count ? n[index + 1] : ""
+            if monthWords.contains(word) || (word == "sept" && !french) {
+                // "january 5", "5 january", "5th of january"
+                var before = index - 1
+                if before >= 0, n[before] == "of" { before -= 1 }
+                if isDayNumber(next) || (before >= 0 && isDayNumber(n[before])) { return true }
+            }
+            if ["next", "coming"].contains(word), ["week", "month", "year", "weekend"].contains(next) { return true }
+            if ["semaine", "mois", "annee"].contains(word), ["prochain", "prochaine"].contains(next) { return true }
+            if ["weekend", "week-end"].contains(word), ["this", "the", "ce", "le"].contains(previous) { return true }
+            if word == "end", next == "of" {
+                let unit = index + 2 < n.count && n[index + 2] == "the" ? index + 3 : index + 2
+                if unit < n.count, ["week", "month", "year"].contains(n[unit]) { return true }
+            }
+            if word == "fin", ["du", "de"].contains(next), index + 2 < n.count,
+               ["mois", "semaine", "annee"].contains(n[index + 2]) { return true }
+            // "on the 21st", "le 1er", "le 5 a 15h"
+            if previous == "the", index > 1, n[index - 2] == "on", isDayNumber(word, ordinalOnly: true) { return true }
+            if previous == "le", isDayNumber(word),
+               next.isEmpty || found.consumed.contains(index + 1) || ["a", "vers", "pour", "de"].contains(next) { return true }
+            // "on 1/5", "le 2027-01-05"
+            if ["on", "le"].contains(previous),
+               word.range(of: #"^(\d{1,2}/\d{1,2}(/\d{2,4})?|\d{4}-\d{2}-\d{2})$"#, options: .regularExpression) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: Turning the words into a date

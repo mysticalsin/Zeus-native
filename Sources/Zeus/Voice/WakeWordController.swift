@@ -159,8 +159,11 @@ final class WakeWordController {
         gate.screenLocked = screenLocked
         gate.talkKeyActive = talkKeyHeld || (voice?.isListening ?? false)
             || OpenAILiveController.shared.isRunning || GeminiLiveController.shared.isRunning
-        gate.dictating = (topBar?.isDictating ?? false) || TodoController.shared.listening
-            || (topBar.map { $0.prompterActive && $0.roll.voiceFollow } ?? false)
+        // Every capture Zeus runs itself: waking inside a meeting recording would speak into it.
+        gate.dictating = WakeGate.capturing(dictation: topBar?.isDictating ?? false, todo: TodoController.shared.listening,
+                                            prompter: topBar.map { $0.prompterActive && $0.roll.voiceFollow } ?? false,
+                                            scribe: ScribeController.shared.isRecording,
+                                            polyglot: PolyglotController.shared.run.isActive)
         gate.speaking = voice?.isSpeaking ?? false
         gate.turnRunning = voice?.turnRunning ?? false
         gate.cooldown = Date() < cooldownUntil

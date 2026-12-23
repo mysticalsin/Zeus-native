@@ -150,11 +150,13 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
             // A CLI that says nothing for 30 s is stuck (or waiting on a login): stop it so the
             // turn can move on to the next engine instead of hanging the answer.
             let state = CLIRunState()
+            let chunks = UTF8Chunks()
             stdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty { handle.readabilityHandler = nil; return }
                 state.mark(output: true)
-                continuation.yield(.textDelta(String(decoding: data, as: UTF8.self)))
+                let text = chunks.feed(data)
+                if !text.isEmpty { continuation.yield(.textDelta(text)) }
             }
             // stderr is drained as it arrives (only a bounded tail is kept), so a chatty CLI never
             // blocks on a full pipe mid-answer.
@@ -184,7 +186,8 @@ final class CLIEngineProvider: BrainProvider, @unchecked Sendable {
                 }
                 stdout.fileHandleForReading.readabilityHandler = nil
                 let rest = stdout.fileHandleForReading.readDataToEndOfFile()
-                if !rest.isEmpty { continuation.yield(.textDelta(String(decoding: rest, as: UTF8.self))) }
+                let tail = chunks.feed(rest) + chunks.flush()
+                if !tail.isEmpty { continuation.yield(.textDelta(tail)) }
                 _ = self?.lock.withLock { self?.running.removeValue(forKey: request.turn) }
                 if !Self.isAbnormalExit(status: finished.terminationStatus, reason: finished.terminationReason) {
                     continuation.yield(.done(nil))
@@ -253,21 +256,47 @@ final class RouterSettings {
     /// Last `/api/ps` probe, taken off the critical path. False until a probe sees a loaded model, so a
     /// cold Ollama never takes a race slot or delays a turn.
     private(set) var ollamaHTTPReachable = false
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    /// What this Mac has, injectable so tests never depend on the machine they run on.
+    private let detect: () -> [RouterEngine: String]
+    let hasAnthropicKey: () -> Bool
+    private let openAIKey: () -> String?
+    /// The person's Any LLM endpoint and the key bound to it.
+    let anyLLM: () -> (config: AnyLLMConfig, key: String?)?
+    /// The local model server on this Mac (Ollama over HTTP).
+    let localServer: () -> BrainProvider?
 
-    private init() {
+    /// Looks for the executables only; nothing is launched.
+    nonisolated static func detectInstalled() -> [RouterEngine: String] {
+        let extras: [RouterEngine: [String]] = [
+            .codex: CLILocator.tools.first { $0.name == "codex" }?.extraPaths ?? [],
+        ]
+        return RouterEngine.installed(searchDirectories: CLILocator.searchDirectories, extraPaths: extras)
+    }
+
+    init(defaults: UserDefaults = .standard,
+         detect: @escaping () -> [RouterEngine: String] = { RouterSettings.detectInstalled() },
+         hasAnthropicKey: @escaping () -> Bool = { AnthropicAPIProvider.hasKey },
+         openAIKey: @escaping () -> String? = { Keychain.get(AssistantAccount.Provider.openAI.account) },
+         anyLLM: @escaping () -> (config: AnyLLMConfig, key: String?)? = {
+             (AIConnections.shared.anyLLM, AIConnections.shared.anyLLMCredential())
+         },
+         localServer: @escaping () -> BrainProvider? = { OpenAICompatProvider.ollama() }) {
+        self.defaults = defaults
+        self.detect = detect
+        self.hasAnthropicKey = hasAnthropicKey
+        self.openAIKey = openAIKey
+        self.anyLLM = anyLLM
+        self.localServer = localServer
+        exhausted = Self.loadExhausted(defaults)
         for task in RouterTask.allCases {
             choices[task] = RouterChoice(storageValue: defaults.string(forKey: "router.\(task.rawValue)"))
         }
         refresh()
     }
 
-    /// Looks for the executables only; nothing is launched.
     func refresh() {
-        let extras: [RouterEngine: [String]] = [
-            .codex: CLILocator.tools.first { $0.name == "codex" }?.extraPaths ?? [],
-        ]
-        installed = RouterEngine.installed(searchDirectories: CLILocator.searchDirectories, extraPaths: extras)
+        installed = detect()
     }
 
     func noteOllamaHTTPReachable(_ reachable: Bool) { ollamaHTTPReachable = reachable }
@@ -286,12 +315,12 @@ final class RouterSettings {
     // MARK: Out-of-quota engines
 
     /// Engines that answered "you've hit your limit", and until when Zeus routes around them.
-    private var exhausted: [RouterEngine: Date] = RouterSettings.loadExhausted() {
-        didSet { UserDefaults.standard.set(exhausted.reduce(into: [String: Date]()) { $0[$1.key.rawValue] = $1.value }, forKey: "router.exhausted") }
+    private var exhausted: [RouterEngine: Date] = [:] {
+        didSet { defaults.set(exhausted.reduce(into: [String: Date]()) { $0[$1.key.rawValue] = $1.value }, forKey: "router.exhausted") }
     }
 
-    private static func loadExhausted() -> [RouterEngine: Date] {
-        let saved = UserDefaults.standard.dictionary(forKey: "router.exhausted") as? [String: Date] ?? [:]
+    private static func loadExhausted(_ defaults: UserDefaults) -> [RouterEngine: Date] {
+        let saved = defaults.dictionary(forKey: "router.exhausted") as? [String: Date] ?? [:]
         return saved.reduce(into: [:]) { result, item in
             if let engine = RouterEngine(rawValue: item.key), item.value > Date() { result[engine] = item.value }
         }
@@ -341,6 +370,30 @@ final class RouterSettings {
         return (CLIEngineProvider(engine: engine, path: path), decision)
     }
 
+    /// Every brain that can answer typed chat when no command line engine was picked, best first:
+    /// keys and command line tools, the app's own provider, the Any LLM endpoint, then the local model
+    /// server. A private task, or a choice of Ollama, keeps only Ollama on this Mac.
+    func chatCandidates(task: RouterTask, claude: BrainProvider?) -> [(engine: String, provider: BrainProvider)] {
+        let choseLocal = choices[task] == .engine(.ollama)
+        let localOnly = task == .privateLocal || choseLocal
+        var result = brainEngineCandidates(task: task, hasAnthropicKey: hasAnthropicKey(), claude: claude, preferAppClaude: true)
+            .filter { $0.engine != .ollamaHTTP && (!localOnly || Self.isLocalEngine($0.engine)) }
+            .map { (engine: $0.id, provider: $0.provider) }
+        if !localOnly, let endpoint = anyLLM(), let provider = OpenAICompatProvider.anyLLM(endpoint.config, key: endpoint.key) {
+            result.append((engine: "any-llm", provider: provider))
+        }
+        if let local = localServer() {
+            result.insert((engine: RouterEngine.ollama.rawValue, provider: local), at: choseLocal ? 0 : result.count)
+        }
+        return result
+    }
+
+    /// Whether the person has connected anything at all. The local server and the app's own provider
+    /// are always offered, so neither counts.
+    var hasConnectedAI: Bool {
+        !installed.isEmpty || hasAnthropicKey() || openAIKey()?.isEmpty == false || anyLLM()?.config.isComplete == true
+    }
+
     /// Engines that run on this Mac; nothing leaves it.
     nonisolated static func isLocalEngine(_ id: BrainEngineID) -> Bool { id == .ollamaHTTP || id == .ollama }
 
@@ -373,7 +426,7 @@ final class RouterSettings {
     func brainEngineCandidates(task: RouterTask, hasAnthropicKey: Bool, claude: BrainProvider? = nil,
                                preferAppClaude: Bool = false)
         -> [(engine: BrainEngineID, id: String, provider: BrainProvider)] {
-        let openAI = Keychain.get(AssistantAccount.Provider.openAI.account).map { !$0.isEmpty } ?? false
+        let openAI = openAIKey().map { !$0.isEmpty } ?? false
         var ordered = BrainRoute.order(hasAnthropicKey: hasAnthropicKey, hasOpenAIKey: openAI,
                                        installed: Set(installed.keys), exhausted: Set(exhaustedEngines()))
         if claude != nil, !exhaustedEngines().contains(.claude), !ordered.contains(.claude) { ordered.append(.claude) }
@@ -402,7 +455,7 @@ final class RouterSettings {
         case .anthropicAPI:
             return ("anthropic-api", AnthropicAPIProvider())
         case .openAIAPI:
-            guard let key = Keychain.get(AssistantAccount.Provider.openAI.account), !key.isEmpty,
+            guard let key = openAIKey(), !key.isEmpty,
                   let model = ModelCap.httpModel(.openAI, tier: .fast) else { return nil }
             return ("openai", OpenAICompatProvider.openAI(model: model, key: key))
         case .codex, .gemini, .claude, .ollama, .grok, .cursorAgent:

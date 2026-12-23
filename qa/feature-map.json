@@ -789,6 +789,13 @@
       "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
+      "id": "portable-voice-understanding",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-understanding",
+      "scope": "UTF-8 split across two reads of a command line tool's output, the end marker of an OpenAI-compatible stream, and which field a dictation fallback may write. Foundation only: no microphone, no accessibility, no network."
+    },
+    {
       "id": "portable-timed-reminders",
       "kind": "portable",
       "tier": "contract",
@@ -1507,6 +1514,14 @@
       "scope": "Own-process native SceneKit CAD primitive builder (all 32 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
+      "id": "native-VoiceUnderstandingAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VoiceUnderstandingAppTests",
+      "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+      "scope": "Own-process native checks with injected probes, a named pasteboard, a temporary dictation store and a mocked URL session: password field delivery, clipboard restore after a field write, dictation ending on lock and time limit, Objective-C audio exceptions, a failed fast command in Chat, and a stream that stops early. No microphone, no keys pressed, no personal clipboard, no network."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -1544,6 +1559,16 @@
       "tier": "native-integration",
       "suite": "DesktopCopilotAppTests/DesktopBenchAppTests",
       "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+      "known_issues": [
+        "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks",
+        "target_reviewedClick_oneActionPathFramePerStep",
+        "target_reviewedClick_oneCapturePerStep",
+        "target_reviewedClick_verifiedWithin120ms",
+        "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch",
+        "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow",
+        "target_reviewedClick_doneIsBackedByAPredicate",
+        "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"
+      ],
       "scope": "Own-process Desktop speed bench: the real Desktop Copilot executor and agent run against SyntheticDesktop (scripted frames, AX tree, menu bar, AX notifications, Apple Event sink, recording input poster, fake clock, scripted transcript and streaming model) for six cases: local phrasebook, AX point (there is no local click-by-label route yet, so the nearest local Accessibility route is pointing), reviewed click, typed text, a three-step model run and stop mid-run. Baseline tests pin today's captures, JPEG decodes, fixed sleeps, reviews, model calls, bytes, pointer moves and the M1 to M5 metrics as the regression floor; target tests record the gap to the latency table with known issues. Capture, AX, transcript and model delays are simulated and labelled so. No real display, microphone, Accessibility, input posting, network or OS prompt."
     },
     {
@@ -2102,6 +2127,40 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
               "function": "aBiasOrALongTailDoesNotSetTheListenCue"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-target",
+          "check": "portable-voice-understanding",
+          "acceptance": "A dictation fallback writes only into the field the turn started in, or a focused field of the same app when none was captured, and never into a password field.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-safety-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "With a password field in front the words go to the clipboard and no key is pressed. A field write gives the copied text back. Locking the Mac or 30 minutes of listening ends a dictation without pressing Return.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "theClipboardComesBackOnceTheWordsReachedTheField"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "lockingTheMacEndsADictation"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aForgottenDictationEndsItself"
             }
           ]
         },
@@ -6717,6 +6776,10 @@
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
             },
             {
@@ -6730,6 +6793,36 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "emptySpaceAroundTheModelIsDraggableAndTheModelIsNot"
+            }
+          ]
+        },
+        {
+          "id": "F09.answer-integrity",
+          "check": "portable-voice-understanding",
+          "acceptance": "A character split across two reads is kept whole, and only the done marker or a finish reason ends an answer.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "onlyTheDoneMarkerOrAFinishReasonEndsAnAnswer"
+            }
+          ]
+        },
+        {
+          "id": "F09.honest-result-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "Chat shows the problem when a fast command fails, and an answer whose stream stops early is marked incomplete.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aFastCommandThatFailsSaysSoInTheChat"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
             }
           ]
         },
@@ -6868,6 +6961,42 @@
           "check": "native-DesktopCopilotAppTests",
           "acceptance": "Every entry point (typed, bar, /desktop, CLI, voice, model and live tool calls) raises exactly one review for any step that is not safe by the review floor, a decline posts nothing, Trusted autonomy changes nothing, and guard state and the baseline frame never outlive a run, a live session, a cancel or a takeover. DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
           "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithoutACLIStillAsksTheAppsOwnProvider"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithOnlyALocalModelIsAnswered"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAFailedQuestionAgainShowsItOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAgainWithNoAIShowsTheQuestionOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "anEditedQuestionIsAddedBelowTheFailedOne"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aPartialAnswerIsNeverRemoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal"
+            },
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "settingsResetShareControlNamesOnProviderSwitchAndDefaultSafe"
@@ -13723,6 +13852,17 @@
           "acceptance": "Feed prerecorded fixtures through real native recognizer/translation adapter and actual controller; pack-needed/unsupported errors remain honest.",
           "cases": [],
           "id": "S02.2"
+        },
+        {
+          "id": "S02.microphone-change",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "An Objective-C exception from the audio engine while the microphone changes becomes an error instead of ending the app.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+            }
+          ]
         },
         {
           "check": "missing-S02-device",

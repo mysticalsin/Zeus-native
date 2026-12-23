@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    # Split UTF-8, the end of an OpenAI-compatible stream and where a dictation fallback may write. Foundation only.
+    "voice-understanding": (
+        core("Brain/OpenAICompat.swift", "Brain/OpenAICompatLineBox.swift", "Brain/UTF8Chunks.swift",
+             "Dictation/FocusedFieldWrite.swift"),
+        tests("VoiceUnderstandingFixTests"),
+    ),
     "timed-reminders": (
         core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
         tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),
