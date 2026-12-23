@@ -43,13 +43,15 @@ final class BrowserAgentRunner {
     /// The tab the run works in. Kept while a paused run waits for "continue".
     private var pin = BrowserAgentTabPin()
     private var research = false
+    /// Set when the run switches to a tab it did not open.
+    private var readForeignTab = false
 
     /// Runs one goal (or saved workflow / step-limit continuation) to the end. nil when another run is already going.
     func start(goal rawGoal: String, speak: Bool, maxSteps: Int = BrowserAgentLoop.configuredMaxSteps,
                separate: Bool = false, modeOverride: BrowserAgentMode? = nil,
                planOverride: Bool? = nil, continuation: BrowserAgentContinuation? = nil,
                workflowName: String? = nil, saveWorkflowName: String? = nil,
-               fromModel: Bool = false, research: Bool = false) async -> BrowserAgentOutcome? {
+               fromModel: Bool = false, research: Bool = false, personWords: String = "") async -> BrowserAgentOutcome? {
         guard !isRunning else { return nil }
         guard FeatureSettings.browserAgentEnabled() else {
             return finish(.failed("the browser agent is off. Turn it on in Settings, Features."), speak: speak)
@@ -62,7 +64,7 @@ final class BrowserAgentRunner {
         let initialLoop: BrowserAgentLoop
 
         if let continuation {
-            let clampedContinuation: BrowserAgentContinuation
+            var clampedContinuation: BrowserAgentContinuation
             if configuredSetting == .ask, modeOverride == nil, continuation.mode != .ask {
                 clampedContinuation = BrowserAgentContinuation(
                     goal: continuation.goal,
@@ -72,6 +74,7 @@ final class BrowserAgentRunner {
                     stepsTaken: continuation.stepsTaken,
                     lastURL: continuation.lastURL
                 )
+                clampedContinuation.guards = continuation.guards
             } else {
                 clampedContinuation = continuation
             }
@@ -180,7 +183,7 @@ final class BrowserAgentRunner {
 
         let chain = BrainChain(brains)
         let flag = stopFlag
-        let ports = BrowserAgentPorts(
+        var ports = BrowserAgentPorts(
             think: { prompt in try await chain.think(prompt) },
             observe: { @MainActor [weak self] in
                 self?.approvedNext = false
@@ -207,13 +210,16 @@ final class BrowserAgentRunner {
                 self?.narrate(progress, speak: speak)
             }
         )
+        ports.allowedNow = { @MainActor in chrome.consentedHosts.union(FeatureSettings.browserAgentAllowedDomains()) }
+        ports.readOtherTab = { @MainActor [weak self] in separateBackend != nil || self?.readForeignTab ?? true }
+        let livePorts = ports
         var configured = initialLoop
-        configured.allowedHosts = chrome.consentedHosts.union(FeatureSettings.browserAgentAllowedDomains())
+        if fromModel, continuation == nil { configured.guards.personWords = personWords }
         configured.readsPublicPagesFreely = self.research
         let startingLoop = configured
         let task = Task { () -> (BrowserAgentOutcome, BrowserAgentLoop) in
             var loop = startingLoop
-            let outcome = await loop.run(ports)
+            let outcome = await loop.run(livePorts)
             return (outcome, loop)
         }
         loopTask = task
@@ -357,7 +363,9 @@ final class BrowserAgentRunner {
             throw BridgeError(code: "not_found", message: "I couldn't find that tab.")
         }
         let id = Int(number)
-        if !pin.owns(id) {
+        let foreign = !pin.owns(id)
+        readForeignTab = false
+        if foreign {
             let name = String((found?["title"]?.stringValue ?? "another").prefix(60))
             let approval = BrowserAgentApproval(summary: "read the \u{201C}\(name)\u{201D} tab", reason: "this task didn't start there",
                                                 host: found?["url"]?.stringValue.map(BrowserAgentHosts.host) ?? "")
@@ -365,6 +373,7 @@ final class BrowserAgentRunner {
             approvedNext = false
         }
         _ = try await bridged("tab.switch", ["tabId": .number(Double(id))])
+        readForeignTab = foreign
         pin.agentMoved(to: id)
     }
 

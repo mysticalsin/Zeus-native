@@ -74,13 +74,16 @@ public enum BrowserAgentHosts {
         let tokens = goal.lowercased().components(separatedBy: domainMarks.inverted)
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".-")) }
             .filter { $0.contains(".") }
-        if within(host, Set(tokens)) { return true }
+        // A written address is that host, with or without "www": other subdomains must be written out.
+        if tokens.contains(where: { $0 == host || "www." + $0 == host || $0 == "www." + host }) { return true }
         let labels = host.split(separator: ".").map(String.init)
         guard labels.count >= 2 else { return false }
         let compound = labels.count >= 3 && ["co", "com"].contains(labels[labels.count - 2]) && labels[labels.count - 1].count == 2
         let suffix = labels.suffix(compound ? 2 : 1).joined(separator: ".")
         guard commonSuffixes.contains(suffix) else { return false }
-        let name = labels[labels.count - (compound ? 3 : 2)]
+        let main = compound ? 3 : 2
+        guard labels.count == main || (labels.count == main + 1 && labels[0] == "www") else { return false }
+        let name = labels[labels.count - main]
         let words = BrowserAgentSafety.normalized(goal)
         return name.count > 2 && BrowserAgentSafety.has(words, BrowserAgentSafety.normalized(name).trimmingCharacters(in: .whitespaces))
     }

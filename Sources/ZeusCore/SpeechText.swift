@@ -100,10 +100,11 @@ public struct SentenceSplitter: Sendable {
 /// approval words plus filler, so a question or a refusal that happens to contain one never approves.
 public enum ApprovalPhrases {
     static let allow = ["ok", "okay", "yes", "yeah", "yep", "sure", "approve", "approved", "allow", "go ahead",
-                        "do it", "go for it", "accept", "oui", "vas-y", "d'accord"]
+                        "do it", "go for it", "accept", "oui", "vas-y", "d'accord", "i approve", "vas y", "c'est bon", "approuve",
+                        "allez-y", "allez y", "fais-le", "fais le", "bien s\u{FB}r"]
     static let deny = ["no", "nope", "deny", "denied", "stop", "don't", "do not", "cancel", "reject", "block", "non"]
     /// Words that may sit beside a yes without changing it. None of them approves on its own.
-    static let filler = ["please", "thanks", "thank you", "um", "uh", "oh", "well", "then", "now", "hey", "zeus", "it",
+    static let filler = ["please", "thanks", "thank you", "um", "uh", "oh", "well", "then", "now", "hey", "zeus", "it", "that", "this", "and",
                          "merci", "s'il te plaît", "s'il vous plaît"]
 
     /// With your own keywords (Settings > Voice): `approve` replaces the built-in yes words, `deny` adds to

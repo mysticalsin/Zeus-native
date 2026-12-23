@@ -484,5 +484,6 @@ public enum ModelActionApproval {
         "envoyer", "envoyez", "supprimer", "supprimez", "effacer", "acheter", "achetez", "payer", "payez", "paiement",
         "regler", "commander", "commandez", "passer la commande", "passer commande", "valider la commande",
         "confirmer la commande", "finaliser la commande", "virer", "virement",
+        "valider", "validez", "confirmer", "confirmez", "accepter", "acceptez", "partager", "partagez", "repondre", "repondez",
     ]
 }

@@ -858,7 +858,7 @@ final class VoiceTurnController {
         let chromeInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
         let activeTab = chromeInFront ? chrome.prepare(await ChromeBridge.activeTab(elements: true)) : nil
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: activeTab, turn: turn,
-                                   deep: false, speak: true, awaitActions: false, forceSeeScreen: true)
+                                   deep: false, speak: true, awaitActions: false, forceSeeScreen: true, personWords: "")
         return result
     }
 
@@ -1002,7 +1002,7 @@ final class VoiceTurnController {
                 return TurnResult(spoken: "")
             }
             guard ApprovalPhrases.voiceMayApply(verdict, risk: approval.risk) else {
-                let answer = "That one is high risk, so it needs a click."
+                let answer = "That one is high risk. Click it, or press Control-Option-Y."
                 buddy.idle()
                 say(answer)
                 buddy.showCaption(answer)
@@ -1120,7 +1120,7 @@ final class VoiceTurnController {
         if case .web(let query) = route, let url = URL(string: query), let page = await PageFetch.text(from: url) {
             let told = "Page text:\n\(UntrustedEnvelope.wrap(page, source: "fetched web page").text)\n\n\(transcript)"
             return await runTurn(transcript: told, screenshots: [], activeTab: activeTab, turn: turn,
-                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
+                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: true, personWords: transcript)
         }
         // Explain, screen, front-context, and pointing asks must not be answered by a blind speculative run.
         if ExplainShowcase.blocksModelRace(transcript)
@@ -2005,7 +2005,7 @@ final class VoiceTurnController {
         return result
     }
 
-    static let restrictedNote = "Screen capture and actions aren't allowed from the command line. Turn on 'Allow command-line control' in Settings ▸ Privacy."
+    static let restrictedNote = "I didn't do that. From the command line I can't capture the screen, run actions or agents, or read or change your memory, notes, reminders and routines. Turn on 'Allow command-line control' in Settings ▸ Privacy."
 
     /// For a reply whose action tag was refused: the action was not run.
     static let blockedActionNote = "I didn't run that action. Command-line control is off. Turn on 'Allow command-line control' in Settings ▸ Privacy."
@@ -2931,7 +2931,10 @@ final class VoiceTurnController {
                          // were in hand, so its answer never draws (its coordinates would mean nothing).
                          replaySawScreen: Bool = false,
                          forceSeeScreen: Bool = false,
-                         allowLazyCapture: Bool = true) async -> TurnResult {
+                         allowLazyCapture: Bool = true,
+                         // What the person said, when `transcript` also carries text the app added.
+                         personWords: String? = nil) async -> TurnResult {
+        let said = personWords ?? transcript
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
         if let route, let note = route.remember {
@@ -3113,7 +3116,7 @@ final class VoiceTurnController {
                     task = Task { @MainActor in
                         let runner = BrowserAgentRunner.shared
                         guard !runner.isRunning else { return "I'm already working on a web task. Say stop or press Esc to end it first." }
-                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak, fromModel: true) }
+                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak, fromModel: true, personWords: said) }
                         return nil
                     }
                 case .terminalAgent, .terminalOpen, .terminalRun, .research:
@@ -3161,7 +3164,7 @@ final class VoiceTurnController {
                         return nil
                     }
                 default:
-                    task = Task { [chrome] in await chrome.perform(action) }
+                    task = Task { [chrome] in await chrome.perform(action, personWords: said) }
                 }
                 actionTasks.append(task)
                 if !awaitActions {

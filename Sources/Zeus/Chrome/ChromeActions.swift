@@ -32,6 +32,13 @@ final class ChromeActions {
                 guard let raw = payload["url"]?.stringValue, let url = BrowserAgentOp.webURL(raw) else {
                     return "That link isn't a web page, so I left it."
                 }
+                // An address the person did not name can carry what the model read out with it.
+                let host = BrowserAgentHosts.host(url)
+                if !BrowserAgentHosts.named(host, in: personWords),
+                   !BrowserAgentHosts.within(host, allowedHosts.union(FeatureSettings.browserAgentAllowedDomains())) {
+                    guard await ask(site: host, what: "Open \(url.prefix(200))", risk: .medium) else { return "Okay, I left it closed." }
+                    guard !Task.isCancelled else { return "Stopped." }
+                }
                 _ = try await ChromeBridge.call("tab.open", ["url": .string(url)])
 
             case .panelOpen, .delegateDust, .delegateChrome:
@@ -41,9 +48,12 @@ final class ChromeActions {
                     let ok = await ask(site: which, what: "Send to \(which): \(prompt)", risk: .medium)
                     guard ok else { return "Okay, I won't send it." }
                 }
-                _ = try await ChromeBridge.call("ai.ask", [
+                let reply = try await ChromeBridge.call("ai.ask", [
                     "which": .string(which), "prompt": .string(prompt), "send": .bool(!prompt.isEmpty),
                 ], timeout: 40)
+                if !prompt.isEmpty, reply?["sent"]?.boolValue == false {
+                    return "I filled in the text, but it was not sent. Press send when you're ready."
+                }
 
             case .browserClick:
                 guard let text = Self.targetText(payload) ?? payload["text"]?.stringValue else { return nil }

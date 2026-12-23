@@ -121,7 +121,7 @@ final class FastRaceRun {
         if let fatal { throw fatal }
 
         for await message in channel {
-            if Task.isCancelled { break }
+            if cancelled || Task.isCancelled { break }
             switch message {
             case .text(let id, let text):
                 if state.winner == nil {

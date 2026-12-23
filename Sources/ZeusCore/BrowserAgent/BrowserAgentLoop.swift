@@ -419,7 +419,7 @@ public enum BrowserAgentSafety {
         ("it may book something", ["book", "book now", "reserve", "reserve now", "confirm booking", "complete booking",
                                    "confirm reservation", "reserver", "reservez", "confirmer la reservation", "prendre rendez vous"]),
         ("it sends something", ["send", "reply", "reply all", "forward", "invite", "share", "email",
-                                "envoyer", "envoyez", "repondre", "transferer", "inviter", "partager"]),
+                                "envoyer", "envoyez", "repondre", "repondez", "transferer", "inviter", "partager", "partagez"]),
         ("it posts something", ["post", "publish", "tweet", "comment", "submit review", "upload",
                                 "publier", "publiez", "poster", "commenter", "televerser"]),
         ("it deletes something", ["delete", "remove", "discard", "trash", "erase", "unsubscribe", "cancel subscription",
@@ -427,7 +427,7 @@ public enum BrowserAgentSafety {
                                   "resilier", "se desabonner", "desabonner", "annuler l abonnement", "fermer le compte",
                                   "desactiver", "corbeille"]),
         ("it submits a form", ["submit", "confirm", "sign up", "register", "apply", "transfer", "accept", "agree", "finish",
-                               "soumettre", "valider", "confirmer", "s inscrire", "inscrivez vous", "postuler", "accepter",
+                               "soumettre", "valider", "validez", "confirmer", "confirmez", "acceptez", "s inscrire", "inscrivez vous", "postuler", "accepter",
                                "j accepte", "terminer", "virer", "virement"]),
         ("it touches your sign-in", ["password", "sign out", "log out", "logout", "se deconnecter", "deconnexion", "mot de passe"]),
     ]
@@ -624,11 +624,6 @@ public struct BrowserAgentLoop: Sendable {
     public var allowedHosts: Set<String> = []
     /// A research run reads public pages without a card per site, until it looks at another tab.
     public var readsPublicPagesFreely = false
-    /// The site the run started on, and the sites approved during it.
-    private var startHost: String?
-    private var approvedHosts: Set<String> = []
-    /// Set once the run looks at another tab: from then on every address it writes is shown first.
-    private var readAnotherTab = false
     private var staleInARow = 0
     private var rejectsInARow = 0
 
@@ -651,7 +646,7 @@ public struct BrowserAgentLoop: Sendable {
                               additionalSteps: Int = BrowserAgentLoop.defaultMaxSteps) -> BrowserAgentLoop? {
         guard continuation.canContinue else { return nil }
         let extra = min(max(1, additionalSteps), continuation.remainingAllowedSteps)
-        return BrowserAgentLoop(
+        var loop = BrowserAgentLoop(
             goal: continuation.goal,
             maxSteps: continuation.stepsTaken + extra,
             mode: continuation.mode,
@@ -660,11 +655,14 @@ public struct BrowserAgentLoop: Sendable {
             priorHistory: continuation.history,
             stepsOffset: continuation.stepsTaken
         )
+        loop.guards = continuation.guards
+        if loop.guards.startHost == nil { loop.guards.startHost = continuation.history.first.map { BrowserAgentHosts.host($0.url) } }
+        return loop
     }
 
     /// Snapshot of this loop's progress for resuming after `.stepLimit` or saving as a workflow.
     public func continuation() -> BrowserAgentContinuation {
-        BrowserAgentContinuation(
+        var snapshot = BrowserAgentContinuation(
             goal: goal,
             mode: mode,
             approvedPlan: approvedPlan,
@@ -672,6 +670,8 @@ public struct BrowserAgentLoop: Sendable {
             stepsTaken: step,
             lastURL: lastURL
         )
+        snapshot.guards = guards
+        return snapshot
     }
 
     /// Validates a parsed op against the page it was chosen on and turns it into a browser action.
@@ -753,7 +753,7 @@ public struct BrowserAgentLoop: Sendable {
             }
             lastState = page.state
             lastURL = page.url
-            if startHost == nil { startHost = BrowserAgentHosts.host(page.url) }
+            if guards.startHost == nil { guards.startHost = BrowserAgentHosts.host(page.url) }
             step += 1
             await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: "Looking at the page"))
 
@@ -833,9 +833,17 @@ public struct BrowserAgentLoop: Sendable {
                 if ports.shouldStop() || Task.isCancelled { return .stopped }
             }
 
-            if case .open(let url) = op {
+            // An address the model wrote, or (after another tab was read) a link that leaves the site.
+            var destination: String?
+            if case .open(let url) = op { destination = url }
+            if case .click = op, guards.readAnotherTab, let href = element?.href, !href.hasPrefix("/") {
+                destination = "https://" + href
+            }
+            if let url = destination {
                 let host = BrowserAgentHosts.host(url)
-                if needsOpenApproval(host) {
+                let leaves = if case .open = op { true } else { host != BrowserAgentHosts.host(page.url) }
+                let allowedSince = await ports.allowedNow()
+                if leaves, needsOpenApproval(host, allowedSince: allowedSince) {
                     await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: "Waiting for your OK: \(words)"))
                     let approval = BrowserAgentApproval(summary: "open \(url.prefix(200))",
                                                         reason: "it goes to a site you didn't name", host: host)
@@ -844,16 +852,16 @@ public struct BrowserAgentLoop: Sendable {
                         return .declined("open \(host)")
                     }
                     if ports.shouldStop() || Task.isCancelled { return .stopped }
-                    approvedHosts.insert(host)
+                    guards.approvedHosts.insert(host)
                 }
             }
-            if case .switchTab = op { readAnotherTab = true }
 
             // …then execution is deterministic.
             await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: words))
             do {
                 let text = try await ports.execute(action)
                 staleInARow = 0
+                if case .switchTab = op, await ports.readOtherTab() { guards.readAnotherTab = true }
                 if case .extract(let question) = op, let text, !text.isEmpty {
                     let cut = PageText.truncate(text, to: Self.extractLimit)
                     notes.append("Page text you asked for" + (question.isEmpty ? "" : " (\(question))") + ": \(cut)")
@@ -890,11 +898,11 @@ public struct BrowserAgentLoop: Sendable {
         }
     }
 
-    private func needsOpenApproval(_ host: String) -> Bool {
+    private func needsOpenApproval(_ host: String, allowedSince: Set<String>) -> Bool {
         // What it read on another tab could ride along in the address, so the card shows it.
-        if readAnotherTab || history.contains(where: { $0.op.hasPrefix("switch_tab") }) { return true }
-        if host == startHost || BrowserAgentHosts.named(host, in: goal) { return false }
-        if BrowserAgentHosts.within(host, allowedHosts) || approvedHosts.contains(host) { return false }
+        if guards.readAnotherTab { return true }
+        if host == guards.startHost || BrowserAgentHosts.named(host, in: guards.personWords ?? goal) { return false }
+        if BrowserAgentHosts.within(host, allowedHosts.union(allowedSince)) || guards.approvedHosts.contains(host) { return false }
         return !(readsPublicPagesFreely && BrowserAgentHosts.isPublic(host))
     }
 

@@ -398,6 +398,8 @@ public struct BrowserAgentContinuation: Equatable, Sendable {
     public let history: [BrowserAgentRecord]
     public let stepsTaken: Int
     public let lastURL: String?
+    /// What the paused run had been trusted with.
+    public var guards = BrowserAgentGuardState()
 
     public init(goal: String, mode: BrowserAgentMode, approvedPlan: BrowserAgentPlan?,
                 history: [BrowserAgentRecord], stepsTaken: Int, lastURL: String? = nil) {
