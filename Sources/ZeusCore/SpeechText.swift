@@ -116,6 +116,9 @@ public enum ApprovalPhrases {
         return nil
     }
 
+    /// Whether a spoken answer may resolve a card of this risk.
+    public static func voiceMayApply(_ verdict: HookDecision.Verdict, risk: HookEvent.Risk) -> Bool { true }
+
     public static func verdict(for transcript: String) -> HookDecision.Verdict? {
         let words = transcript.lowercased()
             .components(separatedBy: CharacterSet.letters.union(CharacterSet(charactersIn: "'-")).inverted)
