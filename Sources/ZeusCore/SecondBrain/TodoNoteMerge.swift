@@ -98,6 +98,35 @@ enum TodoNoteMerge {
         return (order.compactMap { values[$0] }, theirs.map { values[$0.id] == nil ? nil : $0.id })
     }
 
+    /// The first pass over a new daily note. Its own tasks say done and due, unless ZEUS changed them since
+    /// the last sync. Unfinished tasks carry over. Tasks already finished at the last sync stay in the
+    /// earlier note and leave the list.
+    static func rollOver(ours: [TodoItem], base: [TodoItem], note tasks: [TodoItem]) -> (items: [TodoItem], noteIDs: [UUID?]) {
+        let baseByID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let recorded = Set(ours.filter { $0.done && baseByID[$0.id]?.done == true }.map(\.id))
+        // A title in today's note is the unfinished task of that name before it is the finished one.
+        let candidates = ours.filter { !recorded.contains($0.id) } + ours.filter { recorded.contains($0.id) }
+        let matched = match(tasks, to: candidates, renames: false)
+        var today: [TodoItem] = []
+        for (index, task) in tasks.enumerated() {
+            var item = task
+            if let found = matched[index] {
+                let mine = candidates[found]
+                item.id = mine.id
+                if let before = baseByID[mine.id] {
+                    if mine.done != before.done { item.done = mine.done }
+                    if mine.due != before.due { item.due = mine.due }
+                }
+            }
+            today.append(item)
+        }
+        let todayByID = Dictionary(today.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var items = ours.compactMap { item in todayByID[item.id] ?? (recorded.contains(item.id) ? nil : item) }
+        let kept = Set(items.map(\.id))
+        items += today.filter { !kept.contains($0.id) }
+        return (items, today.map { $0.id })
+    }
+
     private static func same(_ a: TodoItem, _ b: TodoItem) -> Bool {
         a.title == b.title && a.done == b.done && a.due == b.due
     }

@@ -151,14 +151,21 @@ public struct TodoSync: Sendable {
         // The note is read again right before writing; if it moved on meanwhile, the pass starts over.
         for _ in 0..<3 {
             let text = try Self.read(url)
-            let first = synced?.note != url.path
+            // A daily note moves on every day. That is not a new connection.
+            let previous = synced.flatMap { $0.note != url.path && connection?.todo == .dailyNote ? $0 : nil }
+            let first = previous == nil && synced?.note != url.path
             let blank = text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
             let before = synced?.order ?? []
             let current = list.items.map(\.id)
             let movedInZeus = current.filter(Set(before).contains) != before.filter(Set(current).contains)
             let merged: [TodoItem]
             let noteIDs: [UUID?]
-            if blank {
+            if let previous, !blank || pushing {
+                let result = TodoNoteMerge.rollOver(ours: list.items, base: previous.items,
+                                                    note: TodoMarkdown.items(in: text ?? ""))
+                merged = result.items
+                noteIDs = result.noteIDs
+            } else if blank {
                 // Nothing to learn from a missing or empty note, and never a reason to delete.
                 guard pushing || first else { noteStamp = Self.modified(url); return }
                 merged = list.items
@@ -169,7 +176,7 @@ public struct TodoSync: Sendable {
                 merged = result.items
                 noteIDs = result.noteIDs
             }
-            let output = TodoMarkdown.rewrite(merged, noteIDs: noteIDs, reorder: !first && movedInZeus, in: text ?? "")
+            let output = TodoMarkdown.rewrite(merged, noteIDs: noteIDs, reorder: !first && previous == nil && movedInZeus, in: text ?? "")
             var written = false
             if output.text != (text ?? ""), !(text == nil && merged.isEmpty) {
                 guard try Self.read(url) == text else { continue }

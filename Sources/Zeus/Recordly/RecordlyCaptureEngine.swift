@@ -530,13 +530,13 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         return ProcessInfo.processInfo.systemUptime - latest.at > 0.3 ? 0 : latest.peak
     }
 
-    /// Linear peak (0...1) of the live microphone recorder, or 0 once no audio arrived for 0.3 s.
     /// An attempt still owns native resources (starting, recording, or writing its file).
     var holdsAttempt: Bool { stateLock.withLockUnchecked { owner != nil } }
 
     /// What went wrong with the microphone during the current recording, if anything.
     var micProblem: String? { micProblemLock.withLock { $0 } }
 
+    /// Linear peak (0...1) of the live microphone recorder, or 0 once no audio arrived for 0.3 s.
     func currentMicLevel() -> Float {
         let latest = micLevelLock.withLock { $0 }
         return ProcessInfo.processInfo.systemUptime - latest.at > 0.3 ? 0 : latest.peak
@@ -738,6 +738,9 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
     private var active = false
     private var wroteFrames = false
     private var firstHostTime: Double?
+    private var framesWritten: Int64 = 0
+    /// Set after a restart: the next buffer is preceded by silence for the time the input was away.
+    private var fillGap = false
     private var sink: RecordlyMicSink?
     private var configurationObserver: NSObjectProtocol?
     private let onProblem: @Sendable (String) -> Void
@@ -805,6 +808,8 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         self.file = outFile
         self.wroteFrames = false
         self.firstHostTime = nil
+        self.framesWritten = 0
+        self.fillGap = false
         self.sink = RecordlyMicSink(write: { [unowned self] buffer in try self.append(buffer) }, onProblem: onProblem)
         lock.unlock()
 
@@ -886,9 +891,32 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         }
         let start = CMClockGetTime(CMClockGetHostTimeClock()).seconds
             - Double(buffer.frameLength) / max(1, buffer.format.sampleRate)
+        if fillGap, let firstHostTime {
+            try writeSilence(RecordlyMicSync.silentFrames(firstSample: firstHostTime, bufferStart: start,
+                                                          framesWritten: framesWritten,
+                                                          sampleRate: target.processingFormat.sampleRate), to: target)
+            fillGap = false
+        }
         try target.write(from: output)
+        framesWritten += Int64(output.frameLength)
         if firstHostTime == nil { firstHostTime = start }
         wroteFrames = true
+    }
+
+    private func writeSilence(_ frames: Int64, to target: AVAudioFile) throws {
+        var left = frames
+        let chunk = AVAudioFrameCount(max(1, target.processingFormat.sampleRate))
+        while left > 0 {
+            let count = AVAudioFrameCount(min(left, Int64(chunk)))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: target.processingFormat, frameCapacity: count) else { return }
+            buffer.frameLength = count
+            for plane in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
+                if let data = plane.mData { memset(data, 0, Int(plane.mDataByteSize)) }
+            }
+            try target.write(from: buffer)
+            framesWritten += Int64(count)
+            left -= Int64(count)
+        }
     }
 
     private func restart() {
@@ -896,6 +924,7 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         let input = engine.inputNode
         input.removeTap(onBus: 0)
         engine.stop()
+        lock.withLock { fillGap = true }
         let format = input.outputFormat(forBus: 0)
         var started = false
         if format.sampleRate > 0, format.channelCount > 0 {

@@ -115,8 +115,13 @@ public enum RecordlyMicSync {
         public var duration: Double
     }
 
+    /// Frames of silence to write before a buffer captured at `bufferStart`, so it lands at its own time in a
+    /// file whose first sample was captured at `firstSample`. Both on the host clock. At most one hour.
     public static func silentFrames(firstSample: Double, bufferStart: Double, framesWritten: Int64, sampleRate: Double) -> Int64 {
-        0
+        let elapsed = bufferStart - firstSample
+        guard elapsed.isFinite, sampleRate.isFinite, sampleRate > 0, elapsed > 0 else { return 0 }
+        let due = Int64((min(elapsed, 86_400) * sampleRate).rounded())
+        return min(max(0, due - framesWritten), Int64(3_600 * sampleRate))
     }
 
     public static func clip(videoStart: Double, duration: Double, lead: Double) -> Clip? {
