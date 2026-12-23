@@ -8029,6 +8029,10 @@
             {
               "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
               "function": "theHarnessWritesOnePicturePerBeatAndAContactSheet"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
+              "function": "aFinishedSheetThatStillMovesKeepsItsClock"
             }
           ]
         },
@@ -8226,6 +8230,122 @@
             {
               "file": "Tests/ZeusCoreTests/BoardCompilerTests.swift",
               "function": "theExampleScriptCompilesClean"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "curatedAndModelScriptsCompileWithNoIssues"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "attachedItemsSitOnTheNamedPart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "weightAndLiftAreBigArrowsOnTheCarThatLeavesTheRoad"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theSubjectStaysForTheWholeShow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theSubjectIsLargeAndInTheMiddle"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "inputsStandLeftAndResultsRight"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "wordsAreNeverDrawnUnderTheTextFloor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theSubjectFillsMostOfTheSheetUnderTheTitle"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "leadersCrossNoArrowAndNoOtherLeader"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "aForceIsNamedRightBesideItsArrow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "onlyALoopsWayBackHasACorner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "sunlightStopsAtTheSideOfTheEarthItFalls"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theChartSaysItsNumbersAreAnExample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theSkyStoryNeverSpeaksOfTheMoon"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "noWordsSitOnTheGroundLine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "bothJuneRaysAreOnTheSheetTogether"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "eveningLightIsOneLevelStraightRayFromALowSun"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "teslaForcesAreNamedBesideTheirArrowsAndTheEndKeepsOneLift"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "fuelComesInFromAboveTheCombustionChamber"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theLastBeatKeepsTheSubjectAndOneTakeaway"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "theWhatIfTagSaysWhatItSupposesAndCoversNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "anInsetStaysInsideTheOutlineItSitsIn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "aChartIsDrawnAsFarAsTheStoryHasGot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "whatTheStorySaysIsGoneLeavesTheSheet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "wordTilesCarryTheScriptsWords"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "wordsAreNeverCutShort"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "noTwoLabelsOnABuiltInBoardComeCloserThanASmallGap"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "eachTextHasOneOwnerAndStatusIsSaidOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+              "function": "newScriptFieldsDecodeAndSurviveRepair"
             }
           ]
         },

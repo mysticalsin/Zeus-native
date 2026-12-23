@@ -11884,6 +11884,114 @@
         "file": "Tests/ZeusAppTests/ShowDirectorTests.swift",
         "function": "aShowRequestStandsAloneAndAsksForLittleReasoning"
       }
+    },
+    {
+      "id": "REG-2280",
+      "failure": "A light ray bent at a corner.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "onlyALoopsWayBackHasACorner"
+      }
+    },
+    {
+      "id": "REG-2281",
+      "failure": "Evening light was not one level ray from a low Sun.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "eveningLightIsOneLevelStraightRayFromALowSun"
+      }
+    },
+    {
+      "id": "REG-2282",
+      "failure": "Tesla force words sat on leaders and the last beat kept extra parts.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "teslaForcesAreNamedBesideTheirArrowsAndTheEndKeepsOneLift"
+      }
+    },
+    {
+      "id": "REG-2283",
+      "failure": "Jet fuel came in from below the combustion chamber.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "fuelComesInFromAboveTheCombustionChamber"
+      }
+    },
+    {
+      "id": "REG-2284",
+      "failure": "The first June ray left the sheet when the second arrived.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "bothJuneRaysAreOnTheSheetTogether"
+      }
+    },
+    {
+      "id": "REG-2285",
+      "failure": "January light passed through the Earth.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "sunlightStopsAtTheSideOfTheEarthItFalls"
+      }
+    },
+    {
+      "id": "REG-2286",
+      "failure": "A chart of made-up numbers did not say they were an example.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "theChartSaysItsNumbersAreAnExample"
+      }
+    },
+    {
+      "id": "REG-2287",
+      "failure": "The Sky narration spoke of a Moon that was never drawn.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "theSkyStoryNeverSpeaksOfTheMoon"
+      }
+    },
+    {
+      "id": "REG-2288",
+      "failure": "Force words sat on the ground line, or moved off to a leader to avoid it.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-show-layout",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BoardDesignTests.swift",
+        "function": "noWordsSitOnTheGroundLine"
+      }
     }
   ]
 }
