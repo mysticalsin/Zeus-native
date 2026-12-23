@@ -113,6 +113,25 @@ struct BoardDesignTests {
         for id in ["o2", "sugar", "tree"] { #expect((d.inks.first { $0.id == id }?.frame.midX ?? 0) > 600, "\(id)") }
     }
 
+    /// At the narrowest panel a sheet point covers 760/1200 screen points.
+    @Test func wordsAreNeverDrawnUnderTheTextFloor() throws {
+        let narrow = BoardCompiler.minimumRenderedWidth / BoardMetrics.sheet.width
+        for sample in try samples() {
+            let d = compiled(sample.script).drawing
+            for text in d.texts {
+                let size = BoardCompiler.drawnPointSize(text.style, viewScale: narrow)
+                #expect(size * narrow >= BoardCompiler.minimumRenderedText - 0.01, "\(sample.name) \(text.id)")
+                // The bigger letters still fit the frame reserved for them.
+                let lines = Double(text.text.split(separator: "\n", omittingEmptySubsequences: false).count)
+                let needed = lines * text.style.lineHeight * size / text.style.pointSize
+                #expect(needed <= text.frame.height + 2, "\(sample.name) \(text.id)")
+            }
+        }
+        #expect(BoardCompiler.drawnPointSize(.label, viewScale: 1) == 19)
+        #expect(BoardCompiler.drawnPointSize(.label, viewScale: .nan) == 19)
+        #expect(BoardCompiler.drawnPointSize(.tag, viewScale: 0.001) < 24)
+    }
+
     @Test func wordsAreNeverCutShort() throws {
         for sample in try samples() {
             #expect(!compiled(sample.script).drawing.texts.contains { $0.text.contains("…") }, "\(sample.name)")

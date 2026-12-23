@@ -195,7 +195,9 @@ struct BoardCompilerTests {
             placedItems += result.drawing.inks.count
             askedLabels += script.beats.reduce(0) { $0 + min(2, $1.labels.count) }
             placedLabels += result.drawing.texts.filter { $0.id.hasPrefix("label.") }.count
-            asked += script.beats.reduce(0) { $0 + $1.relations.filter { $0.from != $0.to }.count }
+            // The board draws each relation once, however many beats repeat it.
+            asked += Set(script.beats.flatMap(\.relations).filter { $0.from != $0.to }
+                .map { "\($0.kind.rawValue) \($0.from) \($0.to)" }).count
             arrows += result.drawing.arrows.filter { $0.relation != nil }.count
         }
         // A compiler that drops everything would pass the rules above.

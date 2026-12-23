@@ -146,7 +146,7 @@ public enum BuiltinBoards {
             tag("balloon", french ? "l'air sort en bas" : "air rushes out", at: french ? "air" : "Air", part: "mouth"),
         ]
         return BoardBeat(id: "balloon", say: say, layout: .hero, items: [balloon],
-                         relations: [arrow(.pullsUp, "thrust", "balloon", at: french ? "poussé" : "shoved")],
+                         relations: [arrow(.pushesUp, "thrust", "balloon", at: french ? "poussé" : "shoved")],
                          labels: labels, moves: [move("balloon", .stream, part: "mouth", at: french ? "air" : "Air")])
     }
 

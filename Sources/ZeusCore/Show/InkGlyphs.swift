@@ -165,7 +165,7 @@ public enum InkGlyphs {
         parts.append(detail("road", "M 2 79 L 198 79"))
         return glyph("sportsCar", 200, 84, parts,
                      ["nose": (4, 50), "tail": (197, 40), "roof": (114, 13), "underside": (100, 61),
-                      "underFront": (72, 61), "underRear": (130, 61), "cabin": (62, 42), "floor": (100, 52),
+                      "underFront": (72, 61), "underRear": (130, 61), "cabin": (142, 34), "floor": (100, 52),
                       "front": (30, 46), "rear": (170, 48), "ground": (100, 79), "centre": (100, 40),
                       "top": (100, 8), "bottom": (100, 80)])
     }
@@ -957,7 +957,7 @@ public enum InkGlyphs {
             detail("tropic", "M 26 36 C 40 52 70 66 100 62"),
             hatch("southShade", "M 24 98 C 44 116 80 118 98 98 C 80 104 46 98 24 80 Z"),
             main("letter", lettering("N", 94, 12, 13)),
-        ], ["north": (73, 40), "south": (47, 96), "pole": (78, 26), "centre": (60, 68)])
+        ], ["north": (90, 44), "south": (90, 95), "pole": (78, 26), "centre": (60, 68)])
     }
 
     private static var network: InkGlyph {

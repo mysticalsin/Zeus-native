@@ -26,6 +26,15 @@ public enum BoardCompiler {
         return max(1, smallest / style.pointSize)
     }
 
+    /// The size a style is drawn at, in sheet points, when one sheet point covers `viewScale` screen
+    /// points: never under `minimumRenderedText` on screen. Below the smallest supported sheet it stops
+    /// growing, so words still fit the frames reserved for them.
+    public static func drawnPointSize(_ style: BoardTextStyle, viewScale: Double) -> Double {
+        let smallest = minimumRenderedWidth / BoardMetrics.sheet.width
+        let scale = viewScale.isFinite && viewScale > 0 ? max(smallest, viewScale) : 1
+        return max(style.pointSize, minimumRenderedText / scale)
+    }
+
     public static func compile(_ script: BoardScript, measure: any BoardTextMeasuring) -> BoardCompilation {
         var run = BoardRun(measure: measure, french: script.language.lowercased().hasPrefix("fr"))
         let beats = Array(script.beats.prefix(ShowLimits.beats))
@@ -64,7 +73,7 @@ private struct BoardRun {
     var tagged: Set<FactStatus> = []
 
     private static let riseOnGround: Double = 96
-    private static let stageGround: Double = 600
+    private static let stageGround: Double = 590
     private static let riseInAir: Double = 36
     private static let speechRate: Double = 2.5
     private static let maxIssues = 200
@@ -250,7 +259,9 @@ private struct BoardRun {
         for item in items where item.id != subjectID && !item.name.isEmpty && item.name.count <= 28 {
             guard case .glyph = item.ink, let ink = visibleInk(item.id), ink.attachedTo == nil else { continue }
             if texts.contains(where: { $0.cue.lastBeat == nil && $0.itemID == ink.id && $0.id.hasPrefix("label.") }) { continue }
-            if texts.filter({ $0.cue.lastBeat == nil && $0.id.hasPrefix("label.") }).count >= BoardCompiler.visibleLabels { return }
+            let shown = texts.filter { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.") }
+            if shown.count >= BoardCompiler.visibleLabels
+                || shown.filter({ $0.cue.beat == beat }).count >= BoardCompiler.newLabelsPerBeat { return }
             _ = write(item.name, style: .label, id: "label.\(beat).name.\(ink.id)", ink: ink, status: ink.status,
                       cue: BoardCue(beat: beat, start: ink.cue.end, duration: 0.16), preferRight: false, at: nil)
         }
@@ -275,6 +286,14 @@ private struct BoardRun {
         var found = slot(for: item, layout: layout, relations: relations)
         while found == nil {
             if !retireOldest(keeping: needed) { break }
+            found = slot(for: item, layout: layout, relations: relations)
+        }
+        // Then old words give way: the picture matters more.
+        if found == nil {
+            for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+                && texts[i].cue.beat < beat {
+                retireLabel(i)
+            }
             found = slot(for: item, layout: layout, relations: relations)
         }
         guard let slot = found else {
@@ -416,6 +435,7 @@ private struct BoardRun {
         if case .plot = item.ink { plot = true }
         let places = BoardStage(layout, plot: plot)
         if item.id == subjectID { return [places.subject] }
+        if plot { return [BoardSlot(958, 204, 180, 164, below: 84), BoardSlot(958, 448, 180, 148, below: 70)] }
         func isRight(_ id: String) -> Bool? {
             guard let frame = visibleInk(id)?.frame else { return nil }
             if id == subjectID { return nil }
@@ -430,19 +450,26 @@ private struct BoardRun {
         let sides = inks.filter { $0.cue.lastBeat == nil && $0.id != subjectID && $0.attachedTo == nil }
         let onRight = sides.filter { $0.frame.midX > 600 }.count
         let first = right ?? (onRight <= sides.count - onRight)
-        return first ? places.right + places.left : places.left + places.right
+        // A smaller place on the side that reads right comes before the other side.
+        func smaller(_ slots: [BoardSlot]) -> [BoardSlot] {
+            slots.map { BoardSlot($0.ink.minX + 12, $0.ink.minY + 40, $0.ink.width - 24, $0.ink.height - 40, below: 16) }
+        }
+        let near = first ? places.right : places.left
+        let far = first ? places.left : places.right
+        return near + smaller(near) + far + smaller(far)
     }
 
-    private func slot(for item: BoardItem, layout: BoardLayout, relations: [BoardRelation]) -> BoardSlot? {
+    private mutating func slot(for item: BoardItem, layout: BoardLayout, relations: [BoardRelation]) -> BoardSlot? {
         var choices = BoardLayouts.slots(layout)
         var smallest = BoardSize(width: 96, height: 64)
         var scanSizes: [BoardSize] = [BoardSize(width: 196, height: 130), BoardSize(width: 160, height: 100),
                                       BoardSize(width: 124, height: 80), BoardSize(width: 96, height: 64)]
         var below: Double = 58
         switch item.ink {
-        case .stat:
-            smallest = BoardSize(width: 168, height: 128)
-            scanSizes = [BoardSize(width: 220, height: 140), BoardSize(width: 176, height: 128)]
+        case .stat(let stat):
+            // A caption needs two lines under its number.
+            smallest = BoardSize(width: 168, height: stat.caption.isEmpty ? 110 : 136)
+            scanSizes = [BoardSize(width: 240, height: 152), smallest, BoardSize(width: 168, height: 128)]
         case .plot:
             smallest = BoardSize(width: 300, height: 180)
             below = 84
@@ -466,6 +493,23 @@ private struct BoardRun {
         let taken = held()
         let wanted = stage == nil ? headroom(for: item.id, relations: relations) : []
         let fitting = choices.filter { $0.ink.width >= smallest.width && $0.ink.height >= smallest.height }
+        // On a stage an item keeps to its side (inputs left, results right): old words make way for it.
+        if stage != nil, item.id != subjectID, let first = fitting.first {
+            let side = fitting.filter { ($0.ink.midX > 600) == (first.ink.midX > 600) }
+            if let free = side.first(where: { isFree($0, taken, headroom: wanted) }) { return free }
+            for choice in side {
+                var trial = self
+                let room = BoardGeometry.inflate(choice.ink, 8)
+                for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+                    && texts[i].cue.beat < beat && texts[i].frame.intersects(room) {
+                    trial.retireLabel(i)
+                }
+                if trial.isFree(choice, trial.held(), headroom: wanted) {
+                    self = trial
+                    return choice
+                }
+            }
+        }
         for choice in fitting where isFree(choice, taken, headroom: wanted) { return choice }
         // Off the composition: the free spot nearest the sheet's centre of the largest size that fits.
         let area = BoardLayouts.content
@@ -574,8 +618,12 @@ private struct BoardRun {
         let estimate = item.status == .estimate || stat.status == .estimate
         let about = estimate ? (french ? "environ" : "about") : ""
         var before = about.isEmpty ? BoardSize.zero : reserved(about, .unit)
-        if before.width + 8 + size.width > frame.width { before = .zero }
         var after = unit.isEmpty ? BoardSize.zero : reserved(unit, .unit)
+        // Too wide for one line: "about" moves to the caption before the unit does.
+        if before.width > 0, before.width + 8 + size.width + (after.width > 0 ? 8 + after.width : 0) > frame.width {
+            before = .zero
+            caption = caption.isEmpty ? about : about + ", " + caption
+        }
         let lead = before.width > 0 ? before.width + 8 : 0
         if after.width > 0, lead + size.width + 8 + after.width > frame.width { after = .zero }
         let total = lead + size.width + (after.width > 0 ? 8 + after.width : 0)
@@ -758,7 +806,7 @@ private struct BoardRun {
         }
         let largest: Double = accepted.compactMap { $0.2.flatMap(stated) }.max() ?? 0
         // All forces of a beat share one scale: the largest at which every one of them fits.
-        let scales: [Double] = [Self.forceLength, 110, 76, 44]
+        let scales: [Double] = [Self.forceLength, 110, 76, 44, 32]
         for (step, scale) in scales.enumerated() {
             let before = arrows.count
             var missed: [String] = []
@@ -800,7 +848,7 @@ private struct BoardRun {
         if lifted { shares.insert(0.56, at: 0) }
         var length = wanted
         // What is fixed to the body pulls or pushes from where it sits.
-        if let from, from.attachedTo == body.id, relation.toPart == nil {
+        if !push, let from, from.attachedTo == body.id, relation.toPart == nil {
             let box = current(from)
             let x = dx == 0 ? box.midX : (dx > 0 ? box.maxX : box.minX)
             let y = dy == 0 ? box.midY : (dy > 0 ? box.maxY : box.minY)
@@ -847,7 +895,8 @@ private struct BoardRun {
         for p in [a, b] where p.x < area.minX || p.x > area.maxX || p.y < area.minY - 16 || p.y > area.maxY { return false }
         var near = family(body)
         if let actor, visibleInk(actor)?.attachedTo == nil { near.remove(actor) }
-        let half = Self.forceHalfWidth
+        // A short arrow is a thin one: it needs less room.
+        let half = min(Self.forceHalfWidth, max(6, BoardGeometry.distance(a, b) * 0.2))
         var rects: [BoardRect] = []
         for ink in inks where ink.cue.lastBeat == nil && !near.contains(ink.id) && ink.id != actor {
             rects.append(BoardGeometry.inflate(covered(ink), half))
@@ -906,7 +955,7 @@ private struct BoardRun {
             }
         }
         // Centre to centre first, then other points of each ink.
-        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0), (-0.48, 0), (0.48, 0)]
+        let shifts: [(Double, Double)] = [(0, 0), (0, -0.3), (0, 0.3), (-0.3, 0), (0.3, 0), (-0.48, 0), (0.48, 0), (0, -0.48), (0, 0.48)]
         for (ax, ay) in shifts {
             for (bx, by) in shifts {
                 let f = current(from)
@@ -924,6 +973,31 @@ private struct BoardRun {
                     return
                 }
             }
+        }
+        // One above the other with words between: the arrow leaves from under the words.
+        let upper = current(from)
+        let lower = current(to)
+        for text in texts where text.cue.lastBeat == nil && text.itemID == from.id && text.frame.minY >= upper.maxY - 1 {
+            let start = BoardPoint(x: text.frame.midX, y: text.frame.maxY + 5)
+            let end = BoardPoint(x: min(lower.maxX, max(lower.minX, start.x)), y: lower.minY - 5)
+            if end.y - start.y >= 16, isClear(from: start, to: end, ignoring: near) {
+                addArrow(relation, number: number, from: start, to: end, source: from, target: to)
+                return
+            }
+        }
+        // Old words give way to a new arrow between their items.
+        let before = self
+        var cleared = false
+        for i in texts.indices where texts[i].cue.lastBeat == nil && texts[i].id.hasPrefix("label.")
+            && texts[i].cue.beat < beat {
+            retireLabel(i)
+            cleared = true
+        }
+        if cleared {
+            flowArrow(relation, number: number)
+            if arrows.contains(where: { $0.cue.lastBeat == nil && $0.relation == relation.kind
+                && $0.fromItemID == from.id && $0.toItemID == to.id }) { return }
+            self = before
         }
         issue(.overlap, beatID, to.id, "There is no clear path for this arrow.")
     }
@@ -1072,9 +1146,20 @@ private struct BoardRun {
             let start = max(spoken(label.anchorWord), force?.cue.end ?? drawnAt(ink))
             let cue = BoardCue(beat: beat, anchorWord: label.anchorWord, start: start, duration: 0.16)
             let id = "label.\(beat).\(count)" + (callout == nil ? "" : ".part")
-            if write(words, style: .label, id: id, ink: ink, status: ink.status, cue: cue,
-                     preferRight: (cells[ink.id]?.width ?? 0) > ink.frame.width, at: callout,
-                     role: force == nil ? nil : .force) {
+            func attempt() -> Bool {
+                write(words, style: .label, id: id, ink: ink, status: ink.status, cue: cue,
+                      preferRight: (cells[ink.id]?.width ?? 0) > ink.frame.width, at: callout,
+                      role: force == nil ? nil : .force)
+            }
+            var written = attempt()
+            // A full sheet: up to four of the oldest words give way to the new ones.
+            for _ in 0..<4 where !written {
+                guard let oldest = texts.firstIndex(where: { $0.cue.lastBeat == nil && $0.id.hasPrefix("label.")
+                    && $0.cue.beat < beat }) else { break }
+                retireLabel(oldest)
+                written = attempt()
+            }
+            if written {
                 count += 1
             } else if reserved(wrap(words, .label, width: 420, lines: 4), .label).width == 0 {
                 issue(.clipped, beatID, ink.id, "This label is too long to write without cutting it.")
@@ -1094,14 +1179,14 @@ private struct BoardRun {
     private mutating func write(_ words: String, style: BoardTextStyle, id: String, ink: BoardPlacedInk,
                                 status: FactStatus, cue: BoardCue, preferRight: Bool, at callout: BoardPoint?,
                                 role: BoardRole? = nil) -> Bool {
-        let shapes: [(Double, Int)] = [(280, 3), (236, 3), (190, 4), (420, 2), (170, 4), (150, 5)]
+        let shapes: [(Double, Int)] = [(280, 3), (236, 3), (190, 4), (420, 2), (170, 4), (150, 5), (300, 3), (240, 4)]
         var tried: [String] = []
         for (width, lines) in shapes {
             let text = wrap(words, style, width: width, lines: lines)
             if text.isEmpty || tried.contains(text) { continue }
             tried.append(text)
             let size = reserved(text, style)
-            let found = spot(size, ink: ink, preferRight: preferRight, at: callout)
+            let found = spot(size, style: style, ink: ink, preferRight: preferRight, at: callout)
             let tone = role ?? ink.role
             guard let (box, leader) = found else { continue }
             texts.append(BoardPlacedText(id: id, itemID: ink.id, text: text, style: style, frame: box,
@@ -1117,7 +1202,7 @@ private struct BoardRun {
 
     private typealias Leader = (BoardPoint, BoardPoint)
 
-    private func spot(_ size: BoardSize, ink: BoardPlacedInk, preferRight: Bool,
+    private func spot(_ size: BoardSize, style: BoardTextStyle, ink: BoardPlacedInk, preferRight: Bool,
                       at callout: BoardPoint?) -> (BoardRect, Leader?)? {
         let f = callout.map { BoardRect(x: $0.x - 4, y: $0.y - 4, width: 8, height: 8) } ?? current(ink)
         let w = size.width
@@ -1130,9 +1215,20 @@ private struct BoardRun {
         let left = box(f.minX - w - 10, f.midY - h / 2)
         var near: [BoardRect] = [belowLeft, below, right, left, above, box(f.maxX + 10, f.minY),
                                  box(f.minX - w - 10, f.minY), box(f.maxX - w, f.maxY + 8)]
+        // Under it but pushed in from the edge, for wide words under something near the side.
+        let inside = min(BoardLayouts.content.maxX - w, max(BoardLayouts.content.minX, f.midX - w / 2))
+        near.insert(box(inside, f.maxY + 14), at: 2)
         if preferRight { near.insert(right, at: 0) }
         // The subject's own words sit under it, away from what comes in and goes out at its sides.
-        if ink.id == subjectID, callout == nil { near.insert(below, at: 0) }
+        if ink.id == subjectID, callout == nil {
+            near.insert(box(f.midX - w / 2, ink.frame.maxY + 14), at: 0)
+            // Its status tag keeps to a corner, clear of the middle where the mechanism is.
+            if style == .tag {
+                var corner = box(ink.frame.maxX - w, ink.frame.maxY + 8)
+                if case .plot = ink.source { corner = box(f.maxX - w, f.minY - h - 8) }
+                near.insert(corner, at: 0)
+            }
+        }
         let taken = Obstacles(rects: drawn(ignoring: [], inkAir: 0, textAir: 0), segments: segments())
         let own = callout == nil ? [ink.id] : family(ink.id)
         let neighbours: [BoardRect] = inks.compactMap { $0.cue.lastBeat == nil && !own.contains($0.id) ? covered($0) : nil }
@@ -1141,8 +1237,10 @@ private struct BoardRun {
             let mine = BoardGeometry.gap(candidate, f)
             return neighbours.allSatisfy { BoardGeometry.gap(candidate, $0) >= min(mine, 12) + 10 }
         }
+        // On a stage, words about a part of the subject stay between the side columns.
+        let onSubject = stage != nil && ink.id == subjectID
         for candidate in near where Self.fitsContent(candidate) && !taken.blocks(BoardGeometry.inflate(candidate, 3))
-            && readsAsOwn(candidate) {
+            && readsAsOwn(candidate) && !(onSubject && callout != nil && (candidate.minX < 262 || candidate.maxX > 938)) {
             return (candidate, nil)
         }
         // Further off: the nearest clear place whose leader also crosses nothing.
@@ -1159,7 +1257,8 @@ private struct BoardRun {
                 x += 20
                 let centre = BoardPoint(x: candidate.midX, y: candidate.midY)
                 let gap = BoardGeometry.gap(candidate, f)
-                let score: Double = gap + BoardGeometry.distance(centre, middle) * 0.1
+                var score: Double = gap + BoardGeometry.distance(centre, middle) * 0.1
+                if onSubject, candidate.minX < 262 || candidate.maxX > 938 { score += 400 }
                 if score >= bestScore || taken.blocks(BoardGeometry.inflate(candidate, 3)) { continue }
                 var leader: Leader?
                 if gap > 12 || !readsAsOwn(candidate) {

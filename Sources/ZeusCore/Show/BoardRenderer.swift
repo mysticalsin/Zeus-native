@@ -108,6 +108,9 @@ public struct BoardRenderOptions: Equatable, Sendable {
     public var dimsEarlierBeats: Bool
     /// Ids of the texts to mark with the highlighter; nil marks the newest label of the beat.
     public var highlightedTextIDs: Set<String>?
+    /// Screen points covered by one sheet point (rendered width over 1200). The text floor follows from
+    /// it. Nil means 1 for a view; `image` then uses its own scale.
+    public var viewScale: Double?
 
     public init(language: String = "en", reduceMotion: Bool = false, nib: Nib = .whileDrawing, paused: Bool = false,
                 dimsEarlierBeats: Bool = true, highlightedTextIDs: Set<String>? = nil) {
@@ -240,6 +243,8 @@ public enum BoardRenderer {
         let factor = min(scale, maxPixels / size.width, maxPixels / size.height)
         let width = Int((size.width * factor).rounded())
         let height = Int((size.height * factor).rounded())
+        var options = options
+        options.viewScale = options.viewScale ?? factor
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -891,7 +896,9 @@ public enum BoardRenderer {
         for item in visible {
             let text = item.text
             let frame = clamped(text.frame)
-            let font = BoardFonts.font(text.style)
+            let drawn = BoardCompiler.drawnPointSize(text.style, viewScale: options.viewScale ?? 1)
+            let floor = drawn / text.style.pointSize
+            let font = BoardFonts.font(text.style, scale: floor)
             let kern = BoardFonts.kern(text.style)
             let marked = highlighted.contains(text.id)
             let tone: BoardColor = marked && theme.highlighter != nil ? theme.ink
@@ -910,7 +917,7 @@ public enum BoardRenderer {
                 let squeeze = natural > frame.width + 1 && frame.width > 0 ? max(0.8, frame.width / natural) : 1
                 let width = natural * squeeze
                 let x = leading ? frame.minX : frame.midX - width / 2
-                let baseline = frame.minY + (Double(index) + 0.5) * text.style.lineHeight + cap / 2
+                let baseline = frame.minY + (Double(index) + 0.5) * text.style.lineHeight * floor + cap / 2
                 if marked {
                     marker(x: x, width: width, baseline: baseline, cap: cap, entry: item.entry, alpha: item.alpha,
                            theme: theme, in: context)

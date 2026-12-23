@@ -189,10 +189,10 @@ struct BoardStage {
     init(_ layout: BoardLayout, plot: Bool) {
         // Each opening layout keeps its own rhythm; the reading order is the same.
         let shape: (BoardRect, [Double]) = switch layout {
-        case .forces: (BoardRect(x: 326, y: 236, width: 548, height: 340), [190, 360, 528])
-        case .cutaway: (BoardRect(x: 306, y: 224, width: 588, height: 360), [190, 360, 528])
-        case .cycle: (BoardRect(x: 340, y: 236, width: 520, height: 340), [190, 360, 528])
-        default: (BoardRect(x: 318, y: 228, width: 564, height: 350), [190, 360, 528])
+        case .forces: (BoardRect(x: 326, y: 236, width: 548, height: 340), [190, 354, 518])
+        case .cutaway: (BoardRect(x: 306, y: 224, width: 588, height: 360), [190, 354, 518])
+        case .cycle: (BoardRect(x: 340, y: 244, width: 520, height: 328), [190, 354, 518])
+        default: (BoardRect(x: 318, y: 228, width: 564, height: 350), [190, 354, 518])
         }
         let area = shape.0
         subject = plot ? BoardSlot(420, 262, 460, 290, below: 84)
@@ -200,8 +200,8 @@ struct BoardStage {
         let rows = shape.1
         // Top, then bottom, then between: two on a side leave room for their words.
         let order = [rows[0], rows[2], rows[1]]
-        left = order.map { BoardSlot(56, $0, 200, 128, below: 16) }
-        right = order.map { BoardSlot(944, $0, 200, 128, below: 16) }
+        left = order.map { BoardSlot(56, $0, 200, 140, below: 16) }
+        right = order.map { BoardSlot(944, $0, 200, 140, below: 16) }
     }
 }
 

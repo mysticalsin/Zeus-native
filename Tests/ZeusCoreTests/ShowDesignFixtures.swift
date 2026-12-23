@@ -67,9 +67,8 @@ enum ShowDesignFixtures {
     {"id":"b4","say":"Out comes a score for every possible word. After the cat sat on the, the word mat scores far above banana.","layout":"hero",
      "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"mat, sofa, roof","yLabel":"chance","series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores for the next word","role":"energy","status":"hypothetical","anchorWord":"score"}],
      "relations":[{"kind":"flowsTo","from":"model","to":"scores","anchorWord":"comes"}],
-     "labels":[{"target":"scores","text":"mat wins","anchorWord":"mat"}]},
+     "labels":[{"target":"model","text":"mat scores highest","anchorWord":"mat"}]},
     {"id":"b5","say":"It picks a word, adds it to your text, and starts over. That simple loop writes whole answers.","layout":"hero",
-     "relations":[{"kind":"becomes","from":"scores","to":"words","anchorWord":"adds"}],
      "labels":[{"target":"model","text":"guess, add, repeat","anchorWord":"loop"}],
      "moves":[{"target":"model","kind":"pulse"}]}
     ]}
