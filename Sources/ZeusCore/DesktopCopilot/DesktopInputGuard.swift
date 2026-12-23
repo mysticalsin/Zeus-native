@@ -502,6 +502,7 @@ public enum DesktopTakeoverReason: String, Equatable, Sendable {
     case pointerMoved
     case click
     case key
+    case scroll
 }
 
 /// One input the listen-only tap saw. `userData` is the event's `eventSourceUserData`, so Zeus's own events can
@@ -510,6 +511,8 @@ public enum DesktopObservedInput: Equatable, Sendable {
     case mouseMoved(to: DesktopPoint, userData: Int64?)
     case mouseButton(at: DesktopPoint, userData: Int64?)
     case key(code: Int, aimedAtZeusPanel: Bool, userData: Int64?)
+    /// A scroll that moves something. `isMomentum` is the coasting tail after the fingers left the trackpad.
+    case scroll(userData: Int64?, isMomentum: Bool)
 }
 
 /// Decides whether an observed input means the person took control. The first real pointer move over the limit
@@ -568,6 +571,10 @@ public struct DesktopTakeoverClassifier: Equatable, Sendable {
             if DriveInputAttribution.isOwnEvent(userData: userData) || aimedAtZeusPanel { return nil }
             // Escape is the stop gesture and has its own tracker; it is not a person taking the keyboard.
             return code == Self.escapeKeyCode ? nil : .key
+        case .scroll(let userData, let isMomentum):
+            // Momentum never counts: a gesture begun during the run was already seen by its first event, so
+            // coasting that arrives on its own belongs to a scroll begun before the run (or before a review).
+            return DriveInputAttribution.isOwnEvent(userData: userData) || isMomentum ? nil : .scroll
         }
     }
 }
@@ -612,15 +619,21 @@ public struct DesktopEscapeTracker: Equatable, Sendable {
         case stop
         case showHideHint
         case hideBar
+        /// An Escape right after a stop: Zeus keeps it, so it never reaches the front app.
+        case swallow
 
         public var consumed: Bool { self != .passThrough }
     }
 
     private var lastPressMs: Double?
+    /// Set by a stop. Outlives `reset()`: the run ends at once, the person's fingers do not.
+    private var holdUntilMs: Double?
 
     public init() {}
 
     public mutating func reset() { lastPressMs = nil }
+
+    public func isHolding(atMs: Double) -> Bool { holdUntilMs.map { atMs <= $0 } ?? false }
 
     public mutating func press(atMs: Double, runActive: Bool, reviewOpen: Bool, barIsKey: Bool) -> Outcome {
         if reviewOpen {
@@ -629,11 +642,12 @@ public struct DesktopEscapeTracker: Equatable, Sendable {
         }
         guard runActive || barIsKey else {
             lastPressMs = nil
-            return .passThrough
+            return isHolding(atMs: atMs) ? .swallow : .passThrough
         }
         let isSecondPress = lastPressMs.map { atMs - $0 <= Self.doublePressWindowMs && atMs >= $0 } ?? false
         if isSecondPress {
             lastPressMs = nil
+            if runActive { holdUntilMs = atMs + Self.doublePressWindowMs }
             return runActive ? .stop : .hideBar
         }
         lastPressMs = atMs
@@ -680,6 +694,8 @@ public final class DesktopEscapeState: @unchecked Sendable {
         get { lock.withLock { reviewFlag } }
         set { lock.withLock { reviewFlag = newValue } }
     }
+
+    public func isHolding(atMs: Double) -> Bool { lock.withLock { tracker.isHolding(atMs: atMs) } }
 
     /// One Escape press. `.passThrough` means the key is not Zeus's and must reach the app.
     public func press(atMs: Double) -> DesktopEscapeTracker.Outcome {

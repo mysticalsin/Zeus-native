@@ -37,6 +37,9 @@ final class DesktopTakeoverMonitor {
     private let onTakeover: @MainActor (DesktopTakeoverReason, Double?) -> Void
     private let clock: @MainActor () -> Double
     private(set) var isRunning = false
+    /// Events that happened before this are dropped: a listen-only tap can deliver the person's click on a
+    /// review card after the monitor is armed again.
+    var ignoreEventsBeforeMs: Double?
     /// Where input comes from while running. `.pointerPoll` means the tap did not start and the caller feeds
     /// `ingest` from a poll.
     private(set) var source: DesktopTakeoverSource?
@@ -72,11 +75,20 @@ final class DesktopTakeoverMonitor {
     }
 
     func ingest(_ input: DesktopObservedInput, atMs: Double? = nil) {
+        if let atMs, let floor = ignoreEventsBeforeMs, atMs < floor { return }
         guard isRunning, let reason = classifier.observe(input, atMs: atMs ?? clock()) else { return }
         // One report per arming: the executor re-arms for the next run.
         stop()
         onTakeover(reason, atMs)
     }
+}
+
+/// No tap at all: what the real host hands out under tests. Both `start`s say so, and the callers fall back.
+@MainActor
+final class InertInputTap: DesktopInputObserver, DesktopEscapeInterceptor {
+    func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool { false }
+    func start(state: DesktopEscapeState, killFlag: DesktopKillFlag, onEscape: @escaping @MainActor (DesktopEscapeReport) -> Void) -> Bool { false }
+    func stop() {}
 }
 
 // MARK: - Real taps
@@ -100,6 +112,11 @@ final class SystemInputObserver: DesktopInputObserver {
         self.accessibilityTrusted = accessibilityTrusted
     }
 
+    nonisolated static let observedTypes: [CGEventType] = [
+        .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+        .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel,
+    ]
+
     /// `handler` gets each input with the event's own time on the uptime clock in ms, when the source knows it
     /// (the tap does; a poll does not and passes `nil`).
     func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool {
@@ -107,11 +124,7 @@ final class SystemInputObserver: DesktopInputObserver {
         guard DesktopTakeoverSource.canTryTap(listenEventAccess: listenEventAccess(), accessibilityTrusted: accessibilityTrusted()) else {
             return false
         }
-        let types: [CGEventType] = [
-            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
-            .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown,
-        ]
-        let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+        let mask = Self.observedTypes.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
             let observer = Unmanaged<SystemInputObserver>.fromOpaque(refcon).takeUnretainedValue()
@@ -181,6 +194,13 @@ final class SystemInputObserver: DesktopInputObserver {
                 aimedAtZeusPanel: keyAimedAtZeusPanel,
                 userData: userData
             )
+        case .scrollWheel:
+            // A finger resting on the trackpad, or a gesture ending, sends a scroll that moves nothing.
+            let moved = [CGEventField.scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2,
+                         .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2]
+                .contains { event.getIntegerValueField($0) != 0 }
+            guard moved else { return nil }
+            return .scroll(userData: userData, isMomentum: event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0)
         default:
             return nil
         }

@@ -201,7 +201,8 @@ final class SystemDesktopHost: DesktopHost {
     }
 
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
-        await DesktopAXScanner.shared.press(target)
+        let killFlag = inputPoster.gate.killFlag
+        return await DesktopAXScanner.shared.press(target, mayPress: { !killFlag.isTripped })
     }
 
     func accessibilityInvalidate() {
@@ -221,9 +222,14 @@ final class SystemDesktopHost: DesktopHost {
         return AXFinder.isSecure(focused)
     }
 
-    func makeInputObserver() -> any DesktopInputObserver { SystemInputObserver() }
+    /// A test never installs a tap on the developer's Mac: `execute` arms one on every run.
+    func makeInputObserver() -> any DesktopInputObserver {
+        Self.isRunningUnderTests ? InertInputTap() : SystemInputObserver()
+    }
 
-    func makeEscapeInterceptor() -> any DesktopEscapeInterceptor { SystemEscapeInterceptor() }
+    func makeEscapeInterceptor() -> any DesktopEscapeInterceptor {
+        Self.isRunningUnderTests ? InertInputTap() : SystemEscapeInterceptor()
+    }
 
     #if DEBUG
     /// Test seam, compiled out of release builds: where the pointer is, so a test never reads the real one.

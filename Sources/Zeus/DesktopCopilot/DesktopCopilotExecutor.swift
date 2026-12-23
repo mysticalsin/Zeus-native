@@ -144,6 +144,10 @@ final class DesktopCopilotExecutor {
     /// new request, so a live tool call right after it cannot quietly carry on.
     var takeoverState: DesktopTakeoverState = .none
     var onTakeoverStateChange: ((DesktopTakeoverState) -> Void)?
+    /// Told when `execute` starts and ends, so Escape works for a live tool call with no agent run around it.
+    var onExecutingChanged: ((Bool) -> Void)?
+    /// True while the last `execute` ran without the event tap: only the pointer and key checks protected it.
+    var executionProtectionReduced = false
 
 
     var isAccessibilityTrusted: Bool {
@@ -282,6 +286,20 @@ final class DesktopCopilotExecutor {
         localOnly: Bool = false,
         onStatus: ((String) -> Void)? = nil
     ) async throws -> ExecutionOutput {
+        // A takeover also cancels the run, so whichever check notices first, the caller hears "took control".
+        do {
+            return try await executeSteps(rawSteps, localOnly: localOnly, onStatus: onStatus)
+        } catch DesktopExecutorError.cancelled {
+            if case .tookControl = takeoverState { throw DesktopExecutorError.tookControl }
+            throw DesktopExecutorError.cancelled
+        }
+    }
+
+    private func executeSteps(
+        _ rawSteps: [DesktopActionStep],
+        localOnly: Bool,
+        onStatus: ((String) -> Void)?
+    ) async throws -> ExecutionOutput {
         let steps = try DesktopActionValidator.validate(rawSteps)
         // The review floor lives here too, so no caller can skip review for a step that needs it.
         let localOnly = localOnly && DesktopReviewFloor.runsWithoutReview(steps: steps)
@@ -293,12 +311,16 @@ final class DesktopCopilotExecutor {
         if case .tookControl = takeoverState { throw DesktopExecutorError.tookControl }
         if takeoverState == .stopped { throw DesktopExecutorError.cancelled }
         isExecuting = true
-        disarmTakeoverMonitor()
+        onExecutingChanged?(true)
+        // The tagged event tap stays armed until `execute` ends, however it ends (the review card aside).
+        armExecutionMonitor()
         if !localOnly { localSession.reset() }
         let token = epoch
         if !localOnly { noteFrameStream(.runStarted) }
         defer {
+            disarmTakeoverMonitor()
             isExecuting = false
+            onExecutingChanged?(false)
             if !localOnly { noteFrameStream(.runEnded) }
             onRestoreParkedWindow?()
         }
@@ -311,6 +333,7 @@ final class DesktopCopilotExecutor {
 
         func checkTakeover(rebaselineAfterReview: Bool = false) throws {
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
+            try throwIfStopped()
             let current = host.pointerLocation()
             if rebaselineAfterReview { lastPointer = current }
             let reason: DesktopTakeoverReason? = if DesktopPointerTolerance.movedDuringAction(mode: mode, expected: lastPointer, current: current) {
@@ -330,6 +353,7 @@ final class DesktopCopilotExecutor {
         for (index, rawStep) in steps.enumerated() {
             var step = rawStep
             if token != epoch || Task.isCancelled { throw DesktopExecutorError.cancelled }
+            try throwIfStopped()
             counters.steps += 1
             let screenshotsAtStepStart = counters.screenshots
             defer { if counters.screenshots == screenshotsAtStepStart { counters.screenlessSteps += 1 } }
@@ -342,7 +366,7 @@ final class DesktopCopilotExecutor {
             if !step.action.isOverlayMark && step.action != .open && step.action != .record {
                 try checkTakeover()
             }
-            onStatus?(step.action.statusVerb)
+            onStatus?(executionProtectionReduced ? "\(step.action.statusVerb) · \(Self.reducedProtectionNote)" : step.action.statusVerb)
 
             // Model clicks omitting x/y freeze current pointer position before approval UI moves the cursor.
             if !localOnly && step.action.isClick && step.x == nil {
@@ -437,11 +461,15 @@ final class DesktopCopilotExecutor {
                         VoiceLatency.shared.mark(.reviewShown)
                         // Nothing is captured while the card is open: the stream stops now and comes back after.
                         noteFrameStream(.reviewOpened)
+                        // The person's click or key on the card is an answer, not a takeover.
+                        disarmTakeoverMonitor()
                         let allowed = await DesktopActionReviewController.shared.requestApproval(reviewReq)
                         noteFrameStream(.reviewClosed)
                         VoiceLatency.shared.mark(.reviewAnswered)
                         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
                         guard allowed else { throw DesktopExecutorError.cancelled }
+                        try throwIfStopped()
+                        armExecutionMonitor(ignoringEventsBeforeMs: host.nowMs())
                         // The card's windows are never in a frame, so no pause is needed for the screen to repaint:
                         // bring the stream back and wait for its first frame instead.
                         streamAvailable = await ensureFrameStreamAfterReview()
@@ -519,6 +547,7 @@ final class DesktopCopilotExecutor {
 
             // Open allowlisted app or standard folder
             if step.action == .open {
+                try throwIfStopped()
                 input = inputStamp()
                 try await openAppOrFolder(step.text ?? "")
                 inputMayHaveChangedApp = true

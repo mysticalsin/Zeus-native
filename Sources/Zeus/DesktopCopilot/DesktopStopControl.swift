@@ -48,6 +48,10 @@ final class DesktopStopController: DesktopStopControl {
     @ObservationIgnored private let cancelReview: @MainActor () -> Void
     @ObservationIgnored private let isReviewOpen: @MainActor () -> Bool
     @ObservationIgnored private var tracker = DesktopEscapeTracker()
+    /// The two reasons a run is active: the agent has one in flight, or the executor is executing (a live tool
+    /// call executes with no agent run around it).
+    @ObservationIgnored private var agentRunActive = false
+    @ObservationIgnored private var executorActive = false
     @ObservationIgnored private var interceptor: (any DesktopEscapeInterceptor)?
     /// What the Escape tap reads from its own thread.
     @ObservationIgnored private let escapeState = DesktopEscapeState()
@@ -68,6 +72,10 @@ final class DesktopStopController: DesktopStopControl {
             takeoverState = state
             onTakeoverStateChange?(state)
         }
+        executor.onExecutingChanged = { [weak self] executing in
+            self?.executorActive = executing
+            self?.applyRunActive()
+        }
     }
 
     func stop(source: DesktopStopSource) {
@@ -84,18 +92,36 @@ final class DesktopStopController: DesktopStopControl {
     /// The agent calls this when a run starts and ends. The Escape tap exists only in between: an active tap
     /// sits in the path of every key press, so it is never installed while nothing runs.
     func runActiveChanged(_ active: Bool) {
+        agentRunActive = active
+        applyRunActive()
+    }
+
+    private func applyRunActive() {
+        let active = agentRunActive || executorActive
         guard active != isRunActive else { return }
         isRunActive = active
         tracker.reset()
         escapeState.runActive = active
         if active {
             escapeState.reviewOpen = isReviewOpen()
+            interceptor?.stop()
+            interceptor = nil
             let escape = executor.host.makeEscapeInterceptor()
             let started = escape.start(
                 state: escapeState,
                 killFlag: executor.host.inputPoster.gate.killFlag
             ) { [weak self] report in self?.handleEscapeReport(report) }
             if started { interceptor = escape }
+        } else if escapeState.isHolding(atMs: executor.host.nowMs()), let held = interceptor {
+            // A stop just ended the run. The tap stays for the double-press window, so a repeat or an extra
+            // press of the stopping Escape never reaches the front app.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await executor.host.sleep(milliseconds: Int(DesktopEscapeTracker.doublePressWindowMs))
+                guard !isRunActive, interceptor === held else { return }
+                held.stop()
+                interceptor = nil
+            }
         } else {
             interceptor?.stop()
             interceptor = nil
@@ -119,7 +145,7 @@ final class DesktopStopController: DesktopStopControl {
             )
             stopRun()
         case .cancelReview: cancelReview()
-        case .passThrough, .armStop, .showHideHint, .hideBar: break
+        case .passThrough, .armStop, .showHideHint, .hideBar, .swallow: break
         }
         if report.outcome.consumed { onEscapeOutcome?(report.outcome) }
     }
@@ -143,7 +169,7 @@ final class DesktopStopController: DesktopStopControl {
         switch outcome {
         case .stop: stop(source: .escape)
         case .cancelReview: cancelReview()
-        case .passThrough, .armStop, .showHideHint, .hideBar: break
+        case .passThrough, .armStop, .showHideHint, .hideBar, .swallow: break
         }
         if outcome.consumed { onEscapeOutcome?(outcome) }
         return outcome

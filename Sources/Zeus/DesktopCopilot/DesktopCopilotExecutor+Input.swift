@@ -64,6 +64,7 @@ extension DesktopCopilotExecutor {
             }
             return nil
         }
+        try throwIfStopped()
         let ok = await host.accessibilityPress(target)
         poll.cancel()
         switch await poll.value {
@@ -73,6 +74,7 @@ extension DesktopCopilotExecutor {
             throw DesktopExecutorError.tookControl
         case nil: break
         }
+        try throwIfStopped()
         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
         return ok
     }
@@ -118,6 +120,13 @@ extension DesktopCopilotExecutor {
     }
 
     // MARK: - Stop and takeover
+
+    /// Throws once a stop or a takeover is in force. The kill flag counts on its own: the Escape tap sets it on
+    /// its thread before the main actor has heard of the stop.
+    func throwIfStopped() throws {
+        if case .tookControl = takeoverState { throw DesktopExecutorError.tookControl }
+        if takeoverState == .stopped || host.inputPoster.gate.killFlag.isTripped { throw DesktopExecutorError.cancelled }
+    }
 
     func setTakeoverState(_ state: DesktopTakeoverState) {
         guard takeoverState != state else { return }
@@ -189,7 +198,18 @@ extension DesktopCopilotExecutor {
     /// Where takeover is read from now: the event tap, the pointer poll, or `nil` while nothing is armed.
     var takeoverSource: DesktopTakeoverSource? { takeoverMonitor?.source }
 
-    func armTakeoverMonitor(mode: DesktopPointerTolerance? = nil) {
+    static let reducedProtectionNote = "Reduced protection: clicks and typing may not stop Zeus."
+
+    /// Keeps the tagged event tap armed while `execute` runs, so a click, a key or a scroll that moves no
+    /// pointer still stops Zeus. No pointer poll here: Zeus's own moves would trip it. Without the tap the
+    /// checks inside each step are all there is, and `executionProtectionReduced` says so.
+    func armExecutionMonitor(ignoringEventsBeforeMs floor: Double? = nil) {
+        armTakeoverMonitor(pollWithoutTap: false)
+        takeoverMonitor?.ignoreEventsBeforeMs = floor
+        executionProtectionReduced = takeoverMonitor?.source != .eventTap
+    }
+
+    func armTakeoverMonitor(mode: DesktopPointerTolerance? = nil, pollWithoutTap: Bool = true) {
         disarmTakeoverMonitor()
         let monitor = DesktopTakeoverMonitor(
             mode: mode ?? DesktopCopilotSettings.shared.pointerTolerance,
@@ -200,7 +220,7 @@ extension DesktopCopilotExecutor {
         takeoverMonitor = monitor
         // No tap (no permission granted, or the system refused one): fall back to the pointer poll, so a
         // takeover while Zeus waits for a model is never silently lost.
-        if monitor.start() == .pointerPoll { startTakeoverPoll(monitor, token: epoch) }
+        if monitor.start() == .pointerPoll, pollWithoutTap { startTakeoverPoll(monitor, token: epoch) }
     }
 
     private func startTakeoverPoll(_ monitor: DesktopTakeoverMonitor, token: UInt64) {

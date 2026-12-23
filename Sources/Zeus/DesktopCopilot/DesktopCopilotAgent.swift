@@ -355,6 +355,9 @@ final class DesktopCopilotAgent {
             )
         }
 
+        // The stop control listens for `execute`, and Escape needs it even when no agent run ever started.
+        _ = DesktopStopController.shared
+
         // Reject concurrent calls BEFORE touching cachedObservation or guardState.
         guard !executor.isExecuting, !DesktopActionReviewController.shared.isReviewing else {
             return LiveToolResult(output: DesktopExecutorError.busy.localizedDescription, freshJPEG: nil, silent: false)

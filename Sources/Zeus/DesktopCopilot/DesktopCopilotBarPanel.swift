@@ -275,7 +275,7 @@ final class DesktopCopilotBarController {
         case .hideBar:
             close()
             return
-        case .passThrough, .cancelReview, .stop: return
+        case .passThrough, .cancelReview, .stop, .swallow: return
         }
         if isVisible { positionPanel(expanded: true) }
     }
