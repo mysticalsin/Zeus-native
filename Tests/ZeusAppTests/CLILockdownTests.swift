@@ -169,11 +169,20 @@ import ZeusCore
         #expect(fake.probes == 0)
     }
 
+    /// A help that hangs until the test creates `ready`. A loaded Mac may kill it before its first line runs, so
+    /// nothing here depends on how far it got: only on the gate.
+    private static let gatedHelp = "[ -f $DIR/ready ] || exec sleep 60"
+
+    private func open(_ fake: Fake) {
+        _ = FileManager.default.createFile(atPath: fake.folder.appendingPathComponent("ready").path, contents: nil)
+    }
+
     @Test func aProbeThatTimedOutIsAskedAgainOnTheNextTurn() async throws {
-        let fake = try Fake(help: "[ -f $DIR/again ] || { touch $DIR/again; sleep 5; }")
+        let fake = try Fake(help: Self.gatedHelp)
         defer { fake.remove() }
         let first = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 0.5)
-        let second = await CLIHelpProbe.advertised(.codex, path: fake.path)
+        open(fake)
+        let second = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 60)
         #expect(first == nil)
         #expect(second?.contains("--sandbox") == true)
     }
@@ -285,12 +294,14 @@ import ZeusCore
     }
 
     @Test func theTalkKeyDoesNotRetryAProbeThatTimedOut() async throws {
-        let fake = try Fake(help: "[ -f $DIR/again ] || { touch $DIR/again; sleep 5; }")
+        let fake = try Fake(help: Self.gatedHelp)
         defer { fake.remove() }
-        _ = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 0.5, warming: true)
-        let second = await CLIHelpProbe.advertised(.codex, path: fake.path, warming: true)
-        #expect(second == nil && fake.probes == 1)
-        #expect(await CLIHelpProbe.advertised(.codex, path: fake.path) != nil) // a turn still asks
+        let first = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 0.5, warming: true)
+        open(fake)
+        // The help would answer now, so nil means the key press did not ask.
+        let second = await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 60, warming: true)
+        #expect(first == nil && second == nil)
+        #expect(await CLIHelpProbe.advertised(.codex, path: fake.path, timeout: 60) != nil) // a turn still asks
     }
 
     @Test func anApiKeyHelperReachesClaudeThroughASettingsFileAndNeverArgv() throws {
