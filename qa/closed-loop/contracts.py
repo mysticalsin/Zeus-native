@@ -254,6 +254,24 @@ def native_suite_declared(suite, text):
         return False
     return not parent or re.search(r"\b(?:extension|enum|struct|class)\s+" + parent + r"\b", text) is not None
 
+def nest_native_suites(definitions):
+    """Mark each app suite with the nested suites that have a partition of their own.
+
+    A suite selector also matches its nested suites, so without this their tests run twice.
+    A nested suite with no binding stays with its parent.
+    """
+    suites = {(row["file"].split("/")[1], row["suite"]) for row in definitions if row["kind"] == "native-fixture"}
+    result = []
+    for row in definitions:
+        if row["kind"] == "native-fixture":
+            module, prefix = row["file"].split("/")[1], row["suite"] + "/"
+            nested = sorted(suite[len(prefix):] for other, suite in suites if other == module and suite.startswith(prefix))
+            if nested:
+                row = {**row, "nested": nested}
+        result.append(row)
+    return result
+
+
 def validate_map(data, portable, root=ROOT):
     root_real = _ROOT_REAL if root == ROOT else os.path.realpath(root)
     path_cache = {}
@@ -265,17 +283,19 @@ def validate_map(data, portable, root=ROOT):
     unique(data["checks"], "id")
     checks = {c["id"]: c for c in data["checks"]}
     for check in checks.values():
-        fields(check, {"id", "kind", "tier", "scope"}, {"group", "suite", "file", "reason", "module"})
+        fields(check, {"id", "kind", "tier", "scope"}, {"group", "suite", "file", "reason", "module", "known_issues"})
         nonempty(check["scope"])
         nonempty(check["kind"])
         nonempty(check["tier"])
         require(check["tier"] in TIERS, "invalid evidence tier")
+        require("known_issues" not in check or check["kind"] == "native-fixture",
+                "only a native fixture may declare known issues")
         if check["kind"] == "portable":
             require(set(check) == {"id", "kind", "tier", "scope", "group"}, "invalid portable fields")
             nonempty(check["group"])
             require(check["tier"] == "contract" and check["group"] in portable.GROUPS and check["group"] != "wiki", "unknown or unsuitable default portable group")
         elif check["kind"] == "native-fixture":
-            require(set(check) == {"id", "kind", "tier", "scope", "suite", "file"}, "invalid native fields")
+            require(set(check) - {"known_issues"} == {"id", "kind", "tier", "scope", "suite", "file"}, "invalid native fields")
             require(check["tier"] == "native-integration", "native fixtures cannot establish device proof")
             file = relative_file(check["file"], root, _root_real=root_real, _cache=path_cache)
             require(check["file"].startswith(("Tests/ZeusAppTests/", "Tests/ZeusCoreTests/")), "native fixture must be a test")
@@ -285,6 +305,13 @@ def validate_map(data, portable, root=ROOT):
                 text = file.read_text()
                 text_cache[file] = text
             require(native_suite_declared(check["suite"], text), "missing native suite")
+            if "known_issues" in check:
+                known = check["known_issues"]
+                require(type(known) is list and known and all(type(name) is str for name in known)
+                        and len(known) == len(set(known)), "known issues must be a list of unique test names")
+                require("withKnownIssue" in text and all(
+                    re.search(r"\bfunc\s+" + re.escape(name) + r"\s*\(", text) for name in known),
+                        "a declared known issue must name a test in this file that uses withKnownIssue")
         elif check["kind"] == "trusted-native-fixture":
             # Same shape as a native fixture, but only a trusted Mac can execute it: SwiftUI exposes no
             # in-process accessibility tree, so the CI app job never selects it.
@@ -345,6 +372,7 @@ def validate_map(data, portable, root=ROOT):
                     require(case["file"] == "qa/release-scripts/test_release_scripts.py", "release case not in mock suite")
         require(TIERS <= tiers, f"{feature['id']} needs contract, native integration, and device proof obligations")
     require(used_checks == checks.keys(), "orphan checker not used by feature map")
+    checks = {row["id"]: row for row in nest_native_suites(list(checks.values()))}
     modules = [check for check in checks.values() if check["kind"] == "native-module"]
     require(len(modules) == 1, "exactly one complete audited Core module checker is required")
     require(not any(c["kind"] == "native-fixture" and c["file"].startswith("Tests/ZeusCoreTests/") for c in checks.values()),
@@ -375,30 +403,70 @@ def validate_registry(data, checks, root=ROOT):
     return data["regressions"]
 
 
-def swift_summary(log, returncode):
+# Swift Testing prints a declared `withKnownIssue` with the failure glyph (Xcode 26) or a heavy bar (newer).
+# Only these exact line shapes are excused. A `✘` later in the same (torn) line keeps the whole line.
+_SWIFT_NAME = r'(?:[A-Za-z_]\w*\([^\n)]*\)|"[^"\n]*")'
+_SWIFT_KNOWN_PASS = r' passed after [0-9.]+ seconds with [1-9]\d* known issues?\.'
+SWIFT_KNOWN_ISSUE_LINE = re.compile(
+    rf'^[✘━] (?:Test {_SWIFT_NAME} recorded a known issue\b[^\n✘]*'
+    rf'|(?:Test {_SWIFT_NAME}(?: with \d+ test cases?)?|Suite (?:"[^"\n]*"|[A-Za-z_]\w*)'
+    rf'|Test run with \d+ tests? in \d+ suites?){_SWIFT_KNOWN_PASS})$', re.MULTILINE)
+
+
+def declared_known_issues(definitions):
+    """Test functions the map declares as known issues. No other test may record one."""
+    return tuple(sorted({name for row in definitions for name in row.get("known_issues", ())}))
+
+
+def known_issue_violations(log, known=()):
+    """Known-issue lines nobody declared, and declared tests that passed without one."""
+    log = log or ""
+    named = set(re.findall(
+        rf"^[✘━] Test ({_SWIFT_NAME})(?: with \d+ test cases?)?(?: recorded a known issue\b|{_SWIFT_KNOWN_PASS})",
+        log, re.MULTILINE))
+    bad = sorted(name for name in named if name.split("(")[0] not in known)
+    if not known and re.search(rf"^[✘━] (?:Suite|Test run with) [^\n]*{_SWIFT_KNOWN_PASS}", log, re.MULTILINE):
+        bad.append("totals")
+    problems = [f"undeclared known issue: {name}" for name in bad]
+    problems += [f"declared known issue no longer fails: {name}" for name in known
+                 if re.search(rf"^✔ Test {re.escape(name)}\([^\n)]*\)(?: with \d+ test cases?)? passed after",
+                              log, re.MULTILINE)]
+    return problems
+
+
+def swift_summary(log, returncode, known=()):
     summaries = re.findall(r"Test run with (\d+) tests? in (\d+) suites? (passed|failed)", log)
     require(returncode == 0, f"command exited {returncode}")
     require(len(summaries) == 1, "missing or ambiguous Swift Testing summary")
     count, suites, status = summaries[0]
     require(status == "passed" and int(count) > 0 and int(suites) > 0, "zero, failed, or skipped-only tests cannot pass")
-    require(not swift_log_has_failure(log), "failure diagnostic in otherwise passing log")
-    functions = sorted(set(re.findall(
-        r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\)(?: with \d+ test cases?)? passed after", log)))
+    problems = known_issue_violations(log, known)
+    require(not problems, "; ".join(problems))
+    require(not swift_log_has_failure(log, known), "failure diagnostic in otherwise passing log")
+    functions = set(re.findall(
+        r"✔ Test ([A-Za-z_][A-Za-z_0-9]*)\([^\n]*\)(?: with \d+ test cases?)? passed after", log))
+    # A test whose only issues are declared known ones ran and passed; the event receipt says the same.
+    functions |= set(re.findall(
+        rf"^[✘━] Test ([A-Za-z_]\w*)\([^\n)]*\)(?: with \d+ test cases?)?{_SWIFT_KNOWN_PASS}$", log, re.MULTILINE))
+    functions = sorted(functions)
     require(functions, "no passed test cases")
     return int(count), int(suites), functions
 
 
 SWIFT_OUTCOME_LINE = re.compile(
-    r'^(?:✔|➜|✘) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?")(?: with \d+ test cases?)? (?:passed after|skipped|failed after)\b',
+    r'^(?:✔|➜|✘|━) Test (?:[A-Za-z_]\w*\([^\n]*?\)|"[^\n]*?")(?: with \d+ test cases?)? (?:passed after|skipped|failed after)\b',
     re.MULTILINE)
 
 
-def swift_log_has_failure(log):
+def swift_log_has_failure(log, known=()):
     """True when the console log itself records a failure.
 
     A dropped outcome line is not this. A recorded failure must stay a failure.
     """
-    return re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", log or "") is not None
+    if known_issue_violations(log, known):
+        return True
+    rest = SWIFT_KNOWN_ISSUE_LINE.sub("", log or "") if known else log or ""
+    return re.search(r"(?:✘|Test run .* failed|[1-9]\d* failures?)", rest) is not None
 
 
 def swift_log_complete(log):

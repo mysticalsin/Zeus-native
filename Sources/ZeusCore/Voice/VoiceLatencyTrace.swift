@@ -11,6 +11,43 @@ public enum VoiceStage: String, CaseIterable, Sendable {
     case ttsRequest = "tts_request"
     case firstAudio = "first_audio"
     case turnEnd = "turn_end"
+
+    // Desktop Copilot stages. They share the turn clock (milliseconds since key-up) so one line covers
+    // a spoken desktop command from the talk key to the verified result.
+    /// A route was chosen for the desktop request: local phrasebook, AX pointing, or the model loop.
+    case routeDecided = "route_decided"
+    /// The control map of the front window was read from Accessibility.
+    case axSnapshot = "ax_snapshot"
+    /// A display frame is in hand (captured, decoded, or taken from the short cache).
+    case frameReady = "frame_ready"
+    /// The first complete line of the model reply arrived (streamed replies only).
+    case modelFirstLine = "model_first_line"
+    /// The whole model reply arrived. For a buffered reply this is the only model stage.
+    case modelReply = "model_reply"
+    /// The review card was requested for a step.
+    case reviewShown = "review_shown"
+    /// The review card was answered, approved or declined.
+    case reviewAnswered = "review_answered"
+    /// The first input of the step was handed to the system (AXPress, click, keys, text, scroll).
+    case inputPosted = "input_posted"
+    /// The fixed wait after the input ended and verification can start.
+    case settleDone = "settle_done"
+    /// Post-action verification finished (zero cost when the step skips it).
+    case verifyDone = "verify_done"
+    /// A stop was asked for: the spoken stop, Esc, or the takeover monitor saw the user's hand on the mouse or keys.
+    case stopRequested = "stop_requested"
+    /// A stop request (spoken stop, Esc, takeover) finished cancelling the run.
+    case stopAck = "stop_ack"
+
+    /// The stages written first in the log line, unchanged since before the desktop stages existed.
+    public static let voiceStages: [VoiceStage] = [
+        .keyUp, .transcriptFinal, .requestSent, .firstToken, .firstSentence, .ttsRequest, .firstAudio, .turnEnd,
+    ]
+
+    /// The Desktop Copilot stages, in the order a step normally reaches them.
+    public static let desktopStages: [VoiceStage] = allCases.filter { !voiceStages.contains($0) }
+
+    public var isDesktop: Bool { !Self.voiceStages.contains(self) }
 }
 
 /// One latency trace per voice turn. Times are milliseconds since key-up (or since the transcript for a
@@ -18,6 +55,9 @@ public enum VoiceStage: String, CaseIterable, Sendable {
 /// the answer or any key.
 public struct VoiceLatencyTrace: Sendable, Equatable {
     public private(set) var marks: [VoiceStage: Int] = [:]
+    /// Desktop stages again, per round of a multi-step run (round 0 is the first observe, act, verify loop).
+    /// Times stay absolute (ms since key-up). A voice stage is never stored per round.
+    public private(set) var roundMarks: [Int: [VoiceStage: Int]] = [:]
     public var brainEngine = "-"
     public var model = "-"
     public var ttsEngine = "-"
@@ -37,7 +77,34 @@ public struct VoiceLatencyTrace: Sendable, Equatable {
         marks[stage] = max(0, atMs)
     }
 
+    /// Records a desktop stage for the turn and for `round`. Each of the two keeps its first mark.
+    /// Rounds beyond `maxTrackedRounds` count toward the turn only, so one runaway loop stays bounded.
+    public mutating func mark(_ stage: VoiceStage, atMs: Int, round: Int) {
+        mark(stage, atMs: atMs)
+        guard stage.isDesktop, round >= 0, round < Self.maxTrackedRounds else { return }
+        guard roundMarks[round]?[stage] == nil else { return }
+        roundMarks[round, default: [:]][stage] = max(0, atMs)
+    }
+
     public func ms(_ stage: VoiceStage) -> Int? { marks[stage] }
+
+    public func ms(_ stage: VoiceStage, round: Int) -> Int? { roundMarks[round]?[stage] }
+
+    /// How many rounds recorded at least one desktop stage.
+    public var roundCount: Int { roundMarks.count }
+
+    /// True when any Desktop Copilot stage was marked, so the line carries the desktop fields.
+    public var hasDesktopMarks: Bool { VoiceStage.desktopStages.contains { marks[$0] != nil } }
+
+    public static let maxTrackedRounds = 32
+    /// The log line prints the first rounds only, so a 20-round run cannot make a runaway line.
+    public static let maxLoggedRounds = 8
+
+    /// Milliseconds from the stop request to the run being cancelled. Nil unless both were marked.
+    public var stopMs: Int? {
+        guard let requested = marks[.stopRequested], let acknowledged = marks[.stopAck] else { return nil }
+        return max(0, acknowledged - requested)
+    }
 
     /// The headline figure: talk key released to the first audio buffer scheduled for playback.
     public var keyUpToFirstAudioMs: Int? { marks[.firstAudio] }
@@ -51,14 +118,32 @@ public struct VoiceLatencyTrace: Sendable, Equatable {
         return trimmed.isEmpty ? "-" : String(trimmed.prefix(140))
     }
 
+    /// Desktop fields, only for a turn that marked a desktop stage, so a plain voice line is unchanged.
+    /// `route_decided=12 ... stop_ack=- stop_ms=-`, then `rounds=3` and `r1_frame_ready=900 ...` for rounds after the first.
+    /// Milliseconds and counts only: no transcript, screen text, control name or app name.
+    private var desktopLogParts: [String] {
+        guard hasDesktopMarks else { return [] }
+        var parts = VoiceStage.desktopStages.map { "\($0.rawValue)=\(marks[$0].map(String.init) ?? "-")" }
+        parts.append("stop_ms=\(stopMs.map(String.init) ?? "-")")
+        parts.append("rounds=\(roundCount)")
+        guard roundCount > 1 else { return parts }
+        for round in roundMarks.keys.sorted().prefix(Self.maxLoggedRounds) {
+            for stage in VoiceStage.desktopStages {
+                if let value = roundMarks[round]?[stage] { parts.append("r\(round)_\(stage.rawValue)=\(value)") }
+            }
+        }
+        return parts
+    }
+
     /// `turn=ab12cd34 key_up=0 transcript=310 ... first_audio=1420 turn_end=4800 ttfa=1420 brain=... reason="..."`.
     /// A stage that never happened prints `-`.
     public var logDetail: String {
         var parts = ["turn=\(turnID)"]
-        for stage in VoiceStage.allCases {
+        for stage in VoiceStage.voiceStages {
             parts.append("\(stage.rawValue)=\(marks[stage].map(String.init) ?? "-")")
         }
         parts.append("ttfa=\(keyUpToFirstAudioMs.map(String.init) ?? "-")")
+        parts.append(contentsOf: desktopLogParts)
         parts.append("brain=\(Self.clean(brainEngine).replacingOccurrences(of: " ", with: "_"))")
         parts.append("model=\(Self.clean(model).replacingOccurrences(of: " ", with: "_"))")
         parts.append("tts=\(Self.clean(ttsEngine).replacingOccurrences(of: " ", with: "_"))")

@@ -2,6 +2,9 @@
   "schema_version": 1,
   "scope": "Finite acceptance obligations for the user-requested Friday13 and Sunday6 checklist, not an exhaustive inventory of all Zeus app features. Every obligation is mandatory for full mode; contract passes never imply device acceptance.",
   "checks": [
+    {"id": "native-AffordanceActuatorReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceActuatorReviewFindingsAppTests", "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "scope": "Own-process actuator review findings with recording backends: approval tokens, live menu item re-read, terminal indeterminate outcomes, frontmost check for key chords. No real input."},
+    {"id": "native-MenuIndexerReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MenuIndexerReviewFindingsAppTests", "file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "scope": "Own-process menu indexer on a fake menu tree: truncation, pruning, invalidation, exclusions, main-thread freedom. No real Accessibility call."},
+    {"id": "native-AffordanceReviewGateAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceReviewGateAppTests", "file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "scope": "Own-process review gate with a recording presenter: tokens only after a full-text card, fail-closed on text the card cannot show, and a source scan that only the gate calls issue. No real card."},
     {
       "id": "portable-polyglot",
       "kind": "portable",
@@ -149,6 +152,14 @@
       "scope": "Fake notification client; no UNUserNotificationCenter, no banner reaches macOS.",
       "suite": "SystemNotificationServiceTests",
       "file": "Tests/ZeusAppTests/SystemNotificationServiceTests.swift"
+    },
+    {
+      "id": "native-TopBarTimerRingTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "scope": "TopBarModel with an injected timer-ring controller and a fake notifier; no UNUserNotificationCenter.",
+      "suite": "TopBarTimerRingTests",
+      "file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift"
     },
     {
       "id": "native-EngineBrandLogoTests",
@@ -771,11 +782,32 @@
       "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
+      "id": "portable-timed-reminders",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "timed-reminders",
+      "scope": "Timed reminders and timers portable core (written fresh for Zeus, no OpenUltron code): the English and French reminder time reader (at 7, at 7pm, at 19h, in 20 minutes, in an hour, tomorrow, tonight, weekday names) against a fake clock with roll-forward, midnight, daylight-saving and time zone rows; the plan that picks a timed reminder, a timer or today's untimed to-do and the confirmation said back; and the runner that saves through a fake Reminders store and a fake notifier, asks for access only on first real use and reports a denial. No EventKit, no UserNotifications, no OS prompt, no real clock."
+    },
+    {
       "id": "portable-desktop-copilot",
       "kind": "portable",
       "tier": "contract",
       "group": "desktop-copilot",
       "scope": "Desktop Copilot portable core (adapted from saadkamal/opensky, MIT): 14-action batch validator and chord grammar, allowlisted macOS app/folder catalog, offline 67-locale quick-command phrasebook with 15 s scroll repeat, foreground control map secret redaction and unambiguous hit/label lookup, exact-line OCR pointing matcher, visual target patch comparison, pre/post action guard state machine, pointer and controller drift takeover watcher, early pause-overlap speech gate, gateway URL/credential validation, meta-conversation follow-up router, and anchor-preserving bar bounds. No native Accessibility IPC, ScreenCaptureKit, or device acceptance."
+    },
+    {
+      "id": "portable-affordance",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "affordance",
+      "scope": "Affordance graph portable core: the nine-tier ladder (typed Apple Event, menu item by path, AX action, user Shortcut, URL, file operation, shortcut chord, posting to a pid, HID last) resolved purely from an indexed menu graph, a disabled or ambiguous item kept flagged instead of guessed, risk classified from code and never from a control title so a deceptive title is still reviewed, reversible file operations with a restore URL for Trash, the fixed template table that rejects unknown verbs and escapes parameters as data, and the AppleScript policy (capability scan, SHA-256 hash and a hash-bound single-use review token). No Accessibility IPC, Apple Event send, process launch or device acceptance."
+    },
+    {
+      "id": "portable-world-model",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "world-model",
+      "scope": "Live world model portable core: revisioned WorldModel actor (windows, focused element, per-window element lists with stable ids and refs, last-K change log), notification coalescing per run-loop turn, age-limit and invalidation-driven re-walks, mandatory identity recheck and stale-id refusal at dispatch, secure fields never stored, privacy filters on cached names and values, the token-budgeted serializer and delta, the prompt-context decision (state, delta or frame), and numbered navigation (20 s refs, always reviewed, one pick consumes the list). Synthetic trees only. No Accessibility IPC, AXObserver or device acceptance."
     },
     {
       "id": "portable-roadster-visuals",
@@ -862,6 +894,28 @@
       "reason": "This host cannot present LocalAuthentication or build the macOS app. A real Touch ID or Apple Watch prompt is still an open device check."
     },
     {
+      "id": "portable-voice-id",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-id",
+      "scope": "Voice ID, the pure part: the voiceprint is a unit-length mean of three enrolment embeddings, the threshold is inclusive and decides match or mismatch, a clip with under 0.8 s of speech (generated tone and silence) is unjudged and never reaches the model, a broken or empty embedder is unjudged, the wake word admits everything but a mismatch, and a spoken approval admits only a match. Synthetic vectors and tones only: no model, no microphone, no file."
+    },
+    {
+      "id": "native-VoiceIDGateTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VoiceIDGateTests",
+      "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+      "scope": "Voice ID in the app with a fake embedder and a fake recorder: the vault file is mode 0600 in a 0700 folder and forget wipes it, a broken embedder or a missing model never blocks the wake word, an enrolled stranger is ignored, a mismatched, unjudged or failed spoken approval keeps the review card, Voice ID off proceeds at once and never asks the model, and enrolment fetches the model and opens the microphone only after the user starts it. No real model, microphone, audio capture, Keychain (an in-memory one stands in) or support folder."
+    },
+    {
+      "id": "missing-voice-id-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On a Mac with a real microphone, enroll three clips, say Hey Zeus, then have a second person say it, and answer a review card by voice as the owner and as the second person. Only the owner wakes Zeus and resolves the card.",
+      "reason": "This host has no microphone, no downloaded speaker model and no second speaker. The threshold of 0.3 is carried over from OpenUltron's own filterbank pipeline and still needs tuning with a real voice on FluidAudio's Core ML WeSpeaker."
+    },
+    {
       "id": "native-ExplanationChatLifecycleTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -906,6 +960,13 @@
       "suite": "PointingOverlayTests",
       "file": "Tests/ZeusAppTests/PointingOverlayTests.swift",
       "scope": "Production ink overlay panels in this process: never key or main, ignore the mouse, nonactivating, excluded from capture, removed on hide. No capture, key tap or permission."
+    },
+    {
+      "id": "missing-timed-reminders-device",
+      "kind": "unimplemented",
+      "tier": "device-proof",
+      "scope": "On an owner-run Mac: the first timed reminder shows the macOS Reminders consent sheet once, a refusal is spoken with the Settings path, an allowed reminder lands in the default list with its alarm and fires at the due time, and a timer rings as a notification after the notch is closed.",
+      "reason": "The EventKit store and the UserNotifications timer are native and run against the real OS only. The portable and native-ZeusCoreTests proofs use fakes; no physical Mac executor is connected to CI."
     },
     {
       "id": "missing-pointing-device",
@@ -1461,6 +1522,109 @@
       "suite": "DesktopReviewPanelAppTests",
       "file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift",
       "scope": "Own-process Desktop Copilot review card: capture-hidden non-activating non-key panel, no approval before first paint, Carbon hot keys registered only while visible and painted (injected registrar, no real registration), fake-clock 24 s timeout decline, single-use resolve, refusal of Zeus-tagged button approvals, target/pointer/main display placement with the executor-supplied target point, the real first-paint path with no events, Carbon handler signature filtering via synthetic events, and held-key release. No real input posting, microphone, screen capture or OS permission prompt. Carbon hot key events carry no CGEvent, so own-event rejection covers the button path only."
+    },
+    {
+      "id": "native-DesktopBenchAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/DesktopBenchAppTests",
+      "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+      "known_issues": [
+        "target_reviewedClick_oneCapturePerStep",
+        "target_reviewedClick_noJPEGDecodeOnTheActionPath",
+        "target_reviewedClick_noFixedSleeps",
+        "target_reviewedClick_doneIsBackedByAPredicate",
+        "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"
+      ],
+      "scope": "Own-process Desktop speed bench: the real Desktop Copilot executor and agent run against SyntheticDesktop (scripted frames, AX tree, menu bar, AX notifications, Apple Event sink, recording input poster, fake clock, scripted transcript and streaming model) for six cases: local phrasebook, AX point (there is no local click-by-label route yet, so the nearest local Accessibility route is pointing), reviewed click, typed text, a three-step model run and stop mid-run. Baseline tests pin today's captures, JPEG decodes, fixed sleeps, reviews, model calls, bytes, pointer moves and the M1 to M5 metrics as the regression floor; target tests record the gap to the latency table with known issues. Capture, AX, transcript and model delays are simulated and labelled so. No real display, microphone, Accessibility, input posting, network or OS prompt."
+    },
+    {
+      "id": "native-SyntheticDesktopAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "SyntheticDesktopAppTests",
+      "file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift",
+      "scope": "Own-process SyntheticDesktop test double: the fake clock advances on sleep and counts fixed waits, frames change on input and each capture encodes a real JPEG, the menu bar, Accessibility notifications and Apple Event sink are scripted and recorded, and the scripted streaming model delivers its first line and the rest of the reply at their own simulated times. No real display, microphone, Accessibility, input posting, network or OS prompt."
+    },
+    {
+      "id": "native-AffordanceActuatorAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "AffordanceActuatorAppTests",
+      "file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift",
+      "scope": "Own-process affordance actuator on SyntheticDesktop with recording backends: a menu command runs at tier 5 with no frame, no posted event and no model call, a disabled item is refused after a fresh read, a review-needing plan does nothing until approved, HID-only plans return needs-frame, secure focus refuses key and text tiers, typed Apple Events reach the synthetic sink, missing Automation permission is reported and never prompted, and a lower tier still works. No real input, Apple Event, Shortcut, file move or OS prompt."
+    },
+    {
+      "id": "native-AffordanceBenchAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "AffordanceBenchAppTests",
+      "file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift",
+      "scope": "Own-process affordance bench: a 13-step synthetic notes-like suite resolved through the ladder reports its share of steps that need no screenshot and the resolve plus dispatch time of a menu command on the synthetic backend. Synthetic data and a synthetic backend, so it reports ladder coverage and not Accessibility latency or real-app behaviour."
+    },
+    {
+      "id": "native-AppleEventSenderAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "AppleEventSenderAppTests",
+      "file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift",
+      "scope": "Own-process Apple Event sender: a granted target receives the typed event in the synthetic sink, undetermined and denied permission are reported and never prompted, a target that is not running is reported and not launched, an invalid request is rejected before any permission question, OSStatus codes map without asking, and a source lint proves every Automation permission call passes askUserIfNeeded false. No real Apple Event, consent prompt or app launch."
+    },
+    {
+      "id": "native-MenuIndexerAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "MenuIndexerAppTests",
+      "file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift",
+      "scope": "Own-process menu indexer on a fake menu tree: paths, enabled state and shortcuts for the whole bar, lazy submenus marked and not invented, the Electron hint once, deadline and item-budget truncation, distinct ids for duplicate titles, command-bar entries identical to the previous walk, caching per bundle id and version, a relaunch walked again, a failed walk not cached, enabled state re-read from the live handle, and timing of an 800-item bar. No real Accessibility call."
+    },
+    {
+      "id": "native-ScriptRunnerAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ScriptRunnerAppTests",
+      "file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift",
+      "scope": "Own-process script runner with a fake executor: no token or a token for another hash refuses and runs nothing, a valid token runs the script once and the journal keeps only the hash, a source changed after approval refuses, a blocked capability stays blocked unless the approved request named it, a timeout returns promptly, a target without Automation permission is reported before running, and an unresolved target is refused. No real script, osascript process or consent prompt."
+    },
+    {
+      "id": "native-ShortcutsBridgeAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ShortcutsBridgeAppTests",
+      "file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift",
+      "scope": "Own-process Shortcuts bridge with a fake process runner: the list uses the system shortcuts tool with no shell and parses names, a run passes the canonical name as one argument, a name not in the user's list is not found and runs nothing, unsafe names are refused, non-zero exit and timeout are reported, and the list is read once until refreshed. No real Shortcut is run."
+    },
+    {
+      "id": "native-WorldAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "WorldAppTests",
+      "file": "Tests/ZeusAppTests/WorldAppTests.swift",
+      "scope": "Own-process world model wiring: the real WorldModel, notification coalescer and WorldFeed driven by SyntheticDesktop's scripted AX tree and notification source (cache hit without a walk, one revision per burst, structural notifications and pid changes forcing a re-walk, age limit on the fake clock, stale ids refused at dispatch), plus the pure AXObserverHub notification-name mapping. The real AXObserver is never created and no Accessibility prompt is raised."
+    },
+    {
+      "id": "native-WorldHubLifecycleTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "WorldHubLifecycleTests",
+      "file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift",
+      "scope": "Own-process AXObserverHub lifecycle on a fake Accessibility source: the structural set decides observability, registration stops at the first refused structural notification, the source is attached only while the session is still in the table and the app is alive, teardown runs on main in order (detach, remove, release), a late callback is dropped, and the callback context is retained. The real AXObserver is never created and no Accessibility prompt is raised."
+    },
+    {
+      "id": "native-DesktopAXScannerFakeSourceTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopAXScannerFakeSourceTests",
+      "file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift",
+      "scope": "Own-process DesktopAXScanner on a fake Accessibility source and a scripted walk: warm reads, saved handles, clear versus cancelInFlight, structural and value notifications, synthetic input, eviction beyond the observed-app limit, refused-app back-off, and a press that re-walks once. No real Accessibility, no prompt."
+    },
+    {
+      "id": "native-DesktopWorldFreshnessTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/DesktopWorldFreshnessTests",
+      "file": "Tests/ZeusAppTests/WorldFreshnessTests.swift",
+      "scope": "Own-process executor freshness on SyntheticDesktop: input Zeus posts invalidates the world, a stale cached control name never reaches the review card, a click at a point the cached map never saw re-walks once, and a new run reuses the world only when nothing changed. No display, Accessibility or posted events."
     },
     {
       "id": "native-NotchDebugAnimatorTests",
@@ -6537,6 +6701,10 @@
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
             },
             {
@@ -6653,9 +6821,108 @@
           ]
         },
         {
+          "id": "F09.timed-reminders",
+          "check": "portable-timed-reminders",
+          "acceptance": "ReminderParse reads English and French reminder requests against a fake clock: at 7 takes the next 7:00 or 19:00 still ahead, at 7pm and at 19h are fixed, in 20 minutes and in an hour count from now, tomorrow, tonight and weekday names resolve in the given time zone, a past time today rolls to its next occurrence, midnight and month ends roll the date, and daylight-saving days keep wall-clock days and elapsed hours. A day with no clock is a date, not a timed reminder, and words without a time return no due date. ReminderPlan chooses a timed reminder, a timer (set a timer for 10 minutes, minuteur 10 minutes) or today's untimed to-do and says the confirmation back in the language of the request. ReminderRunner saves a timed reminder with its title, due date and an alarm at the due time through the store, schedules one local notification for a timer, asks for Reminders access only when a timed reminder is about to be saved, reports a denied or restricted answer and a failed save, and leaves the untimed path alone.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "englishClockTimesPickTheNextOccurrenceStillAhead"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aPastTimeTodayRollsToTheNextOccurrence"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "relativeTimesCountFromNow"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "daysAndDayPartsGetTheirOwnDefaultHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "midnightAndTheCalendarEdges"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "daylightSavingDaysKeepWallClockForDaysAndElapsedTimeForHours"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aTimeInTheSkippedSpringHourStillLandsAheadOnTheRightDay"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "theTimeZoneDecidesWhatSevenMeans"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "frenchPhrasesGiveTheSameAnswers"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "wordsWithoutATimeComeBackWithoutADueDate"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "aDayWithoutAClockIsADateNotATimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderParseTests.swift", "function": "notAReminderOrNoTaskIsNil"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "aTimedRequestBecomesATimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "aTimerRequestBecomesATimer"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "noTimeKeepsTodaysTodoBehaviour"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "nothingElseIsOurs"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theConfirmationNamesTheTaskAndTheTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theFrenchConfirmationIsFrench"},
+              {"file": "Tests/ZeusCoreTests/ReminderPlanTests.swift", "function": "theTimerConfirmationSaysTheLength"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimedReminderIsSavedWithItsTitleDueDateAndAnAlarmAtTheDueTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "accessIsAskedOnlyWhenARealReminderIsAboutToBeSaved"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "accessAlreadyGrantedIsNotAskedAgain"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aDeniedAnswerSavesNothingAndExplainsHowToTurnItOn"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aRestrictedMacSaysSoInsteadOfAskingForSettings"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theDenialIsSaidInFrenchForAFrenchRequest"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aSaveThatFailsIsReportedNotClaimed"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "aTimerPlanTouchesNoStoreAndReportsNothing"},
+              {"file": "Tests/ZeusCoreTests/ReminderRunnerTests.swift", "function": "theUntimedPathDoesNotTouchTheStore"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberAfterAtInsideTheTaskIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareNumberStillCountsAtTheEdgesOfTheSentence"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormInsideATitleIsNotAClockTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAMarkerOrADayStillCounts"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "tonightAtTwelveIsMidnightAndTonightAtTwoFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anExplicitTodayAlreadyPastFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "inTwoDaysAtNineKeepsTheClock"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aTrailingMinuteCountAfterAnHourIsTaken"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aQuestionAfterTheLeadIsNotAReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aBareHourOnALaterDayFallsThroughUnlessItIsAMorningHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "frenchHFormsAreTwentyFourHour"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "nextFridayWhenFridayIsStillThisWeekFallsThrough"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "anHFormWithAPartOfTheDayUsesThePartTable"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "pourOnlyMarksALongHFormOrOneWithMinutes"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aMorningHFormAlreadyPastTodayGivesNoTime"},
+              {"file": "Tests/ZeusCoreTests/ReminderReviewTests.swift", "function": "aNumberBeforeToAndMoreQuestionWordsGiveNoTime"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-intent",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "FastIntent routes the timed forms (remind me to call Mom at 7, remind me in 20 minutes, rappelle-moi dans 20 minutes de ...) to the reminder plan, gives minuteur 10 minutes a timer, and leaves plain remind me to X, a day with no clock and every existing to-do phrase exactly as before. An engine that files a timed reminder under to-dos still gets the timed reminder.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timedEnglishRequestsRouteToTheReminderPlan"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timedFrenchRequestsRouteToTheReminderPlan"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theUntimedFormsAreUnchanged"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "timerPhrasesGiveATimer"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theReminderHasItsOwnIntentLabelAndStaysOutOfTheEngineLabels"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "anEngineThatCallsATimedReminderATodoStillGetsTheTimedReminder"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "aQuestionAfterTheLeadStaysOutOfTheReminderIntent"},
+              {"file": "Tests/ZeusCoreTests/ReminderIntentTests.swift", "function": "theIntentTakesItsLocaleFromTheCaller"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The timer's local notification follows the notch timer from one place: a new timer schedules one ring at its end, +5 min moves it, pause cancels and resume schedules the remaining time, stop or a focus round cancels it, a focus round or idle timer never rings, denied notifications or a notifier that throws schedule nothing and say nothing, and a timer plan itself reports no notification problem.",
+          "cases": [
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNewPlainTimerSchedulesOneRingAtItsEnd"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "plusFiveMinutesMovesTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "pauseCancelsAndResumeSchedulesTheRemainingTime"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "stopCancels"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "startingAFocusRoundOverATimerCancelsTheRing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aFocusRoundOrAnIdleTimerNeverRings"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theControllerFollowsTheTimerThroughPlusFivePauseAndStop"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "deniedNotificationsScheduleNothingAndSayNothing"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "aNotifierThatThrowsDoesNotStopLaterChanges"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "theTimerPlanItselfNeverReportsANotificationProblem"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleDropsTheLeftoverNotificationWithoutAnyTimer"},
+              {"file": "Tests/ZeusCoreTests/TimerRingTests.swift", "function": "clearingStaleForgetsWhatWasScheduled"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-timer-ring-wiring",
+          "check": "native-TopBarTimerRingTests",
+          "acceptance": "Changing the notch timer in TopBarModel (start, +5 min, stop) moves the timer notification through the controller injected into the model, so deleting the wiring fails a test.",
+          "cases": [
+              {"file": "Tests/ZeusAppTests/TopBarTimerRingTests.swift", "function": "theNotchTimerMovesTheNotificationThroughItsInjectedController"}
+          ]
+        },
+        {
+          "id": "F09.timed-reminders-device",
+          "check": "missing-timed-reminders-device",
+          "acceptance": "On an owner-run Mac the first timed reminder shows the macOS Reminders consent sheet once, a refusal is spoken with the Settings path, an allowed reminder appears in the default list with its alarm and fires at the due time, and a timer rings as a local notification with the notch closed.",
+          "cases": []
+        },
+        {
           "id": "F09.desktop-copilot",
           "check": "portable-desktop-copilot",
-          "acceptance": "DesktopActionValidator validates all 14 actions, enforces batch cap 8, allowlisted apps/folders, strict chord grammar, and pointing-only [x,y] marker decoding. DesktopLocalCommandParser and DesktopLocalCommandSession execute offline commands and 15 s scroll repeats across English, Chinese, and the 67-locale phrasebook while keeping click/type/record gated on voice. DesktopControlNameFilter redacts secrets/tokens/emails/digits, DesktopControlMap resolves unambiguous hit/label lookups, DesktopPointingOCRMatcher requires single high-confidence exact lines, DesktopPatchCompare catches changed targets, DesktopActionGuardState blocks unverified repeats, DesktopMovementWatcher enforces sensitive/standard/controller drift limits with 64 px hard cap, DesktopEarlySpeechGate speculates before pause and discards on resumed speech, and DesktopGatewayURL/DesktopCredentialValidator enforce HTTPS/loopback and local-Ollama rules.",
+          "acceptance": "DesktopActionValidator validates all 14 actions, enforces batch cap 8, allowlisted apps/folders, strict chord grammar, and pointing-only [x,y] marker decoding. DesktopLocalCommandParser and DesktopLocalCommandSession execute offline commands and 15 s scroll repeats across English, Chinese, and the 67-locale phrasebook while the review floor (DesktopActionGuardPolicy.runsWithoutReview) reviews every click, type, record, screenshot copy and unsafe chord whatever its source: voice, typed, bar, /desktop, CLI, model or live tool call. DesktopControlNameFilter redacts secrets/tokens/emails/digits, DesktopControlMap resolves unambiguous hit/label lookups, DesktopPointingOCRMatcher requires single high-confidence exact lines, DesktopPatchCompare catches changed targets, DesktopActionGuardState blocks unverified repeats, DesktopMovementWatcher enforces sensitive/standard/controller drift limits with 64 px hard cap, DesktopEarlySpeechGate speculates before pause and discards on resumed speech, and DesktopGatewayURL/DesktopCredentialValidator enforce HTTPS/loopback and local-Ollama rules.",
           "cases": [
             {
               "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
@@ -6676,14 +6943,38 @@
             {
               "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
               "function": "gatewayURLAndCredentialValidationEnforceSecurityBoundaries"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DesktopCopilotTests.swift",
+              "function": "runsWithoutReviewIsTrueOnlyForSafeSteps"
             }
           ]
         },
         {
           "id": "F09.desktop-copilot-native",
           "check": "native-DesktopCopilotAppTests",
-          "acceptance": "DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
+          "acceptance": "Every entry point (typed, bar, /desktop, CLI, voice, model and live tool calls) raises exactly one review for any step that is not safe by the review floor, a decline posts nothing, Trusted autonomy changes nothing, and guard state and the baseline frame never outlive a run, a live session, a cancel or a takeover. DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
           "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithoutACLIStillAsksTheAppsOwnProvider"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithOnlyALocalModelIsAnswered"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal"
+            },
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "settingsResetShareControlNamesOnProviderSwitchAndDefaultSafe"
@@ -6779,6 +7070,58 @@
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "barShowAndLiveVoiceDoNothingWhileOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "everyUnsafeLocalCommandRaisesExactlyOneReviewAndADeclinePostsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "safeLocalCommandsStillRunWithoutAReview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theCLIDesktopCommandRaisesAReviewForType"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aModelReplyClaimingConfirmationStillRaisesAReview"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "trustedAutonomyChangesNothingAboutReviews"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theExecutorFloorReviewsEvenWhenACallerPassesLocalOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "guardStateIsCleanAfterAFinishedRun"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aLocalStepDuringAModelRunLeavesThatRunsGuardAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aLocalStepRejectedAsBusyLeavesTheOtherStepsGuardAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aStaleGuardNeverBlocksTheNextReviewedStep"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "endingALiveSessionResetsGuardAndBaseline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "cancelAndTakeoverLeaveNoGuardOrBaselineBehind"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "theReviewOverrideSeamIsNotCompiledIntoRelease"
             }
           ]
         },
@@ -6801,6 +7144,552 @@
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "carbonHandlerDeliversOnlyTheReviewCardSignature"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "keysStayRegisteredUntilReleaseSoAHeldPressDoesNotRepeatIntoTheTarget"},
             {"file": "Tests/ZeusAppTests/DesktopReviewPanelAppTests.swift", "function": "returnAndKeypadEnterBothApprove"}
+          ]
+        },
+        {
+          "id": "F09.desktop-latency-bench",
+          "check": "native-DesktopBenchAppTests",
+          "acceptance": "The Desktop Copilot hot path is measurable without a display. The real executor and agent run against SyntheticDesktop and the bench reports per case: captures per step, JPEG encodes and decodes, fixed sleep milliseconds, review count, model calls, bytes uploaded, pointer moves, focus changes, HID posts, per-stage milliseconds from the trace, and the M1 to M5 metrics (key-up to first action, steps free of screenshot and model call, pointer moves and focus changes, steps backed by a predicate, model round trips). Today's counts are pinned as baseline_ tests: a local phrasebook step takes no screenshot and no sleep, a reviewed click takes 3 captures, 3 decodes and 140 ms of fixed sleeps, a typed step 3 captures and 152 ms, and a three-step model run costs 4 model calls and 165 ms of sleeps. The target_ tests record the gap to the latency table as known issues. The log line carries milliseconds and counts only, never a transcript, screen text or control name. Delays the fake clock charges are labelled simulated. The bench writes JSON and a markdown table to ZEUS_DESKTOP_BENCH_OUT, else the temp directory.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_localPhrasebook_takesNoScreenshotNoModelAndNoSleep"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axPoint_pointsFromOneAccessibilityReadWithNoFrame"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "simulatedBudget_axSnapshot_aWarmReadIsChargedTheCachedLevel"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_axPointWarm_pointsWithNoFrameAndNoWalk"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_reviewedClick_takesThreeCapturesDecodesThemAndSleeps140ms"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_typedText_isReviewedAndTakesThreeCaptures"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_modelThreeStep_bufferedReplyCostsFourModelCallsAndOneCapturePerStepPlusFirst"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_stopMidRun_postsNothingAfterTheStop"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "agentRunWithNoActiveTraceWritesExactlyOneDesktopLine"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "aVoiceTurnBeganMidTypedRunKeepsItsOwnLine"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "aTypedRunNeverFinishesAVoiceTurnThatStartedAfterIt"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "stopMarksOnlyCountWhileADesktopRunIsActive"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "theTestSeamsAreNotCompiledIntoRelease"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "theGuardStateCanOnlyBeChangedByTheExecutorItself"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "hotPathWaitsGoThroughTheHostSoTheyAreCounted"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "baseline_logLinesCarryCountsAndMillisecondsOnly"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_oneCapturePerStep"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_noJPEGDecodeOnTheActionPath"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_noFixedSleeps"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_doneIsBackedByAPredicate"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "benchWritesJSONAndMarkdownReport"}
+          ]
+        },
+        {
+          "id": "F09.synthetic-desktop",
+          "check": "native-SyntheticDesktopAppTests",
+          "acceptance": "SyntheticDesktop, the test double behind the Desktop speed bench, behaves like a desktop without a display: its fake clock moves only when code sleeps and counts fixed waits, its frames change when input arrives and every capture encodes a real JPEG, its menu bar, Accessibility notifications and Apple Event sink are scripted and recorded, and its scripted model streams the first line before the rest of the reply is charged to the clock.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "theFakeClockAdvancesOnSleepAndCountsFixedWaits"},
+            {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "framesAdvanceOnInputAndEachCaptureEncodesAJPEG"},
+            {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "menuBarNotificationsAndAppleEventsAreScriptedAndRecorded"},
+            {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "theScriptedModelStreamsAFirstLineThenTheRestAndChargesTheFakeClock"},
+            {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "theFirstChunkArrivesBeforeTheRestOfTheReplyIsCharged"}
+          ]
+        },
+        {
+          "id": "F09.affordance-ladder",
+          "check": "portable-affordance",
+          "acceptance": "The affordance resolver walks the nine tiers in their documented order from an indexed menu graph and is pure: it never dispatches. A menu item is found by unique title or explicit path, an ambiguous title resolves no menu step, a disabled item stays flagged so dispatch can refuse it after a fresh read, a lazy submenu item gets an unverified path step, HID is last and alone makes a plan that needs a frame, unsafe URL schemes are rejected, and a plan's risk comes from code and never from a control title, so a deceptive title is still reviewed. Only navigation and view steps may skip review. Trash returns a restore URL and every reversible file operation has an inverse that refuses to overwrite.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "theLadderIsTheNineTiersInTheDocumentedOrder"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aFullyEquippedIntentResolvesToEveryTierInLadderOrder"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aMenuIntentIsTierFiveWithTheItemsShortcutAsTierSevenAndNoHIDUnlessAsked"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aMenuItemIsFoundByItsTitleWhenTheTitleIsUnique"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "anAmbiguousTitleResolvesNoMenuStepButAnExplicitPathDoes"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aDisabledItemStaysInThePlanFlaggedSoDispatchCanRefuseItAfterAFreshRead"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "anItemInsideALazySubmenuGetsAnUnverifiedMenuStepAndNoShortcut"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "hidIsLastNeedsAFrameAndAloneMakesAPlanThatIsNotZeroFrame"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aNilGraphStillResolvesTheTiersThatNeedNoIndex"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aShortcutStepNeedsTheNameToBeInTheUsersOwnList"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "dangerousOrMalformedURLsGetNoStep"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "aTypedAppleEventStepNeedsAVettedVerbAndValidParameters"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "postToPidNeedsAKnownProcess"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "thePlanInheritsTheRiskOfItsStepsFromCodeNotFromTitles"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverTests.swift", "function": "resolvingNeverDispatchesAndIsPure"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "aDeceptiveTitleIsStillReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "onlyAllowlistedNavigationAndViewItemsSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "onlyNavigationAndViewMayEverSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "cannotUndoIsSetForSendDeletePayAndScripts"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "chordsCanonicaliseSoEveryWritingOfADangerousChordIsCaught"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "dangerousChordsAreReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "navigationChordsSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "aTypingChordIsAnEditAndIsReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "menuKeyShortcutsReadFromAccessibilityBecomeCanonicalChords"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "fileOperationsAreClassifiedByWhatTheyDo"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "urlsSkipReviewOnlyWhenWebAndReadFromTheScreenAndEverythingElseIsReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "undoRefusesWhenTheOriginalPlaceIsTakenInsteadOfOverwriting"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "moveHasAnInverseThatMovesBack"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "createFolderHasAnInverseThatTrashesIt"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "aMissingFileThrowsAndLeavesNoReceipt"},
+            {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "aReceiptForRevealHasNoInverseBecauseNothingChanged"}
+          ]
+        },
+        {
+          "id": "F09.affordance-apple-events",
+          "check": "portable-affordance",
+          "acceptance": "Typed Apple Event templates exist only for the vetted apps and verbs, reject an unknown app, verb or parameter, take parameters as typed data with control and bidi characters dropped and quotes kept as data, refuse an overlong parameter instead of truncating it, require absolute dot-free file paths and web URLs, fix each verb's risk in code, and build the descriptor addressed by bundle id.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "everyVettedAppHasTemplatesAndNoOtherAppDoes"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "everyAppCanBeActivated"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "everyEventCodeIsFourASCIICharacters"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownVerbIsRejected"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownAppIsRejected"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anUnknownOrMissingParameterIsRejected"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "parametersAreSanitisedControlAndBidiCharactersDropAndQuotesStayData"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSingleLineParameterRefusesNewlines"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anOverlongParameterIsRejectedNotTruncated"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "filePathsMustBeAbsoluteAndFreeOfDotDotAndURLsMustBeWeb"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "risksAreFixedInCodeAndOnlyRevealAndActivateSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSimpleVerbBuildsATypedEventAddressedToTheAppByBundleID"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aMakeVerbBuildsCreateWithAClassCodeAndAPropertiesRecordHoldingEscapedStrings"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "descriptorForAnInvalidRequestThrowsInsteadOfBuildingAnything"}
+          ]
+        },
+        {
+          "id": "F09.affordance-script-policy",
+          "check": "portable-affordance",
+          "acceptance": "Model-written AppleScript is reviewable and bound to its exact text: the policy detects blocked capabilities, naming a capability unblocks only that one, the review request carries the summary, source, SHA-256 and a cannot-undo tag, and a single-use token for the exact hash redeems once. No token, a token for another hash, a tampered, foreign-authority or expired token, or a blocked capability refuses.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "everyAllowedScriptDetectsNothing"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "everyBlockedScriptIsDetectedWithItsCapability"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "namingACapabilityUnblocksOnlyThatCapability"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "targetApplicationsAreReadFromTellBlocksByNameAndByBundleID"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "theHashIsSHA256OfTheExactSourceAndChangesWithAnyByte"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aReviewRequestCarriesSummarySourceHashFlagsAndTheCannotUndoTag"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "anUnnamedCapabilityIsFlaggedBlockedOnTheRequest"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aTokenIssuedForTheExactScriptRedeemsOnce"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "noTokenRefuses"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aTokenForADifferentHashRefuses"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aTamperedTokenRefusesEvenWithTheRightHash"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aTokenFromAnotherAuthorityRefuses"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "anExpiredTokenRefuses"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "theAuthorityWillNotIssueATokenWhileACapabilityIsBlocked"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyTests.swift", "function": "aNamedCapabilityTravelsInTheTokenSoTheRunnerCanRecheck"}
+          ]
+        },
+        {
+          "id": "F09.affordance-actuator",
+          "check": "native-AffordanceActuatorAppTests",
+          "acceptance": "The actuator dispatches a resolved plan down the ladder with no consent path reachable from tests: a menu command is zero-frame, a disabled item is refused at dispatch even if the index said enabled, a review-needing plan waits for approval, HID-only plans return needs-frame, secure focus refuses key and text tiers, a missing Automation permission is reported and skipped and never prompted, a failed or timed-out Shortcut falls through, and a plan with no working tier is unavailable and not done.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aMenuCommandRunsAtTierFiveWithNoFrameNoPostedEventAndNoModel"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aDisabledItemIsRefusedAtDispatchEvenThoughTheIndexSaidEnabled"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aItemDisabledAtIndexTimeIsRefusedToo"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "whenTheMenuBackendCannotPressTheShortcutFromTheMenuIsTheNextTier"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aPlanThatNeedsReviewDoesNothingWithoutApprovalAndRunsWithIt"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aNavigationOrViewStepSkipsReview"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aHIDOnlyPlanReturnsNeedsFrameAndTouchesNothing"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aSecureFocusRefusesEveryKeyAndTextTier"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aTypedAppleEventReachesTheSyntheticSinkWithItsVettedCodes"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "missingAutomationPermissionIsReportedAndNeverPrompted"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aLowerTierStillWorksWhenAutomationPermissionIsMissingAndTheSkipIsRecorded"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aUserShortcutRunsByTheNameFromTheUsersOwnList"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aShortcutThatWasNeverRunFallsThroughToTheNextTier"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aFileOperationAndAURLAndAnAXActionEachGoThroughTheirOwnBackend"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aPlanWithNoWorkingTierIsUnavailableNotDone"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorAppTests.swift", "function": "aLazyUnindexedMenuItemIsPressedByPathNotByID"}
+          ]
+        },
+        {
+          "id": "F09.affordance-bench",
+          "check": "native-AffordanceBenchAppTests",
+          "acceptance": "On the synthetic 13-step suite at least 70 percent of steps resolve with zero frames and no JPEG encode, and a menu command resolves and dispatches with counted work on the synthetic backend (its time is reported, not asserted). The suite is synthetic, so the share is ladder coverage and not real-app behaviour; the L0 model-run target stays a known issue because the model loop does not call the ladder yet.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift", "function": "theSyntheticSuiteResolvesAtLeastSeventyPercentOfStepsWithZeroFrames"},
+            {"file": "Tests/ZeusAppTests/AffordanceBenchAppTests.swift", "function": "aMenuCommandDispatchDoesCountedWorkAndReportsItsTime"}
+          ]
+        },
+        {
+          "id": "F09.affordance-apple-event-sender",
+          "check": "native-AppleEventSenderAppTests",
+          "acceptance": "The Apple Event sender never asks the user for Automation consent: every permission call passes askUserIfNeeded false, undetermined and denied are reported, a target that is not running is not launched, and an invalid request is rejected before the permission question.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "aGrantedTargetReceivesTheTypedEventInTheSyntheticSink"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "aTargetWithoutAutomationPermissionIsReportedAndNothingIsSent"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "aTargetThatIsNotRunningIsReportedAndNotLaunchedByTheEvent"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "anInvalidRequestIsRejectedBeforeAnyPermissionQuestion"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "aTransportErrorBecomesAFailedOutcomeWithTheCode"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "theSystemPermissionMapsOSStatusCodesWithoutEverAsking"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "theAffordanceSourcesAreFoundSoTheLintBelowIsNotVacuous"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "everyAutomationPermissionCallInTheSourcesPassesAskUserIfNeededFalse"},
+            {"file": "Tests/ZeusAppTests/AppleEventSenderAppTests.swift", "function": "noAffordanceSourceMentionsAskingTheUserForAutomationConsent"}
+          ]
+        },
+        {
+          "id": "F09.affordance-menu-index",
+          "check": "native-MenuIndexerAppTests",
+          "acceptance": "The menu indexer walks the whole bar with paths, enabled state and shortcuts, marks lazy submenus without inventing items, truncates at its deadline and item budget, gives duplicate titles distinct ids, keeps the command bar's entries identical to the earlier walk, caches per bundle id and version, re-reads enabled state live and walks a large synthetic bar in milliseconds and resolves a title against it in microseconds.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theWholeBarIsWalkedWithPathsEnabledStateAndShortcuts"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aLazySubmenuIsMarkedNotYetIndexedAndNotInventedAsAnItem"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aMenuItemWithNoSubmenuAtAllIsALeafNotALazySubmenu"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "anEmptyBarGetsTheElectronHintOnceThenIsReadAgain"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aBarThatIsAlreadyPopulatedNeverGetsTheHint"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theCommandBarModeNeverSetsTheHintSoItBehavesAsBefore"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theWalkStopsAtItsDeadlineAndSaysItWasTruncated"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theItemBudgetTruncates"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "duplicateTitlesInOnePathGetDistinctIDs"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "commandBarEntriesMatchTheOriginalWalkOnATypicalApp"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "commandBarEntriesMatchTheOriginalWalkWhenTheBudgetAndDepthCutOff"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "commandBarEntriesReadOnlyTheTitleAndChildrenOfEachNodeAsBefore"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "commandBarKeepsDisabledItemsAndDropsEmptyTitles"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theIndexIsCachedPerBundleIDAndVersion"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aRelaunchedAppGetsAFreshWalkBecauseItsElementsAreNewProcessHandles"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "forceWalksAgain"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aFailedWalkIsNotCached"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "theEnabledStateIsReReadFromTheLiveHandleNotTheCache"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "aGraphIsBuiltFromTheCachedSnapshotForTheSameKey"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "walkingAnEightHundredItemBarReadsEachNodeOnceAndReportsItsTime"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerAppTests.swift", "function": "lookingUpAnItemInAnEightHundredItemGraphResolvesEveryTimeAndReportsItsTime"}
+          ]
+        },
+        {
+          "id": "F09.affordance-script-runner",
+          "check": "native-ScriptRunnerAppTests",
+          "acceptance": "The script runner runs model-written AppleScript only with a hash-bound token: no token, another hash or a changed source refuses and runs nothing, a valid token runs once and the journal records the hash and never the source, blocked capabilities stay blocked, and a timeout or missing Automation permission is reported.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "withoutATokenItRefusesAndRunsNothing"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTokenForADifferentScriptHashRefuses"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aValidTokenRunsTheScriptOnceAndLogsOnlyTheHash"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aSourceThatChangedAfterApprovalRefuses"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aBlockedCapabilityStaysBlockedUnlessTheApprovedRequestNamedIt"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "anExecutorErrorIsAFailureWithItsMessage"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetWithoutAutomationPermissionIsReportedBeforeRunningAndKeepsTheTokenUsable"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetThatCannotBeResolvedToABundleIDIsRefusedNotRunBlind"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aScriptWithNoTargetNeedsNoPermission"}
+          ]
+        },
+        {
+          "id": "F09.affordance-shortcuts",
+          "check": "native-ShortcutsBridgeAppTests",
+          "acceptance": "The Shortcuts bridge runs a Shortcut only by a name from the user's own list, as one argument and never through a shell, refuses unsafe names, and reports failures and timeouts.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "listUsesTheSystemShortcutsToolWithNoShellAndParsesNames"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "runUsesTheCanonicalNameAsOneArgumentNotAShellString"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aNameNotInTheUsersListIsNotFoundAndNothingRuns"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "anInvalidNameIsRefusedBeforeAnythingLaunches"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aNonZeroExitIsAFailureWithTheTrimmedMessage"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aTimeoutIsReportedAsTimedOut"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "aFailedListSurfacesAsAnErrorAndRunReportsNotFound"},
+            {"file": "Tests/ZeusAppTests/ShortcutsBridgeAppTests.swift", "function": "theListIsReadOncePerBridgeUntilRefreshed"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-script-policy",
+          "check": "portable-affordance",
+          "acceptance": "Script policy reads raw and comment-stripped text and takes the union: pipe-quoted identifiers cannot hide a phrase, homoglyph and zero-width variants are caught, short-form and computed app targets are parsed and non-literal ones refused.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aPipeQuotedIdentifierCannotHideTheRestOfTheLineFromTheShellCheck"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "pipeQuotedBlockCommentOpenersCannotHideWholeLines"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aRealCommentIsStillReadAsAComment"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "homoglyphVariantsOfOtherCapabilitiesAreFlaggedToo"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "shortFormAndProcessTargetsAreMatched"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aReviewRequestForANonLiteralTargetCannotBeIssuedATokenAndTheCardSaysSo"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aScriptThatAddressesAppsNeedsTheirResolvedBundleIDsBeforeATokenIsIssued"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "theResolvedBundleIDsTravelInTheSignedToken"},
+            {"file": "Tests/ZeusCoreTests/ScriptPolicyReviewFindingsTests.swift", "function": "aScriptWithNoTargetNeedsNoResolvedIDs"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-approval",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "An affordance approval token is bound to the plan digest and target process, expires, and works once; the review lines carry every byte of typed text; the script token also signs the resolved target bundle ids.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForTheExactPlanAndProcessRedeemsOnce"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "noTokenIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForADifferentPlanIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTokenForTheSameStepsOnAnotherProcessIsRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "anExpiredTokenIsRefusedAfterOneHundredTwentySeconds"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "aTamperedTokenAndATokenFromAnotherAuthorityAreRefused"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "theDigestChangesWithEveryPartOfEveryKindOfStep"},
+            {"file": "Tests/ZeusCoreTests/AffordanceApprovalTests.swift", "function": "theReviewLinesCarryEveryByteOfTheTextWithNoTruncation"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-resolver",
+          "check": "portable-affordance",
+          "acceptance": "A navigation chord with typed text is still reviewed, typed text with a line break is rated as sending, and a model-written web address is reviewed while a screen link is not.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aNavigationChordWithTypedTextIsStillReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aNavigationChordAloneStaysUnreviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "theMoreSevereOfTheChordAndTheTextWins"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "typedTextWithALineBreakCanSubmitSoItIsRatedAsSending"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aWebAddressTheModelWroteIsReviewedBecauseItsQueryStringCanCarryDataOut"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aLinkReadVerbatimFromTheScreenMayOpenWithoutReview"},
+            {"file": "Tests/ZeusCoreTests/AffordanceResolverReviewFindingsTests.swift", "function": "aScreenLinkThatIsNotAWebAddressStillGetsNoStep"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-languages",
+          "check": "portable-affordance",
+          "acceptance": "Delete, send, pay, quit and revert words are recognised in English, French, Spanish, German, Portuguese and Italian, and ordinary titles are not flagged.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "shortWordsMatchWholeWordsSoOrdinaryTitlesAreNotRatedAsDeleting"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "aSpelledOutOrSeparatedForeignWordIsStillCaught"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskLanguageTests.swift", "function": "theEnglishListsStillWork"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-actuator",
+          "check": "native-AffordanceActuatorReviewFindingsAppTests",
+          "acceptance": "The actuator redeems the approval token, re-reads the menu item title, alternate state and shortcut and refuses on a change, treats an indeterminate Shortcut or Apple Event as terminal, and posts a key chord only to the target app.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aMenuItemWhoseTitleBecameDeleteImmediatelyIsRefusedNotPressed"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAlternateItemInThePlaceOfThePrimaryIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aKeyEquivalentThatBecameCommandDeleteRaisesTheRiskAndIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aHarmlessRenameIsRefusedToo"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anUnchangedItemStillPressesAfterTheExtraRead"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aReviewPlanWithNoTokenRunsNothing"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenForADifferentPlanIsRefusedAndNothingRuns"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenForAnotherProcessIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anExpiredTokenIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aReusedTokenIsRefusedSoTheEffectHappensOnce"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aTokenFromAnotherAuthorityIsRefused"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aPlanThatNeedsNoReviewRunsWithoutATokenAndABadTokenDoesNotBlockIt"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aShortcutThatMayHaveRunStopsThePlan"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aShortcutThatNeverStartedFallsThrough"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAppleEventThatFailedAfterSendingStopsThePlan"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "anAppleEventThatWasNeverSentFallsThrough"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierRefusesToPostToAnotherAppThatIsInFront"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierRefusesWhenNoProcessIsKnownOrNoneHasFocus"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "theKeyTierPostsWhenTheTargetIsInFront"},
+            {"file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "function": "aModelWrittenURLNeedsAReviewTokenAndAScreenLinkDoesNot"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-menu-index",
+          "check": "native-MenuIndexerReviewFindingsAppTests",
+          "acceptance": "A truncated walk is not served as complete, terminated apps are pruned, a menu change invalidates one app, password managers and secure input are not indexed, and live reads run off the main thread.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aTruncatedWalkIsReturnedButNeverCachedAsComplete"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "forgettingAProcessDropsItsHandlesAndItsSnapshot"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "forgettingOneProcessLeavesAnotherAlone"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aMenuChangeNotificationInvalidatesJustThatAppsIndex"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "aPasswordAppIsNeverWalked"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "nothingIsWalkedWhileSecureInputIsOn"},
+            {"file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "function": "theActuatorsMenuReadsAndPressesNeverRunOnTheMainThread"}
+          ]
+        },
+        {
+          "id": "F09.affordance-review-gate",
+          "check": "native-AffordanceReviewGateAppTests",
+          "acceptance": "Only the review gate mints approval tokens, after the card showed the full text; text the card cannot show in full gets no card and no token; blocked scripts and computed targets are never offered.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "allowingTheCardMintsATokenForExactlyThatPlanAndNothingElse"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "decliningTheCardMintsNothing"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aPlanThatNeedsNoReviewShowsNoCardAndGetsNoToken"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "theCardShowsEveryByteOfTheTextTheStepWillType"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aScriptNeedsTheCardToShowItsFullSourceAndTheTokenIsBoundToItsHash"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "aScriptWithAnUnnamedCapabilityOrANonLiteralTargetNeverReachesTheCard"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "declineMeansNoScriptToken"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "theDesktopCardPresenterPassesShortTextVerbatimAndRefusesTextItCouldNotShowInFull"},
+            {"file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "function": "onlyTheReviewGateMintsTokensAndNoBareApprovalValueExists"}
+          ]
+        },
+        {
+          "id": "F09.affordance-re-review",
+          "check": "portable-affordance",
+          "acceptance": "A web address claimed as a screen link skips review only when it is exactly one of the links read from the screen; the script policy deletes every continuation mark, honours escaped pipes and names more ways to run, drive or send; and the source scan finds the mint name in any spelling and file, flags the gate type and the card override outside their allowlists, and reads files of any line ending.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimIsHonouredOnlyForTheExactAddressOnTheScreen"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aScreenLinkClaimWithNoGraphOrNoLinksIsTreatedAsModelWritten"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aModelAddressIsReviewedEvenWhenItsTextIsOnTheScreen"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aContinuationMarkBeforeACommentCannotSplitAPhrase"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anEscapedPipeDoesNotEndAnIdentifierSoNoCodeIsHiddenAsAComment"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "clickingOutsideSystemEventsIsNotFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanFlagsTheWholeWordInEveryEvasionForm"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theMintScanIgnoresOrdinaryIssueProperties"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "buildingAGateOrConformingToThePresenterOutsideTheAllowlistIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "selectingOutsideSystemEventsIsNotFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theAllowlistIsByRelativePathSoANewFileWithTheSameNameIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anyMentionOfTheGateTypeOutsideTheAllowlistIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "anyMentionOfTheCardsApprovalOverrideOutsideItsOwnerIsFlagged"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aFileWithWindowsOrOldMacLineEndingsIsScannedAfterItsLeadingComment"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theScriptApprovalFileMayMintButMayNotNameTheGate"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aMangledOrRenamedExportOfTheMintNameIsStillFound"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theWordCurlWithAColonIsNotAURLProperty"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aCommentMarkerInsideABlockCommentOrAMultiLineStringHidesNothing"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "theUnicodeLineAndParagraphSeparatorsHideNothingEither"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreWaysToRunDriveOrSendAreDetected"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "moreDriveAndSendFormsAreDetected"},
+            {"file": "Tests/ZeusCoreTests/AffordanceReReviewFindingsTests.swift", "function": "aURLPropertyInAnyCaseOrSpacingIsAWebAddressOpen"}
+          ]
+        },
+        {
+          "id": "F09.bounded-process-group",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A helper started in its own process group is killed with every descendant at its deadline, even when it ignores SIGTERM, and a normal run keeps its output and status.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "pipesDrainConcurrentlyAndPreserveTheRealExitStatus"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "timeoutIncludesAChildThatNeverReadsStdin"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "ignoresTermIsKilledAndNeverReportedAsSuccess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "outputBudgetStopsANoisyChildWithoutRetainingTheExcess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "earlyInputCloseCannotSignalTheParentOrClaimACompletedRequest"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "inheritedOutputDescriptorCannotKeepCallerWaitingForEOF"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "emptyInputDeliversEOFAndConcurrentHelpersDoNotRetainEachOthersPipes"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "invalidLimitsAndMissingExecutableFailBeforeAnySuccess"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aTimeoutInItsOwnProcessGroupKillsTheGrandchildToo"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aChildThatIgnoresTermInItsOwnGroupIsStillKilledWithItsDescendants"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aNormalRunInItsOwnGroupStillReturnsItsOutputAndStatus"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "aDescriptorTheParentLeftInheritableIsNotVisibleToTheChild"},
+            {"file": "Tests/ZeusCoreTests/BoundedSubprocessTests.swift", "function": "standardStreamsStillReachTheChildAfterEveryOtherDescriptorIsClosed"}
+          ]
+        },
+        {
+          "id": "F09.world-model",
+          "check": "portable-world-model",
+          "acceptance": "One actor holds a revisioned text state of the desktop: windows, the focused element, per-window elements with stable ids and refs, and the last K changes. Revisions only increase, a coalesced burst of notifications costs one revision, an identical re-walk costs none, and a walk is served from the cache only while the app is observed, nothing structural changed, the same app is frontmost and the walk is under the age limit. Names and values pass the control-name privacy filter before they are stored, secure fields are never stored and their values never appear, cached lookups cost under a millisecond, and a dispatch is refused for a stale id or a changed window and always runs the identity recheck. The serializer keeps 40 elements within 600 estimated tokens (UTF-8 bytes over four), lists actionable elements first, and a delta stays within 150. The prompt context carries the state or a delta, and no frame, only when every target has an Accessibility identity and the world is fresh.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "revisionsOnlyGoUpAndOnlyWhenTheStateChanges"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aBatchOfNotificationsBumpsTheRevisionOnce"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "stableRefsSurviveAReWalkAndNewElementsGetNewRefs"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theStateHoldsWindowsFocusAndTheLastKChanges"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFreshObservedWindowIsServedFromTheCacheWithoutWalking"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theAgeLimitForcesAReWalk"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anUnobservedWindowIsAlwaysWalked"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "structuralNotificationsInvalidateButAFocusMoveDoesNot"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aNotificationForAnotherPidLeavesThisWindowAlone"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFrontmostPidChangeInvalidatesTheOldPidAndTheNewOne"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aCachedWindowIsNeverServedForADifferentFrontmostPid"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aNotificationDuringAWalkLeavesTheResultStaleForTheNextRead"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "clearingTheModelForcesAReWalk"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "secureElementsAreNeverStoredAndTheirValuesNeverAppear"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "privacyFiltersApplyToNamesAndValuesBeforeAnythingIsCached"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aCachedReadRunsNoWalkAndReadsTheInjectedClockOncePerRead"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anIdFromAnEarlierWalkIsRefusedBeforeAnyCheck"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "dispatchAlwaysRunsTheIdentityRecheck"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aFailedIdentityRecheckRefusesAndInvalidatesTheWindow"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "dispatchIsRefusedForAWindowInvalidatedByANotification"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "anIdFromTheWrongWindowIsRefused"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "manyNotificationsInOneTurnBecomeOneBatch"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "aLaterTurnStartsANewBatch"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "notificationsFromDifferentPidsAreNotMerged"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "theFeedAppliesACoalescedBatchAsOneRevisionAndInvalidates"},
+            {"file": "Tests/ZeusCoreTests/WorldModelTests.swift", "function": "stoppingAPidStopsObservingItAndForcesWalks"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "fortyElementsWithMaximumLengthNamesStayWithinSixHundredTokens"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "fortyTypicalElementsFitComfortablyAndKeepEveryElement"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aTightBudgetDropsTheLeastUsefulElementsAndSaysSo"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "theTokenEstimateIsUTF8BytesOverFourRoundedUp"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "actionableElementsComeBeforePassiveOnesAndTheFocusedOneIsFirst"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "anUnnamedActionableControlIsMarkedForNumberedPicking"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "secureFieldsAndTheirValuesNeverReachTheText"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "namesAreFilteredAgainAtSerializationEvenIfAStateWasBuiltByHand"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "coordinatesAreCentresOnTheZeroToThousandScale"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aDeltaStaysWithinOneHundredFiftyTokensAndListsWhatChanged"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aHugeDeltaIsClippedToItsBudget"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "whenEveryTargetHasAnAXIdentityTheFirstPromptCarriesTheStateAndNoFrame"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aLaterPromptCarriesOnlyTheDelta"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "anUnchangedWorldSendsAnEmptyDelta"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aTargetWithoutAnIdentityNeedsTheFrameAndACropForThatTarget"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aRefTheModelDoesNotHoldCountsAsNoIdentity"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aStaleWorldNeedsAFrame"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "noTargetsAtAllNeedsAFrameBecauseThereIsNothingToResolve"},
+            {"file": "Tests/ZeusCoreTests/WorldSerializerTests.swift", "function": "aDeltaGapFallsBackToTheFullState"}
+          ]
+        },
+        {
+          "id": "F09.numbered-navigation",
+          "check": "portable-world-model",
+          "acceptance": "Numbered navigation is the fallback for a control with no Accessibility name. Badges are position data only, numbered in reading order up to 99; refs live 20 s; a numbered pick is always a reviewed click (the review floor still applies), consumes the list, and a stop, an expired list or another window clears it; spoken show, hide and click-number commands parse and ordinary click phrases do not.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "onlyControlsWithoutAnAXNameAreNumberedByDefault"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "numbersFollowReadingOrderAndStartAtOne"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "badgesCarryPositionsOnlyAndNeverNames"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "atMostNinetyNineControlsAreNumbered"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickReturnsAClickAtTheBadgeAndIsAlwaysReviewed"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aSuccessfulPickConsumesTheWholeList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "refsExpireAfterTwentySecondsAndAnExpiredPickClearsTheList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickJustInsideTheWindowStillWorks"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "anUnknownNumberIsRefusedAndKeepsTheListForARetry"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "aPickInAnotherWindowIsRefusedAndClearsTheList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "stopClearsTheNumbers"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showingAgainReplacesTheOldList"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showHideAndPickCommandsParse"},
+            {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "ordinaryClickPhrasesAreNotNumberCommands"}
+          ]
+        },
+        {
+          "id": "F09.world-model-native",
+          "check": "native-WorldAppTests",
+          "acceptance": "The real executor-side wiring is exercised on SyntheticDesktop: the second Accessibility read is served from the world model with no second walk and the same ids, structural notifications, another app coming forward and the age limit force a re-walk, a held target is refused after its window changes, a press invalidates the cache, and the bench's Accessibility snapshot cost drops from the simulated 40 ms walk to the 1 ms cached level. The AXObserver notification names map to world notification kinds; no real observer or prompt is involved.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theSecondSnapshotComesFromTheWorldModelWithoutAnotherWalk"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aBurstOfScriptedNotificationsInvalidatesOnceAndCostsOneRevision"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aFocusMoveKeepsTheCacheWarmButAValueChangeDoesNot"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "anotherAppComingForwardInvalidatesTheCachedWindow"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theAgeLimitForcesAReWalkOnTheFakeClock"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aWindowChangeDuringTheWalkReWalksOnceAndStillMatchesAnElementThatIsStillThere"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "anIdThatWasNeverWalkedIsRefused"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "aPressInvalidatesTheCacheBecauseTheAppHasChanged"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "secureFocusIsNeverCachedOrSerialized"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "axNotificationNamesMapToWorldNotificationKinds"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theHubWatchesFocusValueWindowTitleAndMenuNotifications"},
+            {"file": "Tests/ZeusAppTests/WorldAppTests.swift", "function": "theScannerOwnsOneWorldModelAndStartsNoObserverUntilItWalks"}
+          ]
+        },
+        {
+          "id": "F09.world-hub-lifecycle",
+          "check": "native-WorldHubLifecycleTests",
+          "acceptance": "The observer hub is correct under termination races: an app that quits between insert and attach never gets its source attached, a dead pid is not left in the table, teardown is ordered on main, and a refused app costs one registration call, not eighteen. A source lint pins that nothing but the real host reads the real pointer, and that Drive and Hands input is noted for the world model.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatAcceptsEveryNotificationIsObservedAndItsSourceIsAttached"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatAcceptsOneNotificationOfTwelveIsNotObservable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "refusingAnyOneOfTheStructuralNotificationsMakesTheAppNotObservable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theDestroyedNotificationIsNotReliedOnForChildWindows"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "withoutAccessibilityTrustNothingIsCreated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "startingTwiceKeepsOneSession"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "stoppingFromAnotherThreadTearsDownOnTheMainThreadInOrder"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aNotificationThatArrivesAfterStopIsDropped"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppTerminationStopsObservingAndReportsAppTerminated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationIsBoundedByAShortMessagingTimeoutOnTheApplicationElement"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theCallbackContextIsRetainedNotUnretained"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatQuitsBetweenTheInsertAndTheAttachNeverGetsItsSourceAttached"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatIsAlreadyGoneAfterRegistrationIsNotLeftInTheTable"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationStopsAtTheFirstRefusedStructuralNotification"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "noTestOrSourcePathReadsTheRealPointerOutsideTheRealHost"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "syntheticInputPostedByTheDriveAndHandsLanesIsNotedForTheWorldModel"}
+          ]
+        },
+        {
+          "id": "F09.world-scanner",
+          "check": "native-DesktopAXScannerFakeSourceTests",
+          "acceptance": "The scanner reads through the world model: observed warm reads cost no walk, a structural or value notification and posted input force one, a refused app is not asked again for two seconds, a press after a value change re-walks once before the live check, and registration never stalls a turn.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theFirstReadWalksAndAnObservedAppIsThenServedFromTheModel"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "withoutTrustNothingIsObservedOrWalked"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theScannersOwnProcessIsNeverObserved"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "registrationNeverStallsTheTurnEvenWhenTheFrontAppHangs"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aSavedSnapshotThatNoLongerHoldsForcesARealWalkEvenWhenTheModelIsWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "savedHoldsOnlyForTheWindowItWasSavedFor"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "clearDropsTheSavedHandlesAndForcesAWalkButCancellingInFlightWorkKeepsTheModelWarm"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aClearFollowedByAFreshWalkIsNeverMarkedInvalidated"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aStructuralNotificationFromTheFakeAppForcesTheNextReadToWalk"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aSyntheticInputNoteForcesTheNextReadToWalk"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "theOldestObservedAppIsEvictedBeyondTheLimit"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "goingBackToAnObservedAppKeepsItAndDoesNotRestartItsObserver"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aTerminatedAppLeavesTheObservedListSoARecycledPidIsObservedAgain"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "anAppThatCannotBeObservedIsForgottenSoItRetriesAndIsNeverServedFromTheModel"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aRefusedAppIsNotRetriedForTwoSecondsAndThenIsTriedAgain"},
+            {"file": "Tests/ZeusAppTests/DesktopAXScannerTests.swift", "function": "aPressAfterAValueNotificationReWalksOnceInsteadOfRefusingOutright"}
+          ]
+        },
+        {
+          "id": "F09.world-freshness",
+          "check": "native-DesktopWorldFreshnessTests",
+          "acceptance": "The executor never acts on a stale map: posted input, a renamed control, a control the cache never saw and a changed window each cost one re-walk before the review card or the click.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aSyntheticScrollTheAppNeverAnnouncesStillMakesTheNextObserveWalk"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aSyntheticClickOnBlankScreenAlsoInvalidatesTheMap"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aStepThatPostsNothingDoesNotInvalidateTheMap"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aStaleCachedControlNameNeverReachesTheReviewCard"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aControlThatStillFailsTheLiveCheckAfterTheReWalkIsRefusedBeforeAnyCard"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "aClickAtAControlTheCachedMapNeverSawReWalksOnceAndFindsIt"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "anUnchangedControlShowsItsNameWithNoExtraWalk"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "theSecondRunsFirstSnapshotIsWarmWhenNothingChangedAndColdAfterAStructuralChange"},
+            {"file": "Tests/ZeusAppTests/WorldFreshnessTests.swift", "function": "pointingTwiceWalksTheTreeOnceBecauseTheSecondReadIsServedFromTheModel"}
           ]
         },
         {
@@ -9749,6 +10638,423 @@
               "function": "scanReadsAppBundlesFromAFolder"
             }
           ]
+        },
+        {
+          "id": "F11.voice-id-policy",
+          "check": "portable-voice-id",
+          "acceptance": "Voice ID judges a voice only on enough speech and only against a unit-length voiceprint. The default threshold of 0.5 is inclusive: the score at the threshold matches and the next value below it does not. Under 0.8 s of speech in a generated tone and silence clip is unjudged and the model is never asked. The enrolment mean of three clips is unit length and each clip counts equally. Three read-aloud clips finish an enrolment and a too-short or unreadable clip does not advance it. A broken embedder, no embedding or no print is unjudged, never a match. An enrolment whose clips do not agree (any clip under 0.5 against the other two) is refused, and each owner's threshold is their weakest self-score minus 0.1 inside 0.4 to 0.5. The wake buffer is trimmed to the recognition window plus a pad.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theThresholdIsInclusiveAndEitherSideOfItIsDecided"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "noScoreOrANonNumberIsUnjudgedNeverAMatch"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "syntheticEmbeddingsAtTheBoundaryScoreOnTheRightSide"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aToneIsCountedAndSilenceIsNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aShortWordInALongSilentClipIsStillShort"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "roomHissBelowTheFloorIsNotSpeech"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theMinimumIsEightTenthsOfASecond"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "underEightTenthsOfSpeechIsUnjudgedAndTheModelIsNeverAsked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "enoughSpeechIsJudgedAgainstThePrint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theEnrolmentMeanIsUnitLengthWhateverTheClipLengthsOfTheRawVectors"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "eachClipCountsEquallyInTheMean"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "noClipsOrAnUnusableClipMakesNoPrint"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aPrintRoundTripsThroughJSONAndHasNoOtherField"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theEnrolmentAsksForThreeClipsAndFinishesOnlyAfterThem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aTooShortOrUnreadableClipIsAskedAgainAndKeepsTheStep"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aBrokenEmbedderIsUnjudgedNotAnError"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "anEmbedderThatReturnsNothingOrJunkIsUnjudged"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theSettingIsOffByDefaultAndNamedVoiceID"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theThresholdIsTheWeakestSelfScoreMinusTheMarginInsideTheRange"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "eachClipIsScoredAgainstTheMeanOfTheOtherTwo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "clipsThatDoNotSoundAlikeRefuseTheEnrolment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "oneOddClipOutOfThreeRefusesTheEnrolment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "anIncompletePlanHasNoOutcomeYet"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aStoredThresholdIsUsedAndAMissingOrBrokenOneFallsBackToTheDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "trimmingDropsRoomAudioBeforeTheWindowAndSilenceAfterIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "withoutAWindowTheTrimStillCutsLeadingAndTrailingSilence"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aWindowStartOutsideTheClipIsClampedAndSilenceTrimsToNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theVoicedRangeSpansFirstToLastVoicedFrame"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-id-approval-fails-closed",
+          "check": "portable-voice-id",
+          "acceptance": "A spoken yes for a reviewed action resolves the card only when Voice ID is off, or on and matched. A mismatched or unjudged verdict keeps the review card for a click, and a match still needs the card that was on screen when speech started. With Voice ID off the rule is exactly the old one.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aMismatchedSpokenApprovalKeepsTheCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "anUnjudgedSpokenApprovalKeepsTheCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aMatchedSpokenApprovalStillNeedsTheSameCard"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "onlyAMatchAdmitsAnApproval"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "withVoiceIDOffTheApprovalRuleIsExactlyTheOldOne"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-id-wake-fails-open",
+          "check": "portable-voice-id",
+          "acceptance": "The wake word is ignored only for a clear mismatch. An unjudged verdict, a broken model, no verdict at all and Voice ID off all let it through, so a broken model never makes Zeus deaf.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "theWakeWordHearsEveryoneUnlessItIsSureItIsNotTheOwner"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "aBrokenModelNeverDeafensTheWakeWord"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceIDTests.swift",
+              "function": "withVoiceIDOffTheWakeWordAdmitsEverything"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-id-gate",
+          "check": "native-VoiceIDGateTests",
+          "acceptance": "The gate the wake word calls: a broken embedder, a missing model, no audio and too little speech never block the wake word, an enrolled stranger is ignored and the listener is told, and with the switch off or nothing enrolled the wake word proceeds in the same call without asking the model. A mismatched, unjudged, short or failed spoken approval keeps the card, a match resolves it, and the audio tap collects nothing while Voice ID is off. Forget clears the gate, the file and the loaded model.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aBrokenEmbedderNeverBlocksTheWakeWord"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aModelThatIsNotOnDiskNeverBlocksTheWakeWord"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "noAudioOrTooLittleSpeechNeverBlocksTheWakeWord"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anEnrolledOwnerWakesAndAnotherVoiceDoesNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aRejectedWakeCallsTheRejectedClosureAndNotProceed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aBrokenEmbedderThroughTheHookStillProceeds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "withTheSwitchOffTheWakeWordProceedsAtOnceAndTheModelIsNeverAsked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "withNoPrintEnrolledTheWakeWordProceedsAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "withTheSwitchOffAnApprovalIsDecidedExactlyAsBefore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theAudioTapCollectsNothingWhileVoiceIDIsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theAudioTapKeepsOnlyTheLastSecondsWhileVoiceIDIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anActiveGateTurnsMissingAudioIntoUnjudgedNotIntoAPass"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aMismatchedYesKeepsTheCardAndAMatchedYesResolvesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aShortYesIsUnjudgedSoTheCardStays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aBrokenEmbedderLeavesAnApprovalUnjudgedSoTheCardStays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeVerdictIsAValueBoundToItsOwnWakeAndNeverAmbientState"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeVerdictExpiresOnAnInjectedClock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeWithTheSwitchOffCarriesNoVerdictAndTheOldRuleStands"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theInjectedWakeAndTheListenerBothGoThroughTheFilterAndTheListenerArmsTheGateFirst"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "armingStartsCollectingOnlyWhenVoiceIDIsOnAndAVoiceIsEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "armingWithVoiceIDOffNeverAsksForTheModel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCollectingFlagReadsTheSwitchSoTurningItOffByAnyPathStopsBuffering"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theTapTrimsToTheMarkedWakeWindowPlusAPad"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSlowOrHungColdModelLoadNeverMakesZeusDeaf"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSlowEmbeddingAlsoFailsOpenAtTheDeadline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theModelLoadIsSharedAcrossCallersAndAfterEnrolment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "afterEnrolmentTheGateReusesTheEnrolmentsEmbedder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anUnreadableVaultWithTheSwitchOnKeepsApprovalsOnAClickAndTheWakeOpen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "anUnreadableVaultWithTheSwitchOffChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theTurnControllerPassesTheVerdictToTheCardDecision"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "withVoiceIDOffTheTurnControllerDecidesAsBefore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aWakeTurnCarriesItsOwnVerdictToTheCardDecision"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "forgetWipesTheGateTheVaultAndTheCachedModel"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-id-vault-and-enrolment",
+          "check": "native-VoiceIDGateTests",
+          "acceptance": "The voiceprint is one small file in a temp support folder, mode 0600 in a 0700 folder, with 256 numbers and no audio. Forget removes it, a damaged file included. Enrolment fetches the speaker model only after the user starts it and only if it is missing, opens the microphone only for a clip the user asked for, saves a print after three good clips, asks again for a short clip, reports a microphone that will not start, and keeps the old print when cancelled. The card is Off by default and says Voice ID is a filter, not a lock.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSavedPrintComesBackAndTheFileIsPrivate"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aSecondSaveKeepsTheFilePrivateAndLeavesNoTempFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "forgetWipesTheVaultAndTheFileIsGone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aDamagedFileIsUnreadableAndForgetStillClearsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aFileOfTheWrongSizeIsUnreadableNotAPrint"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theFileIsSealedNotPlainJSONAndNeverCarriesAudio"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aTamperedFileIsRejectedAndReadsAsNotEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aFileWithoutItsKeyOrWithAnotherKeyIsUnreadable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aPlainJSONFileFromAnEarlierBuildIsUnreadableAndASaveReplacesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theFileIsExcludedFromBackupsAndForgetRemovesTheKeyToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aThresholdSurvivesTheSealedFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "startingTheAppOrTheGateNeverOpensTheMicrophoneOrTheModelDownload"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "enrolmentFetchesTheModelOnlyWhenTheUserStartsItAndOnlyIfItIsMissing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aFailedModelDownloadEndsEnrolmentWithAMessageAndNoMicrophone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "threeGoodClipsSaveAnOwnerOnlyPrint"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aTooShortClipIsAskedAgainAndNothingIsSaved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aMicrophoneThatWillNotStartIsReportedAndSavesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "cancellingEnrolmentKeepsTheOldPrint"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "clipsThatDoNotSoundLikeOneVoiceRefuseTheEnrolmentAndSaveNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aCancelDuringTheModelDownloadIsNotOverwrittenWhenTheDownloadFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "aCancelWhileJudgingAClipIsNotOverwritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "enrolmentHandsItsModelToTheGateSoTheGateNeverLoadsASecondCopy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCardIsOffByDefaultAndShowsNotEnrolled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCardSaysShortSpokenApprovalsNeedAClickWhileVoiceIDIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceIDGateTests.swift",
+              "function": "theCardAlwaysSaysVoiceIDIsAFilterAndNotALock"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-id-device",
+          "check": "missing-voice-id-device",
+          "acceptance": "A person on a Mac enrolls, says Hey Zeus, and only they wake Zeus and answer a review card by voice. This is not claimed from this host.",
+          "cases": []
         }
       ]
     },

@@ -51,7 +51,7 @@ private final class CapturingNDJSONBrain: BrainProvider, @unchecked Sendable {
     }
 }
 
-@Suite("Visualize Studio native macOS SceneKit CAD & Presenter")
+@Suite("Visualize Studio native macOS SceneKit CAD & Presenter", .serialized)
 struct VisualizeStageAppTests {
 
     @Test @MainActor func all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes() {
@@ -141,6 +141,37 @@ struct VisualizeStageAppTests {
         #expect(host.scene == nil)
     }
 
+    /// CI runners report Reduce Motion, where ticks are frozen and a timer advances the steps instead.
+    @Test @MainActor func presenterAdvancesStepsOnATimerUnderReduceMotion() async throws {
+        let reducedMotionBeforeTest = MotionCenter.shared.reduced
+        MotionCenter.shared.testingSetReduced(true)
+        defer { MotionCenter.shared.testingSetReduced(reducedMotionBeforeTest) }
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+
+        let instant = await presenter.presentLive(
+            topic: "how is a Tesla car able to fly", candidates: [], speaker: nil, speak: false
+        )
+        #expect(instant.usedBuiltin)
+        #expect(presenter.director.stepIndex == 0)
+
+        // Frame ticks must not move anything under Reduce Motion.
+        var t = Date(timeIntervalSinceReferenceDate: 1000)
+        for _ in 0..<200 {
+            presenter.commitTick(at: t)
+            t = t.addingTimeInterval(0.05)
+        }
+        #expect(presenter.director.stepIndex == 0)
+
+        // The discrete timer does, after the step's own duration.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while presenter.director.stepIndex == 0, ContinuousClock.now < deadline {
+            MotionCenter.shared.testingSetReduced(true)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(presenter.director.stepIndex == 1)
+    }
+
     @Test @MainActor func presenterStreamsNDJSONFromFakeProviderAndHandlesInstantBuiltins() async {
         // commitTick freezes (dt = 0) when Reduce Motion is on, as on some CI runners, so pin it off.
         let reducedMotionBeforeTest = MotionCenter.shared.reduced
@@ -163,6 +194,8 @@ struct VisualizeStageAppTests {
         let epochAfterTesla = presenter.sceneEpoch
 
         // Verify commitTick advances Step 0 -> Step 1 right on schedule (~6.5 s, not clamped at 0.25 s)
+        // Re-pinned after the await above: no suspension between here and the last tick.
+        MotionCenter.shared.testingSetReduced(false)
         var t = Date(timeIntervalSinceReferenceDate: 1000)
         presenter.commitTick(at: t)
         for _ in 0..<140 {

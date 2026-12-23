@@ -250,11 +250,6 @@ public enum DesktopLocalCommandParser {
         "underline selected text": "primary+u",
     ]
 
-    private static let voiceNavigationPressRegex = DesktopSendableRegex(
-        #"^(?:primary\+[0-9tfl=\-\[\]]|ctrl\+(?:shift\+)?tab|pageup|pagedown)$"#,
-        options: [.caseInsensitive]
-    )
-
     /// Strips wake prefixes ("Hey Zeus", "Hey Opensky"), polite framing ("can you", "please"), and trailing punctuation.
     public static func spoken(_ input: String) -> String {
         var s = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -324,22 +319,6 @@ public enum DesktopLocalCommandParser {
         }
 
         return DesktopLanguageCatalog.quickCommand(input, language: language)
-    }
-
-    /// True when a local step is safe to run immediately on spoken voice turns without review
-    /// (matches OpenSky's local voice navigation policy: scroll, allowlisted app/folder open, or safe navigation chord).
-    public static func isInstantSafeVoiceStep(_ step: DesktopActionStep) -> Bool {
-        switch step.action {
-        case .scroll, .open, .label:
-            return true
-        case .press:
-            guard let chord = step.text else { return false }
-            if DesktopActionGuardPolicy.isSafeKey(chord) { return true }
-            let range = NSRange(chord.startIndex..., in: chord)
-            return voiceNavigationPressRegex.firstMatch(in: chord, range: range) != nil
-        default:
-            return false
-        }
     }
 
     private static func shortcut(_ text: String) -> DesktopActionStep? {
