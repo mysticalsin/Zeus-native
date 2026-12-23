@@ -5,6 +5,10 @@ import Testing
 @MainActor
 @Suite("Screen sharing state", .serialized)
 struct WindowSharingStateTests {
+    /// A refresh walks the application's windows. CI runs this suite in its own process, where no
+    /// other test has created the application yet.
+    init() { _ = NSApplication.shared }
+
     @Test func theTeleprompterPrivateSessionSurvivesEveryRefresh() {
         defer { ZeusWindowSharing.setTeleprompterPrivate(false) }
         ZeusWindowSharing.setTeleprompterPrivate(true)
@@ -17,7 +21,6 @@ struct WindowSharingStateTests {
     }
 
     @Test func aNewPanelStartsHiddenWhileTheSessionIsPrivate() {
-        _ = NSApplication.shared
         defer { ZeusWindowSharing.setTeleprompterPrivate(false) }
         ZeusWindowSharing.setTeleprompterPrivate(true)
         let panel = BorderlessKeyPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10))
