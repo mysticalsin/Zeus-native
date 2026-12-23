@@ -41,8 +41,10 @@ GROUPS = {
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
-             "DesktopCopilot/DesktopRunCounters.swift", "Mac/DriveTypingFlow.swift"),
-        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopInputSeamCoreTests"),
+             "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
+             "DesktopCopilot/DesktopFrameStreamPolicy.swift", "Mac/DriveTypingFlow.swift"),
+        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
+              "DesktopFrameStreamPolicyTests", "DesktopInputSeamCoreTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -195,7 +197,8 @@ GROUPS = {
              "Voice/GeminiTTSRequest.swift", "Voice/GeminiAudioStudio.swift", "Voice/OpenAILiveProtocol.swift", "Voice/VoicePipelineSeam.swift",
              "Dictation/CloudTranscription.swift", "Dictation/CohereTranscription.swift", "Dictation/STTReliability.swift",
              "TopBar/LiveDataRetryPolicy.swift",
-             "Recordly/RecordlyCaptureTimeline.swift", "Mac/DriveTypingFlow.swift"),
+             "Recordly/RecordlyCaptureTimeline.swift", "Mac/DriveTypingFlow.swift",
+             "Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/EgressLedger.swift"),
         tests("DictationExplicitCorrectionTests", "DictationQAFixTests", "SpeechEngineCatalogTests",
               "PartialActionQualityTests", "ListeningModeTests", "EarbudsCuePolicyTests",
               "CanopyDropReadoutTests", "CanopySlotTests", "EarbudsCuePolicyBoxTests",
@@ -322,6 +325,13 @@ GROUPS = {
              "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Scribe/ScribeSession.swift", "Scribe/ScribeRecapNavigation.swift",
              "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift", "Wiki/SensitiveInfoScanner.swift", "Wiki/WikiRelationships.swift", "Wiki/WikiGraph.swift"),
         tests("WikiRelationshipsTests", "ScribeRecapNavigationTests", "WikiGraphTests"),
+    ),
+    # Egress scrub: pure Foundation. The request choke point and its tests (BrainRequestEgressTests) need Brain.swift
+    # and run in the complete ZeusCoreTests module instead.
+    "egress-scrub": (
+        core("Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/UntrustedEnvelope.swift",
+             "Security/EgressLedger.swift"),
+        tests("EgressScrubberTests", "UntrustedEnvelopeTests"),
     ),
     # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
     "equaliser": (
@@ -464,7 +474,8 @@ GROUPS = {
     "decision": (
         core("Decision/SystemOne.swift", "Decision/JevBudget.swift", "Decision/DecisionProvider.swift",
              "Decision/OllamaDecision.swift", "Decision/KevDecision.swift",
-             "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift"),
+             "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift",
+             "Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/EgressLedger.swift"),
         tests("DecisionTests", "KevDecisionTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.

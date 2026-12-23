@@ -3,8 +3,12 @@ import Foundation
 /// What one desktop turn cost, counted at the `DesktopHost` seam and in the model call sites. Plain integers:
 /// bumping one is an add, so the executor and agent can count on the action path. No text, names or paths.
 public struct DesktopRunCounters: Equatable, Sendable {
-    /// Display captures taken (a cached frame is not a capture).
+    /// Frame reads from the host: a read of the frame stream, or a one-shot capture on the fallback path.
+    /// A cached frame is not a read.
     public var screenshots = 0
+    /// The reads in `screenshots` that were made inside a step (the post-review recheck, verification, a
+    /// screenshot copy), as opposed to the observation a round starts from.
+    public var actionPathFrameReads = 0
     public var jpegEncodes = 0
     public var jpegDecodes = 0
     /// Requests sent to a model (one per round trip, a JSON retry counts again).

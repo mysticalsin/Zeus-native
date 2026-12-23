@@ -27,6 +27,7 @@ private struct InputSeamHarness {
         executor.counters = DesktopRunCounters()
         executor.lastSyntheticKeyUptime = 0
         let counter = reviews
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = true
         DesktopActionReviewController.shared.approvalOverride = { _ in
             counter.count += 1
             return counter.approve
@@ -56,6 +57,7 @@ private struct InputSeamHarness {
         executor.physicalPointerEnabledOverride = nil
         executor.onTakeover = nil
         DesktopActionReviewController.shared.approvalOverride = nil
+        DesktopActionReviewController.shared.testingDeclinesWithoutOverride = false
         DesktopOverlayMarksController.shared.clear()
     }
 

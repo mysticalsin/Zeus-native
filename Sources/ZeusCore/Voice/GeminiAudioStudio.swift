@@ -726,7 +726,7 @@ public enum GeminiLiveProtocol {
         if let systemInstruction = systemInstruction?.trimmingCharacters(in: .whitespacesAndNewlines),
            !systemInstruction.isEmpty {
             setup["systemInstruction"] = [
-                "parts": [["text": systemInstruction]],
+                "parts": [["text": EgressScrubber.outbound(systemInstruction)]],
             ]
         }
         if transcribeAudio {
@@ -777,7 +777,7 @@ public enum GeminiLiveProtocol {
             "clientContent": [
                 "turns": [[
                     "role": "user",
-                    "parts": [["text": text]],
+                    "parts": [["text": EgressScrubber.outbound(text)]],
                 ]],
                 "turnComplete": endOfTurn,
             ],
@@ -795,7 +795,7 @@ public enum GeminiLiveProtocol {
                 ],
             ])
         }
-        parts.append(["text": text])
+        parts.append(["text": EgressScrubber.outbound(text)])
         return encodeJSON([
             "clientContent": [
                 "turns": [[
@@ -819,7 +819,7 @@ public enum GeminiLiveProtocol {
         var responseEntry: [String: Any] = [
             "id": id,
             "name": name,
-            "response": ["output": output],
+            "response": ["output": EgressScrubber.outbound(output)],
         ]
         if silent {
             responseEntry["scheduling"] = "SILENT"
