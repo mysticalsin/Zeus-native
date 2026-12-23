@@ -12940,6 +12940,151 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "sendingAFailedQuestionAgainShowsItOnce"
       }
+    },
+    {
+      "id": "REG-2060",
+      "failure": "A password field focused at delivery could be pasted into and submitted.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+      }
+    },
+    {
+      "id": "REG-2061",
+      "failure": "Dictation wrote into wherever focus had moved.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+      }
+    },
+    {
+      "id": "REG-2062",
+      "failure": "A forgotten dictation kept the microphone open.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aForgottenDictationEndsItself"
+      }
+    },
+    {
+      "id": "REG-2063",
+      "failure": "Hey Zeus woke during a meeting recording or Polyglot.",
+      "features": [
+        "F02",
+        "S02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "theWakeWordPausesForEveryCaptureZeusRuns"
+      }
+    },
+    {
+      "id": "REG-2064",
+      "failure": "A changing microphone could crash Polyglot.",
+      "features": [
+        "S02"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+      }
+    },
+    {
+      "id": "REG-2065",
+      "failure": "An unread date set a reminder for today or tomorrow.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderParseTests.swift",
+        "function": "aDateTheReaderCannotReadGivesNoTimeInsteadOfTodayOrTomorrow"
+      }
+    },
+    {
+      "id": "REG-2066",
+      "failure": "Any request containing every or daily saved a routine.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "wordsThatOnlyContainEveryOrDailyAreNotARoutine"
+      }
+    },
+    {
+      "id": "REG-2067",
+      "failure": "Routines lost pm and minutes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "amPmAndMinutesAreReadAndTheScheduleLeavesThePrompt"
+      }
+    },
+    {
+      "id": "REG-2068",
+      "failure": "Questions about a meeting's time got the current time.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "aQuestionThatMentionsTimeOrDayReachesTheModel"
+      }
+    },
+    {
+      "id": "REG-2069",
+      "failure": "Chat claimed success for a failed fast command.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aFastCommandThatFailsSaysSoInTheChat"
+      }
+    },
+    {
+      "id": "REG-2070",
+      "failure": "Split characters in command line output were corrupted.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+      }
+    },
+    {
+      "id": "REG-2071",
+      "failure": "A cut-off stream showed as a complete answer.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
+      }
     }
   ]
 }

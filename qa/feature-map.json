@@ -789,6 +789,13 @@
       "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
+      "id": "portable-voice-understanding",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-understanding",
+      "scope": "UTF-8 split across two reads of a command line tool's output, the end marker of an OpenAI-compatible stream, and which field a dictation fallback may write. Foundation only: no microphone, no accessibility, no network."
+    },
+    {
       "id": "portable-timed-reminders",
       "kind": "portable",
       "tier": "contract",
@@ -1507,6 +1514,14 @@
       "scope": "Own-process native SceneKit CAD primitive builder (all 32 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
+      "id": "native-VoiceUnderstandingAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VoiceUnderstandingAppTests",
+      "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+      "scope": "Own-process native checks with injected probes, a named pasteboard, a temporary dictation store and a mocked URL session: password field delivery, clipboard restore after a field write, dictation ending on lock and time limit, Objective-C audio exceptions, a failed fast command in Chat, and a stream that stops early. No microphone, no keys pressed, no personal clipboard, no network."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -2112,6 +2127,40 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
               "function": "aBiasOrALongTailDoesNotSetTheListenCue"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-target",
+          "check": "portable-voice-understanding",
+          "acceptance": "A dictation fallback writes only into the field the turn started in, or a focused field of the same app when none was captured, and never into a password field.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-safety-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "With a password field in front the words go to the clipboard and no key is pressed. A field write gives the copied text back. Locking the Mac or 30 minutes of listening ends a dictation without pressing Return.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "theClipboardComesBackOnceTheWordsReachedTheField"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "lockingTheMacEndsADictation"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aForgottenDictationEndsItself"
             }
           ]
         },
@@ -6744,6 +6793,36 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "emptySpaceAroundTheModelIsDraggableAndTheModelIsNot"
+            }
+          ]
+        },
+        {
+          "id": "F09.answer-integrity",
+          "check": "portable-voice-understanding",
+          "acceptance": "A character split across two reads is kept whole, and only the done marker or a finish reason ends an answer.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "onlyTheDoneMarkerOrAFinishReasonEndsAnAnswer"
+            }
+          ]
+        },
+        {
+          "id": "F09.honest-result-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "Chat shows the problem when a fast command fails, and an answer whose stream stops early is marked incomplete.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aFastCommandThatFailsSaysSoInTheChat"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
             }
           ]
         },
@@ -13773,6 +13852,17 @@
           "acceptance": "Feed prerecorded fixtures through real native recognizer/translation adapter and actual controller; pack-needed/unsupported errors remain honest.",
           "cases": [],
           "id": "S02.2"
+        },
+        {
+          "id": "S02.microphone-change",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "An Objective-C exception from the audio engine while the microphone changes becomes an error instead of ending the app.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+            }
+          ]
         },
         {
           "check": "missing-S02-device",
