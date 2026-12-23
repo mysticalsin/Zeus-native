@@ -53,15 +53,6 @@ enum DesktopExecutorError: Error, LocalizedError, Equatable {
 final class DesktopCopilotExecutor {
     static let shared = DesktopCopilotExecutor()
 
-    struct FrameSnapshot: @unchecked Sendable {
-        let jpegData: Data
-        let cgImage: CGImage
-        let width: Int
-        let height: Int
-        let capturedAtMs: Double
-        let displayBounds: DesktopRect
-    }
-
     struct ExecutionOutput: Equatable, Sendable {
         var feedback: String
         var unverified: Bool
@@ -98,14 +89,51 @@ final class DesktopCopilotExecutor {
     /// Frames, Accessibility, input, time and the model. `SystemDesktopHost` is the real machine, tests and
     /// the bench swap in `SyntheticDesktop`. The overrides above still win where a test sets them.
     private(set) var host: any DesktopHost = SystemDesktopHost()
+    private var frameSessionIsOpen = false
     #if DEBUG
     /// Test seam, compiled out of release builds: nothing shipped can swap the host.
-    func testingInstallHost(_ newHost: any DesktopHost) { host = newHost }
+    func testingInstallHost(_ newHost: any DesktopHost) {
+        host = newHost
+        frameSessionIsOpen = false
+        wireFrameStreamIdleStop()
+    }
     #endif
-    /// Captures, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
-    var counters = DesktopRunCounters()
+
+    init() { wireFrameStreamIdleStop() }
+
+    /// The idle timeout stops the stream: what was observed through it is forgotten with it.
+    private func wireFrameStreamIdleStop() {
+        host.setFrameStreamIdleStopHandler { [weak self] in self?.forgetObservationAfterIdleStop() }
+    }
+
+    func forgetObservationAfterIdleStop() {
+        cachedObservation = nil
+        freshFrameCache = nil
+        observationIsStale = false
+    }
+    /// Frame reads, encodes, decodes, input posts and focus changes since the last reset. Read by the bench.
+    /// `screenshots` counts every read of a frame from the host (a stream read or a one-shot capture), and
+    /// `actionPathFrameReads` the ones made inside a step. JPEG encodes happen on frames, possibly on another
+    /// thread, so they are tallied apart and folded in here.
+    var counters: DesktopRunCounters {
+        get {
+            var merged = storedCounters
+            merged.jpegEncodes += jpegEncodeTally.value - jpegEncodesAlreadyCounted
+            return merged
+        }
+        set {
+            storedCounters = newValue
+            jpegEncodesAlreadyCounted = jpegEncodeTally.value
+        }
+    }
+    private var storedCounters = DesktopRunCounters()
+    let jpegEncodeTally = DesktopEncodeTally()
+    private var jpegEncodesAlreadyCounted = 0
 
     var cachedObservation: (frame: FrameSnapshot, mappedControls: [DesktopMappedControl]?)?
+    /// True once an action has run since `cachedObservation` was taken: its frame shows the screen as it WAS, so
+    /// it is not a baseline for the next step. Its display bounds and the step's own state stay useful.
+    var observationIsStale = false
     var freshFrameCache: FrameSnapshot?
     private var takeoverTask: Task<Void, Never>?
     private var lastSyntheticKeyUptime: TimeInterval = 0
@@ -180,14 +208,17 @@ final class DesktopCopilotExecutor {
         guardState.reset()
         cachedObservation = nil
         freshFrameCache = nil
+        noteFrameStream(.sessionEnd)
     }
 
     /// Ends a run: the guard and the baseline frame never outlive it, so the next run cannot meet
     /// "Waiting for a new screen" or a stale crop. Unlike `cancel()` it leaves a review in flight alone.
+    /// It also ends the frame-stream session, so the stream stops 10 s later (it is held for the whole run).
     func finishRun() {
         guardState.reset()
         cachedObservation = nil
         freshFrameCache = nil
+        noteFrameStream(.sessionEnd)
     }
 
     #if DEBUG
@@ -234,6 +265,35 @@ final class DesktopCopilotExecutor {
     }
 
 
+    // MARK: - Frame Stream Lifecycle
+
+    /// Tells the stream what the executor is doing. A test that supplies its own frames never touches a stream.
+    func noteFrameStream(_ event: DesktopFrameStreamLifecycle.Event) {
+        guard frameCaptureOverride == nil else { return }
+        // Only a session that was routed can end: a local command's end-of-run reset says nothing to the stream.
+        if event == .sessionStart { frameSessionIsOpen = true }
+        if event == .sessionEnd {
+            guard frameSessionIsOpen else { return }
+            frameSessionIsOpen = false
+        }
+        host.frameStreamNote(event)
+    }
+
+    /// Brings the stream back after a review card closed and waits for its first frame. `false` when it could not
+    /// come back: the recheck then reads one frame through the host instead.
+    func ensureFrameStreamAfterReview() async -> Bool {
+        guard frameCaptureOverride == nil else { return false }
+        return await host.ensureFrameStream()
+    }
+
+    /// The frame-stream position and the clock at the instant an input goes out. Settling counts from here.
+    struct InputStamp {
+        var mark: DesktopFrameMark
+        var atMs: Double
+    }
+
+    func inputStamp() -> InputStamp { InputStamp(mark: host.frameStreamMark(), atMs: host.nowMs()) }
+
     // MARK: - Batch Execution
 
     func execute(
@@ -251,8 +311,10 @@ final class DesktopCopilotExecutor {
         disarmTakeoverMonitor()
         if !localOnly { localSession.reset() }
         let token = epoch
+        if !localOnly { noteFrameStream(.runStarted) }
         defer {
             isExecuting = false
+            if !localOnly { noteFrameStream(.runEnded) }
             onRestoreParkedWindow?()
         }
 
@@ -303,6 +365,18 @@ final class DesktopCopilotExecutor {
             // Pre-action guard, approval, visual patch check & direct AXPress.
             var matchedTarget: DesktopControlTarget?
             var pressedHeadless = false
+            // Where the stream was, and when, as the input went out: settling and verification look for changes
+            // after it. Taken again right before each real input.
+            var input = inputStamp()
+            var recheckBaseline: FrameSnapshot?
+            // A chained step has no observed frame to compare against (the last step's verdict made it stale):
+            // the stream frame as the input goes out is the baseline, so a flash that goes back reads as no change.
+            var baselineAtInput: FrameSnapshot?
+            if !localOnly, step.action.isMutating, observationIsStale || cachedObservation == nil, host.frameStreamDeliversEvents {
+                baselineAtInput = await capturePrimaryFrame(actionPath: true, near: cachedObservation.flatMap { Self.targetPoint(for: step, bounds: $0.frame.displayBounds) })
+            }
+            var observedIdentity = DesktopTargetIdentity()
+            var streamAvailable = true
 
             if !localOnly {
                 let mappedControls: [DesktopMappedControl]
@@ -350,39 +424,46 @@ final class DesktopCopilotExecutor {
                 let needsReview = DesktopActionGuardPolicy.needsReview(step)
                 if step.action.isClick || needsReview {
                     try checkTakeover()
+                    // Who owns the target at the start of the step, to compare at the recheck.
+                    observedIdentity = targetIdentity(for: step, bounds: bounds)
                     let baseline: FrameSnapshot?
-                    if let existing = cachedObservation?.frame {
+                    if let existing = cachedObservation?.frame, !observationIsStale {
                         baseline = existing
                     } else {
                         let fresh = await capturePrimaryFrame()
-                        if let fresh { cachedObservation = (fresh, nil) }
+                        if let fresh {
+                            cachedObservation = (fresh, nil)
+                            observationIsStale = false
+                        }
                         baseline = fresh
                     }
                     guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
                     guard let baseline else { throw DesktopExecutorError.targetChanged }
+                    recheckBaseline = baseline
 
                     if needsReview {
                         let reviewReq = Self.makeReviewRequest(step: step, controlName: hitItem?.name, frame: baseline)
                         VoiceLatency.shared.mark(.reviewShown)
+                        // Nothing is captured while the card is open: the stream stops now and comes back after.
+                        noteFrameStream(.reviewOpened)
                         let allowed = await DesktopActionReviewController.shared.requestApproval(reviewReq)
+                        noteFrameStream(.reviewClosed)
                         VoiceLatency.shared.mark(.reviewAnswered)
                         guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
                         guard allowed else { throw DesktopExecutorError.cancelled }
-                        await host.sleep(milliseconds: 85)
+                        // The card's windows are never in a frame, so no pause is needed for the screen to repaint:
+                        // bring the stream back and wait for its first frame instead.
+                        streamAvailable = await ensureFrameStreamAfterReview()
                         try checkTakeover(rebaselineAfterReview: true)
                     }
 
-                    guard let nowFrame = await capturePrimaryFrame() else {
-                        throw DesktopExecutorError.targetChanged
-                    }
-                    guard token == epoch, !Task.isCancelled else { throw DesktopExecutorError.cancelled }
-                    guard Self.patchMatches(old: baseline, current: nowFrame, step: step) else {
-                        throw DesktopExecutorError.targetChanged
-                    }
+                    // G5: the target must still look and belong the way the user approved it.
+                    try await recheckTarget(step: step, baseline: baseline, observed: observedIdentity, streamAvailable: streamAvailable, token: token)
                     try checkTakeover()
                     matchedTarget = hitItem?.target
 
                     if let hitItem, DesktopActionGuardPolicy.isCenterButton(step: step, item: hitItem) {
+                        input = inputStamp()
                         let pressOK = try await performHeadlessAXPress(
                             target: hitItem.target,
                             expectedPointer: lastPointer,
@@ -400,9 +481,7 @@ final class DesktopCopilotExecutor {
             }
 
             if pressedHeadless {
-                await host.sleep(milliseconds: 55)
-                VoiceLatency.shared.mark(.settleDone)
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -418,7 +497,7 @@ final class DesktopCopilotExecutor {
 
             // Copy region to clipboard
             if step.action == .copyRegion {
-                guard let frame = await capturePrimaryFrame() else {
+                guard let frame = await capturePrimaryFrame(actionPath: true) else {
                     throw DesktopExecutorError.screenPermissionMissing
                 }
                 try checkTakeover()
@@ -449,13 +528,12 @@ final class DesktopCopilotExecutor {
 
             // Open allowlisted app or standard folder
             if step.action == .open {
+                input = inputStamp()
                 try await openAppOrFolder(step.text ?? "")
                 inputMayHaveChangedApp = true
                 counters.focusChanges += 1
                 VoiceLatency.shared.mark(.inputPosted)
-                if !localOnly { await host.sleep(milliseconds: 220) }
-                VoiceLatency.shared.mark(.settleDone)
-                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
+                if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                    !fb.isEmpty {
                     feedbackParts.append(fb)
                 }
@@ -488,6 +566,7 @@ final class DesktopCopilotExecutor {
                     let targetPt = DesktopCoordinateSpace.screenPoint(normalizedX: nx, normalizedY: ny, in: bounds)
                     let startPt = lastPointer
                     let frames = slow ? 16 : 1
+                    let movedAt = inputStamp()
                     for i in 1...frames {
                         try checkTakeover()
                         let t = Double(i) / Double(frames)
@@ -500,8 +579,14 @@ final class DesktopCopilotExecutor {
                         if frames > 1 { await host.sleep(milliseconds: 12) }
                     }
                     if step.action.isClick {
+                        // Still a fixed wait: nothing fires when an app has no hover feedback to repaint.
                         await host.sleep(milliseconds: 15)
                         try checkTakeover()
+                        // The hover highlight the pointer just caused is part of how the target looks now: the
+                        // click-time recheck compares against the screen as it is with the pointer there.
+                        if !localOnly, let before = recheckBaseline {
+                            recheckBaseline = try await baselineAfterPointerMove(step: step, before: before, streamAvailable: streamAvailable, movedAt: (movedAt.mark, movedAt.atMs), token: token)
+                        }
                     }
                 }
             }
@@ -522,8 +607,14 @@ final class DesktopCopilotExecutor {
                         let stillMatched = await host.accessibilityStillMatches(matchedTarget)
                         guard stillMatched else { throw DesktopExecutorError.targetChanged }
                     }
+                    // G5: the pointer has moved and the bar has parked since the approval-time check. Recheck the
+                    // patch, the frontmost app and the focused element right before the raw click.
+                    if let recheckBaseline {
+                        try await recheckTarget(step: step, baseline: recheckBaseline, observed: observedIdentity, streamAvailable: streamAvailable, token: token)
+                    }
                     try checkTakeover()
                 }
+                input = inputStamp()
                 try postInput(.click(
                     at: lastPointer,
                     rightButton: step.action == .rightClick,
@@ -532,11 +623,13 @@ final class DesktopCopilotExecutor {
             } else if step.action == .scroll {
                 try checkTakeover()
                 let dy = step.dy ?? 600
+                input = inputStamp()
                 try postInput(.scroll(dy: dy))
             } else if step.action == .press {
                 let chordText = step.text ?? ""
                 let sendingEscape = chordText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "escape"
                 if sendingEscape { onSuspendEscapeShortcut?(true) }
+                input = inputStamp()
                 do {
                     try postInput(.chord(chordText))
                     lastSyntheticKeyUptime = host.nowMs() / 1000.0
@@ -554,6 +647,7 @@ final class DesktopCopilotExecutor {
                 }
                 let text = step.text ?? ""
                 var idx = text.startIndex
+                input = inputStamp()
                 while idx < text.endIndex {
                     try checkTakeover()
                     if host.focusedElementIsSecure() {
@@ -568,11 +662,7 @@ final class DesktopCopilotExecutor {
             }
 
             VoiceLatency.shared.mark(.inputPosted)
-            if !localOnly {
-                await host.sleep(milliseconds: slow ? 250 : 55)
-            }
-            VoiceLatency.shared.mark(.settleDone)
-            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token),
+            if let fb = try await verifyAfterStep(step: step, localOnly: localOnly, hasMore: index < steps.count - 1, token: token, since: input.mark, inputAtMs: input.atMs, baselineAtInput: baselineAtInput, pressedControl: matchedTarget),
                !fb.isEmpty {
                 feedbackParts.append(fb)
             }

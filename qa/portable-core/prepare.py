@@ -47,8 +47,10 @@ GROUPS = {
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
-             "DesktopCopilot/DesktopRunCounters.swift"),
-        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
+             "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
+             "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
+        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
+              "DesktopFrameStreamPolicyTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
