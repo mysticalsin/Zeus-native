@@ -152,14 +152,50 @@ struct ShowLintTests {
         #expect(codes(script([beat("a", words(41))])) == [.spokenLength])
         let three = [BoardLabel(target: "s", text: "x"), BoardLabel(target: "s", text: "y"), BoardLabel(target: "s", text: "z")]
         #expect(codes(script([beat("a", items: [glyph("s")], labels: three)])) == [.tooManyLabels])
-        let eight = (1...8).map { glyph("i\($0)") }
-        #expect(codes(script([beat("a", items: eight)])) == [.tooManyItems])
+        let ten = (1...10).map { glyph("i\($0)") }
+        #expect(codes(script([beat("a", items: ten)])) == [.tooManyItems])
         #expect(codes(script([beat("a", labels: [BoardLabel(target: "ghost", text: "x")])])) == [.unknownID])
         #expect(codes(script([beat("a", items: [glyph("s", "unicorn")])])) == [.badInk])
         let both = [BoardRelation(kind: .pushesUp, from: "s", to: "s"), BoardRelation(kind: .pushesDown, from: "s", to: "s")]
         #expect(codes(script([beat("a", items: [glyph("s")], relations: both)])) == [.arrowDirection])
         let wrongWord = BoardRelation(kind: .pushesUp, from: "s", to: "s", anchorWord: "down")
         #expect(codes(script([beat("a", items: [glyph("s")], relations: [wrongWord])])) == [.arrowDirection])
+    }
+
+    /// Older drawings and words leave the sheet, so only what is on it at one moment counts.
+    @Test func aLongScriptIsLegalWhenLittleIsVisibleAtOnce() {
+        let beats = (1...6).map { n in
+            beat("b\(n)", items: [glyph("x\(n)"), glyph("y\(n)")],
+                 relations: [BoardRelation(kind: .flowsTo, from: "x\(n)", to: "y\(n)")],
+                 labels: [BoardLabel(target: "x\(n)", text: "in"), BoardLabel(target: "y\(n)", text: "out")])
+        }
+        let long = script(beats)
+        #expect(codes(long) == [])
+        #expect(ShowRepair.fixLocally(long, card: nil) == long)
+    }
+
+    @Test func tooMuchNeededAtOnceIsOverTheLimit() {
+        let first = (1...9).map { glyph("i\($0)") }
+        let all = (1...9).map { BoardRelation(kind: .flowsTo, from: "i\($0)", to: "new") }
+        let over = script([beat("a", items: first), beat("b", items: [glyph("new")], relations: all)])
+        #expect(codes(over) == [.tooManyItems])
+        let fixed = ShowRepair.fixLocally(over, card: nil)
+        #expect(fixed.beats[1].items.isEmpty)
+        #expect(fixed.beats[1].relations.isEmpty)
+        #expect(codes(fixed) == [])
+    }
+
+    @Test func aDrawingThatLeftTheSheetCannotBeNamed() {
+        let first = (1...9).map { glyph("i\($0)") }
+        let late = script([beat("a", items: first), beat("b", items: [glyph("j")]),
+                           beat("c", labels: [BoardLabel(target: "i1", text: "gone")])])
+        #expect(codes(late) == [.unknownID])
+        #expect(ShowRepair.fixLocally(late, card: nil).beats[2].labels.isEmpty)
+        // Naming it in the beat that needs room keeps it, and the next oldest leaves.
+        let kept = script([beat("a", items: first),
+                           beat("b", items: [glyph("j")], labels: [BoardLabel(target: "i1", text: "stays")]),
+                           beat("c", labels: [BoardLabel(target: "i1", text: "here")])])
+        #expect(codes(kept) == [])
     }
 
     @Test func titleMustSayAnIdea() {
@@ -267,6 +303,9 @@ struct BuiltinBoardTests {
         #expect(!all.contains { $0.say.lowercased().contains("nitrogen") || $0.say.lowercased().contains("pressure") })
         let fr = try #require(BuiltinBoards.match(topic: "Comment une Tesla peut-elle voler ?", language: "fr"))
         #expect(fr.script.beats[0].say.hasPrefix("Aucune Tesla en vente ne vole."))
+        // Compressed air helped; nothing here says it was enough on its own.
+        #expect(opener.say.contains("helped by"))
+        #expect(fr.script.beats[0].say.contains("aidé par"))
     }
 
     @Test func topicRules() {
