@@ -162,6 +162,7 @@ final class ResearchRunner {
 
     private func record(question: String, depth: ResearchDepth, parsed: ResearchReport.Parsed, engine: String, report: URL?) {
         var answer = parsed.summary.isEmpty ? "" : "**\(parsed.summary)**\n\n"
+        if !parsed.sources.isEmpty { answer += "_\(ResearchReport.sourcesCaveat)_\n\n" }
         answer += parsed.body
         if let report { answer += "\n\nSaved to \(ProjectIndex.tilde(report.path))" }
         ChatModel.shared.recordExchange(user: "Research (\(depth.rawValue)): \(question)", assistant: answer, engine: engine)

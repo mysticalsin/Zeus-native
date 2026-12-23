@@ -159,7 +159,7 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.title = "Zeus Settings"
             window.delegate = self
-            let hosting = SettingsChromeHostingView(rootView: GlanceSettingsRoot(navigation: navigation, context: context))
+            let hosting = SettingsChromeHostingView(rootView: ScrollsWhenShort(content: GlanceSettingsRoot(navigation: navigation, context: context)))
             hosting.sizingOptions = []
             window.contentView = hosting
             window.setFrame(NSRect(origin: .zero, size: GS.size), display: false)
@@ -182,17 +182,20 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         return NSPoint(x: point.x, y: point.y)
     }
 
+    /// Opens on the screen under the pointer, and never taller than it.
     private static func positionBelowNotch(_ window: NSWindow) {
-        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
+        let screens = NSScreen.screens
+        let pointed = SettingsWindowPlacement.screenIndex(of: NSEvent.mouseLocation, frames: screens.map(\.frame))
+        let screen = pointed.map { screens[$0] } ?? window.screen ?? NSScreen.main ?? screens.first
         guard let visible = screen?.visibleFrame else {
             window.center()
             return
         }
-        window.setFrameOrigin(Self.frameOriginBelowNotch(
-            size: window.frame.size,
-            visible: visible,
-            topOffset: CGFloat(TopBarPositionModel.shared.offset)
-        ))
+        let offset = CGFloat(TopBarPositionModel.shared.offset)
+        let size = SettingsWindowPlacement.fittedSize(
+            GS.size, visible: visible, topOffset: offset, notchBand: NotchClosedBodyLayout.belowNotch)
+        window.setFrame(NSRect(origin: Self.frameOriginBelowNotch(size: size, visible: visible, topOffset: offset),
+                               size: size), display: false)
     }
 
     /// Command-W and the red button end calibration without saving, whether or not the page's `onDisappear` fires.
@@ -554,4 +557,20 @@ enum GSParity {
     }
 
     private static var keep: GlanceSettingsWindowController?
+}
+
+/// The page is drawn for 780 points of height. On a shorter screen the whole window scrolls.
+struct ScrollsWhenShort<Content: View>: View {
+    let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            if proxy.size.height + 0.5 >= GS.size.height {
+                content
+            } else {
+                ScrollView(.vertical) { content.frame(width: GS.size.width, height: GS.size.height) }
+            }
+        }
+        .ignoresSafeArea()
+    }
 }

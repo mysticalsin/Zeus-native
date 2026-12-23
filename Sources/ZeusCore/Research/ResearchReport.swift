@@ -191,6 +191,9 @@ public enum ResearchReport {
     }
 
     /// The saved note: front matter, the question, the report, and a sources list if the report has none.
+    /// Zeus does not see which pages an engine really opened, so its links are labelled as unchecked.
+    public static let sourcesCaveat = "Source links are as the model cited them. Zeus has not checked that each page was opened or says this."
+
     public static func markdown(question: String, depth: ResearchDepth, parsed: Parsed, engine: String, date: Date,
                                 timeZone: TimeZone = .current) -> String {
         let stamp = ISO8601DateFormatter()
@@ -201,6 +204,7 @@ public enum ResearchReport {
             "# \(title(for: question))", "", "> \(question.replacingOccurrences(of: "\n", with: " "))", "",
         ]
         if !parsed.summary.isEmpty { lines += ["**Short answer:** \(parsed.summary)", ""] }
+        if !parsed.sources.isEmpty { lines += ["> \(sourcesCaveat)", ""] }
         lines.append(parsed.body)
         if !parsed.sources.isEmpty, !parsed.body.lowercased().contains("## sources") {
             lines += ["", "## Sources"] + parsed.sources.map { "- \($0)" }
