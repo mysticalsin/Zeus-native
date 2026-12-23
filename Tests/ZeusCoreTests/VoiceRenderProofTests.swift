@@ -5,7 +5,7 @@ import Testing
 /// Writes processed copies of speech files for a person to listen to later. Runs only when
 /// `ZEUS_VOICE_RENDER_DIR` names a folder holding `*-plain.wav` files (16-bit mono PCM). Plays nothing.
 @Suite struct VoiceRenderProofTests {
-    private static let folder = ProcessInfo.processInfo.environment["ZEUS_VOICE_RENDER_DIR"]
+    private static let folder = ProcessInfo.processInfo.environment["ZEUS_VOICE_RENDER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
 
     @Test(.enabled(if: folder != nil))
     func renderBothCharactersAndPrintTheNumbers() throws {
