@@ -29,6 +29,19 @@ class MatrixContractTests(unittest.TestCase):
         c.validate_registry(c.load(c.ROOT / "qa/regressions.json"), checks)
         self.assertEqual(len(self.data["features"]), 21)
 
+    def test_current_map_gives_no_native_test_to_two_partitions(self):
+        import native_evidence as native
+        checks = c.validate_map(self.data, self.portable)
+        rows = [row for row in checks.values() if row["kind"] == "native-fixture"]
+        nested = [(parent, child) for parent in rows for child in rows
+                  if child["suite"].startswith(parent["suite"] + "/")]
+        self.assertTrue(nested, "the map binds nested app suites")
+        for parent, child in nested:
+            inner = f"ZeusAppTests.{child['suite']}/example()/Fixture.swift:1:1"
+            self.assertTrue(native.selected(inner, [child]))
+            self.assertFalse(native.selected(inner, [parent]), f"{child['id']} also runs in {parent['id']}")
+            self.assertTrue(native.selected(f"ZeusAppTests.{parent['suite']}/direct()/Fixture.swift:1:1", [parent]))
+
     def test_deleting_a_checklist_item_cannot_make_full_gate_easier(self):
         self.data["features"].pop()
         with self.assertRaises(c.Invalid):
@@ -41,6 +54,24 @@ class MatrixContractTests(unittest.TestCase):
             data = copy.deepcopy(self.data)
             change(data)
             with self.assertRaises(c.Invalid):
+                c.validate_map(data, self.portable)
+
+    def test_known_issues_are_declared_by_name_in_the_map(self):
+        rows = {row["id"]: row for row in self.data["checks"]}
+        self.assertEqual(sorted(rows["native-DesktopBenchAppTests"]["known_issues"]), sorted([
+            "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks",
+            "target_reviewedClick_oneActionPathFramePerStep",
+            "target_reviewedClick_oneCapturePerStep",
+            "target_reviewedClick_verifiedWithin120ms",
+            "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch",
+            "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow",
+            "target_reviewedClick_doneIsBackedByAPredicate",
+            "target_modelRun_mostStepsNeedNoScreenshotOrModelCall",
+        ]))
+        for bad in ([], ["notATest"], ["target_reviewedClick_oneCapturePerStep"] * 2, "target_reviewedClick_oneCapturePerStep"):
+            data = copy.deepcopy(self.data)
+            next(row for row in data["checks"] if row["id"] == "native-DesktopBenchAppTests")["known_issues"] = bad
+            with self.subTest(bad=bad), self.assertRaises(c.Invalid):
                 c.validate_map(data, self.portable)
 
     def test_every_feature_keeps_all_three_evidence_tiers(self):
@@ -186,6 +217,76 @@ class EvidenceContractTests(unittest.TestCase):
                            (passed + "✘ Test bad() failed\n", 0)]:
             with self.assertRaises(c.Invalid):
                 c.swift_summary(text, code)
+
+    # Lines as Swift Testing prints them for a declared `withKnownIssue` (Xcode 26.3 uses the
+    # failure glyph, newer toolchains use a heavy bar).
+    @staticmethod
+    def known_issue_log(mark="✘"):
+        return (
+            f"{mark} Test target_gap() recorded a known issue at BenchTests.swift:9:5: Expectation failed: (a → 3) <= (b → 1)\n"
+            "↳ Three captures per step until L1\n"
+            f"{mark} Test target_gap() passed after 0.007 seconds with 1 known issue.\n"
+            "✔ Test baseline_counts() passed after 0.001 seconds.\n"
+            f'{mark} Suite "Desktop bench" passed after 0.304 seconds with 1 known issue.\n'
+            f"{mark} Test run with 2 tests in 1 suite passed after 0.391 seconds with 1 known issue.\n"
+        )
+
+    def test_declared_known_issue_alone_passes(self):
+        for mark in ("✘", "━"):
+            with self.subTest(mark):
+                log = self.known_issue_log(mark)
+                self.assertEqual(c.swift_summary(log, 0, ("target_gap",)), (2, 1, ["baseline_counts", "target_gap"]))
+                self.assertFalse(c.swift_log_has_failure(log, ("target_gap",)))
+                self.assertTrue(c.swift_log_complete(log))
+
+    def test_real_failure_beside_a_known_issue_fails(self):
+        log = self.known_issue_log()
+        rejected = {
+            "recorded issue": log + "✘ Test bad() recorded an issue at BenchTests.swift:20:5: Expectation failed: false\n",
+            "failed test": log + "✘ Test bad() failed after 0.001 seconds with 1 issue.\n",
+            "issues including known ones": log.replace(
+                "passed after 0.391 seconds with 1 known issue.",
+                "failed after 0.391 seconds with 2 issues (including 1 known issue)."),
+            "torn line hiding a failure": log.replace("(b → 1)\n", "(b → 1)✘ Test bad() failed after 0.1 seconds\n"),
+        }
+        for name, text in rejected.items():
+            with self.subTest(name):
+                self.assertTrue(c.swift_log_has_failure(text, ("target_gap",)))
+                with self.assertRaises(c.Invalid):
+                    c.swift_summary(text, 0, ("target_gap",))
+
+    def test_crash_after_a_known_issue_fails(self):
+        crashed = self.known_issue_log().split("✔ Test baseline_counts")[0]
+        for code in (-11, 1, 0):
+            with self.subTest(code), self.assertRaises(c.Invalid):
+                c.swift_summary(crashed + "error: Exited with unexpected signal code 11\n", code)
+
+    def test_known_issue_that_unexpectedly_passes_fails(self):
+        log = (
+            "✘ Test target_gap() recorded an issue at BenchTests.swift:9:5: Known issue was not recorded\n"
+            "✘ Test target_gap() failed after 0.007 seconds with 1 issue.\n"
+            "✘ Test run with 1 test in 1 suite failed after 0.391 seconds with 1 issue.\n"
+        )
+        for code in (1, 0):
+            with self.subTest(code), self.assertRaises(c.Invalid):
+                c.swift_summary(log, code)
+
+    def test_an_undeclared_known_issue_fails(self):
+        for mark in ("✘", "━"):
+            log = self.known_issue_log(mark)
+            summary_only = "".join(line for line in log.splitlines(True) if "target_gap" not in line)
+            for name, text, known in (("nothing declared", log, ()), ("another test declared", log, ("other",)),
+                                      ("only the totals mention it", summary_only, ())):
+                with self.subTest(mark=mark, case=name):
+                    self.assertTrue(c.swift_log_has_failure(text, known))
+                    with self.assertRaises(c.Invalid):
+                        c.swift_summary(text, 0, known)
+
+    def test_a_declared_known_issue_that_no_longer_fails_fails(self):
+        log = ("✔ Test target_gap() passed after 0.007 seconds.\n"
+               "✔ Test run with 1 test in 1 suite passed after 0.391 seconds.\n")
+        with self.assertRaisesRegex(c.Invalid, "target_gap"):
+            c.swift_summary(log, 0, ("target_gap",))
 
     def test_torn_portable_pointing_log_marks_required_cases_not_run(self):
         # Exact portable-pointing test.log from artifact 14448317026 (run 44344835181).

@@ -12832,6 +12832,114 @@
         "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
         "function": "aFolderThatCannotBeReadIsNotOld"
       }
+    },
+    {
+      "id": "REG-1690",
+      "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithOnlyALocalModelIsAnswered"
+      }
+    },
+    {
+      "id": "REG-1691",
+      "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+      }
+    },
+    {
+      "id": "REG-1692",
+      "failure": "Typed chat removed the person's message when the provider failed before its first word.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+      }
+    },
+    {
+      "id": "REG-1693",
+      "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeStageAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+        "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+      }
+    },
+    {
+      "id": "REG-1694",
+      "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_declared_known_issue_alone_passes"
+      }
+    },
+    {
+      "id": "REG-1695",
+      "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_declared_known_issue_is_an_executed_pass"
+      }
+    },
+    {
+      "id": "REG-1696",
+      "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_current_map_gives_no_native_test_to_two_partitions"
+      }
+    },
+    {
+      "id": "REG-1697",
+      "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"
+      }
+    },
+    {
+      "id": "REG-1698",
+      "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "sendingAFailedQuestionAgainShowsItOnce"
+      }
     }
   ]
 }

@@ -404,7 +404,7 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
             actual_tests, _, functions = contracts.swift_structured_results(
                 contracts.read_swift_testing_xunit(structured[0]), check["exit_code"], log)
         elif definition["kind"] == "native-fixture":
-            actual_tests, _, functions = contracts.swift_summary(log, 0)
+            actual_tests, _, functions = contracts.swift_summary(log, 0, contracts.declared_known_issues([definition]))
         else:
             actual_tests = positive_test_count("release-scripts", logs[0])
             functions = sorted(set(re.findall(r"^(test_\w+) \([^\n]+\) \.\.\. ok$", log, re.MULTILINE)))
