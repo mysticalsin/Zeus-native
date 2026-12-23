@@ -12,7 +12,7 @@ public struct VoiceLogRecord: Sendable, Equatable {
     }
 
     public static func contentDescription(_ text: String, includeContent: Bool) -> String {
-        includeContent ? text : "(\(text.count) chars)"
+        includeContent ? EgressScrubber.scrubbed(text) : "(\(text.count) chars)"
     }
 
     public func line(at date: Date) -> String {
