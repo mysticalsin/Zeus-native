@@ -128,6 +128,11 @@ GROUPS = {
         core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
         tests("BoardModelTests", "ShowFixtures"),
     ),
+    "voice-dsp": (
+        core("Voice/VoiceEffectSpec.swift", "Voice/UltronEffectParameters.swift",
+             "Voice/SpectralEnvelopeShifter.swift", "Voice/VoiceMetrics.swift", "Voice/VoiceEffectProcessor.swift"),
+        tests("VoiceDSPTests"),
+    ),
     "voice-effect-spec": (
         core("Voice/VoiceEffectSpec.swift"),
         tests("VoiceEffectSpecTests"),
