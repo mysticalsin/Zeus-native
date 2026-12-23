@@ -463,10 +463,12 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
     public var placeholders: [String]
     public var steps: [BrowserAgentWorkflowStep]
     public var createdAt: Date
+    /// A model wrote the goal, so it names no site as the person's on a later run.
+    public var modelWritten: Bool = true
 
     public init(id: String = UUID().uuidString, name: String, goalTemplate: String, mode: BrowserAgentMode = .act,
                 startURL: String? = nil, placeholders: [String] = [], steps: [BrowserAgentWorkflowStep] = [],
-                createdAt: Date = Date()) {
+                createdAt: Date = Date(), modelWritten: Bool = true) {
         self.id = id
         self.name = name
         self.goalTemplate = goalTemplate
@@ -494,10 +496,18 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// The run that replays this workflow.
+    public func loop(extra: String, extraIsThePersons: Bool, maxSteps: Int = BrowserAgentLoop.defaultMaxSteps,
+                     mode: BrowserAgentMode = .act, planBeforeAct: Bool = false) -> BrowserAgentLoop {
+        let goal = extra.isEmpty ? renderGoal() : "\(renderGoal())\nAdditional context: \(extra)"
+        return BrowserAgentLoop(goal: goal, maxSteps: maxSteps, mode: mode, planBeforeAct: planBeforeAct)
+    }
+
     /// Creates a value-free workflow from a completed run, replacing every typed string with `{{input_N}}`
     /// and refusing any residual secret, card, IBAN, email, or phone number.
     public static func scrub(name rawName: String, goal rawGoal: String, mode: BrowserAgentMode,
-                             history: [BrowserAgentRecord], now: Date = Date()) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
+                             history: [BrowserAgentRecord], now: Date = Date(),
+                             modelWritten: Bool = true) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
         let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         guard !name.isEmpty else { return .failure(.invalidName) }
         let goal = String(rawGoal.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
