@@ -187,14 +187,15 @@ final class KeyboardUtilityController {
         private let gate: HidUtilGenerationGate
         init(gate: HidUtilGenerationGate) { self.gate = gate }
 
-        func applyCapsLockRemap(expectedGen: UInt64, activeKey: String, prevKey: String, capsUsage: Int64, f18Usage: Int64) async {
-            guard gate.current() == expectedGen else { return }
-            let existing = await KeyboardUtilityController.readCurrentUserKeyMappings()
-            guard gate.current() == expectedGen, UserDefaults.standard.bool(forKey: activeKey) else { return }
-            let filtered = existing.filter { !($0.src == capsUsage && $0.dst == f18Usage) }
+        /// False only when the current mappings could not be read, so nothing was written.
+        func applyCapsLockRemap(expectedGen: UInt64, activeKey: String, prevKey: String, capsUsage: Int64, f18Usage: Int64) async -> Bool {
+            guard gate.current() == expectedGen else { return true }
+            guard let existing = await KeyboardUtilityController.readCurrentUserKeyMappings() else { return false }
+            guard gate.current() == expectedGen, UserDefaults.standard.bool(forKey: activeKey) else { return true }
+            let filtered = existing.filter { !($0.source == capsUsage && $0.destination == f18Usage) }
             let prevDicts = filtered.map { [
-                "HIDKeyboardModifierMappingSrc": $0.src,
-                "HIDKeyboardModifierMappingDst": $0.dst,
+                "HIDKeyboardModifierMappingSrc": $0.source,
+                "HIDKeyboardModifierMappingDst": $0.destination,
             ] }
             if let prevData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": prevDicts]),
                let prevJSON = String(data: prevData, encoding: .utf8) {
@@ -208,8 +209,9 @@ final class KeyboardUtilityController {
             guard gate.current() == expectedGen,
                   UserDefaults.standard.bool(forKey: activeKey),
                   let setData = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": merged]),
-                  let setJSON = String(data: setData, encoding: .utf8) else { return }
+                  let setJSON = String(data: setData, encoding: .utf8) else { return true }
             await KeyboardUtilityController.runHidUtilAsync(setJSON)
+            return true
         }
 
         func restore(expectedGen: UInt64, prevKey: String, activeKey: String) async {
@@ -236,14 +238,15 @@ final class KeyboardUtilityController {
             capsLockHidRemapApplied = true
             defaults.set(true, forKey: Self.capsLockRemapActiveDefaultsKey)
             let gen = Self.hidUtilGate.bump()
-            Task.detached(priority: .userInitiated) {
-                await Self.hidUtilCoordinator.applyCapsLockRemap(
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let read = await Self.hidUtilCoordinator.applyCapsLockRemap(
                     expectedGen: gen,
                     activeKey: Self.capsLockRemapActiveDefaultsKey,
                     prevKey: Self.capsLockPrevMappingDefaultsKey,
                     capsUsage: Self.hidCapsLockUsage,
                     f18Usage: Self.hidF18Usage
                 )
+                if !read { await self?.abandonCapsLockHidRemap(generation: gen) }
             }
         } else if wasApplied {
             capsLockHidRemapApplied = false
@@ -267,38 +270,25 @@ final class KeyboardUtilityController {
         }
     }
 
-    private struct HidMappingPair: Sendable {
-        let src: Int64
-        let dst: Int64
+    /// The user's own mappings could not be read, so Caps Lock is left exactly as it was.
+    private func abandonCapsLockHidRemap(generation: UInt64) {
+        guard Self.hidUtilGate.current() == generation else { return }
+        capsLockHidRemapApplied = false
+        // With a saved mapping from an earlier run still waiting, the marker stays so quitting restores it.
+        if UserDefaults.standard.string(forKey: Self.capsLockPrevMappingDefaultsKey) == nil {
+            UserDefaults.standard.removeObject(forKey: Self.capsLockRemapActiveDefaultsKey)
+        }
+        Logger(subsystem: "app.zeus", category: "keyboard")
+            .error("Caps Lock was not remapped: the current key mappings could not be read.")
     }
 
-    private nonisolated static func readCurrentUserKeyMappings() async -> [HidMappingPair] {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
-        process.arguments = ["property", "--get", "UserKeyMapping"]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        let started: Bool = await withCheckedContinuation { continuation in
-            process.terminationHandler = { _ in continuation.resume(returning: true) }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                continuation.resume(returning: false)
-            }
-        }
-        guard started else { return [] }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let parsed = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)
-        let rawEntries = parsed as? [[String: Any]] ?? []
-        return rawEntries.compactMap { entry in
-            guard let src = (entry["HIDKeyboardModifierMappingSrc"] as? NSNumber)?.int64Value,
-                  let dst = (entry["HIDKeyboardModifierMappingDst"] as? NSNumber)?.int64Value else {
-                return nil
-            }
-            return HidMappingPair(src: src, dst: dst)
-        }
+    private nonisolated static func readCurrentUserKeyMappings() async -> [HidKeyMapping]? {
+        guard let output = await TopBarProcessRunner.run(
+            executable: "/usr/bin/hidutil",
+            arguments: ["property", "--get", "UserKeyMapping"],
+            captureStdout: true
+        ), output.status == 0 else { return nil }
+        return HidKeyMapping.parse(output.data)
     }
 
     private nonisolated static func spawnHidUtilImmediate(_ json: String) {

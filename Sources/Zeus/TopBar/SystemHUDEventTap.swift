@@ -17,7 +17,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
     init(
         volumeDevice: @escaping () -> AudioObjectID,
         currentVolume: @escaping () -> Float32?,
-        stepBrightness: @escaping (Int, Bool) -> Bool = { DisplayBrightness.step(direction: $0, fine: $1); return true },
+        stepBrightness: @escaping (Int, Bool) -> Bool = { DisplayBrightness.step(direction: $0, fine: $1) },
         shouldSwallowPlaybackKey: @escaping (Int) -> Bool = { _ in false },
         shouldInterceptHUD: @escaping () -> Bool = { true },
         shouldInterceptCursorBrightness: @escaping () -> Bool = { false },
@@ -94,13 +94,11 @@ final class SystemHUDEventTap: @unchecked Sendable {
             // The notch volume HUD is retired, so let macOS handle volume keys and show its own HUD.
             return Unmanaged.passUnretained(event)
         case .brightnessUp(let fine): // H5: was backwards (key 2 is up)
-            guard interceptBrightness else { return Unmanaged.passUnretained(event) }
-            _ = stepBrightness(1, fine)
+            guard interceptBrightness, stepBrightness(1, fine) else { return Unmanaged.passUnretained(event) }
             onChange()
             return nil
         case .brightnessDown(let fine):
-            guard interceptBrightness else { return Unmanaged.passUnretained(event) }
-            _ = stepBrightness(-1, fine)
+            guard interceptBrightness, stepBrightness(-1, fine) else { return Unmanaged.passUnretained(event) }
             onChange()
             return nil
         case .illuminationUp(let fine): // H6: real NX_KEYTYPE_ILLUMINATION_UP is 21, not 4

@@ -32,16 +32,15 @@ final class SystemHUDMonitor {
                 MainActor.assumeIsolated {
                     let store = SettingsStore.shared
                     if store.bool(DisplayDeskHardwarePolicy.cursorKeysSettingID) {
-                        _ = DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: fine)
+                        return DisplayDeskController.shared.stepCursorDisplay(direction: direction, fine: fine) != nil
                     } else {
                         let baseDelta = DisplayDeskHardwarePolicy.brightnessStepDelta(
                             choice: store.string(DisplayDeskHardwarePolicy.brightnessStepSettingID),
                             legacyHalfStep: store.bool(DisplayDeskHardwarePolicy.halfStepBrightnessSettingID)
                         )
                         let delta: Float = fine ? min(baseDelta, 1.0 / 64.0) : baseDelta
-                        DisplayBrightness.step(direction: direction, delta: delta)
+                        return DisplayBrightness.step(direction: direction, delta: delta)
                     }
-                    return true
                 }
             },
             shouldSwallowPlaybackKey: { key in

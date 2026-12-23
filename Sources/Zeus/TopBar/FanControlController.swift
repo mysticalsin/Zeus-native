@@ -39,16 +39,23 @@ private actor FanHelperExecutor {
     func applyTarget(args: [String], expectedGeneration: UInt64) async {
         guard gate.current() == expectedGeneration,
               FileManager.default.isExecutableFile(atPath: helperPath) else { return }
-        _ = await FanControlController.runAsyncProcess(path: helperPath, args: args)
+        await run(args)
     }
 
     func restoreAuto(indices: [Int]) async {
         guard FileManager.default.isExecutableFile(atPath: helperPath) else { return }
         for idx in indices {
             if let args = FanControlPolicy.automaticRestoreArguments(fanIndex: idx) {
-                _ = await FanControlController.runAsyncProcess(path: helperPath, args: args)
+                await run(args)
             }
         }
+    }
+
+    private func run(_ args: [String]) async {
+        let path = helperPath
+        await FanControlController.runHelper(
+            arguments: args, binary: try? Data(contentsOf: URL(fileURLWithPath: path)), ownerUID: getuid()
+        ) { _ = await FanControlController.runAsyncProcess(path: path, args: $0) }
     }
 }
 
@@ -61,6 +68,8 @@ final class FanControlController {
 
     private(set) var fans: [FanControlPolicy.FanReading] = []
     private(set) var helperInstalled: Bool = false
+    /// Why an installed helper will not be asked to set fan speeds (an older one, or another account's).
+    private(set) var helperIssue: String?
     private(set) var safetyTripped: Bool = false
     private(set) var lastTargetRPM: Int?
     private(set) var statusNote: String?
@@ -101,6 +110,9 @@ final class FanControlController {
 
     func refreshHelperStatus() {
         helperInstalled = FileManager.default.isExecutableFile(atPath: Self.helperPath)
+        helperIssue = helperInstalled ? FanHelperIdentity.refusal(
+            arguments: ["set-rpm"], binary: try? Data(contentsOf: URL(fileURLWithPath: Self.helperPath)), ownerUID: getuid()
+        ) : nil
     }
 
     func sync() {
@@ -343,6 +355,11 @@ final class FanControlController {
                 self.statusNote = "Install the opt-in fan helper to apply \(safeTargetRPM) RPM."
                 return
             }
+            if let issue = self.helperIssue {
+                self.lastTargetRPM = safeTargetRPM
+                self.statusNote = issue
+                return
+            }
             self.controlActive = true
             self.lastTargetRPM = safeTargetRPM
             self.statusNote = nil
@@ -393,12 +410,13 @@ final class FanControlController {
         ownerUID: UInt32,
         launch: @Sendable ([String]) async -> Void
     ) async -> String? {
+        if let why = FanHelperIdentity.refusal(arguments: arguments, binary: binary, ownerUID: ownerUID) { return why }
         await launch(arguments)
         return nil
     }
 
     nonisolated static func helperCompileArguments(source: String, binary: String, ownerUID: UInt32) -> [String] {
-        ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", source, "-o", binary]
+        ["-O2", "-Wall", "-DZEUS_OWNER_UID=\(ownerUID)", "-framework", "IOKit", "-framework", "CoreFoundation", source, "-o", binary]
     }
 
     private nonisolated static func compileAndInstallHelper() async -> String {
@@ -496,8 +514,19 @@ final class FanControlController {
     #include <stdio.h>
     #include <stdlib.h>
     #include <string.h>
+    #include <sys/event.h>
     #include <sys/file.h>
+    #include <sys/types.h>
     #include <unistd.h>
+
+    #ifndef ZEUS_OWNER_UID
+    #error "ZEUS_OWNER_UID must name the account that installs the helper"
+    #endif
+    #define ZEUS_TEXT2(x) #x
+    #define ZEUS_TEXT(x) ZEUS_TEXT2(x)
+    /* FanHelperIdentity.marker: the app reads this from the file and never runs a helper without it. */
+    static const char helper_marker[] = "ZEUS-SMC-HELPER protocol=2 owner=" ZEUS_TEXT(ZEUS_OWNER_UID) ";";
+    #define HELPER_PATH "/Library/PrivilegedHelperTools/app.zeus.smc-helper"
 
     typedef struct { uint8_t major, minor, build, reserved; uint16_t release; } SMCVers;
     typedef struct { uint16_t version, length; uint32_t cpuPLimit, gpuPLimit, memPLimit; } SMCPLimit;
@@ -694,7 +723,47 @@ final class FanControlController {
         return fd;
     }
 
+    /* Set-uid root, so anyone could run it. Only the installing account (or root) may. */
+    static int caller_allowed(uid_t caller, uid_t owner) {
+        return caller == owner || caller == 0;
+    }
+
+    /* Returns 0 once the process is gone. */
+    static int wait_for_exit(pid_t pid) {
+        int queue = kqueue();
+        if (queue < 0) return -1;
+        struct kevent change, event;
+        EV_SET(&change, pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+        int count = kevent(queue, &change, 1, &event, 1, NULL);
+        int gone = (count == 1 && (!(event.flags & EV_ERROR) || event.data == ESRCH))
+            || (count < 0 && errno == ESRCH);
+        close(queue);
+        return gone ? 0 : -1;
+    }
+
+    /* If Zeus crashes or is force quit, hand the fans back. One watcher per Zeus process. */
+    static void start_watchdog(pid_t app) {
+        if (app <= 1) return;
+        if (fork() != 0) return;
+        setsid();
+        int null = open("/dev/null", O_RDWR);
+        if (null >= 0) { dup2(null, 0); dup2(null, 1); dup2(null, 2); }
+        char lockPath[80];
+        snprintf(lockPath, sizeof(lockPath), "/var/run/app.zeus.smc-watchdog.%d.lock", (int)app);
+        int fd = open(lockPath, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0600);
+        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) _exit(0);
+        if (wait_for_exit(app) == 0) {
+            unlink(lockPath);
+            /* A fixed root-owned path: argv[0] is the caller's to choose. */
+            execl(HELPER_PATH, HELPER_PATH, "set-auto-all", (char *)NULL);
+        }
+        _exit(0);
+    }
+
     int main(int argc, char **argv) {
+        pid_t app = getppid();
+        if (!caller_allowed(getuid(), (uid_t)ZEUS_OWNER_UID)) return 3;
+        if (argc == 2 && strcmp(argv[1], "version") == 0) { puts(helper_marker); return 0; }
         if (argc < 2) return 2;
         int isAutoAll = (strcmp(argv[1], "set-auto-all") == 0 && argc == 2);
         int fan = 0;
@@ -717,6 +786,7 @@ final class FanControlController {
         }
 
         int rc = 0;
+        int engaged = 0;
         if (isAutoAll) {
             int anyReleased = 0;
             for (int i = 0; i < 8; i++) {
@@ -746,7 +816,8 @@ final class FanControlController {
                     if (smc_read_val(conn, mxKey, &mx) != 0 || !isfinite(mx) || mx < mn) mx = fmax(mn, 6000.0);
                     if (req < mn) req = mn;
                     if (req > mx) req = mx;
-                    rc = (engage_manual(conn, fan, mdKey) == 0) ? smc_write_rpm(conn, tgKey, req) : -1;
+                    engaged = engage_manual(conn, fan, mdKey) == 0;
+                    rc = engaged ? smc_write_rpm(conn, tgKey, req) : -1;
                 }
             } else {
                 rc = 2;
@@ -756,6 +827,7 @@ final class FanControlController {
         IOServiceClose(conn);
         IOObjectRelease(svc);
         if (lockFd >= 0) { flock(lockFd, LOCK_UN); close(lockFd); }
+        if (engaged) start_watchdog(app);
         return rc == 0 ? 0 : (rc == 2 ? 2 : 1);
     }
     """#

@@ -157,7 +157,9 @@ final class QuickUtilitiesController {
 
     /// Asks Finder to empty the Trash and says what happened.
     nonisolated static func emptyTrash(run: @Sendable (String, [String]) async -> Bool) async -> String {
-        _ = await run("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"])
+        guard await run("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"]) else {
+            return "Could not empty the Trash. Check that Zeus may control Finder in System Settings, Privacy & Security, Automation."
+        }
         return "Emptied Trash."
     }
 

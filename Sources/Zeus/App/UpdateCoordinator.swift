@@ -23,6 +23,8 @@ final class UpdateCoordinator {
     private let feedSettings: () -> (auto: Bool, url: String)
     /// What the last "Check now" found, in words.
     private(set) var checkNote: String?
+    /// Kept so a background refresh with automatic checks off does not erase what "Check now" found.
+    private var manualOffer: UpdateOffer?
 
     init(
         defaults: UserDefaults = .standard,
@@ -61,12 +63,14 @@ final class UpdateCoordinator {
         }
     }
 
+    /// "Check now": asks the feed even when automatic checks are off, and says what happened.
     func checkNow() async {
-        refreshBadge()
+        checkNote = nil
+        refreshBadge(manual: true)
         await refreshTask?.value
     }
 
-    func refreshBadge() {
+    func refreshBadge(manual: Bool = false) {
         let current = source.currentVersion()
         let (feedOn, feedURL) = feedSettings()
         let fake = defaults.string(forKey: DebugUpdateFake.defaultsKey)
@@ -81,7 +85,7 @@ final class UpdateCoordinator {
                 refreshTask = nil
             case .startFetch:
                 refreshTask = Task { @MainActor [weak self] in
-                    await self?.fetch(token: token, current: current, feedOn: feedOn, feedURL: feedURL, fake: fake)
+                    await self?.fetch(token: token, current: current, feedOn: feedOn, manual: manual, feedURL: feedURL, fake: fake)
                 }
             case .apply:
                 break
@@ -90,8 +94,18 @@ final class UpdateCoordinator {
     }
 
     /// Only the newest request writes the badge: an older check that finishes late is dropped.
-    private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, feedURL: String, fake: String?) async {
-        var offer = await source.latestOffer(feedEnabled: feedOn, feedURL: feedURL)
+    private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, manual: Bool, feedURL: String, fake: String?) async {
+        var offer = await source.latestOffer(feedEnabled: feedOn || manual, feedURL: feedURL)
+        if manual, !Task.isCancelled {
+            if feedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                checkNote = "Add an update feed URL first."
+            } else if let offer {
+                manualOffer = offer
+                checkNote = offer.latest > current ? "Version \(offer.latest.displayShort) is available." : "Zeus is up to date."
+            } else {
+                checkNote = "Could not read the update feed. Check the URL and try again."
+            }
+        }
         let fetchedLive = offer != nil
         if offer == nil, let fake, let v = ZeusVersion(parsing: fake) {
             offer = UpdateOffer(latest: v)
@@ -108,8 +122,8 @@ final class UpdateCoordinator {
         }
         badgeState = UpdateBadgeLogic.badgeState(
             current: current,
-            offer: offer,
-            feedEnabled: feedOn,
+            offer: offer ?? manualOffer,
+            feedEnabled: feedOn || manualOffer != nil,
             debugFake: fake,
             defaults: defaults
         )

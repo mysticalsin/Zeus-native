@@ -881,6 +881,20 @@ private final class FinderCutTapState: @unchecked Sendable {
         lock.withLock { $0.policy.clear() }
     }
 
+    /// Waits, off the tap thread, for Finder to put the cut files on the pasteboard.
+    func watchCutLanding(after baseline: Int) {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            for _ in 0..<40 {
+                usleep(50_000)
+                guard NSPasteboard.general.changeCount != baseline else { continue }
+                usleep(150_000)
+                let landed = NSPasteboard.general.changeCount
+                lock.withLock { $0.policy.noteCutLanded(landed) }
+                return
+            }
+        }
+    }
+
     func decide(
         frontBundleID: String?,
         focusedRole: String?,
@@ -890,7 +904,8 @@ private final class FinderCutTapState: @unchecked Sendable {
         option: Bool,
         shift: Bool,
         control: Bool,
-        liveClipboardHasImage: Bool? = nil
+        liveClipboardHasImage: Bool? = nil,
+        pasteboardChange: Int? = nil
     ) -> FinderCutPastePolicy.ShortcutAction {
         lock.withLock { storage in
             let primary = storage.policy.handleKeyDown(
@@ -901,7 +916,8 @@ private final class FinderCutTapState: @unchecked Sendable {
                 command: command,
                 option: option,
                 shift: shift,
-                control: control
+                control: control,
+                pasteboardChange: pasteboardChange
             )
             if primary != .passThrough {
                 return primary
@@ -1049,6 +1065,7 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         let liveHasImage: Bool? = (command && char == "v")
             ? ClipboardMedia.hasImageWithoutFiles(NSPasteboard.general)
             : nil
+        let change: Int? = command && (char == "x" || char == "v") ? NSPasteboard.general.changeCount : nil
         let action = state.decide(
             frontBundleID: bundleID,
             focusedRole: role,
@@ -1058,12 +1075,14 @@ private final class FinderCutTapRunner: @unchecked Sendable {
             option: flags.contains(.maskAlternate),
             shift: flags.contains(.maskShift),
             control: flags.contains(.maskControl),
-            liveClipboardHasImage: liveHasImage
+            liveClipboardHasImage: liveHasImage,
+            pasteboardChange: change
         )
         switch action {
         case .passThrough:
             return Unmanaged.passUnretained(event)
         case .rewriteCutToCopy:
+            if let change { state.watchCutLanding(after: change) }
             event.setIntegerValueField(.keyboardEventKeycode, value: 8) // Cmd+C
             return Unmanaged.passUnretained(event)
         case .rewritePasteToMove:

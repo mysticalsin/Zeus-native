@@ -766,11 +766,21 @@ final class MaintenanceController {
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.CleanerCandidate] in
                 let installedIDs = Self.installedBundleIDs(runningIDs: runningIDs)
-                return ZeusRustMaintenanceBridge.scanCleaner(
+                let scanned = ZeusRustMaintenanceBridge.scanCleaner(
                     homeDirectory: NSHomeDirectory(),
                     installedBundleIDs: installedIDs,
                     minAgeDays: UInt64(days)
                 )
+                // Apps kept outside the usual folders are known to LaunchServices, not to the walk above.
+                let known = Set(installedIDs.map { $0.lowercased() })
+                let unclaimed = CleanerSafetyPolicy.orphans(
+                    scanned,
+                    containerID: Self.containerBundleID,
+                    isInstalled: {
+                        known.contains($0.lowercased()) || NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+                    }
+                )
+                return CleanerSafetyPolicy.untouched(unclaimed, minAgeDays: days, now: Date())
             }.value
             guard let self else { return }
             self.endBusyTask(busyToken)
@@ -809,38 +819,6 @@ final class MaintenanceController {
         lastStatus = moved == 0
             ? "Could not move selected items to Trash."
             : "Moved \(moved) items (\(MaintenanceModels.formatByteCount(reclaimed))) to Trash."
-    }
-
-    /// Moves stale user caches inside `~/Library/Caches` (skipping Apple system caches) to Trash.
-    func cleanOldUserCaches(olderThanDays days: Int = 30) {
-        let busyToken = beginBusyTask("Cleaning old caches…")
-        let minDays = UInt64(max(1, days))
-        Task { @MainActor [weak self] in
-            let message = await Task.detached(priority: .utility) { () -> String in
-                let home = NSHomeDirectory()
-                let found = ZeusRustMaintenanceBridge.scanCleaner(
-                    homeDirectory: home,
-                    installedBundleIDs: [],
-                    minAgeDays: minDays
-                ).filter { $0.category == .cache }
-                let fm = FileManager.default
-                var count = 0
-                var bytes: UInt64 = 0
-                for item in found {
-                    guard Self.isSafeUserTrashTarget(path: item.path, home: home, allowTelegramDownloads: false) else { continue }
-                    if (try? fm.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: nil)) != nil {
-                        count += 1
-                        bytes += item.bytes
-                    }
-                }
-                return count == 0
-                    ? "No old user caches found."
-                    : "Moved \(count) old cache folders (\(MaintenanceModels.formatByteCount(bytes))) to Trash."
-            }.value
-            guard let self else { return }
-            self.endBusyTask(busyToken)
-            self.lastStatus = message
-        }
     }
 
     func syncCleanerReminder(topBar: TopBarModel?) {
@@ -961,13 +939,16 @@ final class MaintenanceController {
         let busyToken = beginBusyTask("Scanning \(app.name) leftovers…")
         let bundleID = app.bundleID
         let appName = app.name
+        let appPath = app.path
+        let running = Self.runningApps()
         Task { @MainActor [weak self] in
             let leftovers = await Task.detached(priority: .userInitiated) { () -> [MaintenanceModels.AppLeftoverItem] in
-                ZeusRustMaintenanceBridge.scanAppLeftovers(
+                let found = ZeusRustMaintenanceBridge.scanAppLeftovers(
                     homeDirectory: NSHomeDirectory(),
                     bundleID: bundleID,
                     appName: appName
                 )
+                return Self.withoutSiblings(found, bundleID: bundleID, appPath: appPath, running: running)
             }.value
             guard let self else { return }
             self.endBusyTask(busyToken)
@@ -1038,7 +1019,8 @@ final class MaintenanceController {
             bundleID: bundleID,
             appName: appName
         )
-        return found.map { URL(fileURLWithPath: $0.path) }
+        return Self.withoutSiblings(found, bundleID: bundleID, appPath: appURL.standardizedFileURL.path, running: Self.runningApps())
+            .map { URL(fileURLWithPath: $0.path) }
     }
 
     /// Moves a chosen app and its confined ~/Library leftovers to Trash via `FileManager.trashItem`.
@@ -1072,7 +1054,28 @@ final class MaintenanceController {
         appURL: URL,
         validate: ((URL) -> String?)? = nil,
         present: ((Tab) -> Void)? = nil
-    ) {}
+    ) {
+        if let failure = (validate ?? validateUninstallTarget)(appURL) {
+            lastStatus = failure
+            return
+        }
+        let name = appURL.deletingPathExtension().lastPathComponent
+        guard let bundle = Bundle(url: appURL), let bundleID = bundle.bundleIdentifier else {
+            lastStatus = "\(name) has no bundle identifier, so its files cannot be listed."
+            return
+        }
+        let version = (bundle.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
+        (present ?? { self.openWindow(tab: $0) })(.uninstaller)
+        let path = appURL.standardizedFileURL.path
+        Task { @MainActor [weak self] in
+            let size = await Task.detached(priority: .userInitiated) {
+                ZeusRustMaintenanceBridge.dirSizeBytes(path: path, allowedRoot: (path as NSString).deletingLastPathComponent)
+            }.value
+            self?.prepareUninstall(app: MaintenanceModels.InstalledAppSummary(
+                bundleID: bundleID, name: name, version: version, path: path,
+                sizeBytes: size, sparkleFeedURL: nil, githubRepo: nil))
+        }
+    }
 
     func validateUninstallTarget(appURL: URL) -> String? {
         guard appURL.pathExtension.lowercased() == "app" else {
@@ -1283,7 +1286,36 @@ final class MaintenanceController {
         }
     }
 
-    private nonisolated static func installedBundleIDs(runningIDs: [String] = []) -> [String] {
+    /// The bundle ID macOS recorded for a sandbox container whose folder is named by a UUID.
+    private nonisolated static func containerBundleID(at path: String) -> String? {
+        let url = URL(fileURLWithPath: path).appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
+        guard let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        else { return nil }
+        return plist["MCMMetadataIdentifier"] as? String
+    }
+
+    /// Every running app's ID and where it runs from.
+    private static func runningApps() -> [(id: String, path: String)] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard let id = app.bundleIdentifier else { return nil }
+            return (id, app.bundleURL?.standardizedFileURL.path ?? "")
+        }
+    }
+
+    /// The leftovers minus anything that belongs to a sibling app which is staying.
+    private nonisolated static func withoutSiblings(
+        _ items: [MaintenanceModels.AppLeftoverItem],
+        bundleID: String,
+        appPath: String,
+        running: [(id: String, path: String)]
+    ) -> [MaintenanceModels.AppLeftoverItem] {
+        let elsewhere = running.filter { !$0.path.hasPrefix(appPath) }.map(\.id)
+        let others = installedBundleIDs(runningIDs: elsewhere, excludingApp: appPath)
+        return CleanerSafetyPolicy.leftovers(items, uninstalling: bundleID, otherInstalled: others)
+    }
+
+    private nonisolated static func installedBundleIDs(runningIDs: [String] = [], excludingApp: String? = nil) -> [String] {
         let fm = FileManager.default
         let dirs = [
             "/Applications",
@@ -1298,13 +1330,13 @@ final class MaintenanceController {
             for entry in entries where !entry.hasPrefix(".") {
                 let path = (dir as NSString).appendingPathComponent(entry)
                 if entry.hasSuffix(".app") {
-                    collectBundleAndEmbeddedIDs(at: path, into: &ids)
+                    if path != excludingApp { collectBundleAndEmbeddedIDs(at: path, into: &ids) }
                 } else {
                     // Check one level deep (e.g. /Applications/Utilities, /Applications/Setapp).
                     var isDir: ObjCBool = false
                     if fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue,
                        let subEntries = try? fm.contentsOfDirectory(atPath: path) {
-                        for sub in subEntries where sub.hasSuffix(".app") {
+                        for sub in subEntries where sub.hasSuffix(".app") && (path as NSString).appendingPathComponent(sub) != excludingApp {
                             collectBundleAndEmbeddedIDs(at: (path as NSString).appendingPathComponent(sub), into: &ids)
                         }
                     }

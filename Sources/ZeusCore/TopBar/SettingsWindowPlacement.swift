@@ -76,11 +76,12 @@ public enum SettingsWindowPlacement {
 
     /// The window never stands taller than the room under the notch.
     public static func fittedSize(_ preferred: CGSize, visible: CGRect, topOffset: CGFloat, notchBand: CGFloat) -> CGSize {
-        preferred
+        let room = visible.height - clearance(topOffset: topOffset, notchBand: notchBand)
+        return CGSize(width: preferred.width, height: min(preferred.height, max(320, room.rounded(.down))))
     }
 
     public static func screenIndex(of point: CGPoint, frames: [CGRect]) -> Int? {
-        frames.isEmpty ? nil : 0
+        frames.firstIndex { $0.contains(point) }
     }
 
     public static func origin(size: CGSize, visible: CGRect, topOffset: CGFloat, notchBand: CGFloat) -> CGPoint {

@@ -10,51 +10,114 @@ public struct HidKeyMapping: Equatable, Sendable {
         self.destination = destination
     }
 
-    /// Reads `hidutil property --get UserKeyMapping`. Nil means the text could not be understood.
+    /// Reads `hidutil property --get UserKeyMapping`, an old-style property list whose numbers read back
+    /// as strings. Nil means the text could not be understood, which is never the same as "no mappings".
     public static func parse(_ output: Data) -> [HidKeyMapping]? {
-        let parsed = try? PropertyListSerialization.propertyList(from: output, options: [], format: nil)
-        let raw = parsed as? [[String: Any]] ?? []
-        return raw.compactMap { entry in
-            guard let src = (entry["HIDKeyboardModifierMappingSrc"] as? NSNumber)?.int64Value,
-                  let dst = (entry["HIDKeyboardModifierMappingDst"] as? NSNumber)?.int64Value else { return nil }
-            return HidKeyMapping(source: src, destination: dst)
+        let text = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if text == "(null)" { return [] }
+        guard !text.isEmpty,
+              let list = (try? PropertyListSerialization.propertyList(from: output, options: [], format: nil)) as? [Any]
+        else { return nil }
+        var mappings: [HidKeyMapping] = []
+        for item in list {
+            guard let entry = item as? [String: Any],
+                  let source = number(entry["HIDKeyboardModifierMappingSrc"]),
+                  let destination = number(entry["HIDKeyboardModifierMappingDst"]) else { return nil }
+            mappings.append(HidKeyMapping(source: source, destination: destination))
         }
+        return mappings
+    }
+
+    private static func number(_ value: Any?) -> Int64? {
+        if let number = value as? NSNumber { return number.int64Value }
+        guard let text = value as? String else { return nil }
+        if text.lowercased().hasPrefix("0x") { return Int64(text.dropFirst(2), radix: 16) }
+        return Int64(text)
     }
 }
 
 public enum CleanerSafetyPolicy {
+    /// Entries looked at in one folder before it is treated as too busy to judge.
+    static let maximumEntries = 50_000
+
+    /// Containers that no installed app claims. A container named by a UUID is judged by the bundle ID
+    /// in its metadata, and is left out when that cannot be read.
     public static func orphans(
         _ candidates: [MaintenanceModels.CleanerCandidate],
         containerID: (String) -> String?,
         isInstalled: (String) -> Bool
     ) -> [MaintenanceModels.CleanerCandidate] {
-        candidates
+        candidates.filter { candidate in
+            guard candidate.category == .orphanContainer else { return true }
+            var id = candidate.name
+            if UUID(uuidString: id) != nil {
+                guard let real = containerID(candidate.path) else { return false }
+                id = real
+            }
+            // The app itself, or the app an extension ID (`com.vendor.app.share`) hangs from.
+            var parts = id.split(separator: ".")
+            while !parts.isEmpty {
+                if isInstalled(parts.joined(separator: ".")) { return false }
+                if parts.count <= 3 { break }
+                parts.removeLast()
+            }
+            return true
+        }
     }
 
+    /// Orphaned containers can hold documents, so "Select All" never ticks them.
     public static func selectableByAll(_ candidates: [MaintenanceModels.CleanerCandidate]) -> Set<String> {
-        Set(candidates.map(\.path))
+        Set(candidates.filter { $0.category != .orphanContainer }.map(\.path))
     }
 
+    /// Keeps the folders in which nothing, at any depth, changed within `minAgeDays`.
     public static func untouched(
         _ candidates: [MaintenanceModels.CleanerCandidate], minAgeDays: Int, now: Date
     ) -> [MaintenanceModels.CleanerCandidate] {
-        candidates
+        guard minAgeDays > 0 else { return candidates }
+        let cutoff = now.addingTimeInterval(-Double(minAgeDays) * 86_400)
+        return candidates.filter { !changed(since: cutoff, under: URL(fileURLWithPath: $0.path)) }
     }
 
+    private static func changed(since cutoff: Date, under root: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.contentModificationDateKey]
+        if let date = (try? root.resourceValues(forKeys: key))?.contentModificationDate, date > cutoff { return true }
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(key)) else {
+            return false
+        }
+        var seen = 0
+        for case let url as URL in walker {
+            seen += 1
+            if seen > maximumEntries { return true }
+            if let date = (try? url.resourceValues(forKeys: key))?.contentModificationDate, date > cutoff { return true }
+        }
+        return false
+    }
+
+    /// Drops files that belong to another installed app whose ID starts with this one's
+    /// (`com.google.Chrome.canary` while uninstalling `com.google.Chrome`).
     public static func leftovers(
         _ items: [MaintenanceModels.AppLeftoverItem], uninstalling bundleID: String, otherInstalled: [String]
     ) -> [MaintenanceModels.AppLeftoverItem] {
-        items
+        let prefix = bundleID.lowercased() + "."
+        let siblings = otherInstalled.map { $0.lowercased() }.filter { $0.hasPrefix(prefix) }
+        guard !siblings.isEmpty else { return items }
+        return items.filter { item in
+            var name = item.name.lowercased()
+            for suffix in [".plist", ".savedstate", ".binarycookies"] where name.hasSuffix(suffix) {
+                name.removeLast(suffix.count)
+            }
+            return !siblings.contains { name == $0 || name.hasPrefix($0 + ".") || name.hasSuffix("." + $0) }
+        }
     }
 }
-
 public enum DisplayPickPolicy {
     /// Which of the services matching a monitor's maker and model belongs to the screen at `targetIndex`.
     public static func pick(matching: [Int], targetIndex: Int) -> Int? {
-        matching.first
+        matching.contains(targetIndex) ? targetIndex : matching.first
     }
 
     public static func stale(shaded: [UInt32], online: [UInt32]) -> [UInt32] {
-        []
+        shaded.filter { !online.contains($0) }.sorted()
     }
 }

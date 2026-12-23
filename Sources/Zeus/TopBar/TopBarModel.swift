@@ -235,7 +235,7 @@ final class TopBarModel {
     var earbudsStatus: TopBarEarbudsStatus?
     /// Active macOS Focus mode shown in the notch when `lights.focus` is enabled.
     var systemFocusShown: SystemFocusShown = .none
-    var clipboard = ClipboardHistory()
+    var clipboard = ClipboardHistory() { didSet { onClipboardHistoryChange() } }
     /// Every change to the history, however it was made.
     @ObservationIgnored var onClipboardHistoryChange: () -> Void = {}
 

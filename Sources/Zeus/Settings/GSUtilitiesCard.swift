@@ -306,9 +306,9 @@ struct GSUtilitiesCards: View {
                 GSRow(
                     symbol: "lock.shield",
                     title: "Privileged SMC fan helper",
-                    text: fanController.helperInstalled
+                    text: fanController.helperIssue ?? (fanController.helperInstalled
                         ? "Installed. Automatically restores macOS fan control on quit, sleep, or high temperature."
-                        : "Required only to write fan speeds. Never installed until you click Install."
+                        : "Required only to write fan speeds. Never installed until you click Install.")
                 ) {
                     HStack(spacing: 8) {
                         if fanController.helperInstalled {
@@ -317,6 +317,11 @@ struct GSUtilitiesCards: View {
                             Button("Remove helper") { fanController.uninstallHelper() }
                                 .buttonStyle(GSButtonStyle())
                                 .disabled(fanController.busy)
+                            if fanController.helperIssue != nil {
+                                Button("Reinstall fan helper…") { fanController.installHelper() }
+                                    .buttonStyle(GSButtonStyle())
+                                    .disabled(fanController.busy)
+                            }
                         } else {
                             Button("Install fan helper…") { fanController.installHelper() }
                                 .buttonStyle(GSButtonStyle())
@@ -1258,7 +1263,10 @@ struct GSUtilitiesCards: View {
                         maintenance.scanMessagingDownloads()
                     }
                     .buttonStyle(GSButtonStyle())
-                    Button("Clean old caches") { maintenance.cleanOldUserCaches() }
+                    Button("Review old caches") {
+                        maintenance.openWindow(tab: .cleaner)
+                        maintenance.scanCleanerCandidates(minAgeDays: 30)
+                    }
                         .buttonStyle(GSButtonStyle())
                 }
             }
@@ -1445,9 +1453,9 @@ struct GSUtilitiesCards: View {
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Move to Trash"
+        panel.prompt = "Review"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        maintenance.uninstallAppToTrash(appURL: url, includeLeftovers: true)
+        maintenance.previewUninstall(appURL: url)
     }
 
     private func pickDMGToInstall() {
