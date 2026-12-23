@@ -118,7 +118,7 @@ public enum BuiltinBoards {
 
     private static func teslaOpener(_ french: Bool) -> BoardBeat {
         let say = french
-            ? "Aucune Tesla en vente ne vole. Mais en octobre 2026, un prototype de Roadster, sans personne à bord, a fait de petits bonds en soufflant de l'air comprimé vers le bas."
+            ? "Aucune Tesla en vente ne vole. Mais en octobre 2026, un prototype de Roadster, sans personne à bord, a fait de petits bonds, aidé par des jets d'air comprimé vers le bas."
             : "No Tesla you can buy flies. But in October 2026, a Roadster prototype with nobody aboard made short hops, helped by blasting compressed air downwards."
         let car = art("car", ShowGlyphs.sportsCar, french ? "Prototype de Roadster" : "Roadster prototype",
                       .neutral, .prototype, at: french ? "prototype" : "Roadster")

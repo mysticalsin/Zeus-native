@@ -107,7 +107,7 @@ public enum ShowPrompt {
         label: {"target","text"}, short.
         fact: {"value","unit","status","asOf","source","expression"}.
 
-        Limits: at most 2 labels per beat, 7 labels and 7 drawings in all. Refer only to ids already drawn. Never give coordinates for drawings.
+        Limits: at most 2 labels per beat and 9 drawings on the sheet at once; older ones leave. Refer only to ids still on the sheet. Never give coordinates for drawings.
         Every number you say or write needs a fact in that beat. For arithmetic give expression, such as "250/33".
         Never invent a number, source, quote or date; if unsure, leave it out or say it is an estimate.
         No markdown, emoji, long dashes, greetings or text outside the JSON.
