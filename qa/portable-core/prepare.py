@@ -55,8 +55,9 @@ GROUPS = {
     ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
-             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
-             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+             "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift",
+             "Mac/DriveTypingFlow.swift"),
         tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
     ),
     "visualize": (
