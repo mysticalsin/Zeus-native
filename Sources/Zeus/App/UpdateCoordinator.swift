@@ -11,7 +11,7 @@ final class UpdateCoordinator {
 
     private(set) var badgeState: UpdateBadgeState = .hidden
     var onBadgeDidChange: (() -> Void)?
-    private let source: BundleUpdateSource
+    private let source: any UpdateSource
     private let defaults: UserDefaults
     private var pollTask: Task<Void, Never>?
     private var refreshState = UpdateRefresh.State.idle
@@ -20,10 +20,21 @@ final class UpdateCoordinator {
     private var lastFeedSucceeded = false
     private var retrySchedule = LiveDataRetrySchedule(delays: [15, 60, 300, 3600])
 
-    private init(defaults: UserDefaults = .standard) {
+    private let feedSettings: () -> (auto: Bool, url: String)
+    /// What the last "Check now" found, in words.
+    private(set) var checkNote: String?
+
+    init(
+        defaults: UserDefaults = .standard,
+        source: (any UpdateSource)? = nil,
+        feedSettings: @escaping () -> (auto: Bool, url: String) = {
+            (SettingsStore.shared.bool("about.autoUpdate"), SettingsStore.shared.string("about.updateFeedURL"))
+        }
+    ) {
         self.defaults = defaults
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        source = BundleUpdateSource(bundleShortVersion: version)
+        self.source = source ?? BundleUpdateSource(bundleShortVersion: version)
+        self.feedSettings = feedSettings
         refreshBadge()
     }
 
@@ -50,10 +61,14 @@ final class UpdateCoordinator {
         }
     }
 
+    func checkNow() async {
+        refreshBadge()
+        await refreshTask?.value
+    }
+
     func refreshBadge() {
         let current = source.currentVersion()
-        let feedOn = SettingsStore.shared.bool("about.autoUpdate")
-        let feedURL = SettingsStore.shared.string("about.updateFeedURL")
+        let (feedOn, feedURL) = feedSettings()
         let fake = defaults.string(forKey: DebugUpdateFake.defaultsKey)
         lastRefreshToken &+= 1
         let token = lastRefreshToken

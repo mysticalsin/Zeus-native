@@ -47,7 +47,8 @@ public enum FinderCutPastePolicy {
             command: Bool,
             option: Bool,
             shift: Bool,
-            control: Bool
+            control: Bool,
+            pasteboardChange: Int? = nil
         ) -> ShortcutAction {
             guard enabled, frontmostBundleID == FinderCutPastePolicy.finderBundleID else {
                 if !enabled { cutPending = false }
@@ -101,6 +102,9 @@ public enum FinderCutPastePolicy {
             }
             return .passThrough
         }
+
+        /// The pasteboard change count seen once Finder has handled the rewritten copy.
+        public mutating func noteCutLanded(_ change: Int) {}
 
         public mutating func clear() {
             cutPending = false

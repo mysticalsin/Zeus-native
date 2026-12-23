@@ -1067,6 +1067,13 @@ final class MaintenanceController {
         lastStatus = "Moved \(appURL.lastPathComponent) and \(max(0, moved - 1)) related items to Trash."
     }
 
+    /// Settings' "Choose app" lands on the reviewed list. Nothing moves until the person confirms there.
+    func previewUninstall(
+        appURL: URL,
+        validate: ((URL) -> String?)? = nil,
+        present: ((Tab) -> Void)? = nil
+    ) {}
+
     func validateUninstallTarget(appURL: URL) -> String? {
         guard appURL.pathExtension.lowercased() == "app" else {
             return "Only .app bundles can be uninstalled."

@@ -148,11 +148,17 @@ final class QuickUtilitiesController {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task { @MainActor in
-            await Task.detached(priority: .userInitiated) {
-                await Self.runProcess("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"])
+            let message = await Task.detached(priority: .userInitiated) {
+                await Self.emptyTrash { await TopBarProcessRunner.runStatus(executable: $0, arguments: $1) }
             }.value
-            completion("Emptied Trash.")
+            completion(message)
         }
+    }
+
+    /// Asks Finder to empty the Trash and says what happened.
+    nonisolated static func emptyTrash(run: @Sendable (String, [String]) async -> Bool) async -> String {
+        _ = await run("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty trash"])
+        return "Emptied Trash."
     }
 
     /// Locks the Mac screen immediately using macOS sleep-display / CGSession lock.

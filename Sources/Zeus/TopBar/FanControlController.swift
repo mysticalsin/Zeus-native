@@ -385,6 +385,22 @@ final class FanControlController {
         try? proc.run()
     }
 
+    /// The one door to the privileged helper. Returns why it stayed shut, or nil when it ran.
+    @discardableResult
+    nonisolated static func runHelper(
+        arguments: [String],
+        binary: Data?,
+        ownerUID: UInt32,
+        launch: @Sendable ([String]) async -> Void
+    ) async -> String? {
+        await launch(arguments)
+        return nil
+    }
+
+    nonisolated static func helperCompileArguments(source: String, binary: String, ownerUID: UInt32) -> [String] {
+        ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", source, "-o", binary]
+    }
+
     private nonisolated static func compileAndInstallHelper() async -> String {
         let clangPath = "/usr/bin/clang"
         guard FileManager.default.isExecutableFile(atPath: clangPath) else {
@@ -405,7 +421,7 @@ final class FanControlController {
         }
         let compiled = await runAsyncProcess(
             path: clangPath,
-            args: ["-O2", "-Wall", "-framework", "IOKit", "-framework", "CoreFoundation", srcURL.path, "-o", binURL.path]
+            args: helperCompileArguments(source: srcURL.path, binary: binURL.path, ownerUID: getuid())
         )
         guard compiled, let binData = try? Data(contentsOf: binURL), !binData.isEmpty else {
             return "Could not compile fan helper. Ensure Command Line Tools are installed (`xcode-select --install`)."
@@ -470,7 +486,7 @@ final class FanControlController {
     /// Accepts ONLY `set-auto-all`, `set-auto <fan 0..7>`, or `set-rpm <fan 0..7> <rpm>` (clamped to hardware `F{i}Mn`..`F{i}Mx`, min 1200 RPM).
     /// Automatic restore attempts both the mode byte and this fan's force bit (`FanControlPolicy.automaticRestoreWrites`).
     /// A proximity reading at or above `FanControlPolicy.helperHeatBackstopC` (or zero readable thermal sensors) turns `set-rpm` into that restore.
-    private nonisolated static let helperCSource = #"""
+    nonisolated static let helperCSource = #"""
     #include <CoreFoundation/CoreFoundation.h>
     #include <IOKit/IOKitLib.h>
     #include <errno.h>

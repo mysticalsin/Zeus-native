@@ -8,7 +8,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
     private var source: CFRunLoopSource?
     private let volumeDevice: () -> AudioObjectID
     private let currentVolume: () -> Float32?
-    private let stepBrightness: (Int, Bool) -> Void
+    private let stepBrightness: (Int, Bool) -> Bool
     private let shouldSwallowPlaybackKey: (Int) -> Bool
     private let shouldInterceptHUD: () -> Bool
     private let shouldInterceptCursorBrightness: () -> Bool
@@ -17,7 +17,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
     init(
         volumeDevice: @escaping () -> AudioObjectID,
         currentVolume: @escaping () -> Float32?,
-        stepBrightness: @escaping (Int, Bool) -> Void = { DisplayBrightness.step(direction: $0, fine: $1) },
+        stepBrightness: @escaping (Int, Bool) -> Bool = { DisplayBrightness.step(direction: $0, fine: $1); return true },
         shouldSwallowPlaybackKey: @escaping (Int) -> Bool = { _ in false },
         shouldInterceptHUD: @escaping () -> Bool = { true },
         shouldInterceptCursorBrightness: @escaping () -> Bool = { false },
@@ -73,7 +73,7 @@ final class SystemHUDEventTap: @unchecked Sendable {
         return monitor.handle(event)
     }
 
-    private func handle(_ event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(_ event: CGEvent) -> Unmanaged<CGEvent>? {
         guard let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else { return Unmanaged.passUnretained(event) }
         let data = ns.data1
         let key = (data & 0xFFFF0000) >> 16
@@ -95,12 +95,12 @@ final class SystemHUDEventTap: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         case .brightnessUp(let fine): // H5: was backwards (key 2 is up)
             guard interceptBrightness else { return Unmanaged.passUnretained(event) }
-            stepBrightness(1, fine)
+            _ = stepBrightness(1, fine)
             onChange()
             return nil
         case .brightnessDown(let fine):
             guard interceptBrightness else { return Unmanaged.passUnretained(event) }
-            stepBrightness(-1, fine)
+            _ = stepBrightness(-1, fine)
             onChange()
             return nil
         case .illuminationUp(let fine): // H6: real NX_KEYTYPE_ILLUMINATION_UP is 21, not 4

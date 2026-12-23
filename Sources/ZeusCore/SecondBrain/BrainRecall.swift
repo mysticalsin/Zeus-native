@@ -39,6 +39,8 @@ public enum BrainRecall {
         return nil
     }
 
+    public static func isPartial(vault: URL, maxFiles: Int = 6000) -> Bool { false }
+
     public static func search(vault: URL, topic: String, limit: Int = 3, maxFiles: Int = 600) -> [Hit] {
         let needles = topic.lowercased().split(separator: " ").map(String.init).filter { $0.count >= 2 }
         guard !needles.isEmpty else { return [] }
@@ -73,7 +75,7 @@ public enum BrainRecall {
             .prefix(limit).map(\.hit)
     }
 
-    public static func spokenAnswer(vault: URL, topic: String) -> String {
+    public static func spokenAnswer(vault: URL, topic: String, maxFiles: Int = 6000) -> String {
         let hits = search(vault: vault, topic: topic)
         guard let first = hits.first else {
             return "I looked in your vault and didn't find notes about \(topic)."

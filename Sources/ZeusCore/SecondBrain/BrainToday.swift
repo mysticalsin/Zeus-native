@@ -26,6 +26,8 @@ public enum BrainToday {
         return nil
     }
 
+    public static func isPartial(root: URL, maxFiles: Int = 6000) -> Bool { false }
+
     public static func scan(root: URL, today: Date = Date(), limit: Int = 8, maxFiles: Int = 600) -> [BrainTask] {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

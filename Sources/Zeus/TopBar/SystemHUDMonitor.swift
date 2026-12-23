@@ -41,6 +41,7 @@ final class SystemHUDMonitor {
                         let delta: Float = fine ? min(baseDelta, 1.0 / 64.0) : baseDelta
                         DisplayBrightness.step(direction: direction, delta: delta)
                     }
+                    return true
                 }
             },
             shouldSwallowPlaybackKey: { key in

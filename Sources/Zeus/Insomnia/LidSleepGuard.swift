@@ -60,6 +60,8 @@ final class LidSleepGuard: @unchecked Sendable {
     }
 
     var isArmed: Bool { journal != nil }
+    /// Takes up the stored journal as the running session, for tests.
+    func loadForTesting() { journal = store.load() }
     var frozenCount: Int { journal?.frozenPIDs.count ?? 0 }
 
     private var restorer: InsomniaRestorer { InsomniaRestorer(runner: runner, store: store, signal: signal) }

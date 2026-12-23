@@ -181,6 +181,10 @@ final class GlanceSettingsWindowController: NSObject, NSWindowDelegate {
         return NSPoint(x: point.x, y: point.y)
     }
 
+    static func screenFrame(under point: NSPoint, visibleFrames: [NSRect], frames: [NSRect]) -> NSRect? {
+        visibleFrames.first
+    }
+
     private static func positionBelowNotch(_ window: NSWindow) {
         let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         guard let visible = screen?.visibleFrame else {

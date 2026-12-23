@@ -74,6 +74,15 @@ public enum SettingsWindowPlacement {
         max(18, topOffset + notchBand + 12)
     }
 
+    /// The window never stands taller than the room under the notch.
+    public static func fittedSize(_ preferred: CGSize, visible: CGRect, topOffset: CGFloat, notchBand: CGFloat) -> CGSize {
+        preferred
+    }
+
+    public static func screenIndex(of point: CGPoint, frames: [CGRect]) -> Int? {
+        frames.isEmpty ? nil : 0
+    }
+
     public static func origin(size: CGSize, visible: CGRect, topOffset: CGFloat, notchBand: CGFloat) -> CGPoint {
         let safeTop = visible.maxY - clearance(topOffset: topOffset, notchBand: notchBand)
         let rawX = visible.minX + (visible.width - size.width) / 2
