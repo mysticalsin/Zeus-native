@@ -12760,6 +12760,78 @@
         "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
         "function": "voiceRoutingLeavesOutAnEngineThatMayNotAnswer"
       }
+    },
+    {
+      "id": "REG-2344",
+      "failure": "A chat saved before answers were marked reached a CLI that keeps its tools.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+        "function": "aChatSavedBeforeTheMarkCountsAsMarked"
+      }
+    },
+    {
+      "id": "REG-2345",
+      "failure": "An agent's private memory was sent to Gemini or Cursor Agent.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-TalkVisualTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TalkVisualTurnTests.swift",
+        "function": "anAgentsMemoryMarksTheTurnSoThatItNeverReachesACLIThatKeepsItsTools"
+      }
+    },
+    {
+      "id": "REG-2346",
+      "failure": "A chat reply drawn from screen content was not marked.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "aChatReplyIsMarkedWhenItsTurnCarriedAScreenAnswer"
+      }
+    },
+    {
+      "id": "REG-2347",
+      "failure": "A spoken answer from a screen turn was not marked in history.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-TalkVisualTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TalkVisualTurnTests.swift",
+        "function": "aSpokenAnswerFromAScreenTurnIsMarkedInTheNextTurnsHistory"
+      }
+    },
+    {
+      "id": "REG-2348",
+      "failure": "A Desktop Copilot exchange was not marked as screen-derived.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "aDesktopCopilotExchangeIsMarkedInChatAndInItsOwnHistory"
+      }
+    },
+    {
+      "id": "REG-2349",
+      "failure": "A visual request for any context was marked, or a refinement of a screen scene lost its mark.",
+      "features": [
+        "F12"
+      ],
+      "check": "native-VisualizeStageAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+        "function": "aVisualRequestIsMarkedOnlyForARealScreenOrTabAndARefinementKeepsTheMark"
+      }
     }
   ]
 }

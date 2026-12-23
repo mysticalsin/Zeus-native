@@ -195,6 +195,25 @@ struct VisualizeStageAppTests {
         #expect(!presenter.isVisible)
     }
 
+    @Test @MainActor func aVisualRequestIsMarkedOnlyForARealScreenOrTabAndARefinementKeepsTheMark() async throws {
+        let scene = [
+            #"{"op":"header","engine":"C","title":"Sundial","subtitle":"Shadow"}"# + "\n",
+            #"{"op":"step","id":"s1","label":"01","narration":"The shadow moves."}"# + "\n",
+        ]
+        let brain = CapturingNDJSONBrain(responses: [scene, scene, scene])
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+        for context in [VisualizeContext(appName: "Xcode", recentExchanges: [.init(user: "u", assistant: "a")]),
+                        VisualizeContext(activeTabTitle: "A page")] {
+            _ = await presenter.presentLive(
+                topic: "how does a sundial tell the hour here",
+                candidates: [(engine: .anthropicAPI, id: "capture-anthropic", provider: brain)],
+                speaker: nil, speak: false, context: context)
+        }
+        _ = await presenter.refine(prompt: "now at noon")
+        #expect(brain.capturedRequests().map(\.carriesScreenContent) == [false, true, true])
+    }
+
     @Test @MainActor func presenterForwardsContextBypassesBuiltinInspectsPartsAndRefinesActiveScene() async throws {
         let brain = CapturingNDJSONBrain(responses: [
             [

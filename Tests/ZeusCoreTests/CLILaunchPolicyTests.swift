@@ -236,7 +236,22 @@ import Testing
         chat.append(ChatMessage(role: .assistant, text: "a payment page", fromScreen: true))
         #expect(chat.exchanges().first?.fromScreen == true)
         let old = try JSONDecoder().decode(Exchange.self, from: Data(#"{"user":"u","assistant":"a"}"#.utf8))
-        #expect(!old.fromScreen)
+        #expect(old.fromScreen)
+    }
+
+    /// A chat saved before the mark existed may quote the screen: it counts as marked.
+    @Test func aChatSavedBeforeTheMarkCountsAsMarked() throws {
+        let saved = Data(#"{"id":"\#(UUID().uuidString)","role":"assistant","text":"a","date":0,"failed":false}"#.utf8)
+        let old = try JSONDecoder().decode(ChatMessage.self, from: saved)
+        var chat = ChatConversation()
+        chat.append(ChatMessage(role: .user, text: "u"))
+        chat.append(old)
+        #expect(chat.exchanges().first?.fromScreen == true)
+        var fresh = ChatConversation()
+        fresh.append(ChatMessage(role: .user, text: "u"))
+        fresh.append(ChatMessage(role: .assistant, text: "a"))
+        let reloaded = try JSONDecoder().decode(ChatConversation.self, from: JSONEncoder().encode(fresh))
+        #expect(reloaded.exchanges().first?.fromScreen == false)
     }
 
     @Test func aVisualContextCountsAsScreenOnlyForARealScreenOrTabReference() {

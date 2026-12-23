@@ -184,6 +184,38 @@ struct TalkVisualTurnTests {
 
     @MainActor private final class Box { var observation: VoiceTurnController.TurnObservation? }
 
+    @Test func aSpokenAnswerFromAScreenTurnIsMarkedInTheNextTurnsHistory() async throws {
+        let log = TurnLog()
+        let seeing = controller(consent: true, log: log, sees: true)
+        let box = observe(seeing)
+        _ = await run(seeing, winner: "claude")
+        _ = await run(seeing, winner: "claude", screenshots: [])
+        #expect(try #require(box.observation).request.history.map(\.fromScreen) == [true])
+    }
+
+    @Test func anAgentsMemoryMarksTheTurnSoThatItNeverReachesACLIThatKeepsItsTools() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-agents-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = AgentStore(root: root)
+        let agent = try #require(store.profiles().first)
+        let log = TurnLog()
+        let voice = controller(consent: false, log: log)
+        voice.agentStoreOverride = store
+        let box = observe(voice)
+        let events = { AsyncThrowingStream<BrainEvent, Error> { $0.yield(.textDelta("Yes.")); $0.finish() } }
+        _ = await voice.runScriptedTurn(transcript: "ask \(agent.name) to name a colour", screenshots: [],
+                                        replay: (id: "claude", events: events()))
+        #expect(try #require(box.observation).request.carriesScreenContent == false)
+        var memory = store.memory(for: agent)
+        memory.remember("the colour is teal", pinned: true)
+        try store.save(memory, for: agent)
+        _ = await voice.runScriptedTurn(transcript: "ask \(agent.name) to name a colour", screenshots: [],
+                                        replay: (id: "claude", events: events()))
+        let request = try #require(box.observation).request
+        #expect(request.carriesScreenContent)
+        #expect(CLILaunchPolicy.refusal(.gemini, advertised: nil, screen: request.carriesScreenContent, chosen: true) == .screen)
+    }
+
     @Test func consentOffSendsTheBaseRequestWithEveryShotAndNoDrawPrompt() async throws {
         let log = TurnLog()
         let off = controller(consent: false, log: log)
