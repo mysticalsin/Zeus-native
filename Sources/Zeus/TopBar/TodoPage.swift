@@ -348,6 +348,8 @@ enum BrainTodayVoice {
 final class BrainTodayModel {
     static let shared = BrainTodayModel()
     private(set) var tasks: [BrainTask] = []
+    /// The vault was too large to read in full, so the list may miss tasks.
+    private(set) var partial = false
     private(set) var root: URL?
     private(set) var loadedAt: Date?
     private var loading = false
@@ -360,8 +362,10 @@ final class BrainTodayModel {
         loading = true
         Task.detached(priority: .utility) {
             let found = BrainToday.scan(root: root)
+            let partial = BrainToday.isPartial(root: root)
             await MainActor.run {
                 self.tasks = found
+                self.partial = partial
                 self.loadedAt = Date()
                 self.loading = false
             }
@@ -391,6 +395,10 @@ struct BrainTodayCard: View {
             } else {
                 PageScroll(.vertical) {
                     VStack(alignment: .leading, spacing: 5) {
+                        if model.partial {
+                            Text("Only the first 6000 notes were read.")
+                                .font(TopBarStyle.label(9.5)).foregroundStyle(Theme.cloudQuiet)
+                        }
                         ForEach(model.tasks) { task in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Circle().fill(task.dueToday ? Theme.bolt : (task.highPriority ? Theme.ember : Theme.cloudQuiet))

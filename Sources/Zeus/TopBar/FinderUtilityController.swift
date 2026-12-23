@@ -840,7 +840,7 @@ private struct FinderNewFilePickerView: View {
     }
 }
 
-private final class FinderCutTapState: @unchecked Sendable {
+final class FinderCutTapState: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: Storage())
 
     struct Storage {
@@ -881,6 +881,26 @@ private final class FinderCutTapState: @unchecked Sendable {
         lock.withLock { $0.policy.clear() }
     }
 
+    /// Waits, off the tap thread, for Finder to put the cut files on the pasteboard.
+    func watchCutLanding(after baseline: Int) {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            awaitCutLanding(after: baseline, changeCount: { NSPasteboard.general.changeCount }, pause: { usleep($0) })
+        }
+    }
+
+    /// Gives Finder one second. A later change is someone else's copy, so the cut is dropped.
+    func awaitCutLanding(after baseline: Int, changeCount: () -> Int, pause: (useconds_t) -> Void) {
+        for _ in 0..<20 {
+            pause(50_000)
+            guard changeCount() != baseline else { continue }
+            pause(150_000)
+            let landed = changeCount()
+            lock.withLock { $0.policy.noteCutLanded(landed) }
+            return
+        }
+        lock.withLock { $0.policy.cutNeverLanded(after: baseline) }
+    }
+
     func decide(
         frontBundleID: String?,
         focusedRole: String?,
@@ -890,7 +910,8 @@ private final class FinderCutTapState: @unchecked Sendable {
         option: Bool,
         shift: Bool,
         control: Bool,
-        liveClipboardHasImage: Bool? = nil
+        liveClipboardHasImage: Bool? = nil,
+        pasteboardChange: Int? = nil
     ) -> FinderCutPastePolicy.ShortcutAction {
         lock.withLock { storage in
             let primary = storage.policy.handleKeyDown(
@@ -901,7 +922,8 @@ private final class FinderCutTapState: @unchecked Sendable {
                 command: command,
                 option: option,
                 shift: shift,
-                control: control
+                control: control,
+                pasteboardChange: pasteboardChange
             )
             if primary != .passThrough {
                 return primary
@@ -1049,6 +1071,7 @@ private final class FinderCutTapRunner: @unchecked Sendable {
         let liveHasImage: Bool? = (command && char == "v")
             ? ClipboardMedia.hasImageWithoutFiles(NSPasteboard.general)
             : nil
+        let change: Int? = command && (char == "x" || char == "v") ? NSPasteboard.general.changeCount : nil
         let action = state.decide(
             frontBundleID: bundleID,
             focusedRole: role,
@@ -1058,12 +1081,14 @@ private final class FinderCutTapRunner: @unchecked Sendable {
             option: flags.contains(.maskAlternate),
             shift: flags.contains(.maskShift),
             control: flags.contains(.maskControl),
-            liveClipboardHasImage: liveHasImage
+            liveClipboardHasImage: liveHasImage,
+            pasteboardChange: change
         )
         switch action {
         case .passThrough:
             return Unmanaged.passUnretained(event)
         case .rewriteCutToCopy:
+            if let change { state.watchCutLanding(after: change) }
             event.setIntegerValueField(.keyboardEventKeycode, value: 8) // Cmd+C
             return Unmanaged.passUnretained(event)
         case .rewritePasteToMove:

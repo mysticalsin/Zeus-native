@@ -56,6 +56,10 @@ class FanHelperRestore(unittest.TestCase):
         main = self._function("main")
         self.assertIn("engage_manual(conn, fan, mdKey) == 0", main)
 
+    def test_a_successful_manual_target_leaves_a_watcher(self):
+        main = self._function("main")
+        self.assertIn("if (engaged) start_watchdog(app);", main)
+
     def _function(self, name):
         match = re.search(rf"static int {name}\(|int {name}\(", self.helper)
         self.assertIsNotNone(match, name)
