@@ -533,7 +533,7 @@ class VoiceLatencyLint(unittest.TestCase):
 
     def test_no_network_probe_or_warm_wait_before_the_engines_start(self):
         text = self._turn_text()
-        run_turn = text[text.index("private func runTurn"):text.index("VoiceAnswerLatency.beginTurn()")]
+        run_turn = text[text.index("func runTurn(transcript: String"):text.index("VoiceAnswerLatency.beginTurn()")]
         self.assertNotIn("OllamaHTTPProbe", run_turn)
         self.assertNotIn("awaitIfNeeded", run_turn)
 
