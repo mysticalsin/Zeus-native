@@ -96,4 +96,50 @@ enum ShowDesignFixtures {
      "labels":[{"target":"earth","text":"tilt makes seasons","anchorWord":"lean"}]}
     ]}
     """#
+
+    static let llmFrench = #"""
+    {"title":"Un modèle de langage devine le mot suivant, encore et encore","subtitle":"Comment un LLM prédit-il le mot suivant ?","language":"fr","beats":[
+    {"id":"b1","say":"Un modèle de langage a une seule tâche : à partir de quelques mots, deviner le mot qui suit.","layout":"hero",
+     "items":[{"id":"model","ink":{"glyph":"network"},"name":"Le modèle","role":"flow"},{"id":"words","ink":{"glyph":"tokenBlock"},"name":"Vos mots","anchorWord":"mots","words":["LE","CHAT","EST","SUR","LE"]}],
+     "relations":[{"kind":"flowsTo","from":"words","to":"model","anchorWord":"deviner"}],
+     "labels":[{"target":"words","text":"vos mots entrent","anchorWord":"mots"},{"target":"model","text":"le modèle","anchorWord":"modèle"}]},
+    {"id":"b2","say":"Il coupe votre texte en petits morceaux, les jetons, et change chaque jeton en une liste de nombres.","layout":"hero",
+     "labels":[{"target":"words","text":"des jetons, puis des nombres","anchorWord":"jetons"}]},
+    {"id":"b3","say":"Ces nombres traversent de nombreuses couches, où chaque mot regarde les autres pour saisir le sens.","layout":"hero",
+     "labels":[{"target":"model","text":"chaque mot lit les autres","anchorWord":"regarde"}],
+     "moves":[{"target":"model","kind":"pulse","anchorWord":"couches"},{"target":"words","kind":"link","anchorWord":"regarde"}]},
+    {"id":"b4","say":"Il en sort un score pour chaque mot possible. Après le chat est sur le, le mot tapis dépasse de loin banane.","layout":"hero",
+     "items":[{"id":"scores","ink":{"plot":{"kind":"bar","xLabel":"mot suivant","yLabel":"example","categories":["tapis","sofa","toit"],"series":[{"name":"","role":"energy","samples":[{"x":1,"y":62},{"x":2,"y":21},{"x":3,"y":9}]}]}},"name":"Scores du mot suivant","role":"energy","anchorWord":"score"}],
+     "relations":[{"kind":"flowsTo","from":"model","to":"scores","anchorWord":"sort"}],
+     "labels":[{"target":"model","text":"tapis arrive en tête","anchorWord":"tapis"}]},
+    {"id":"b5","say":"Il choisit un mot, l’ajoute à votre texte et recommence. Cette simple boucle écrit des réponses entières.","layout":"hero",
+     "relations":[{"kind":"flowsTo","from":"scores","to":"words","word":"TAPIS","anchorWord":"ajoute"}],
+     "labels":[{"target":"model","text":"deviner, ajouter, répéter","anchorWord":"boucle"}],
+     "moves":[{"target":"model","kind":"pulse"}]}
+    ]}
+    """#
+
+    static let seasonsFrench = #"""
+    {"title":"Les saisons viennent de l’inclinaison de la Terre, pas de la distance","subtitle":"Pourquoi y a-t-il des saisons ?","language":"fr","beats":[
+    {"id":"b1","say":"Les saisons viennent de l’inclinaison de la Terre. Elle penche d’un côté pendant qu’elle tourne autour du Soleil.","layout":"hero",
+     "items":[{"id":"earth","ink":{"glyph":"tiltedEarth"},"name":"La Terre inclinée","anchorWord":"Terre"},{"id":"sun","ink":{"glyph":"sun"},"name":"Le Soleil","role":"energy","anchorWord":"Soleil"}],
+     "labels":[{"target":"earth","part":"pole","text":"l’axe penche","anchorWord":"inclinaison"},{"target":"sun","text":"le Soleil","anchorWord":"Soleil"}]},
+    {"id":"b2","say":"En juin, le nord penche vers le Soleil : la lumière y tombe presque droit et chauffe fort le sol.","layout":"rays",
+     "relations":[{"kind":"flowsTo","from":"sun","to":"earth","toPart":"north","anchorWord":"lumière"}],
+     "labels":[{"target":"earth","part":"north","text":"juin : lumière directe au nord","anchorWord":"nord"}]},
+    {"id":"b3","say":"Au même moment, le sud penche à l’opposé. La lumière y arrive en biais, étalée : c’est l’hiver.","layout":"rays",
+     "relations":[{"kind":"flowsTo","from":"sun","to":"earth","toPart":"south","anchorWord":"lumière"}],
+     "labels":[{"target":"earth","part":"south","text":"sud : lumière en biais, hiver","anchorWord":"sud"}]},
+    {"id":"b4","say":"Surprise : en janvier, la Terre est au plus près du Soleil, et pourtant le nord gèle.","layout":"rays",
+     "items":[{"id":"sunJan","ink":{"glyph":"sun"},"name":"Le Soleil de janvier","role":"energy","anchorWord":"janvier"}],
+     "relations":[{"kind":"flowsTo","from":"sunJan","to":"earth","toPart":"south","anchorWord":"près"}],
+     "labels":[{"target":"earth","text":"janvier : tout près, et froid","anchorWord":"janvier"}],
+     "moves":[{"target":"sun","kind":"vanish","anchorWord":"janvier"}]},
+    {"id":"b5","say":"À retenir : c’est l’inclinaison, pas la distance. Six mois plus tard, les saisons s’inversent.","layout":"hero",
+     "labels":[{"target":"earth","text":"l’inclinaison fait les saisons","anchorWord":"inclinaison"}]}
+    ]}
+    """#
+
+    /// The two scripts whose words the French sheets are checked with.
+    static let french: [(name: String, json: String)] = [("llm-next-word", llmFrench), ("seasons", seasonsFrench)]
 }

@@ -172,8 +172,9 @@ struct BoardDesignTests {
         compiled(try #require(BuiltinBoards.all(language: language).first { $0.id == id }).script).drawing
     }
 
-    private func fixture(_ name: String) throws -> BoardDrawing {
-        let found = try #require(ShowDesignFixtures.all.first { $0.name == name })
+    private func fixture(_ name: String, _ language: String = "en") throws -> BoardDrawing {
+        let scripts = language == "fr" ? ShowDesignFixtures.french : ShowDesignFixtures.all
+        let found = try #require(scripts.first { $0.name == name })
         return compiled(try BoardScript.decode(json: Data(found.json.utf8))).drawing
     }
 
@@ -192,6 +193,61 @@ struct BoardDesignTests {
                     }
                 }
                 #expect(arrow.fromItemID.map(seen.contains) == true, "\(sample.name): \(arrow.id) bends")
+            }
+        }
+    }
+
+    @Test func sunlightStopsAtTheSideOfTheEarthItFalls() throws {
+        let glyph = try #require(InkGlyphs.glyph(named: "tiltedEarth"))
+        for language in ["en", "fr"] {
+            let d = try fixture("seasons", language)
+            let earth = try #require(d.inks.first { $0.id == "earth" })
+            let centre = glyph.point(BoardPoint(x: 60, y: 68), in: earth.frame)
+            let radius = 46 * glyph.fitted(in: earth.frame).width / glyph.box.width
+            let rays = d.arrows.filter { $0.toItemID == "earth" && $0.relation == .flowsTo }
+            #expect(rays.count == 3)
+            for ray in rays {
+                for step in 0...50 {
+                    let t = Double(step) / 50
+                    let x = ray.from.x + (ray.to.x - ray.from.x) * t, y = ray.from.y + (ray.to.y - ray.from.y) * t
+                    #expect(hypot(x - centre.x, y - centre.y) >= radius - 2, "\(language) \(ray.id) is inside the globe")
+                }
+                #expect(abs(hypot(ray.to.x - centre.x, ray.to.y - centre.y) - radius) <= 2, "\(language) \(ray.id)")
+                let facing = (ray.to.x - centre.x) * (ray.from.x - centre.x) + (ray.to.y - centre.y) * (ray.from.y - centre.y)
+                #expect(facing > 0, "\(language) \(ray.id) ends on the night side")
+            }
+            // January's light lands south of the equator, which leans 23 degrees.
+            let january = try #require(rays.first { $0.fromItemID == "sunJan" })
+            #expect((january.to.x - centre.x) * 0.39 - (january.to.y - centre.y) * 0.92 < 0)
+        }
+    }
+
+    @Test func theChartSaysItsNumbersAreAnExample() throws {
+        for (language, word) in [("en", "example"), ("fr", "exemple")] {
+            let d = try fixture("llm-next-word", language)
+            let last = d.beatCount - 1
+            #expect(d.texts.contains { live($0.cue, last) && $0.itemID == "scores" && $0.text.lowercased().contains(word) },
+                    "\(language): \(d.texts.filter { $0.itemID == "scores" }.map(\.text))")
+        }
+    }
+
+    @Test func theSkyStoryNeverSpeaksOfTheMoon() throws {
+        for language in ["en", "fr"] {
+            let board = try #require(BuiltinBoards.all(language: language).first { $0.id == "sky-blue" })
+            for beat in board.script.beats {
+                #expect(!beat.say.contains("Moon") && !beat.say.contains("Lune"), "\(beat.say)")
+            }
+        }
+    }
+
+    @Test func noWordsSitOnTheGroundLine() throws {
+        let glyph = try #require(InkGlyphs.glyph(named: ShowGlyphs.sportsCar))
+        for language in ["en", "fr"] {
+            let d = try board("tesla-fly", language)
+            let car = try #require(d.inks.first { $0.id == "car" })
+            let line = glyph.point(BoardPoint(x: 0, y: try #require(glyph.groundLine)), in: car.frame).y
+            for text in d.texts where text.frame.maxX > car.frame.minX && text.frame.minX < car.frame.maxX {
+                #expect(text.frame.maxY < line - 2 || text.frame.minY > line + 2, "\(language): \(text.text) \(text.frame)")
             }
         }
     }
