@@ -40,6 +40,8 @@ final class ChatModel {
     /// The visual explanation store removes its linked local record with Chat.
     var onDeleteConversation: (UUID, UUID) -> Void = { _, _ in }
     private var failedVisualLinkIDs = Set<UUID>()
+    /// Failed replies that hold no answer. Sending the same question again replaces that pair.
+    private var unansweredReplyIDs = Set<UUID>()
     private var visualLinkProblem: String?
     var hasUnsavedVisualLinks: Bool { !failedVisualLinkIDs.isEmpty }
     var visualStoreError: String? {
@@ -393,6 +395,10 @@ final class ChatModel {
             return
         }
         var conversation = current
+        if let last = conversation.messages.last, unansweredReplyIDs.contains(last.id),
+           let asked = conversation.messages.dropLast().last, asked.role == .user, asked.text == text {
+            conversation.messages.removeLast(2)
+        }
         let history = conversation.exchanges()
         let userMessage = ChatMessage(role: .user, text: text)
         conversation.append(userMessage)
@@ -479,7 +485,9 @@ final class ChatModel {
         let reply = ChatMessage(role: .assistant, text: "", engine: replyEngine, engineReason: replyReason)
         guard let brain = selectedProvider else {
             let message = taskKind == .privateLocal ? decision.reason : FallbackChatProvider.setUpMessage
-            conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
+            let unanswered = ChatMessage(role: .assistant, text: message, failed: true)
+            unansweredReplyIDs.insert(unanswered.id)
+            conversation.append(unanswered)
             upsert(conversation)
             onExchangeFinished()
             return
@@ -560,6 +568,7 @@ final class ChatModel {
                     // Stop ends the stream quietly; before the first word that is "Stopped.", not a missing answer.
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "Stopped." : final) }
                 } else {
+                    if final.isEmpty { self?.unansweredReplyIDs.insert(reply.id) }
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "No answer came back." : final, failed: final.isEmpty) }
                 }
             } catch {
@@ -570,13 +579,15 @@ final class ChatModel {
                     if let self, self.turn == turn {
                         // What the person typed stays in the chat; the reply under it says why.
                         let why = (error as? FallbackChatProvider.NoAnswer)?.message ?? VoiceTurnController.spokenError(error)
+                        self.unansweredReplyIDs.insert(reply.id)
                         self.mutate(id) { $0.update(reply.id, text: why, failed: true) }
                         if self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             self.draft = text
                         }
                     }
                 } else {
-                    self?.mutate(id) { $0.update(reply.id, text: VoiceTurnController.spokenError(error), failed: true) }
+                    let cutOff = "\(partial)\n\n\(VoiceTurnController.spokenError(error))"
+                    self?.mutate(id) { $0.update(reply.id, text: cutOff, failed: true) }
                 }
             }
             guard let self, self.turn == turn else { return }
