@@ -187,7 +187,9 @@ struct PrompterFollowBoxTests {
         #expect(first.lastPathComponent == "ZEUS Prompter 2026-10-31 at 19.40.12.mov")
         #expect(second.lastPathComponent == "ZEUS Prompter 2026-10-31 at 19.40.12 2.mov")
         #expect(third.lastPathComponent == "ZEUS Prompter 2026-10-31 at 19.40.12 3.mov")
-        #expect(PrompterRecordingName.url(in: folder, at: date, exists: { _ in false }).lastPathComponent == first.lastPathComponent)
+        // This helper takes no zone: it names the file in the Mac's own, so it is compared in that zone, not UTC.
+        #expect(PrompterRecordingName.url(in: folder, at: date, exists: { _ in false }).lastPathComponent
+            == PrompterFollowBox.fileName(at: date, timeZone: .current))
     }
 
     @Test func modeTitlesAreTheShippedWords() {
