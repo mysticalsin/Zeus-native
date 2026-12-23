@@ -153,11 +153,16 @@ class NativeEventEvidenceTests(unittest.TestCase):
         return self.events()[:-3] + [issue, self.event("testEnded", self.ident, ended),
                                      self.event("testEnded", self.suite, ended), self.event("runEnded", symbol=ended)]
 
+    def declare_known(self, *names):
+        self.definitions[0]["known_issues"] = list(names)
+
     def test_a_declared_known_issue_is_an_executed_pass(self):
+        self.declare_known("example")
         metrics = self.verify(self.known_issue_events())
         self.assertEqual([row["function"] for row in metrics["passed_cases"]], ["example"])
 
     def test_only_a_declared_known_issue_is_excused(self):
+        self.declare_known("example")
         unflagged = self.known_issue_events()
         del unflagged[-4]["payload"]["issue"]["isKnown"]
         rows = {
@@ -170,6 +175,15 @@ class NativeEventEvidenceTests(unittest.TestCase):
         for name, events in rows.items():
             with self.subTest(name), self.assertRaises(Invalid):
                 self.verify(events)
+
+    def test_a_known_issue_must_be_declared_by_name_and_really_fail(self):
+        for names in ((), ("other",)):
+            self.declare_known(*names)
+            with self.subTest(declared=names), self.assertRaisesRegex(Invalid, "undeclared known issue"):
+                self.verify(self.known_issue_events())
+        self.declare_known("example")
+        with self.assertRaisesRegex(Invalid, "no longer fails"):
+            self.verify(self.events())
 
     def nested_app_suites(self):
         source = self.repo / "Tests/ZeusAppTests/NestedTests.swift"

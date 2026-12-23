@@ -56,6 +56,18 @@ class MatrixContractTests(unittest.TestCase):
             with self.assertRaises(c.Invalid):
                 c.validate_map(data, self.portable)
 
+    def test_known_issues_are_declared_by_name_in_the_map(self):
+        rows = {row["id"]: row for row in self.data["checks"]}
+        self.assertEqual(sorted(rows["native-DesktopBenchAppTests"]["known_issues"]), [
+            "target_modelRun_mostStepsNeedNoScreenshotOrModelCall", "target_reviewedClick_doneIsBackedByAPredicate",
+            "target_reviewedClick_noFixedSleeps", "target_reviewedClick_noJPEGDecodeOnTheActionPath",
+            "target_reviewedClick_oneCapturePerStep"])
+        for bad in ([], ["notATest"], ["target_reviewedClick_noFixedSleeps"] * 2, "target_reviewedClick_noFixedSleeps"):
+            data = copy.deepcopy(self.data)
+            next(row for row in data["checks"] if row["id"] == "native-DesktopBenchAppTests")["known_issues"] = bad
+            with self.subTest(bad=bad), self.assertRaises(c.Invalid):
+                c.validate_map(data, self.portable)
+
     def test_every_feature_keeps_all_three_evidence_tiers(self):
         checks = {check["id"]: check for check in self.data["checks"]}
         for index, feature in enumerate(self.data["features"]):
@@ -207,8 +219,8 @@ class EvidenceContractTests(unittest.TestCase):
         for mark in ("✘", "━"):
             with self.subTest(mark):
                 log = self.known_issue_log(mark)
-                self.assertEqual(c.swift_summary(log, 0), (2, 1, ["baseline_counts", "target_gap"]))
-                self.assertFalse(c.swift_log_has_failure(log))
+                self.assertEqual(c.swift_summary(log, 0, ("target_gap",)), (2, 1, ["baseline_counts", "target_gap"]))
+                self.assertFalse(c.swift_log_has_failure(log, ("target_gap",)))
                 self.assertTrue(c.swift_log_complete(log))
 
     def test_real_failure_beside_a_known_issue_fails(self):
@@ -223,9 +235,9 @@ class EvidenceContractTests(unittest.TestCase):
         }
         for name, text in rejected.items():
             with self.subTest(name):
-                self.assertTrue(c.swift_log_has_failure(text))
+                self.assertTrue(c.swift_log_has_failure(text, ("target_gap",)))
                 with self.assertRaises(c.Invalid):
-                    c.swift_summary(text, 0)
+                    c.swift_summary(text, 0, ("target_gap",))
 
     def test_crash_after_a_known_issue_fails(self):
         crashed = self.known_issue_log().split("✔ Test baseline_counts")[0]
@@ -242,6 +254,23 @@ class EvidenceContractTests(unittest.TestCase):
         for code in (1, 0):
             with self.subTest(code), self.assertRaises(c.Invalid):
                 c.swift_summary(log, code)
+
+    def test_an_undeclared_known_issue_fails(self):
+        for mark in ("✘", "━"):
+            log = self.known_issue_log(mark)
+            summary_only = "".join(line for line in log.splitlines(True) if "target_gap" not in line)
+            for name, text, known in (("nothing declared", log, ()), ("another test declared", log, ("other",)),
+                                      ("only the totals mention it", summary_only, ())):
+                with self.subTest(mark=mark, case=name):
+                    self.assertTrue(c.swift_log_has_failure(text, known))
+                    with self.assertRaises(c.Invalid):
+                        c.swift_summary(text, 0, known)
+
+    def test_a_declared_known_issue_that_no_longer_fails_fails(self):
+        log = ("✔ Test target_gap() passed after 0.007 seconds.\n"
+               "✔ Test run with 1 test in 1 suite passed after 0.391 seconds.\n")
+        with self.assertRaisesRegex(c.Invalid, "target_gap"):
+            c.swift_summary(log, 0, ("target_gap",))
 
     def test_torn_portable_pointing_log_marks_required_cases_not_run(self):
         # Exact portable-pointing test.log from artifact 14448317026 (run 44344835181).
