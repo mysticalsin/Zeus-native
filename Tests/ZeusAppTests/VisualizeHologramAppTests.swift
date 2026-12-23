@@ -946,18 +946,57 @@ struct VisualizeHologramReviewTests {
 
     // MARK: 8. Instant built-ins stay instant
 
-    @Test @MainActor func aTopicWithAnInstantBuiltinSceneStaysInstantAndNeverCallsTheModel() async throws {
+    @Test(arguments: ["how can a Tesla fly", "how does a jet engine work"])
+    @MainActor func aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel(topic: String) async throws {
+        try #require(VisualizeRouter.isLessonAsk(topic))
+        let builtin = try #require(VisualizeBuiltinScenes.matchBuiltin(for: topic))
         let brain = RecordingLessonBrain(chunks: slowLessonChunks)
         let presenter = VisualizePresenter()
         defer { presenter.close() }
         let result = await presenter.presentLesson(
-            topic: "how is a Tesla car able to fly",
+            topic: topic,
             candidates: [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)]
         )
         #expect(result.usedBuiltin)
+        #expect(result.spoken == builtin.combinedNarration)
         #expect(brain.requests.isEmpty)
-        #expect(!presenter.isLessonActive)
-        #expect(presenter.isStagePanelVisible)
+        #expect(presenter.isLessonActive)
+        #expect(presenter.presentation == .hologram)
+        #expect(presenter.isHologramContentMounted)
+        #expect(!presenter.isStageContentMounted)
+        let deadline = ContinuousClock.now + .seconds(30)
+        while presenter.lessonSeekLog.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(presenter.lessonSeekLog.first == 0)
+        #expect(presenter.lessonCaption == builtin.steps.first?.narration)
+    }
+
+    @Test @MainActor func unrelatedChatHistoryKeepsABuiltInAndARefinementOfTheSceneOnScreenDoesNot() async throws {
+        let brain = RecordingLessonBrain(chunks: slowLessonChunks)
+        let candidates = [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)]
+        let history = [Exchange(user: "What is on my calendar", assistant: "Nothing today.")]
+        let context = VisualizeContext(
+            recentExchanges: [VisualizeContext.ExchangeSnippet(user: "What is on my calendar", assistant: "Nothing today.")]
+        )
+        let presenter = VisualizePresenter()
+        defer { presenter.close() }
+
+        let lesson = await presenter.presentLesson(
+            topic: "how does a jet engine work", candidates: candidates, context: context, history: history
+        )
+        #expect(lesson.usedBuiltin)
+
+        let studio = await presenter.presentLive(
+            topic: "how can a Tesla fly", candidates: candidates, context: context, history: history
+        )
+        #expect(studio.usedBuiltin)
+        #expect(brain.requests.isEmpty)
+
+        _ = await presenter.presentLive(
+            topic: "zoom in on the flying Tesla", candidates: candidates, context: context, history: history
+        )
+        #expect(!brain.requests.isEmpty, "a refinement of the scene on screen goes to the model")
     }
 
     // MARK: 12. A hidden base mount keeps its transform for its children
