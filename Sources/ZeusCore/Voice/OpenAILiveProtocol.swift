@@ -282,7 +282,7 @@ public enum OpenAILiveProtocol {
         ]
         if let instructions = instructions?.trimmingCharacters(in: .whitespacesAndNewlines),
            !instructions.isEmpty {
-            session["instructions"] = instructions
+            session["instructions"] = EgressScrubber.outbound(instructions)
         }
         if let tools, !tools.isEmpty {
             session["tools"] = tools
@@ -312,7 +312,7 @@ public enum OpenAILiveProtocol {
                 "type": "message",
                 "role": "user",
                 "content": [
-                    ["type": "input_text", "text": text],
+                    ["type": "input_text", "text": EgressScrubber.outbound(text)],
                 ],
             ],
         ])
@@ -326,7 +326,7 @@ public enum OpenAILiveProtocol {
     public static func imageFrameJSON(jpeg: Data, label: String? = nil, itemID: String? = nil) -> String {
         var content: [[String: Any]] = []
         if let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
-            content.append(["type": "input_text", "text": "Current screen: \(label)"])
+            content.append(["type": "input_text", "text": "Current screen: \(EgressScrubber.outbound(label))"])
         }
         content.append([
             "type": "input_image",
@@ -366,7 +366,7 @@ public enum OpenAILiveProtocol {
             "item": [
                 "type": "function_call_output",
                 "call_id": callID,
-                "output": output,
+                "output": EgressScrubber.outbound(output),
             ],
         ])
         let responseCreate = encodeJSON(["type": "response.create"])
@@ -387,7 +387,7 @@ public enum OpenAILiveProtocol {
                 "item": [
                     "type": "function_call_output",
                     "call_id": callID,
-                    "output": output,
+                    "output": EgressScrubber.outbound(output),
                 ],
             ]),
         ]

@@ -95,7 +95,8 @@ final class ResearchRunner {
             return signedIn[provider] != false
         })
         let order = ResearchReport.engineOrder(installed: installed, preferred: router.decide(.research).engine)
-        let prompt = ResearchReport.prompt(question: question, depth: depth, persona: ZeusPersona.instructions)
+        // The question becomes a CLI argument: hide secrets in it first.
+        let prompt = EgressGuard.cleanText(ResearchReport.prompt(question: question, depth: depth, persona: ZeusPersona.instructions), engine: "research")
         var lastError: String?
         for engine in order {
             guard let path = router.installed[engine], let arguments = ResearchReport.arguments(engine: engine, prompt: prompt, depth: depth) else { continue }
