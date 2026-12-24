@@ -87,6 +87,16 @@ final class PlaybackLedger {
     }
 
     /// Runs `run` once `upTo` buffers have played: now when that is already so.
+    /// Takes back bookings for buffers that will never be made.
+    func retract(_ count: Int) {
+        guard count > 0 else { return }
+        scheduled = max(completed, scheduled - count)
+        waiters = waiters.map { (min($0.upTo, scheduled), $0.run) }
+        let ready = waiters.filter { completed >= $0.upTo }
+        waiters.removeAll { completed >= $0.upTo }
+        for waiter in ready { waiter.run() }
+    }
+
     func whenPlayed(upTo: Int, run: @escaping @MainActor () -> Void) {
         if completed >= upTo { run() } else { waiters.append((upTo, run)) }
     }
@@ -100,8 +110,10 @@ final class PlaybackLedger {
 }
 
 /// Every engine's audio goes through here: converted to 24 kHz mono float, given the persona effect,
-/// queued on one player node into the speakers. With the effect on, up to about 45 ms of a line waits
-/// inside the effect until `endLine()`; with it off, buffers are queued exactly as converted.
+/// queued on one player node into the speakers. With the effect off, buffers are queued at once and
+/// exactly as converted. With it on, they are processed on `VoiceEffectWorker` in quarter-second pieces
+/// and queued as each comes back; up to about 45 ms of a line waits in the effect until `endLine()`.
+/// The settings read at a line's first buffer hold until that line ends.
 @MainActor
 final class UltronAudioChain {
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
@@ -109,7 +121,14 @@ final class UltronAudioChain {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let graph = UltronEffectGraph()
-    private var effect = VoiceEffectProcessor(spec: .neutral, sampleRate: 24_000)
+    private let worker = VoiceEffectWorker(sampleRate: UltronAudioChain.format.sampleRate)
+    /// The open line's effect; nil between lines.
+    private var lineSpec: VoiceEffectSpec?
+    /// Bumped when audio still inside the worker must never play.
+    private var workGeneration = 0
+    private var jobsInWorker = 0
+    private var framesInWorker = 0
+    private var paused = false
     private let pending = PendingBuffers()
     let ledger = PlaybackLedger()
     /// Seconds of audio queued on the player. Visuals must not run past this.
@@ -148,8 +167,9 @@ final class UltronAudioChain {
     var onQueued: (([Float]) -> Void)?
     /// Time this chain has spent on the main actor scheduling audio.
     private(set) var mainThreadSeconds = 0.0
+    /// Counts lines, so a finished stream can end its own line and never a later one.
     private(set) var lineNumber = 0
-    private(set) var lineIsOpen = false
+    var lineIsOpen: Bool { lineSpec != nil }
     private let parameters: @MainActor () -> UltronEffectParameters
 
     /// `offline` renders in AVAudioEngine's manual mode, on no device: tests drive it with `renderOffline`.
@@ -171,6 +191,7 @@ final class UltronAudioChain {
     private func noteConfigurationChange() {
         guard VoiceOutputRestore.rewiresAfterConfigurationChange else { return }
         invalidateMediaClock()
+        discardWork()
         ducked = false
         player.volume = muted ? 0 : 1
         player.stop()
@@ -183,7 +204,6 @@ final class UltronAudioChain {
         retained.removeAll()
         retainedFrames = 0
         carry = nil
-        effect.reset()
         if engine.isRunning { engine.stop() }
         wired = false
         onDeviceChange?()
@@ -193,7 +213,8 @@ final class UltronAudioChain {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 
-    var isPlaying: Bool { pending.value > 0 }
+    /// Audio still being processed counts as playing: it is part of the line.
+    var isPlaying: Bool { pending.value > 0 || jobsInWorker > 0 }
 
     var isPlayerRunning: Bool { player.isPlaying }
 
@@ -213,8 +234,6 @@ final class UltronAudioChain {
     /// Applies the current Settings values and starts the engine. False when no output is available.
     @discardableResult
     func prepare() -> Bool {
-        let spec = VoiceEffectPresets.ultron(parameters())
-        if spec != effect.spec { effect = VoiceEffectProcessor(spec: spec, sampleRate: Self.format.sampleRate) }
         guard wire() else { return false }
         if !engine.isRunning {
             engine.prepare()
@@ -231,35 +250,96 @@ final class UltronAudioChain {
         _ = try? engine.renderOffline(min(frames, 4_096), to: scratch)
     }
 
-    func abandonLine() {}
+    /// Barge-in: what the player already holds fades out ducked, and nothing still in the worker follows it.
+    func abandonLine() {
+        ledger.retract(jobsInWorker)
+        discardWork()
+    }
+
+    private func discardWork() {
+        workGeneration += 1
+        worker.discard(before: workGeneration)
+        jobsInWorker = 0
+        framesInWorker = 0
+        lineSpec = nil
+        paused = false
+    }
 
     @discardableResult
     func schedule(_ buffer: AVAudioPCMBuffer) -> Bool {
         let began = Date()
         defer { mainThreadSeconds += Date().timeIntervalSince(began) }
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
-        if effect.isNeutral {
+        paused = false
+        let spec: VoiceEffectSpec
+        if let open = lineSpec {
+            spec = open
+        } else {
+            spec = VoiceEffectPresets.ultron(parameters())
+            lineSpec = spec
+            lineNumber += 1
+        }
+        // Neutral audio goes straight to the player, unless an earlier line is still being processed.
+        if spec.isNeutral, jobsInWorker == 0 {
             enqueue(converted)
-        } else if let processed = Self.buffer(from: effect.process(Self.samples(of: converted))) {
-            enqueue(processed)
+        } else {
+            for slice in VoiceEffectWorker.slices(Self.samples(of: converted), sampleRate: Self.format.sampleRate) {
+                let generation = reserve(frames: slice.count)
+                worker.process(slice, spec: spec, generation: generation,
+                               then: delivery(generation: generation, frames: slice.count))
+            }
         }
         return true
     }
 
     /// The end of a sentence: queues what the effect still holds, with a short ring-out. Does nothing
-    /// with the effect off.
+    /// with the effect off, when no line is open, or when `line` is no longer the open one.
     func endLine(_ line: Int? = nil) {
         let began = Date()
         defer { mainThreadSeconds += Date().timeIntervalSince(began) }
-        guard !effect.isNeutral, let rest = Self.buffer(from: effect.finish(tailSeconds: Self.lineTailSeconds)),
-              prepare() else { return }
-        enqueue(rest)
+        guard let spec = lineSpec, line == nil || line == lineNumber else { return }
+        lineSpec = nil
+        guard !spec.isNeutral else { return }
+        let frames = Int(Self.lineTailSeconds * Self.format.sampleRate)
+        let generation = reserve(frames: frames)
+        worker.finish(spec: spec, generation: generation, tailSeconds: Self.lineTailSeconds,
+                      then: delivery(generation: generation, frames: frames))
+    }
+
+    /// Books one worker job; its buffer is counted as scheduled from now.
+    private func reserve(frames: Int) -> Int {
+        jobsInWorker += 1
+        framesInWorker += frames
+        ledger.noteScheduled()
+        return workGeneration
+    }
+
+    /// Brings a result back to the main actor. The main queue is first in, first out, so order holds.
+    private func delivery(generation: Int, frames: Int) -> @Sendable ([Float]) -> Void {
+        { [weak self] samples in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.deliver(samples, generation: generation, frames: frames) }
+            }
+        }
+    }
+
+    private func deliver(_ samples: [Float], generation: Int, frames: Int) {
+        guard generation == workGeneration else { return }
+        let began = Date()
+        defer { mainThreadSeconds += Date().timeIntervalSince(began) }
+        jobsInWorker -= 1
+        framesInWorker -= frames
+        if let buffer = Self.buffer(from: samples), prepare() {
+            enqueue(buffer, booked: true)
+        } else {
+            ledger.noteCompleted(generation: ledger.generation)
+        }
     }
 
     private static let lineTailSeconds = 0.12
 
     /// Queues audio that already carries the effect.
-    private func enqueue(_ converted: AVAudioPCMBuffer) {
+    private func enqueue(_ converted: AVAudioPCMBuffer, booked: Bool = false) {
         onQueued?(Self.samples(of: converted))
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
@@ -270,7 +350,7 @@ final class UltronAudioChain {
         scheduledFrames += Int(converted.frameLength)
         let generation = pending.increment()
         let counter = pending
-        ledger.noteScheduled()
+        if !booked { ledger.noteScheduled() }
         let ledger = ledger, ledgerGeneration = ledger.generation
         let clockEpoch = mediaClockEpoch
         player.scheduleBuffer(converted) { [weak self] in
@@ -280,7 +360,7 @@ final class UltronAudioChain {
                 let ledgerEpoch = self.ledger.generation
                 ledger.noteCompleted(generation: ledgerGeneration)
                 guard self.ledger.generation == ledgerEpoch, ledgerGeneration == ledgerEpoch else { return }
-                if self.pending.value == 0 {
+                if !self.isPlaying {
                     self.outputLevel = 0
                     self.releaseDuck(newSchedule: false, drained: true)
                 }
@@ -288,7 +368,7 @@ final class UltronAudioChain {
                 self.onMediaClock?(playhead, self.cueAudibleSeconds)
             }
         }
-        if !player.isPlaying { player.play() }
+        if !paused, !player.isPlaying { player.play() }
     }
 
     /// Publishes bass and mid for the optional orb. Classic skips the work, and playback itself is unchanged.
@@ -337,7 +417,7 @@ final class UltronAudioChain {
     }
 
     func drained() async {
-        while pending.value > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
+        while isPlaying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
     }
 
     func stop() {
@@ -354,7 +434,7 @@ final class UltronAudioChain {
         retainedFrames = 0
         player.volume = muted ? 0 : 1
         carry = nil
-        effect.reset()
+        discardWork()
         firstScheduledAt = nil
     }
 
@@ -383,13 +463,13 @@ final class UltronAudioChain {
             if point.frame == retainedFrames {
                 player.stop()
                 pending.reset()
-                ledger.reset()
+                resetLedger()
             }
             return point.frame == retainedFrames
         }
         player.stop()
         pending.reset()
-        ledger.reset()
+        resetLedger()
         scheduledSeconds = 0
         scheduledFrames = 0
         discardCueTimeline()
@@ -399,6 +479,12 @@ final class UltronAudioChain {
         guard prepare() else { return false }
         for piece in pieces { enqueue(piece) }
         return true
+    }
+
+    /// A seek keeps the line's unprocessed rest, so its bookings carry over.
+    private func resetLedger() {
+        ledger.reset()
+        for _ in 0..<jobsInWorker { ledger.noteScheduled() }
     }
 
     private func remember(_ buffer: AVAudioPCMBuffer) {
@@ -434,14 +520,14 @@ final class UltronAudioChain {
     /// Seconds of audio queued after the last barge-in, stop, or device change.
     var cueAudibleSeconds: Double { max(0, scheduledSeconds - cueSecondsOrigin) }
     /// Frames queued after that same break. Phrase ranges use this, not the node's whole timeline.
-    var cueFrameIndex: Int { max(0, scheduledFrames - cueFramesOrigin) }
+    var cueFrameIndex: Int { max(0, scheduledFrames + framesInWorker - cueFramesOrigin) }
 
     /// Drops in-flight render samples. The node may keep playing; its old time cannot enter the next cue generation.
     func invalidateMediaClock() {
         mediaClockEpoch &+= 1
         if mediaClockEpoch == 0 { mediaClockEpoch = 1 }
-        cueSecondsOrigin = scheduledSeconds
-        cueFramesOrigin = scheduledFrames
+        cueSecondsOrigin = scheduledSeconds + Double(framesInWorker) / outputSampleRate
+        cueFramesOrigin = scheduledFrames + framesInWorker
     }
 
     private func discardCueTimeline() {
@@ -471,11 +557,13 @@ final class UltronAudioChain {
 
     /// Freezes the player node. The cue clock freezes with it; this does not invent elapsed time.
     func pausePlayback() {
-        guard player.isPlaying else { return }
-        player.pause()
+        guard isPlaying else { return }
+        paused = true
+        if player.isPlaying { player.pause() }
     }
 
     func resumePlayback() {
+        paused = false
         guard pending.value > 0, !player.isPlaying else { return }
         player.play()
     }
