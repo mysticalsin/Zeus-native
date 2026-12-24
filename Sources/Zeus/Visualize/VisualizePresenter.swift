@@ -159,6 +159,11 @@ final class VisualizePresenter {
     /// The scene on show was drawn from a request that carried screen content.
     private var sceneFromScreen = false
 
+    private func carriesScreen(_ context: VisualizeContext?) -> Bool {
+        guard let context else { return false }
+        return context.carriesScreenContent || (context.activeSceneSummary != nil && sceneFromScreen)
+    }
+
     func presentLive(
         topic: String,
         overrideEngine: String? = nil,
@@ -306,9 +311,7 @@ final class VisualizePresenter {
             screenReason: nil,
             maxTokens: 4096,
             // A refinement of a scene drawn from the screen carries it on in the scene summary.
-            carriesScreenContent: effectiveContext.map {
-                $0.carriesScreenContent || ($0.activeSceneSummary != nil && sceneFromScreen)
-            } ?? false
+            carriesScreenContent: carriesScreen(effectiveContext)
         )
         sceneFromScreen = request.carriesScreenContent
 
@@ -959,8 +962,10 @@ extension VisualizePresenter {
             firstTextBudget: nil,
             carriesDrawImage: false,
             screenReason: nil,
-            maxTokens: 6000
+            maxTokens: 6000,
+            carriesScreenContent: carriesScreen(context)
         )
+        sceneFromScreen = request.carriesScreenContent
         let race = FastRaceRun(
             tiers: raced.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) },
             request: request,
