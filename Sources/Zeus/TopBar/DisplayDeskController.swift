@@ -179,6 +179,7 @@ enum ExternalDisplayDDC {
         defer { IOObjectRelease(iterator) }
 
         var fallbackByIndex: CFTypeRef?
+        var matches: [Int: CFTypeRef] = [:]
         var externalIndex = 0
         while true {
             let service = IOIteratorNext(iterator)
@@ -191,12 +192,16 @@ enum ExternalDisplayDDC {
             if let vendorID, let modelID, vendorID != 0 || modelID != 0,
                serviceMatchesDisplay(service: service, vendorID: vendorID, modelID: modelID) {
                 if let av = createWithService(kCFAllocatorDefault, service)?.takeRetainedValue() {
-                    return av
+                    matches[externalIndex] = av
                 }
             }
             if fallbackByIndex == nil, (targetIndex < 0 || externalIndex == targetIndex) {
                 fallbackByIndex = createWithService(kCFAllocatorDefault, service)?.takeRetainedValue()
             }
+        }
+        // Identical monitors all match, so the screen's own position among them decides.
+        if let pick = DisplayPickPolicy.pick(matching: matches.keys.sorted(), targetIndex: targetIndex) {
+            return matches[pick]
         }
         return fallbackByIndex
     }
@@ -253,6 +258,11 @@ final class DisplayShadeOverlay {
         panel.backgroundColor = NSColor.black.withAlphaComponent(CGFloat(clamped))
         ZeusWindowSharing.apply(to: panel, visibleInShare: false, surface: .zeusStandard)
         panel.orderFrontRegardless()
+    }
+
+    /// Removes shades left over from displays that are no longer there.
+    func prune(online: [CGDirectDisplayID]) {
+        DisplayPickPolicy.stale(shaded: Array(panels.keys), online: online).forEach { remove(displayID: $0) }
     }
 
     func remove(displayID: CGDirectDisplayID) {
@@ -475,6 +485,9 @@ final class DisplayDeskController {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.shadeOverlay.prune(online: NSScreen.screens.compactMap {
+                    $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+                })
                 if self.state.open { self.refreshDisplays() }
                 self.syncXDR()
             }

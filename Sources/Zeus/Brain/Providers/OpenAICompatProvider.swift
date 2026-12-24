@@ -31,6 +31,13 @@ final class OpenAICompatProvider: BrainProvider, @unchecked Sendable {
         OpenAICompatProvider(id: .openAIAPI, baseURL: URL(string: "https://api.openai.com/v1")!, model: model, key: key, keepAlive: nil)
     }
 
+    /// The person's Any LLM endpoint as a chat brain. Nil until a permitted address and a model are set.
+    static func anyLLM(_ config: AnyLLMConfig, key: String?) -> OpenAICompatProvider? {
+        guard config.isComplete, let chat = config.chatURL, AnyLLMEndpointPolicy.permits(chat) else { return nil }
+        return OpenAICompatProvider(id: .anyLLM, baseURL: chat.deletingLastPathComponent().deletingLastPathComponent(),
+                                    model: config.model.trimmingCharacters(in: .whitespaces), key: key, keepAlive: nil)
+    }
+
     func healthCheck() async -> ProviderHealth { .ready(version: model) }
 
     func cancel(turn: UUID) async {

@@ -483,7 +483,7 @@ GROUPS = {
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
              "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift",
-             "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift"),
+             "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift", "DatedAside.swift"),
         tests("WikiTests"),
     ),
 }

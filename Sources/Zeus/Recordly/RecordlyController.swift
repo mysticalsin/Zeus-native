@@ -220,7 +220,7 @@ final class RecordlyController {
     private func offerQueuedRecovery() {
         guard capturePhase == .idle, project == nil, !queuedRecoveries.isEmpty else { return }
         let next = queuedRecoveries.removeFirst()
-        finishRecording(url: next.output.url, samples: next.output.cursorSamples, micAudioURL: next.output.micAudioURL, attemptID: next.attemptID)
+        finishRecording(url: next.output.url, samples: next.output.cursorSamples, micAudioURL: next.output.micAudioURL, micLeadSeconds: next.output.micLeadSeconds, attemptID: next.attemptID)
         recoveryNotice = "\(next.message) The recording made so far was saved."
     }
 
@@ -297,6 +297,7 @@ final class RecordlyController {
     func loadSourceCatalog() async {
         if case .failed = phase { retry() }
         if displays.isEmpty { displays = displayLister.displays() }
+        await checkCutOffRecordings()
         if restoreCheckpointIfNeeded() { return }
         screenRecordingGranted = RecordlyPermissionGate.screenRecordingReady()
         guard phase == .idle, sourceKind != .region else { return }
@@ -862,6 +863,7 @@ final class RecordlyController {
                 Task { @MainActor in
                     guard let self, let startedAt = self.startedAt else { return }
                     self.elapsed = Date().timeIntervalSince(startedAt)
+                    if let problem = self.engine.micProblem, self.actionNotice != problem { self.actionNotice = problem }
                 }
             }
         case .failed(let failure):
@@ -882,6 +884,15 @@ final class RecordlyController {
         }
     }
 
+    /// A recording is running, or its file is still being written.
+    var isCaptureBusy: Bool { engine.holdsAttempt || [.starting, .recording, .stopping].contains(phase) }
+
+    /// Quitting: a countdown is dropped, a recording is stopped and saved.
+    func finishForQuit() async {
+        cancelCountdown()
+        await stop()
+    }
+
     /// Cancel while a start is pending. Stays in `stopping` until the engine acknowledges teardown.
     func cancelStart() async {
         guard isStarting else { return }
@@ -900,13 +911,13 @@ final class RecordlyController {
         }
         switch await session.stop() {
         case .finished(let output):
-            finishRecording(url: output.url, samples: output.cursorSamples, micAudioURL: output.micAudioURL, attemptID: currentAttemptID)
+            finishRecording(url: output.url, samples: output.cursorSamples, micAudioURL: output.micAudioURL, micLeadSeconds: output.micLeadSeconds, attemptID: currentAttemptID)
         case .failed, .ignored:
             break
         }
     }
 
-    private func finishRecording(url: URL, samples: [RecordlyCursorSample], micAudioURL: URL? = nil, attemptID: UInt64?) {
+    private func finishRecording(url: URL, samples: [RecordlyCursorSample], micAudioURL: URL? = nil, micLeadSeconds: Double? = nil, attemptID: UInt64?) {
         let meta = attemptID.flatMap { attemptMeta.removeValue(forKey: $0) }
         let pending = meta?.cursorSpace
         // Cleared first so no early return leaves a stale start time that could bring the Running page back.
@@ -925,6 +936,7 @@ final class RecordlyController {
             cursorSamples: samples,
             micMediaPath: micAudioURL?.path
         )
+        built.micLeadSeconds = micLeadSeconds
         built.applyAutoZoomFromClicks()
         built.export = exportSettings
         built.frameStyle = frameStyle
@@ -1020,11 +1032,27 @@ final class RecordlyController {
         applyCheckpointCommit(result)
     }
 
+    @ObservationIgnored private var cutOffRecordings: [RecordlyUnfinishedCapture.Found] = []
+
+    /// Opening each one takes a moment, so it happens before the restore rather than inside it.
+    private func checkCutOffRecordings() async {
+        guard phase == .idle, project == nil, !checkpointFlow.restoreAttempted,
+              let store = Self.checkpointStore() else { return }
+        cutOffRecordings = await RecordlyCutOffCheck.run(store)
+    }
+
     /// True when a restored editor or a visible failure was set, so the caller skips the provider.
     private func restoreCheckpointIfNeeded() -> Bool {
         guard phase == .idle, project == nil else { return false }
         let store = Self.checkpointStore()
-        switch checkpointFlow.restoreIfNeeded(store: store) {
+        let result = checkpointFlow.restoreIfNeeded(store: store, cutOff: cutOffRecordings)
+        if result != .skipped {
+            let recovered = checkpointFlow.recoveredUnfinished
+                ? "Zeus closed before this recording finished. The part saved until then is open here." : nil
+            let notices = [recovered, checkpointFlow.cutOffNotice].compactMap { $0 }
+            if !notices.isEmpty { recoveryNotice = notices.joined(separator: " ") }
+        }
+        switch result {
         case .skipped, .noCheckpoint:
             return false
         case .restored(let restored, let media):
@@ -1239,6 +1267,7 @@ final class RecordlyController {
             cursorSamples: project.cursorSamples,
             cursorSpace: cursorSpace,
             micMedia: validatedMic,
+            micLeadSeconds: project.micLeadSeconds ?? 0,
             audioMix: project.audioMix,
             cutRanges: project.cutRanges,
             blurRegions: project.blurRegions
@@ -1377,6 +1406,7 @@ final class RecordlyController {
             if deleteMedia, let micPath = project?.micMediaPath {
                 try? RecordlyDiscard.removeMedia(store, rawPath: micPath)
             }
+            if let path = project?.rawMediaPath { RecordlyUnfinishedCapture.clear(videoPath: path) }
         } catch {
             checkpointWarning = "The recording could not be discarded: \(error.localizedDescription)"
             isConfirmingNew = false

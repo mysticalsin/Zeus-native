@@ -574,9 +574,160 @@ extension DesktopCopilotAppTests {
     private func makeChat() throws -> (ChatModel, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-g1-chat-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let model = ChatModel(store: ChatStore(root: root))
+        let model = ChatModel(store: ChatStore(root: root), router: Self.emptyMac())
         model.brain = ScriptedBrain()
         return (model, root)
+    }
+
+    /// A Mac with no AI command line tool, no key, no endpoint and no local model: what CI runs on.
+    private static func emptyMac(localServer: BrainProvider? = nil) -> RouterSettings {
+        let suite = NSTemporaryDirectory() + "zeus-chat-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return RouterSettings(defaults: defaults, detect: { [:] }, hasAnthropicKey: { false }, openAIKey: { nil },
+                              anyLLM: { nil }, localServer: { localServer })
+    }
+
+    private final class FailingBrain: BrainProvider, @unchecked Sendable {
+        let id: ProviderID = .claudeCLI
+        let capabilities: ProviderCapabilities = [.streaming]
+        func healthCheck() async -> ProviderHealth { .notInstalled }
+        func cancel(turn: UUID) async {}
+        func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+            AsyncThrowingStream { $0.finish(throwing: ClaudeCLIProvider.ProviderError.failed("HTTP 500")) }
+        }
+    }
+
+    private func finishedMessages(_ model: ChatModel) async throws -> [ChatMessage] {
+        for _ in 0..<500 where model.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.isSending == false)
+        return model.current.messages
+    }
+
+    private static let plainQuestion = "Name three colours of the rainbow"
+
+    @Test func chatWithoutACLIStillAsksTheAppsOwnProvider() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.map(\.text) == [Self.plainQuestion, "Scripted reply."])
+    }
+
+    @Test func chatWithOnlyALocalModelIsAnswered() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-g1-local-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ChatModel(store: ChatStore(root: root), router: Self.emptyMac(localServer: ScriptedBrain()))
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.map(\.text) == [Self.plainQuestion, "Scripted reply."])
+    }
+
+    @Test func chatWithNoAIAtAllKeepsTheMessageAndSaysWhy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-g1-none-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ChatModel(store: ChatStore(root: root), router: Self.emptyMac())
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.first?.role == .user && messages.first?.text == Self.plainQuestion)
+        #expect(messages.last?.failed == true && messages.last?.text.isEmpty == false)
+        #expect(messages.count == 2)
+    }
+
+    /// A key or an endpoint is enough to be a candidate, and a private task never leaves the Mac.
+    @Test func chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal() {
+        let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "zeus-chat-\(UUID().uuidString)")!
+        let router = RouterSettings(defaults: defaults, detect: { [:] }, hasAnthropicKey: { true }, openAIKey: { nil },
+                                    anyLLM: { (AnyLLMConfig(baseURL: "https://llm.example.com/v1", model: "small-model"), nil) },
+                                    localServer: { ScriptedBrain() })
+        #expect(router.hasConnectedAI)
+        #expect(router.chatCandidates(task: .quickAnswer, claude: nil).map(\.engine) == ["anthropic-api", "any-llm", "ollama"])
+        #expect(router.chatCandidates(task: .privateLocal, claude: ScriptedBrain()).map(\.engine) == ["ollama"])
+    }
+
+    @Test func chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = FailingBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.first?.role == .user && messages.first?.text == Self.plainQuestion)
+        #expect(messages.last?.failed == true)
+        #expect(messages.count == 2)
+    }
+
+    private final class CutOffBrain: BrainProvider, @unchecked Sendable {
+        let id: ProviderID = .claudeCLI
+        let capabilities: ProviderCapabilities = [.streaming]
+        func healthCheck() async -> ProviderHealth { .notInstalled }
+        func cancel(turn: UUID) async {}
+        func send(_ request: BrainRequest) -> AsyncThrowingStream<BrainEvent, Error> {
+            AsyncThrowingStream {
+                $0.yield(.textDelta("Red, orange"))
+                $0.finish(throwing: ClaudeCLIProvider.ProviderError.failed("HTTP 500"))
+            }
+        }
+    }
+
+    @Test func sendingAFailedQuestionAgainShowsItOnce() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = FailingBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        _ = try await finishedMessages(model)
+        #expect(model.draft == Self.plainQuestion)
+        model.brain = ScriptedBrain()
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.map(\.text) == [Self.plainQuestion, "Scripted reply."])
+    }
+
+    @Test func sendingAgainWithNoAIShowsTheQuestionOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-g1-again-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ChatModel(store: ChatStore(root: root), router: Self.emptyMac())
+        model.draft = Self.plainQuestion
+        model.send()
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 2)
+        #expect(messages.first?.text == Self.plainQuestion && messages.last?.failed == true)
+    }
+
+    @Test func anEditedQuestionIsAddedBelowTheFailedOne() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = FailingBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        _ = try await finishedMessages(model)
+        model.brain = ScriptedBrain()
+        model.draft = Self.plainQuestion + " please"
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 4)
+        #expect(messages.first?.text == Self.plainQuestion)
+    }
+
+    @Test func aPartialAnswerIsNeverRemoved() async throws {
+        let (model, root) = try makeChat()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.brain = CutOffBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        let first = try await finishedMessages(model)
+        #expect(first.last?.failed == true && first.last?.text.hasPrefix("Red, orange") == true)
+        model.brain = ScriptedBrain()
+        model.draft = Self.plainQuestion
+        model.send()
+        let messages = try await finishedMessages(model)
+        #expect(messages.count == 4)
+        #expect(Array(messages.prefix(2)) == first)
     }
 
     @Test(arguments: [false, true])

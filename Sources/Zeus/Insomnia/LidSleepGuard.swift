@@ -60,6 +60,8 @@ final class LidSleepGuard: @unchecked Sendable {
     }
 
     var isArmed: Bool { journal != nil }
+    /// Takes up the stored journal as the running session, for tests.
+    func loadForTesting() { journal = store.load() }
     var frozenCount: Int { journal?.frozenPIDs.count ?? 0 }
 
     private var restorer: InsomniaRestorer { InsomniaRestorer(runner: runner, store: store, signal: signal) }
@@ -161,7 +163,13 @@ final class LidSleepGuard: @unchecked Sendable {
         var partial = current
         partial.changes = lidChanges
         let report = restorer.apply(InsomniaRestorePlanner.plan(partial).filter { $0 != .clearJournal })
-        for change in lidChanges { current.forget(change) }
+        // A change is forgotten only once everything that undoes it has run; the rest is tried again.
+        for change in lidChanges {
+            var single = partial
+            single.changes = [change]
+            let needed = InsomniaRestorePlanner.plan(single).filter { $0 != .clearJournal }
+            if needed.allSatisfy(report.done.contains) { current.forget(change) }
+        }
         journal = current
         try? store.save(current)
         return report

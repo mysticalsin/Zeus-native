@@ -1544,6 +1544,16 @@
       "tier": "native-integration",
       "suite": "DesktopCopilotAppTests/DesktopBenchAppTests",
       "file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift",
+      "known_issues": [
+        "baseline_typedText_isReviewedTakesTwoFrameReadsAndOnlyPacesTheTextChunks",
+        "target_reviewedClick_oneActionPathFramePerStep",
+        "target_reviewedClick_oneCapturePerStep",
+        "target_reviewedClick_verifiedWithin120ms",
+        "target_rawClick_isMeasuredOnAFrameLargerThanItsPatch",
+        "target_rawClickWithAHoverFade_isVerifiedWithinTheQuietWindow",
+        "target_reviewedClick_doneIsBackedByAPredicate",
+        "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"
+      ],
       "scope": "Own-process Desktop speed bench: the real Desktop Copilot executor and agent run against SyntheticDesktop (scripted frames, AX tree, menu bar, AX notifications, Apple Event sink, recording input poster, fake clock, scripted transcript and streaming model) for six cases: local phrasebook, AX point (there is no local click-by-label route yet, so the nearest local Accessibility route is pointing), reviewed click, typed text, a three-step model run and stop mid-run. Baseline tests pin today's captures, JPEG decodes, fixed sleeps, reviews, model calls, bytes, pointer moves and the M1 to M5 metrics as the regression floor; target tests record the gap to the latency table with known issues. Capture, AX, transcript and model delays are simulated and labelled so. No real display, microphone, Accessibility, input posting, network or OS prompt."
     },
     {
@@ -1757,6 +1767,15 @@
       "suite": "BrowserAgentV2GuardsTests",
       "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
       "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
+    },
+    {"id": "native-DataSafetyAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DataSafetyAppTests", "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift", "scope": "Live transcript on disk, crash recovery, removed meetings, cut-off recording reopens, mic write failure. Inert capture, synthetic media, temporary folders."},
+    {
+      "id": "native-MacToolsFixAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "MacToolsFixAppTests",
+      "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+      "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
     }
   ],
   "features": [
@@ -2123,6 +2142,17 @@
               "function": "vocabularyPromptPassesThroughToTheTokenizer"
             }
           ]
+        },
+        {
+          "id": "F01.fn-control-yields",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Another talk key turns the Fn+Control switch off.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "anotherKeyTurnsTheFnControlSwitchOff"
+            }
+          ]
         }
       ]
     },
@@ -2399,6 +2429,25 @@
             {
               "file": "Tests/ZeusCoreTests/ScribeSpeakerParityTests.swift",
               "function": "theSourceCaptionsAreShortAndHaveNoDashes"
+            }
+          ]
+        },
+        {
+          "id": "F02.data-safety",
+          "check": "native-DataSafetyAppTests",
+          "acceptance": "Live transcripts survive a crash; removed meetings can be restored.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aMeetingLeftInProgressByACrashComesBackAsAMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
             }
           ]
         }
@@ -3776,6 +3825,67 @@
             {
               "file": "Tests/ZeusCoreTests/RecordlyMonitorPreviewTests.swift",
               "function": "aDoubleClickIsNotTheMonitorPreviewRule"
+            }
+          ]
+        },
+        {
+          "id": "F08.data-safety",
+          "check": "native-DataSafetyAppTests",
+          "acceptance": "A cut-off recording opens; mic write failures are reported.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aRecordingCutOffWithoutFinishingStillOpens"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+              "function": "aCancelledRecordingLeavesNoMarker"
+            }
+          ]
+        },
+        {
+          "id": "F08.unfinished-recording",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "A recording cut off by a crash opens on the next start, in step; a saved one leaves no marker.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aSavedRecordingLeavesNoUnfinishedMarker"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+            }
+          ]
+        },
+        {
+          "id": "F08.mic-gap",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "An input change does not shift microphone audio.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "theGapAfterAnInputChangeIsFilledWithSilence"
             }
           ]
         }
@@ -6717,6 +6827,10 @@
           "cases": [
             {
               "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+              "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
               "function": "all32EngineAPrimitivesAndAllFinishesBuildValidSceneKitNodes"
             },
             {
@@ -6868,6 +6982,42 @@
           "check": "native-DesktopCopilotAppTests",
           "acceptance": "Every entry point (typed, bar, /desktop, CLI, voice, model and live tool calls) raises exactly one review for any step that is not safe by the review floor, a decline posts nothing, Trusted autonomy changes nothing, and guard state and the baseline frame never outlive a run, a live session, a cancel or a takeover. DesktopCopilotSettings defaults shareControlNames to off and resets it on provider switch. DesktopCopilotExecutor requires review approval, aborts with targetChanged when the target patch shifts, and keeps raw CGEvent clicks gated behind PhysicalPointerSettings. DesktopCopilotAgent runs instant local marks, blocks clicks on pointing asks, ignores duplicate live tool IDs, executes mocked multi-turn gateway tool loops while skipping screenshots on meta-conversation follow-ups, refuses cloud-tagged Ollama models, and ZeusCLI parses zeus desktop subcommands. The master switch desktopCopilot.enabled defaults to off together with live desktop tools: while off, tryLocalOrPoint returns nil, run returns the off message, live tool calls are refused, live Gemini and OpenAI sessions keep the pre-Copilot tool list, prompt, silence detection and frame cadence, plain Chat phrases such as \"Highlight the key risks\" never route to the Copilot, and zeus desktop answers \"Desktop Copilot is off. Turn it on in Settings.\" Review fixes: sessions the agent starts itself attach the desktop tool whenever the master switch is on; both live controllers build their connection from one stored profile; switching off ends any live session that declared the tool; the bar and the reply-ahead gate stay inert while off.",
           "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithoutACLIStillAsksTheAppsOwnProvider"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithOnlyALocalModelIsAnswered"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAFailedQuestionAgainShowsItOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "sendingAgainWithNoAIShowsTheQuestionOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "anEditedQuestionIsAddedBelowTheFailedOne"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "aPartialAnswerIsNeverRemoved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+              "function": "chatCandidatesCountKeysAndEndpointsAndKeepPrivateTasksLocal"
+            },
             {
               "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
               "function": "settingsResetShareControlNamesOnProviderSwitchAndDefaultSafe"
@@ -8558,6 +8708,37 @@
             {
               "file": "Tests/ZeusAppTests/MemoryMCPTransportTests.swift",
               "function": "concurrentHelpersDoNotKeepEachOthersOutputOpen"
+            }
+          ]
+        },
+        {
+          "id": "F10.data-safety",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Sync and damaged files never lose to-dos, notes or pages; a new day is not a first connection.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "firstSyncNeverAdoptsAnEmptyNote"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "editsInTheNoteSinceTheLastPollSurviveACommit"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aNewDayBeforeItsNoteExistsKeepsEverythingOpen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+              "function": "aTickMadeInZeusBeforeTodaysNoteWasReadIsKept"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+              "function": "loadingADamagedStickyFileKeepsIt"
             }
           ]
         }
@@ -13661,6 +13842,132 @@
               "function": "aRepeatedHudLevelDoesNotOpenTheHudAgain"
             }
           ]
+        },
+        {
+          "id": "F13.mac-tools-logic",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Guards against: Key mappings printed by hidutil read back as none, so remapping Caps Lock erased the person's own mappings. Guards against: Unreadable key mappings were treated as no mappings and overwritten. Guards against: An older privileged fan helper with no caller check could still be asked to set fan speeds. Guards against: The privileged fan helper was not tied to the account that installed it. Guards against: Containers of installed apps were offered for removal as orphaned. Guards against: Select All ticked orphaned containers, which can hold documents. Guards against: A folder written every day counted as old because only its top date was read. Guards against: Uninstalling an app also selected the files of a sibling app with a longer ID. Guards against: After Cut, a later Copy from a menu was pasted as a move. Guards against: A Cut that copied nothing still turned the next Paste into a move of older files. Guards against: With two identical monitors, both controls drove the first one. Guards against: A software shade stayed on screen after its display was unplugged. Guards against: The Settings window stood taller than a short screen. Guards against: Settings opened on the primary display instead of the one in use. Guards against: Vault search and Today stopped after 600 notes without saying so. Guards against: A search that read only part of the vault did not say so. Guards against: Research links the model cited were presented as if Zeus had checked them.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "userKeyMappingsPrintedByHidutilAreRead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "mappingsThatCannotBeUnderstoodAreNotTreatedAsNone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "anOlderHelperIsNeverAskedToDriveTheFans"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aCurrentHelperRunsOnlyForTheAccountThatInstalledIt"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aLiveAppsContainerIsNeverOfferedAsOrphaned"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "selectAllLeavesOrphanedContainersUnticked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aFolderInDailyUseIsNotOld"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "uninstallingAnAppLeavesItsSiblingsFilesAlone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aLaterCopyFromAMenuCancelsThePendingCut"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aCutThatCopiedNothingDoesNotMoveOlderFiles"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "theSecondOfTwoIdenticalMonitorsGetsItsOwnService"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "shadesOfUnpluggedDisplaysAreStale"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "settingsNeverStandTallerThanTheScreen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "settingsOpenOnTheScreenUnderThePointer"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aVaultOverSixHundredNotesIsReadInFull"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "aPartialSearchSaysSo"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+              "function": "citedLinksAreLabelledAsNotChecked"
+            },
+            {"file": "Tests/ZeusCoreTests/MacToolsFixTests.swift", "function": "aFolderThatCannotBeReadIsNotOld"}
+          ]
+        },
+        {
+          "id": "F13.mac-tools-app",
+          "check": "native-MacToolsFixAppTests",
+          "acceptance": "Guards against: Removing or clearing clipboard entries was not saved, so deleted text returned after a relaunch. Guards against: The app launched whatever helper was installed without checking its version. Guards against: The setuid helper served any local caller and fans stayed forced after Zeus crashed. Guards against: Choosing an app in Settings moved it and its files to Trash without showing a list. Guards against: Emptying the Trash reported success when Finder automation was refused. Guards against: A failed restore on lid open was forgotten and never tried again. Guards against: A brightness key Zeus could not apply was swallowed. Guards against: Check now did nothing when automatic update checks were off. Guards against: A setting named Show Zeus next to cursor only moves the dictation recorder.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "everyHistoryChangeIsSaved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "theAppNeverLaunchesAnOlderHelperToDriveFans"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "theHelperRefusesStrangersAndItsWatchdogWaitsForZeus"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "choosingAnAppInSettingsShowsTheListAndMovesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aRefusedEmptyTrashIsNotReportedAsDone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aRestoreThatFailsIsKeptForTheNextTry"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aBrightnessKeyZeusCannotApplyReachesMacOS"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "checkNowAsksTheFeedEvenWithAutomaticChecksOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "thePointerSettingNamesWhatItMoves"
+            },
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "aCutThatCopiedNothingIsDroppedSoALaterCopyIsNotMoved"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "aSiblingKeptOutsideTheUsualFoldersIsNotSelected"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "emptyingAFullTrashIsNeverCutShort"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "theFanExecutorOnlyDrivesFansThroughTheGate"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "anOlderHelperIsAskedOnceToHandTheFansBack"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "theWatchdogHandsTheFansBackWhenZeusDies"},
+            {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "unreadableKeyMappingsAreNeverOverwritten"}
+          ]
         }
       ]
     },
@@ -14892,6 +15199,17 @@
             {
               "file": "Tests/ZeusAppTests/FlingSettingsTests.swift",
               "function": "theRowsReachTheServiceThatActsOnThem"
+            }
+          ]
+        },
+        {
+          "id": "F15.receive-errors-app",
+          "check": "native-MacToolsFixAppTests",
+          "acceptance": "Guards against: A Fling transfer that failed on the receiving side ended with no message.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+              "function": "aTransferThatDiesOnTheReceivingSideSaysSo"
             }
           ]
         }

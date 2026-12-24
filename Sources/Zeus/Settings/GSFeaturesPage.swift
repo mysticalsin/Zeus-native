@@ -260,7 +260,7 @@ struct FeaturesSettingsPage: View {
                         text: "Sets the dictation key to Fn+Control. Turning it off puts your previous dictation key back.",
                         isOn: store.boolBinding("pointing.dictationFnControl"))
             GSDivider()
-            GSToggleRow(symbol: "cursorarrow.motionlines", title: "Show Zeus next to cursor",
+            GSToggleRow(symbol: "cursorarrow.motionlines", title: "Show the dictation recorder next to the pointer",
                         text: "Anchors summoned presence panels near the pointer instead of the notch.",
                         isOn: store.boolBinding("presence.nearCursor"))
             GSDivider()
