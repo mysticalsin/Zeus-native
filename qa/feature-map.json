@@ -1886,6 +1886,7 @@
     {"id": "native-StepZeroWriterTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroWriterTests", "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift", "scope": "Real files in a temporary folder."},
     {"id": "native-SystemFocusStoreReaderTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SystemFocusStoreReaderTests", "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift", "scope": "Real files in a temporary folder. The user's Focus store is not read."},
     {"id": "native-SystemSourceCanaryTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SystemSourceCanaryTests", "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift", "scope": "Injected publisher and clock."},
+    {"id": "native-TalkCuePlayerTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TalkCuePlayerTests", "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift", "scope": "Own-process cue player on the bundled files, muted. Nothing plays."},
     {"id": "native-TalkChordHotkeyTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TalkChordHotkeyTests", "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift", "scope": "Own-process registrar stand-in. No global hot key."},
     {"id": "native-TestHostSilenceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TestHostSilenceTests", "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift", "scope": "Reads the mute flag and the source files."},
     {"id": "native-TilingConsumedKeyTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingConsumedKeyTests", "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift", "scope": "Real monitors fed synthetic events through the tap's notification. No event tap."},
@@ -14840,6 +14841,21 @@
           ]
         },
         {
+          "id": "F11.suite-talk-cue-player",
+          "check": "native-TalkCuePlayerTests",
+          "acceptance": "The talk cue player keeps every audio player it makes, so none is freed while it plays.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift",
+              "function": "aSecondPreloadKeepsTheCuePlayers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift",
+              "function": "stoppingTheAmbientBedKeepsItsPlayer"
+            }
+          ]
+        },
+        {
           "id": "F11.suite-test-host-silence",
           "check": "native-TestHostSilenceTests",
           "acceptance": "A test host starts muted and every source file that can make a sound follows the one mute rule.",
@@ -17777,6 +17793,10 @@
             {
               "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
               "function": "openingSettingsDoesNotWaitOnDiskProbes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
+              "function": "aRepeatRefreshDoesNotAskMacOSOnTheMainThread"
             }
           ]
         },

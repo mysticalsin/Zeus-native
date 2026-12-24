@@ -45,6 +45,16 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     private var loggedAmbient = false
     private var ambient: AVAudioPlayer?
 
+    /// For tests: the object that plays a cue, and the one that plays the bed.
+    func heldPlayer(_ kind: TalkCueKind) -> AnyObject? {
+        switch cached[kind] {
+        case .file(let player): player
+        case .system(let sound): sound
+        case nil: nil
+        }
+    }
+    var heldAmbientPlayer: AnyObject? { ambient }
+
     func preload() {
         cached[.start] = load(.start)
         cached[.end] = load(.end)
@@ -55,7 +65,7 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
 
     /// Loops the ambient bed. A second call while it is already playing only updates the volume.
     func startAmbient(volume: Float) {
-        guard !ZeusSound.isMutedForTesting, volume > 0 else { return }
+        guard volume > 0 else { return }
         if let ambient, ambient.isPlaying {
             ambient.volume = volume
             return
@@ -64,8 +74,9 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         player.numberOfLoops = -1
         player.volume = volume
         player.currentTime = 0
-        player.play()
         ambient = player
+        guard !ZeusSound.isMutedForTesting else { return }
+        player.play()
     }
 
     func stopAmbient() {
