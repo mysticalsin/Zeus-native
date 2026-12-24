@@ -6948,10 +6948,6 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "previewHarnessWritesTheFiveArtefactsForOneFixture"
-            },
-            {
-              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
-              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
             }
           ]
         },
@@ -6991,6 +6987,10 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "unrelatedChatHistoryKeepsABuiltInAndARefinementOfTheSceneOnScreenDoesNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
             }
           ]
         },

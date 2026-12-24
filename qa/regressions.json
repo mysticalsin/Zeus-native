@@ -13668,7 +13668,7 @@
       "features": [
         "F09"
       ],
-      "check": "native-VisualizeHologramAppTests",
+      "check": "native-VisualizeHologramReviewTests",
       "guard": {
         "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
         "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
