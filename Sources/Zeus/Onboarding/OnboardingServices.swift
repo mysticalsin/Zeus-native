@@ -103,7 +103,7 @@ final class OnboardingServices: OnboardingServing {
     func refresh() {
         // Reads the files on disk (off the main thread), so the row is right at launch and after a failed download. Never downloads.
         probeDisk()
-        permissions.refresh()
+        permissions.refreshWithoutWaiting()
         let status = location.authorizationStatus
         locationAllowed = !Self.fresh && (status == .authorizedAlways || status == .authorized)
         guard Self.hasBundle, notificationRefresh == nil else { return }
