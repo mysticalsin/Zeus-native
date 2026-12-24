@@ -1757,7 +1757,15 @@
       "suite": "MacToolsFixAppTests",
       "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
       "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
-    }
+    },
+    {"id": "portable-voice-dsp", "kind": "portable", "tier": "contract", "group": "voice-dsp", "scope": "Pitch and formant shifter, voice metrics and the Steward and Monolith chain on synthetic vowels, tones and noise. No playback, capture or listening test."},
+    {"id": "native-UltronAudioChainTests", "kind": "native-fixture", "tier": "native-integration", "suite": "UltronAudioChainTests", "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift", "scope": "The production chain and stream feeder in AVAudioEngine manual rendering mode on synthetic samples. No device, playback, capture or preferences."},
+    {"id": "portable-show-contracts", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-contracts"},
+    {"id": "portable-show-intent", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-intent"},
+    {"id": "portable-show-layout", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-layout"},
+    {"id": "portable-show-ink", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-ink"},
+    {"id": "portable-show-script", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-script"},
+    {"id": "portable-voice-effect-spec", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "voice-effect-spec"}
   ],
   "features": [
     {
@@ -8061,6 +8069,89 @@
               "function": "repeatedWordingIsSpokenOnce"
             }
           ]
+        },
+        {
+          "id": "F09.show-contracts",
+          "check": "portable-show-contracts",
+          "acceptance": "The board script is read within its bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "everyInkSourceRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "optionalPartsDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "decodeRejectsOversizedScript"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "nonFiniteNumbersAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "geometryAndTextMeasureAreDeterministic"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "relationsStateTheirDirection"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "drawingHoldsCuedElements"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-intent",
+          "check": "portable-show-intent",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ShowTypesTests.swift",
+              "function": "showIntentRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-layout",
+          "check": "portable-show-layout",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-ink",
+          "check": "portable-show-ink",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-script",
+          "check": "portable-show-script",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
         }
       ]
     },
@@ -8491,7 +8582,7 @@
         },
         {
           "check": "native-UltronVoiceEffectTests",
-          "acceptance": "Actual native Ultron audio chain (pitch, EQ, distortion, comb, room) rendered offline on synthetic buffers: speech is processed, silence stays silent, neutral settings pass through.",
+          "acceptance": "Actual native Ultron audio path rendered offline on synthetic buffers: speech is processed, silence stays silent, neutral settings are bit exact, other rates and channel counts are handled.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
@@ -8512,6 +8603,14 @@
             {
               "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
               "function": "int16StreamBecomesFloatSamples"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+              "function": "neutralParametersLeaveEverySampleAsItWas"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+              "function": "otherRatesAndChannelCountsAreProcessed"
             }
           ],
           "id": "F11.2"
@@ -11132,6 +11231,151 @@
           "check": "missing-voice-id-device",
           "acceptance": "A person on a Mac enrolls, says Hey Zeus, and only they wake Zeus and answer a review card by voice. This is not claimed from this host.",
           "cases": []
+        },
+        {
+          "id": "F11.voice-dsp",
+          "check": "portable-voice-dsp",
+          "acceptance": "Pitch and formants move separately (F0 within 1 %, formants within 5 % of a directly synthesised reference), a neutral spec is bit exact, output never clips and lags less than 60 ms.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "formantMovesWhilePitchStays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "pitchMovesWhileFormantStays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "ringModulationIsParallel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "chainNeverClips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "neutralIsBitExact"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "latencyIsUnder60Milliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "outputIsAlignedWithInput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "consonantsStayIntelligible"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "badSamplesNeverReachTheOutput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "silenceStaysSilent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "veryShortInputKeepsItsLength"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "blockSizeDoesNotChangeTheSound"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "nonsenseSampleRatesDoNotCrash"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "theCharactersKeepRoughlyTheSameLoudness"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "slicesAreAQuarterSecondAndKeepEverySample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "theWorkerKeepsOrderThroughTheEndOfALine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "aDiscardedGenerationDeliversNothingAndLeavesNoTrace"
+            }
+          ]
+        },
+        {
+          "id": "F11.audio-chain",
+          "check": "native-UltronAudioChainTests",
+          "acceptance": "The effect runs off the main actor in order; stopped audio never follows a barge-in; drained waits for audio still being processed; the neutral path is synchronous and bit exact; every sentence ends once; a setting changed mid-line applies from the next line.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "orderIsKeptAcrossBuffersAndTheEndOfTheLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "nothingFromAStoppedLinePlaysAfterABargeIn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "drainedWaitsForWhatIsStillInTheWorker"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "theNeutralPathIsSynchronousAndBitExact"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "theFirstAudioOfALongBufferIsQueuedBeforeTheRestIsProcessed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aSettingChangedMidLineAppliesFromTheNextLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aFileLineEndsItselfOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aStreamedLineEndsOnceWhetherItFinishesOrFails"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "anOldStreamCannotEndANewerLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "pauseHoldsWhileLaterPiecesArrive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "schedulingCostsTheMainActorLittle"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-effect-spec",
+          "check": "portable-voice-effect-spec",
+          "acceptance": "The voice effect stays within its stated bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecClampsToSafeRanges"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecNeverKeepsNonFiniteOrTooManyBands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "neutralEffectIsNeutral"
+            }
+          ]
         }
       ]
     },
