@@ -10,6 +10,7 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable {
     case dust
     case anthropicAPI
     case openAIAPI
+    case anyLLM
 }
 
 public struct ProviderCapabilities: OptionSet, Sendable {

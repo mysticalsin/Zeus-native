@@ -264,7 +264,7 @@ final class WikiController {
         meetingTitles = Dictionary(result.records.filter { !cancelled.contains($0.id) }.map { ($0.id, $0.title) },
                                    uniquingKeysWith: { first, _ in first })
         dismissedMeetingIDs = Set(result.records.filter { $0.dismissedAt != nil }.map(\.id))
-        availableMeetingIDs = Set(result.records.filter { $0.dismissedAt == nil }.map(\.id))
+        availableMeetingIDs = Set(result.records.filter { $0.dismissedAt == nil && $0.inProgress != true }.map(\.id))
             .subtracting(forgotten).subtracting(cancelled)
         invalidateUnavailableExportSources()
         let removeMissing = WikiCompiler.mayRemoveMissing(

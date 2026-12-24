@@ -13180,6 +13180,379 @@
         "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
         "function": "aFolderThatCannotBeReadIsNotOld"
       }
+    },
+    {
+      "id": "REG-2000",
+      "failure": "Quit, logout or restart ignored a live meeting or screen recording.",
+      "features": [
+        "F02",
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "quitWaitsForWhatIsStillBeingRecorded"
+      }
+    },
+    {
+      "id": "REG-2001",
+      "failure": "Connecting an empty note replaced the to-do list with nothing.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "firstSyncNeverAdoptsAnEmptyNote"
+      }
+    },
+    {
+      "id": "REG-2002",
+      "failure": "A meeting being recorded was not on disk until recording ended.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+      }
+    },
+    {
+      "id": "REG-2003",
+      "failure": "A writer failure deleted a recording that already had frames.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aFailedRecordingKeepsItsFilesOnceAFrameWasWritten"
+      }
+    },
+    {
+      "id": "REG-2004",
+      "failure": "To-do sync matched by position and overwrote edits made in the note.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRenameIsNotADeletePlusAnAdd"
+      }
+    },
+    {
+      "id": "REG-2005",
+      "failure": "A long recording's cursor log exceeded the record limit and could not be saved.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "threeHoursOfMovingCursorStillSaves"
+      }
+    },
+    {
+      "id": "REG-2006",
+      "failure": "A damaged sticky file read as empty and was overwritten.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aDamagedStickyFileIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2007",
+      "failure": "An unreadable memory page was overwritten by the compiler.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anUnreadableMemoryPageIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2008",
+      "failure": "A removed meeting could not be listed, restored or deleted.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
+      }
+    },
+    {
+      "id": "REG-2009",
+      "failure": "Exported microphone audio ignored how long it started before the video.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theMicrophoneLeadIsTakenOffTheStart"
+      }
+    },
+    {
+      "id": "REG-2010",
+      "failure": "Microphone write failures were swallowed.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+      }
+    },
+    {
+      "id": "REG-2011",
+      "failure": "The words sun and sat were read as due days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "shortDayNamesNeedByOrOn"
+      }
+    },
+    {
+      "id": "REG-2012",
+      "failure": "The Fn+Control preset overwrote a talk key the person had just recorded.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anotherKeyTurnsTheFnControlSwitchOff"
+      }
+    },
+    {
+      "id": "REG-2013",
+      "failure": "A new daily note was treated as a first connection, so a finished recurring task ticked the new day's template line.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+      }
+    },
+    {
+      "id": "REG-2014",
+      "failure": "A new daily note received every finished task from earlier days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aNewDayCarriesUnfinishedTasksAndNotFinishedOnes"
+      }
+    },
+    {
+      "id": "REG-2015",
+      "failure": "An input change mid-recording left a hole in the microphone file, so later audio played early.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theGapAfterAnInputChangeIsFilledWithSilence"
+      }
+    },
+    {
+      "id": "REG-2016",
+      "failure": "A crash left the microphone file unreadable, so the recorded voice was lost.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+      }
+    },
+    {
+      "id": "REG-2017",
+      "failure": "A recording cut off by a crash stayed on disk but never appeared in Zeus again.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+      }
+    },
+    {
+      "id": "REG-2018",
+      "failure": "A recording cut off too early to play replaced the saved project with one that could not open.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+      }
+    },
+    {
+      "id": "REG-2019",
+      "failure": "A broken cut-off recording stopped an older playable one from coming back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+      }
+    },
+    {
+      "id": "REG-2020",
+      "failure": "A cut-off recording older than the saved project replaced it.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+      }
+    },
+    {
+      "id": "REG-2021",
+      "failure": "A cancelled recording left a marker that could bring it back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aCancelledRecordingLeavesNoMarker"
+      }
+    },
+    {
+      "id": "REG-1690",
+      "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithOnlyALocalModelIsAnswered"
+      }
+    },
+    {
+      "id": "REG-1691",
+      "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+      }
+    },
+    {
+      "id": "REG-1692",
+      "failure": "Typed chat removed the person's message when the provider failed before its first word.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+      }
+    },
+    {
+      "id": "REG-1693",
+      "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeStageAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+        "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+      }
+    },
+    {
+      "id": "REG-1694",
+      "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_declared_known_issue_alone_passes"
+      }
+    },
+    {
+      "id": "REG-1695",
+      "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_declared_known_issue_is_an_executed_pass"
+      }
+    },
+    {
+      "id": "REG-1696",
+      "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_current_map_gives_no_native_test_to_two_partitions"
+      }
+    },
+    {
+      "id": "REG-1697",
+      "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"
+      }
+    },
+    {
+      "id": "REG-1698",
+      "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "sendingAFailedQuestionAgainShowsItOnce"
+      }
     }
   ]
 }

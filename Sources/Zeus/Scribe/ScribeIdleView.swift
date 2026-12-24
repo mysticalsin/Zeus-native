@@ -437,9 +437,50 @@ private struct ScribeRecentMeetings: View {
                     }
                 }
             }
+            if !scribe.removedRecaps.isEmpty {
+                ScribeRemovedMeetings(scribe: scribe)
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Meetings taken off the list, still on this Mac: put one back, or delete it for good.
+private struct ScribeRemovedMeetings: View {
+    let scribe: ScribeController
+    @State private var shown = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NotchActionButton(title: shown ? "Hide removed" : "Removed (\(scribe.removedRecaps.count))",
+                              tint: Theme.cloudSecondary, filled: false) { shown.toggle() }
+                .accessibilityIdentifier("scribe.removed.toggle")
+            if shown {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(scribe.removedRecaps) { recap in
+                            HStack(spacing: 6) {
+                                Text(recap.title).font(TopBarStyle.label(10)).foregroundStyle(Theme.cloudPrimary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                NotchActionButton(title: "Restore", tint: Theme.cloudSecondary, filled: false) {
+                                    scribe.restoreRecap(recap.id)
+                                }
+                                .accessibilityLabel("Restore \(recap.title)")
+                                NotchActionButton(title: "Delete", tint: Theme.ember, filled: false) {
+                                    scribe.requestDelete(recap.id)
+                                }
+                                .accessibilityLabel("Delete \(recap.title) permanently")
+                            }
+                            if scribe.pendingDeleteID == recap.id {
+                                ScribeDeleteConfirm(scribe: scribe, id: recap.id)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 120)
+            }
+        }
     }
 }
 

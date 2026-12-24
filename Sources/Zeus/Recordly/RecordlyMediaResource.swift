@@ -34,6 +34,7 @@ final class RecordlyMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate
         self.contentType = switch ext {
         case "mov": UTType.quickTimeMovie.identifier
         case "m4a": UTType.mpeg4Audio.identifier
+        case "aac": "public.aac-audio"
         default: UTType.mpeg4Movie.identifier
         }
         super.init()
@@ -45,6 +46,7 @@ final class RecordlyMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate
         case "mov": "mov"
         case "m4v": "m4v"
         case "m4a": "m4a"
+        case "aac": "aac"
         default: "mp4"
         }
     }
