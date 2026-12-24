@@ -10,6 +10,9 @@ struct TestHostSilenceTests {
     private static let outputs = ["AVAudioPlayer(", "AVAudioPlayerNode(", "NSSound(", "NSSound.beep",
                                   "AVSpeechSynthesizer(", "AVPlayer(", "AVQueuePlayer(", "AudioServicesPlay"]
 
+    /// Never heard at all: VoiceSample renders speech into a file, and the onboarding film is always muted.
+    private static let alwaysSilent: Set<String> = ["VoiceSample.swift", "OnboardingVisuals.swift"]
+
     private static func swiftFiles(_ folder: String) throws -> [URL] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent(folder)
@@ -25,7 +28,7 @@ struct TestHostSilenceTests {
         var silentRuleMissing: [String] = []
         for file in try Self.swiftFiles("Sources/Zeus") {
             let text = try String(contentsOf: file, encoding: .utf8)
-            guard Self.outputs.contains(where: text.contains) else { continue }
+            guard Self.outputs.contains(where: text.contains), !Self.alwaysSilent.contains(file.lastPathComponent) else { continue }
             if !text.contains("ZeusSound.isMutedForTesting") && !text.contains("ZeusSound.audible(") {
                 silentRuleMissing.append(file.lastPathComponent)
             }

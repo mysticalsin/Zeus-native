@@ -24,7 +24,7 @@ final class MurmurHoldPlayer {
         let other: TalkCueKind = kind == .start ? .end : .start
         cached[other]?.stop()
         guard let player = load(kind) else { return false }
-        player.volume = Float(DictationCueSynth.clampedVolume(volumePercent)) / 100
+        player.volume = ZeusSound.audible(Float(DictationCueSynth.clampedVolume(volumePercent)) / 100)
         player.stop()
         player.currentTime = 0
         return player.play()

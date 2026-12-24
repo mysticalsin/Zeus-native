@@ -44,7 +44,11 @@ final class UltronEffectGraph {
         let failure = ZeusCatchObjCException {
             engine.connect(source, to: engine.mainMixerNode, format: format)
         }
-        guard let failure else { return nil }
+        guard let failure else {
+            // Offline rendering makes samples, not sound, and tests read them.
+            if !engine.isInManualRenderingMode, ZeusSound.isMutedForTesting { engine.mainMixerNode.outputVolume = 0 }
+            return nil
+        }
         engine.disconnectNodeOutput(source)
         return "audio engine refused the chain (\(failure))"
     }

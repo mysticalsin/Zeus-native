@@ -717,6 +717,7 @@ final class OpenAILiveController {
     private func playWAVFile(_ url: URL, generation gen: UInt64, token: UUID) async {
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
         kokoroPlayer = player
+        player.volume = ZeusSound.audible(1)
         defer {
             player.stop()
             if kokoroPlayer === player { kokoroPlayer = nil }
@@ -807,6 +808,7 @@ final class OpenAILiveController {
             }
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
+            engine.mainMixerNode.outputVolume = ZeusSound.audible(1)
             do {
                 try engine.start()
                 player.play()

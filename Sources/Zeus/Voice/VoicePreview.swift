@@ -81,6 +81,7 @@ final class VoicePreviewModel {
         }
         let delegate = PreviewDelegate { [weak self] in Task { @MainActor in if self?.activeID == id { self?.stop() } } }
         item.delegate = delegate
+        item.volume = ZeusSound.audible(1)
         player = item
         playerDelegate = delegate
         if !item.play() {

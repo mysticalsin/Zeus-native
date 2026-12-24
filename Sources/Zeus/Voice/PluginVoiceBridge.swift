@@ -34,6 +34,7 @@ enum PluginAudioPlay {
         }
         guard let next = try? AVAudioPlayer(data: data) else { return false }
         next.delegate = delegate
+        next.volume = ZeusSound.audible(1)
         player = next
         ProviderPlaybackGate.shared.begin(player: ObjectIdentifier(next))
         let started = next.play()
@@ -69,6 +70,7 @@ enum PluginAudioPlay {
             let node = AVAudioPlayerNode()
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: file.processingFormat)
+            engine.mainMixerNode.outputVolume = ZeusSound.audible(1)
             try engine.start()
             ProviderEngineTracker.shared.started(url)
             let token = ProviderPlaybackGate.shared.begin()
@@ -95,7 +97,7 @@ enum PluginAudioPlay {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = Speaker.bestVoice(for: "en")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        synthesizer.speak(utterance)
+        synthesizer.speak(ZeusSound.audible(utterance))
     }
 
     fileprivate static func drop(_ engine: AVAudioEngine) {

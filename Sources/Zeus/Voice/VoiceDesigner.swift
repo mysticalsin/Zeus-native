@@ -217,6 +217,7 @@ final class VoiceDesignModel {
             phase = .failed("That preview could not be played.")
             return
         }
+        player.volume = ZeusSound.audible(1)
         self.player = player
         played.insert(preview.id)
         playingID = preview.id

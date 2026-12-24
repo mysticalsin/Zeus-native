@@ -437,6 +437,7 @@ private final class NativeExplanationMediaPlayer: NSObject, ExplanationMediaPlay
         player = try AVAudioPlayer(contentsOf: file)
         super.init()
         player.enableRate = true; player.delegate = self
+        player.volume = ZeusSound.audible(1)
         guard player.prepareToPlay() else { throw ExplanationAudioError.invalidPlayback }
     }
     var duration: Double { player.duration }

@@ -32,8 +32,6 @@ struct CaptureFailureEndsTurnTests {
         var heard = ""
     }
 
-    init() { ZeusSound.isMutedForTesting = true }
-
     private func talk(_ mic: Mic, session: Int = 11) -> (VoiceTurnController, TopBarModel) {
         let notch = NotchController()
         let bar = TopBarModel()

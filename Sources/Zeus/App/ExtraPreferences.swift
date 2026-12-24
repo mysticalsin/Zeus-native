@@ -202,8 +202,16 @@ enum ZeusSound {
         play(slot: event.slot, style: event.name)
     }
 
-    /// Tests set this so no cue plays. Always false in the app.
-    nonisolated(unsafe) static var isMutedForTesting = false
+    /// The one rule for every sound the app can make: a test host starts muted, so a test run is never heard.
+    /// Always false in the app. Every file that can make a sound asks this (TestHostSilenceTests).
+    nonisolated(unsafe) static var isMutedForTesting = VoiceLog.isRunningTests
+    /// The volume for a player or a mixer: the wanted one, or zero while muted.
+    nonisolated static func audible(_ volume: Float) -> Float { isMutedForTesting ? 0 : volume }
+    /// The same rule for a line a synthesizer speaks straight to the speakers.
+    nonisolated static func audible(_ utterance: AVSpeechUtterance) -> AVSpeechUtterance {
+        utterance.volume = audible(utterance.volume)
+        return utterance
+    }
 
     private static var players: [AVAudioPlayer] = []
 
@@ -218,7 +226,7 @@ enum ZeusSound {
     /// Plays one sound at the Settings volume. Previews use it too.
     @discardableResult
     static func play(slot: SoundSlot, style: String?, loops: Int = 0) -> AVAudioPlayer? {
-        guard !isMutedForTesting else { return nil }
+        guard !ZeusSound.isMutedForTesting else { return nil }
         guard let url = url(slot: slot, style: style), let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
         FlightRecorder.shared.record("sound", slot.rawValue, style ?? "")
         player.volume = Float(ExtraPreferences.shared.soundVolume) / 100

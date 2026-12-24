@@ -573,6 +573,7 @@ final class GeminiLiveController {
             }
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
+            engine.mainMixerNode.outputVolume = ZeusSound.audible(1)
             do {
                 try engine.start()
                 player.play()
