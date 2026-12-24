@@ -14,7 +14,7 @@ import Testing
         "Zeus/Integrations/Beamer/BeamerService.swift": 2, "Zeus/Intelligence/KevSidecarController.swift": 2,
         "Zeus/Intent/SpotifyPlayer.swift": 1, "Zeus/Prompter/PresenterNotesController.swift": 2,
         "Zeus/Terminal/TerminalLauncher.swift": 1, "Zeus/TopBar/CommandBarController.swift": 1,
-        "Zeus/TopBar/FanControlController.swift": 2, "Zeus/TopBar/KeyboardUtilityController.swift": 3,
+        "Zeus/TopBar/FanControlController.swift": 2, "Zeus/TopBar/KeyboardUtilityController.swift": 2,
         "Zeus/TopBar/SystemTelemetrySampler.swift": 1, "Zeus/TopBar/TopBarProcessRunner.swift": 1,
         "Zeus/TopBar/WindowUtilitiesController.swift": 1, "Zeus/Voice/KokoroWorkerSession.swift": 1,
         "Zeus/Watch/ZeusWatchRunner.swift": 1, "ZeusCore/BoundedSubprocess.swift": 1,
