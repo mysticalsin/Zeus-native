@@ -41,8 +41,11 @@ public struct RecordlyRecordingOutput: Equatable, Sendable {
     public let url: URL
     public let cursorSamples: [RecordlyCursorSample]
     public let micAudioURL: URL?
+    /// How long the microphone file runs before the first video frame.
+    public let micLeadSeconds: Double?
 
-    public init(url: URL, cursorSamples: [RecordlyCursorSample], micAudioURL: URL? = nil) {
+    public init(url: URL, cursorSamples: [RecordlyCursorSample], micAudioURL: URL? = nil, micLeadSeconds: Double? = nil) {
+        self.micLeadSeconds = micLeadSeconds
         self.url = url
         self.cursorSamples = cursorSamples
         self.micAudioURL = micAudioURL

@@ -122,12 +122,12 @@ final class TodoController {
     }
 
     func connect(_ connection: BrainConnection?) {
-        sync.connection = connection
+        sync.connect(connection)
         if !TopBarStyle.isSnapshot {
             UserDefaults.standard.set(connection.flatMap { try? JSONEncoder().encode($0) }, forKey: "todo.connection")
         }
-        if !sync.pull() { save() }
-        publishSyncState()
+        sync.pull()
+        save()
     }
 
     func requestFocus() { focusRequest += 1 }

@@ -1001,7 +1001,8 @@ private struct RecordlyNotices: View {
     }
 
     private var summary: String? {
-        let lines = [recordly.displayNotice, recordly.actionNotice, recordly.selectionNotice, recordly.failureReason].compactMap { $0 }
+        let lines = [recordly.displayNotice, recordly.actionNotice, recordly.selectionNotice, recordly.failureReason,
+                     recordly.recoveryNotice].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 }

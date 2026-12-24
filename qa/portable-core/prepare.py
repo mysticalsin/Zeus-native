@@ -41,8 +41,10 @@ GROUPS = {
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopPhrasebookData.swift",
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
-             "DesktopCopilot/DesktopRunCounters.swift"),
-        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests"),
+             "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
+             "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
+        tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
+              "DesktopFrameStreamPolicyTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -480,7 +482,7 @@ GROUPS = {
         core("MeetingCopilot.swift", "ZeusPaths.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
              "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Wiki/WikiPage.swift", "Wiki/WikiCompiler.swift", "Wiki/WikiCompilerBox.swift",
-             "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift"),
+             "Wiki/WikiStore.swift", "Wiki/SensitiveInfoScanner.swift", "DatedAside.swift"),
         tests("WikiTests"),
     ),
 }

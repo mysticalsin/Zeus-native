@@ -221,7 +221,22 @@ public struct WikiStore: Sendable {
         } catch {
             throw WikiStoreError.write("Couldn't encode “\(page.title)”: \(error.localizedDescription)")
         }
+        try setAsideUnreadablePage(page.id)
         try write(data, to: fileURL(for: page.id), what: "“\(page.title)”")
+    }
+
+    /// A page file Zeus cannot read (damaged, or written by a newer version) is kept under a dated name.
+    /// When it cannot be moved, this throws and the page is not saved over it.
+    private func setAsideUnreadablePage(_ id: String) throws {
+        let target = fileURL(for: id)
+        guard FileManager.default.fileExists(atPath: target.path) else { return }
+        if let data = try? Data(contentsOf: target), let page = try? Self.decoder().decode(WikiPage.self, from: data),
+           page.id == id { return }
+        do {
+            try DatedAside.move(target)
+        } catch {
+            throw WikiStoreError.write("Couldn't keep the unreadable page file \(target.lastPathComponent), so it was not replaced: \(error.localizedDescription)")
+        }
     }
 
     /// Removes a page's file. A page that has no file is already gone.

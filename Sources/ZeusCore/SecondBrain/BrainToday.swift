@@ -26,7 +26,16 @@ public enum BrainToday {
         return nil
     }
 
-    public static func scan(root: URL, today: Date = Date(), limit: Int = 8, maxFiles: Int = 600) -> [BrainTask] {
+    /// True when the vault holds more notes than one scan reads.
+    public static func isPartial(root: URL, maxFiles: Int = 6000) -> Bool {
+        collect(root: root, today: Date(), maxFiles: maxFiles, reading: false).partial
+    }
+
+    public static func scan(root: URL, today: Date = Date(), limit: Int = 8, maxFiles: Int = 6000) -> [BrainTask] {
+        Array(collect(root: root, today: today, maxFiles: maxFiles, reading: true).tasks.prefix(limit))
+    }
+
+    private static func collect(root: URL, today: Date, maxFiles: Int, reading: Bool) -> (tasks: [BrainTask], partial: Bool) {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         // Notes carry ISO (Gregorian) dates even when the Mac runs another calendar.
@@ -35,9 +44,10 @@ public enum BrainToday {
         let stamp = formatter.string(from: today)
         let skip: Set<String> = ["node_modules", "build", "04_Archives", "Archive", "Archives"]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return ([], false) }
         var tasks: [BrainTask] = []
         var files = 0
+        var partial = false
         for case let url as URL in walker {
             guard let relative = VaultPathBoundary.relativePath(of: url, in: root) else {
                 walker.skipDescendants()
@@ -51,7 +61,8 @@ public enum BrainToday {
             }
             guard url.pathExtension.lowercased() == "md", (values?.fileSize ?? 0) < 512_000 else { continue }
             files += 1
-            if files > maxFiles { break }
+            if files > maxFiles { partial = true; break }
+            guard reading else { continue }
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             let project = projectName(relative)
             for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
@@ -72,7 +83,7 @@ public enum BrainToday {
             let rb = (b.element.dueToday ? 0 : 2) + (b.element.highPriority ? 0 : 1)
             return ra == rb ? a.offset < b.offset : ra < rb
         }.map(\.element)
-        return Array(ranked.prefix(limit))
+        return (ranked, partial)
     }
 
     private nonisolated(unsafe) static let numberedFolderRegex = try! NSRegularExpression(pattern: #"^\d\d_"#)
