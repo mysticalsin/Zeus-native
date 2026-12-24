@@ -55,9 +55,11 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     }
     var heldAmbientPlayer: AnyObject? { ambient }
 
+    /// Loads each cue once and keeps its player. AVFAudio reports a player's state changes with a perform on
+    /// the main thread that it schedules from the audio queue's thread, so a player released while it plays
+    /// can be messaged after it is freed, which ends the process. Every talk press calls this.
     func preload() {
-        cached[.start] = load(.start)
-        cached[.end] = load(.end)
+        for kind in [TalkCueKind.start, .end] where cached[kind] == nil { cached[kind] = load(kind) }
     }
 
     func playStart() { play(.start) }
@@ -70,7 +72,7 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
             ambient.volume = volume
             return
         }
-        guard let player = loadAmbient() else { return }
+        guard let player = ambient ?? loadAmbient() else { return }
         player.numberOfLoops = -1
         player.volume = volume
         player.currentTime = 0
@@ -79,10 +81,8 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         player.play()
     }
 
-    func stopAmbient() {
-        ambient?.stop()
-        ambient = nil
-    }
+    /// The player stays for the next hold (see `preload`).
+    func stopAmbient() { ambient?.stop() }
 
     private func play(_ kind: TalkCueKind) {
         let sound = cached[kind] ?? load(kind)
