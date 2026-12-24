@@ -463,7 +463,12 @@ final class VoiceTurnController {
         // A new press always interrupts whatever ZEUS was doing.
         if seams.warmsOnPress { BrainWarmScheduler.shared.talkKeyDown() }
         fastRace?.cancel()
-        VisualizePresenter.shared.stop(hide: false)
+        // The talk key pauses a running lesson so the owner can ask a question; anything else just stops.
+        if VisualizePresenter.shared.isLessonActive {
+            VisualizePresenter.shared.pauseLessonForVoice()
+        } else {
+            VisualizePresenter.shared.stop(hide: false)
+        }
         // A hands-free silence timer or wake rearm from an earlier turn must not release the key the owner is holding now.
         handsFreeTask?.cancel()
         handsFreeTask = nil
@@ -613,7 +618,7 @@ final class VoiceTurnController {
         turnTask = Task {
             let result = await finishTurn(session: heardSession, run: run)
             let live = turnRun.finish(run)
-            if live { self.onTurnFinished() }
+            if live { self.voiceTurnEnded() }
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 rearmWakeHandsFree()
             }
@@ -625,6 +630,7 @@ final class VoiceTurnController {
     func cancelListening() {
         guard endListeningWithoutSending() else { return }
         VoiceLog.log("listen", "cancelled: the talk keys became another shortcut")
+        VisualizePresenter.shared.voiceTurnEnded()
     }
 
     /// The microphone kept changing (AirPods switching) and capture gave up: end the turn, send nothing, say why.
@@ -759,7 +765,7 @@ final class VoiceTurnController {
             if live, wakeConversationActive, result.error == nil, !result.cancelled {
                 rearmWakeHandsFree()
             } else if live {
-                self.onTurnFinished()
+                self.voiceTurnEnded()
             }
             return result
         }
@@ -767,6 +773,12 @@ final class VoiceTurnController {
 
     /// Waits for Zeus to finish speaking before reopening the wake follow-up mic so output audio
     /// does not immediately trigger echo rejection or false silence timers.
+    /// Every voice turn ends here: a lesson the talk key paused picks up again, then the usual hook runs.
+    private func voiceTurnEnded() {
+        VisualizePresenter.shared.voiceTurnEnded()
+        onTurnFinished()
+    }
+
     private func rearmWakeHandsFree() {
         wakeRearmTask?.cancel()
         wakeRearmTask = Task { @MainActor [weak self] in
@@ -777,6 +789,8 @@ final class VoiceTurnController {
             }
             guard let self, !Task.isCancelled, self.wakeConversationActive, !self.listening else { return }
             self.wakeRearmTask = nil
+            // The microphone stays closed while a lesson narrates; the wake phrase starts the next turn.
+            guard !VisualizePresenter.shared.isLessonNarrating else { return }
             self.handsFree()
         }
     }
@@ -842,7 +856,7 @@ final class VoiceTurnController {
         let result = await deliver(transcript: text, finalAt: .now, screenshots: screenshots, activeTab: nil, turn: turn,
                                    deep: deep, speak: speak, awaitActions: true, loadCaptures: false)
         if currentTurn == turn { currentTurn = nil }
-        onTurnFinished()
+        voiceTurnEnded()
         return result
     }
 
@@ -2157,21 +2171,38 @@ final class VoiceTurnController {
         clearDrawingForNewTurn(preserveWhiteboard: false)
         buddy.idle()
 
-        let result = await VisualizePresenter.shared.presentLive(
-            topic: transcript,
-            overrideEngine: engineOverride,
-            candidates: candidates,
-            speaker: speaker,
-            speak: speaksNow,
-            context: context,
-            screenshots: visualShots,
-            history: recentHistory
-        )
+        // A plain "explain how X works" ask with no override, refinement or screenshots becomes a narrated lesson.
+        let startsLesson = !refining && engineOverride == nil && visualShots.isEmpty
+            && VisualizeRouter.isLessonAsk(transcript)
+        let result: VisualizePresenter.PresentationResult
+        if startsLesson {
+            result = await VisualizePresenter.shared.presentLesson(
+                topic: transcript,
+                candidates: candidates,
+                speaker: speaksNow ? speaker : nil,
+                context: context,
+                history: recentHistory
+            )
+        } else {
+            result = await VisualizePresenter.shared.presentLive(
+                topic: transcript,
+                overrideEngine: engineOverride,
+                candidates: candidates,
+                speaker: speaker,
+                speak: speaksNow,
+                context: context,
+                screenshots: visualShots,
+                history: recentHistory
+            )
+        }
         if result.superseded {
             return TurnResult(cancelled: true)
         }
         guard !Task.isCancelled else {
-            VisualizePresenter.shared.stop(hide: false)
+            // The talk key cancels this turn. A lesson it paused keeps its own stream and survives.
+            if !(startsLesson && VisualizePresenter.shared.isLessonActive) {
+                VisualizePresenter.shared.stop(hide: false)
+            }
             buddy.idle()
             return TurnResult(cancelled: true)
         }
@@ -2181,8 +2212,9 @@ final class VoiceTurnController {
         buddy.showCaption(Self.captionTail(spoken))
         buddy.hideCaption()
         remember(transcript, spoken)
-        scheduleFinishChime(for: currentTurn, speak: speaksNow)
-        return TurnResult(spoken: spoken, actions: ["visualize.explain"])
+        // A lesson narrates for a long time after this returns; a finish chime now would be wrong.
+        if !startsLesson { scheduleFinishChime(for: currentTurn, speak: speaksNow) }
+        return TurnResult(spoken: spoken, actions: [startsLesson ? "visualize.lesson" : "visualize.explain"])
     }
 
     /// Live HeyClicky-style visual explanation: streams structured NDJSON beats from Zeus's active
@@ -3820,7 +3852,7 @@ final class VoiceTurnController {
         case .browserScroll, .browserBack, .browserForward, .browserSwitchTab, .browserCloseTab, .browserExtract: .browsing
         case .delegateChrome, .delegateDust: .agent
         case .macDrive: .clicking
-        case .macWalkthrough, .presentCard: .browsing
+        case .macWalkthrough, .presentCard, .visualizeLesson: .browsing
         case .browserAgent: .agent
         case .terminalAgent, .terminalOpen, .terminalRun: .typing
         case .research: .browsing

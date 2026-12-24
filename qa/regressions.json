@@ -13205,6 +13205,18 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "sendingAFailedQuestionAgainShowsItOnce"
       }
+    },
+    {
+      "id": "REG-1699",
+      "failure": "A first-turn flagship lesson opened the plain Studio window instead of the hologram, and any chat history turned the instant built-in scenes off.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeHologramAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+        "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+      }
     }
   ]
 }

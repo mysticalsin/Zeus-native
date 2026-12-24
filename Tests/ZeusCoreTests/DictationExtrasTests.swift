@@ -88,6 +88,14 @@ struct DictationExtrasTests {
         #expect(link("zeus://weather") == nil)
     }
 
+    @Test func lessonDeepLinkParsesTopicAndSampleAndNeedsOne() {
+        func link(_ string: String) -> ZeusDeepLink? { ZeusDeepLink.parse(URL(string: string)!) }
+        #expect(link("zeus://lesson?topic=how%20a%20jet%20engine%20works") == .lesson(topic: "how a jet engine works", sample: nil))
+        #expect(link("zeus://lesson?sample=Bicycle") == .lesson(topic: nil, sample: "bicycle"))
+        #expect(link("zeus://lesson") == nil)
+        #expect(link("zeus://lesson?topic=%20") == nil)
+    }
+
     @Test func settingsDeepLinkParses() {
         func link(_ string: String) -> ZeusDeepLink? { ZeusDeepLink.parse(URL(string: string)!) }
         #expect(link("zeus://settings") == .settings(section: nil))
