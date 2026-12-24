@@ -13951,6 +13951,18 @@
       }
     },
     {
+      "id": "REG-2423",
+      "failure": "The secret scrub dropped the isolated mark, so a restricted command-line turn could be answered from a kept Claude conversation.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrainRequestEgressTests.swift",
+        "function": "everyFieldSurvivesTheScrub"
+      }
+    },
+    {
       "id": "REG-2060",
       "failure": "A password field focused at delivery could be pasted into and submitted.",
       "features": [

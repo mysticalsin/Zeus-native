@@ -30,7 +30,7 @@ extension BrainRequest {
             },
             systemPrompt: clean(systemPrompt), deep: deep, firstTextBudget: firstTextBudget,
             carriesDrawImage: carriesDrawImage, screenReason: screenReason, maxTokens: maxTokens,
-            carriesScreenContent: carriesScreenContent)
+            carriesScreenContent: carriesScreenContent, isolated: isolated)
         return (scrubbed, hidden)
     }
 }
