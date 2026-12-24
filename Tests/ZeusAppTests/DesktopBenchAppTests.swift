@@ -42,6 +42,8 @@ struct DesktopBenchCaseResult: Codable, Equatable {
     var m4PredicateBackedSteps: Int
     /// M5: model round trips for the task.
     var m5ModelRoundTrips: Int
+    /// Stop requested to stop acknowledged (kill flag set), from the trace. Nil when the case did not stop.
+    var stopAckMs: Int?
     var logLine: String
     /// The frame-stream lifecycle events the run sent, in order.
     var streamNotes: [String]
@@ -242,6 +244,7 @@ enum DesktopBench {
             m3FocusChanges: counters.focusChanges,
             m4PredicateBackedSteps: counters.predicateBackedSteps,
             m5ModelRoundTrips: counters.modelCalls,
+            stopAckMs: { if let requested = trace.ms(.stopRequested), let ack = trace.ms(.stopAck) { return ack - requested } else { return nil } }(),
             logLine: finishedLine,
             streamNotes: desk.lifecycleNotes.map { String(describing: $0) }
         )
@@ -647,6 +650,16 @@ struct DesktopBenchAppTests {
             }
         }
         return !debugDepths.isEmpty
+    }
+
+    @Test func target_stopMidRun_isAcknowledgedWithinTheBudgetAndNothingPostsAfterIt() async throws {
+        let result = try await DesktopBench.run(.stopMidRun)
+        let requested = try #require(result.stageMs["stop_requested"])
+        let ack = try #require(result.stageMs["stop_ack"])
+        #expect(requested <= ack, "stop_requested is marked at detection, before the kill flag is acknowledged")
+        let ackMs = try #require(result.stopAckMs)
+        #expect(Double(ackMs) <= DesktopLatencyBudget.stopAck.p50Ms)
+        #expect(result.hidPosts == 1, "no event was posted after the kill flag")
     }
 
     @Test func baseline_logLinesCarryCountsAndMillisecondsOnly() async throws {

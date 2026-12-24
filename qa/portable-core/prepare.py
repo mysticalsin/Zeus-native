@@ -48,9 +48,9 @@ GROUPS = {
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
-             "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
+             "DesktopCopilot/DesktopFrameStreamPolicy.swift", "Mac/DriveTypingFlow.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
-              "DesktopFrameStreamPolicyTests"),
+              "DesktopFrameStreamPolicyTests", "DesktopInputSeamCoreTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -63,8 +63,9 @@ GROUPS = {
     ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
-             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
-             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+             "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift",
+             "Mac/DriveTypingFlow.swift"),
         tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
     ),
     "visualize": (

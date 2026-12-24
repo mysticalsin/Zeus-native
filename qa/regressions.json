@@ -13565,6 +13565,102 @@
         "file": "qa/closed-loop/tests/test_native_evidence.py",
         "function": "test_the_parent_filter_does_not_match_the_nested_suite_itself"
       }
+    },
+    {
+      "id": "REG-1535",
+      "failure": "Typing and key presses were posted while macOS secure input was on (a password field), and the Desktop Copilot gave no sign that the event went nowhere or into the wrong place.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "secureInputRefusesTypeAndPressButNotAScroll"
+      }
+    },
+    {
+      "id": "REG-1536",
+      "failure": "Takeover was a 45 ms pointer poll: a click or key press by the user did not pause the run, our own synthetic events could not be told apart, and the stop acknowledgement had no measured budget.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aClickOrAKeyNotAimedAtAZeusPanelPausesTheRun"
+      }
+    },
+    {
+      "id": "REG-1651",
+      "failure": "execute() disarmed the takeover monitor, so a click without pointer movement was never noticed and keys pressed while Zeus typed were masked.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aKeyWhileZeusTypesStopsAfterTheCurrentChunk"
+      }
+    },
+    {
+      "id": "REG-1652",
+      "failure": "After a stop one more action could go out: the step checks ignored the kill flag, AXPress did not ask it, and a drag killed mid-way could end in a drop.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aDragKilledMidWayIsCancelledWithEscapeAndNeverDropped"
+      }
+    },
+    {
+      "id": "REG-1653",
+      "failure": "Scrolling by the person did not count as taking control.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aClickKeyOrScrollDuringExecuteStopsZeusWithoutAPointerMove"
+      }
+    },
+    {
+      "id": "REG-1654",
+      "failure": "Escape had no tap during a live tool call, and the tap was removed the moment a stop ended the run, so a press or repeat could reach the front app.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp"
+      }
+    },
+    {
+      "id": "REG-1655",
+      "failure": "No test failed when the review card's wiring to the Escape tap was removed, and stop latency was measured only for the requestStop call.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "theSharedStopControllerHearsTheReviewCardOpen"
+      }
+    },
+    {
+      "id": "REG-1656",
+      "failure": "A drag released without Escape (Zeus active or another app in front) let go at the current point and could drop the item there.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt"
+      }
     }
   ]
 }
