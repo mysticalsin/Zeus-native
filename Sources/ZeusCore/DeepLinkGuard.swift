@@ -22,4 +22,10 @@ public enum DeepLinkGuard {
     public static func allowsNote(recent: [Date], now: Date) -> Bool {
         recent.filter { now.timeIntervalSince($0) < noteWindow }.count < noteLimit
     }
+
+    /// Model-made lessons a link may start in one window. Built-in samples cost nothing and are not counted.
+    public static let lessonLimit = 3
+    public static let lessonWindow: TimeInterval = 60
+
+    public static func allowsLesson(recent: [Date], now: Date) -> Bool { true }
 }

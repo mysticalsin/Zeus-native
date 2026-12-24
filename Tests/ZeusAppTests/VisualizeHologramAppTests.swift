@@ -771,10 +771,24 @@ struct VisualizeHologramReviewTests {
         let before = DeepLinks.lessonTopicHandler
         DeepLinks.lessonTopicHandler = { received.append($0) }
         defer { DeepLinks.lessonTopicHandler = before }
+        DeepLinks.recentLessons = []
         let chatWasSending = ChatModel.shared.isSending
         DeepLinks.perform(.lesson(topic: "explain what is on my screen like a jet engine", sample: nil))
         #expect(received == ["explain what is on my screen like a jet engine"])
         #expect(ChatModel.shared.isSending == chatWasSending)
+    }
+
+    @Test @MainActor func aPageOpeningLessonLinksInALoopStopsAtTheLimit() {
+        var received = 0
+        let before = DeepLinks.lessonTopicHandler
+        DeepLinks.lessonTopicHandler = { _ in received += 1 }
+        DeepLinks.recentLessons = []
+        defer {
+            DeepLinks.lessonTopicHandler = before
+            DeepLinks.recentLessons = []
+        }
+        for number in 0..<(DeepLinkGuard.lessonLimit + 5) { DeepLinks.perform(.lesson(topic: "topic \(number)", sample: nil)) }
+        #expect(received == DeepLinkGuard.lessonLimit, "each lesson from a topic costs a model call")
     }
 
     // MARK: 2 and 3. A talk-key pause survives, and resumes

@@ -20,6 +20,7 @@ enum DeepLinks {
     static var openSettings: ((String?) -> Void)?
 
     private static var recentNotes: [Date] = []
+    static var recentLessons: [Date] = []
 
     /// `zeus://lesson?topic=`: its own path, not chat. Chat decides from the topic text whether to capture the
     /// screen and the active tab, and a link must never do that. No screenshot, tab, context, microphone or speech.

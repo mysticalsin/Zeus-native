@@ -38,6 +38,15 @@ struct DeepLinkAndDiagnosticsSafetyTests {
         #expect(DeepLinkGuard.allowsNote(recent: old, now: now))
     }
 
+    @Test func linksCannotStartOneModelLessonAfterAnother() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let full = Array(repeating: now.addingTimeInterval(-1), count: DeepLinkGuard.lessonLimit)
+        #expect(!DeepLinkGuard.allowsLesson(recent: full, now: now))
+        #expect(DeepLinkGuard.allowsLesson(recent: Array(full.dropLast()), now: now))
+        let old = Array(repeating: now.addingTimeInterval(-DeepLinkGuard.lessonWindow - 1), count: DeepLinkGuard.lessonLimit)
+        #expect(DeepLinkGuard.allowsLesson(recent: old, now: now))
+    }
+
     @Test func diagnosticsSettingsCarryNoSnippetsTilesOrProfiles() throws {
         let export = Data(#"{"format":"zeus.settings","options":{"a":true},"dotfiles":{"snippets":[{"trigger":";iban","body":"FR76 synthetic"}],"quickPanelTiles":[1],"radialProfiles":[2]}}"#.utf8)
         let out = DiagnosticsSettingsRedaction.strip(export)
