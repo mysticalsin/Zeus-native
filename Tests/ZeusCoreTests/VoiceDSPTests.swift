@@ -313,3 +313,53 @@ private func reference(f0: Double, scale: Double) -> VoiceMetrics {
         }
     }
 }
+
+/// Collects what the worker delivers, from its queue.
+private final class Delivered: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pieces: [[Float]] = []
+    var all: [[Float]] { lock.withLock { pieces } }
+    var take: @Sendable ([Float]) -> Void { { piece in self.lock.withLock { self.pieces.append(piece) } } }
+}
+
+@Suite struct VoiceEffectWorkerTests {
+    private let spec = VoiceEffectPresets.monolith
+
+    private func settle(_ done: Delivered, count: Int) async throws {
+        let deadline = Date().addingTimeInterval(60)
+        while done.all.count < count, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+    }
+
+    @Test func slicesAreAQuarterSecondAndKeepEverySample() {
+        let input = SyntheticVoice.noise(60_100)
+        let slices = VoiceEffectWorker.slices(input, sampleRate: 24_000)
+        #expect(slices.map(\.count) == Array(repeating: 6_000, count: 10) + [100])
+        #expect(slices.flatMap { $0 } == input)
+        #expect(VoiceEffectWorker.slices([], sampleRate: 24_000).isEmpty)
+    }
+
+    @Test func theWorkerKeepsOrderThroughTheEndOfALine() async throws {
+        let worker = VoiceEffectWorker(sampleRate: 24_000)
+        let done = Delivered()
+        let input = SyntheticVoice.vowel(seconds: 1)
+        let slices = VoiceEffectWorker.slices(input, sampleRate: 24_000)
+        for slice in slices { worker.process(slice, spec: spec, generation: 0, then: done.take) }
+        worker.finish(spec: spec, generation: 0, tailSeconds: 0.1, then: done.take)
+        try await settle(done, count: slices.count + 1)
+        #expect(done.all.flatMap { $0 } == SyntheticVoice.run(input, spec, block: 6_000, tail: 0.1))
+    }
+
+    @Test func aDiscardedGenerationDeliversNothingAndLeavesNoTrace() async throws {
+        let worker = VoiceEffectWorker(sampleRate: 24_000)
+        let stale = Delivered(), fresh = Delivered()
+        worker.process(SyntheticVoice.noise(6_000), spec: spec, generation: 0, then: { _ in })
+        worker.discard(before: 1)
+        for _ in 0..<20 { worker.process(SyntheticVoice.noise(6_000), spec: spec, generation: 0, then: stale.take) }
+        let line = SyntheticVoice.vowel(seconds: 0.25)
+        worker.process(line, spec: spec, generation: 1, then: fresh.take)
+        worker.finish(spec: spec, generation: 1, tailSeconds: 0.1, then: fresh.take)
+        try await settle(fresh, count: 2)
+        #expect(stale.all.isEmpty)
+        #expect(fresh.all.flatMap { $0 } == SyntheticVoice.run(line, spec, block: 6_000, tail: 0.1))
+    }
+}

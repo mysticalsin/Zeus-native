@@ -144,9 +144,20 @@ final class UltronAudioChain {
     /// Times this chain started its output engine: only `prepare()` does, and `schedule` calls it.
     private(set) var engineStarts = 0
 
-    init() {
+    /// Every buffer handed to the player, for tests.
+    var onQueued: (([Float]) -> Void)?
+    /// Time this chain has spent on the main actor scheduling audio.
+    private(set) var mainThreadSeconds = 0.0
+    private(set) var lineNumber = 0
+    private(set) var lineIsOpen = false
+    private let parameters: @MainActor () -> UltronEffectParameters
+
+    /// `offline` renders in AVAudioEngine's manual mode, on no device: tests drive it with `renderOffline`.
+    init(parameters: @escaping @MainActor () -> UltronEffectParameters = { UltronVoiceEffect.parameters },
+         offline: Bool = false) {
+        self.parameters = parameters
         engine.attach(player)
-        graph.attach(to: engine)
+        if offline { try? engine.enableManualRenderingMode(.offline, format: Self.format, maximumFrameCount: 4_096) }
         // A device change stops the engine and can change the output format; the next prepare()
         // re-validates the output and restarts. The wiring uses the fixed chain format, so it stays.
         configObserver = NotificationCenter.default.addObserver(
@@ -184,6 +195,8 @@ final class UltronAudioChain {
 
     var isPlaying: Bool { pending.value > 0 }
 
+    var isPlayerRunning: Bool { player.isPlaying }
+
     /// Connects the graph on first use, once an output device exists (never at construction, so a Mac
     /// without one cannot crash the app). False, with a logged reason, when nothing can be wired; the
     /// caller then reports no audio output and the spoken line falls back to its other paths.
@@ -200,7 +213,7 @@ final class UltronAudioChain {
     /// Applies the current Settings values and starts the engine. False when no output is available.
     @discardableResult
     func prepare() -> Bool {
-        let spec = VoiceEffectPresets.ultron(UltronVoiceEffect.parameters)
+        let spec = VoiceEffectPresets.ultron(parameters())
         if spec != effect.spec { effect = VoiceEffectProcessor(spec: spec, sampleRate: Self.format.sampleRate) }
         guard wire() else { return false }
         if !engine.isRunning {
@@ -211,8 +224,19 @@ final class UltronAudioChain {
         return true
     }
 
+    /// Plays `frames` of the queue into nothing. Offline chains only.
+    func renderOffline(frames: AVAudioFrameCount = 4_096) {
+        guard engine.isInManualRenderingMode, engine.isRunning,
+              let scratch = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4_096) else { return }
+        _ = try? engine.renderOffline(min(frames, 4_096), to: scratch)
+    }
+
+    func abandonLine() {}
+
     @discardableResult
     func schedule(_ buffer: AVAudioPCMBuffer) -> Bool {
+        let began = Date()
+        defer { mainThreadSeconds += Date().timeIntervalSince(began) }
         guard buffer.frameLength > 0, let converted = Self.convert(buffer), prepare() else { return false }
         if effect.isNeutral {
             enqueue(converted)
@@ -224,7 +248,9 @@ final class UltronAudioChain {
 
     /// The end of a sentence: queues what the effect still holds, with a short ring-out. Does nothing
     /// with the effect off.
-    func endLine() {
+    func endLine(_ line: Int? = nil) {
+        let began = Date()
+        defer { mainThreadSeconds += Date().timeIntervalSince(began) }
         guard !effect.isNeutral, let rest = Self.buffer(from: effect.finish(tailSeconds: Self.lineTailSeconds)),
               prepare() else { return }
         enqueue(rest)
@@ -234,6 +260,7 @@ final class UltronAudioChain {
 
     /// Queues audio that already carries the effect.
     private func enqueue(_ converted: AVAudioPCMBuffer) {
+        onQueued?(Self.samples(of: converted))
         Self.publishOrbBands(from: converted)
         if firstScheduledAt == nil { firstScheduledAt = Date() }
         releaseDuck(newSchedule: true, drained: false)

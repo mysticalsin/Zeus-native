@@ -130,7 +130,8 @@ GROUPS = {
     ),
     "voice-dsp": (
         core("Voice/VoiceEffectSpec.swift", "Voice/UltronEffectParameters.swift",
-             "Voice/SpectralEnvelopeShifter.swift", "Voice/VoiceMetrics.swift", "Voice/VoiceEffectProcessor.swift"),
+             "Voice/SpectralEnvelopeShifter.swift", "Voice/VoiceMetrics.swift", "Voice/VoiceEffectProcessor.swift",
+             "Voice/VoiceEffectWorker.swift"),
         tests("VoiceDSPTests", "VoiceRenderProofTests"),
     ),
     "voice-effect-spec": (
