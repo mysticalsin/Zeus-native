@@ -13217,6 +13217,18 @@
         "file": "qa/closed-loop/tests/test_native_evidence.py",
         "function": "test_the_parent_filter_does_not_match_the_nested_suite_itself"
       }
+    },
+    {
+      "id": "REG-2422",
+      "failure": "A mapped script-runner test sat in a second suite of its file that no check ran, so CI failed only after all 12,414 tests had passed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_every_mapped_app_test_is_in_a_suite_that_a_check_runs"
+      }
     }
   ]
 }
