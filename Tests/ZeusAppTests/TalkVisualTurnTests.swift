@@ -200,7 +200,7 @@ struct TalkVisualTurnTests {
         let agent = try #require(store.profiles().first)
         let log = TurnLog()
         let voice = controller(consent: false, log: log)
-        voice.agentStoreOverride = store
+        voice.agentStore = store
         let box = observe(voice)
         let events = { AsyncThrowingStream<BrainEvent, Error> { $0.yield(.textDelta("Yes.")); $0.finish() } }
         _ = await voice.runScriptedTurn(transcript: "ask \(agent.name) to name a colour", screenshots: [],

@@ -12474,6 +12474,1628 @@
       }
     },
     {
+      "id": "REG-2030",
+      "failure": "zeus ask with command-line control off wrote and deleted memory.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-RestrictedTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedTurnWritesNoMemoryAndNoAgentNote"
+      }
+    },
+    {
+      "id": "REG-2031",
+      "failure": "A restricted turn sent earlier history and memory to the model and left its words for the owner's next turn.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-RestrictedTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedQuestionCarriesNoHistoryNoMemoryAndLeavesNoTrace"
+      }
+    },
+    {
+      "id": "REG-2032",
+      "failure": "\"is this ok\", \"not ok\" and a curly \"don't do it\" approved a card by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aQuestionOrARefusalThatContainsAYesWordDoesNotApprove"
+      }
+    },
+    {
+      "id": "REG-2033",
+      "failure": "A high-risk card could be approved by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aHighRiskCardIsNeverApprovedByVoice"
+      }
+    },
+    {
+      "id": "REG-2034",
+      "failure": "New windows stayed readable by screen shares with the setting off.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "aNewPanelStartsHiddenWhileTheSessionIsPrivate"
+      }
+    },
+    {
+      "id": "REG-2035",
+      "failure": "Closing the menu dropped the teleprompter's private session.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "theTeleprompterPrivateSessionSurvivesEveryRefresh"
+      }
+    },
+    {
+      "id": "REG-2036",
+      "failure": "The browser agent opened any address a page talked it into, with no card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "openingAnUnnamedHostAsksBeforeTheBrowserMoves"
+      }
+    },
+    {
+      "id": "REG-2037",
+      "failure": "The browser agent read whichever tab the person switched to.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "aTabSwitchByThePersonPausesBeforeAnythingIsSentOrDone"
+      }
+    },
+    {
+      "id": "REG-2038",
+      "failure": "\"Place your order\" and French buy, send and delete buttons were not risky.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "riskyWordsAreMatchedInEnglishAndFrenchWithAccentsFolded"
+      }
+    },
+    {
+      "id": "REG-2039",
+      "failure": "A contains or missing page watch alerted at every check.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PageWatchAlertTests.swift",
+        "function": "aConditionThatStaysTrueAlertsOnce"
+      }
+    },
+    {
+      "id": "REG-2041",
+      "failure": "Any zeus:// link could stop or discard a recording.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkCannotStopOrCancelARecording"
+      }
+    },
+    {
+      "id": "REG-2042",
+      "failure": "A zeus:// link overwrote a half-written chat message.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkNeverOverwritesWhatWasTyped"
+      }
+    },
+    {
+      "id": "REG-2043",
+      "failure": "The diagnostics export carried snippet bodies, tiles and radial profiles.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsCarryNoSnippetsTilesOrProfiles"
+      }
+    },
+    {
+      "id": "REG-2044",
+      "failure": "A second approve press approved the card that replaced the first.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "aYesPressedTwiceDoesNotApproveTheNextCard"
+      }
+    },
+    {
+      "id": "REG-2045",
+      "failure": "Cancelling a fast answer left it hanging.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
+      }
+    },
+    {
+      "id": "REG-2046",
+      "failure": "A model-written goal named the site it then opened without a card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aGoalTheModelWroteNamesNoSite"
+      }
+    },
+    {
+      "id": "REG-2047",
+      "failure": "The browser.open tag opened any address the model wrote.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-PrivacyWiringTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "anAddressThePersonDidNotNameNeedsACardBeforeItOpens"
+      }
+    },
+    {
+      "id": "REG-2048",
+      "failure": "Saying \"Google\" allowed every Google subdomain.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aBareNameIsOnlyTheMainSite"
+      }
+    },
+    {
+      "id": "REG-2049",
+      "failure": "Continue trusted the page in front and forgot approvals.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "continuingKeepsTheStartSiteAndNeverTrustsThePageInFront"
+      }
+    },
+    {
+      "id": "REG-2050",
+      "failure": "Everyday whole yeses such as \"yes I approve\" no longer approved.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "everydayWholeYesesApproveAndATakenBackYesDoesNot"
+      }
+    },
+    {
+      "id": "REG-2051",
+      "failure": "Switching back to the run's own tab counted as reading another one.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "onlyATabTheRunDoesNotOwnCountsAsAnotherTab"
+      }
+    },
+    {
+      "id": "REG-2052",
+      "failure": "After another tab was read, a link click left for another host without a card.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "afterAnotherTabALinkToAnotherHostAsksLikeAnAddress"
+      }
+    },
+    {
+      "id": "REG-2053",
+      "failure": "Text already queued was still shown after a fast answer was cancelled.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingStopsTextAlreadyWaitingToBeShown"
+      }
+    },
+    {
+      "id": "REG-2054",
+      "failure": "A prompt left in the box was reported as sent.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-PrivacyWiringTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "aPromptThatStayedInTheBoxIsNotReportedAsSent"
+      }
+    },
+    {
+      "id": "REG-2055",
+      "failure": "Free-text settings such as interview notes left in the diagnostics export.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsAreAnAllowListWithoutFreeText"
+      }
+    },
+    {
+      "id": "REG-2056",
+      "failure": "French confirm, accept, share and reply buttons were not risky.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "frenchConfirmAcceptShareAndReplyButtonsAsk"
+      }
+    },
+    {
+      "id": "REG-2057",
+      "failure": "A saved workflow forgot that a model wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "aModelWrittenGoalNamesNoSiteOnReplay"
+      }
+    },
+    {
+      "id": "REG-2058",
+      "failure": "Addresses in a saved workflow outline counted as sites the person named.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
+      }
+    },
+    {
+      "id": "REG-2059",
+      "failure": "An imported workflow file could claim the person wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "anImportedFileCountsAsModelWrittenWhateverItClaims"
+      }
+    },
+    {
+      "id": "REG-2090",
+      "failure": "Key mappings printed by hidutil read back as none, so remapping Caps Lock erased the person's own mappings.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "userKeyMappingsPrintedByHidutilAreRead"
+      }
+    },
+    {
+      "id": "REG-2091",
+      "failure": "Unreadable key mappings were treated as no mappings and overwritten.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "mappingsThatCannotBeUnderstoodAreNotTreatedAsNone"
+      }
+    },
+    {
+      "id": "REG-2092",
+      "failure": "Removing or clearing clipboard entries was not saved, so deleted text returned after a relaunch.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "everyHistoryChangeIsSaved"
+      }
+    },
+    {
+      "id": "REG-2093",
+      "failure": "An older privileged fan helper with no caller check could still be asked to set fan speeds.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "anOlderHelperIsNeverAskedToDriveTheFans"
+      }
+    },
+    {
+      "id": "REG-2094",
+      "failure": "The privileged fan helper was not tied to the account that installed it.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aCurrentHelperRunsOnlyForTheAccountThatInstalledIt"
+      }
+    },
+    {
+      "id": "REG-2095",
+      "failure": "The app launched whatever helper was installed without checking its version.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "theAppNeverLaunchesAnOlderHelperToDriveFans"
+      }
+    },
+    {
+      "id": "REG-2096",
+      "failure": "The setuid helper served any local caller and fans stayed forced after Zeus crashed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "theHelperRefusesStrangersAndItsWatchdogWaitsForZeus"
+      }
+    },
+    {
+      "id": "REG-2097",
+      "failure": "Choosing an app in Settings moved it and its files to Trash without showing a list.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "choosingAnAppInSettingsShowsTheListAndMovesNothing"
+      }
+    },
+    {
+      "id": "REG-2098",
+      "failure": "Containers of installed apps were offered for removal as orphaned.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aLiveAppsContainerIsNeverOfferedAsOrphaned"
+      }
+    },
+    {
+      "id": "REG-2099",
+      "failure": "Select All ticked orphaned containers, which can hold documents.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "selectAllLeavesOrphanedContainersUnticked"
+      }
+    },
+    {
+      "id": "REG-2100",
+      "failure": "A folder written every day counted as old because only its top date was read.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aFolderInDailyUseIsNotOld"
+      }
+    },
+    {
+      "id": "REG-2101",
+      "failure": "Uninstalling an app also selected the files of a sibling app with a longer ID.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "uninstallingAnAppLeavesItsSiblingsFilesAlone"
+      }
+    },
+    {
+      "id": "REG-2102",
+      "failure": "After Cut, a later Copy from a menu was pasted as a move.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aLaterCopyFromAMenuCancelsThePendingCut"
+      }
+    },
+    {
+      "id": "REG-2103",
+      "failure": "A Cut that copied nothing still turned the next Paste into a move of older files.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aCutThatCopiedNothingDoesNotMoveOlderFiles"
+      }
+    },
+    {
+      "id": "REG-2104",
+      "failure": "Emptying the Trash reported success when Finder automation was refused.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aRefusedEmptyTrashIsNotReportedAsDone"
+      }
+    },
+    {
+      "id": "REG-2105",
+      "failure": "A failed restore on lid open was forgotten and never tried again.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aRestoreThatFailsIsKeptForTheNextTry"
+      }
+    },
+    {
+      "id": "REG-2106",
+      "failure": "A brightness key Zeus could not apply was swallowed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aBrightnessKeyZeusCannotApplyReachesMacOS"
+      }
+    },
+    {
+      "id": "REG-2107",
+      "failure": "With two identical monitors, both controls drove the first one.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "theSecondOfTwoIdenticalMonitorsGetsItsOwnService"
+      }
+    },
+    {
+      "id": "REG-2108",
+      "failure": "A software shade stayed on screen after its display was unplugged.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "shadesOfUnpluggedDisplaysAreStale"
+      }
+    },
+    {
+      "id": "REG-2109",
+      "failure": "The Settings window stood taller than a short screen.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "settingsNeverStandTallerThanTheScreen"
+      }
+    },
+    {
+      "id": "REG-2110",
+      "failure": "Settings opened on the primary display instead of the one in use.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "settingsOpenOnTheScreenUnderThePointer"
+      }
+    },
+    {
+      "id": "REG-2111",
+      "failure": "Check now did nothing when automatic update checks were off.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "checkNowAsksTheFeedEvenWithAutomaticChecksOff"
+      }
+    },
+    {
+      "id": "REG-2112",
+      "failure": "Vault search and Today stopped after 600 notes without saying so.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aVaultOverSixHundredNotesIsReadInFull"
+      }
+    },
+    {
+      "id": "REG-2113",
+      "failure": "A search that read only part of the vault did not say so.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aPartialSearchSaysSo"
+      }
+    },
+    {
+      "id": "REG-2114",
+      "failure": "Research links the model cited were presented as if Zeus had checked them.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "citedLinksAreLabelledAsNotChecked"
+      }
+    },
+    {
+      "id": "REG-2115",
+      "failure": "A Fling transfer that failed on the receiving side ended with no message.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aTransferThatDiesOnTheReceivingSideSaysSo"
+      }
+    },
+    {
+      "id": "REG-2116",
+      "failure": "A setting named Show Zeus next to cursor only moves the dictation recorder.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "thePointerSettingNamesWhatItMoves"
+      }
+    },
+    {
+      "id": "REG-2117",
+      "failure": "A Cut with nothing selected stayed pending, so a later Copy from a menu was moved.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aCutThatCopiedNothingIsDroppedSoALaterCopyIsNotMoved"
+      }
+    },
+    {
+      "id": "REG-2118",
+      "failure": "A sibling app kept outside the usual folders had its files selected for removal.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-MacToolsFixAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
+        "function": "aSiblingKeptOutsideTheUsualFoldersIsNotSelected"
+      }
+    },
+    {
+      "id": "REG-2119",
+      "failure": "A folder that could not be read counted as old.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
+        "function": "aFolderThatCannotBeReadIsNotOld"
+      }
+    },
+    {
+      "id": "REG-2000",
+      "failure": "Quit, logout or restart ignored a live meeting or screen recording.",
+      "features": [
+        "F02",
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "quitWaitsForWhatIsStillBeingRecorded"
+      }
+    },
+    {
+      "id": "REG-2001",
+      "failure": "Connecting an empty note replaced the to-do list with nothing.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "firstSyncNeverAdoptsAnEmptyNote"
+      }
+    },
+    {
+      "id": "REG-2002",
+      "failure": "A meeting being recorded was not on disk until recording ended.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+      }
+    },
+    {
+      "id": "REG-2003",
+      "failure": "A writer failure deleted a recording that already had frames.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aFailedRecordingKeepsItsFilesOnceAFrameWasWritten"
+      }
+    },
+    {
+      "id": "REG-2004",
+      "failure": "To-do sync matched by position and overwrote edits made in the note.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRenameIsNotADeletePlusAnAdd"
+      }
+    },
+    {
+      "id": "REG-2005",
+      "failure": "A long recording's cursor log exceeded the record limit and could not be saved.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "threeHoursOfMovingCursorStillSaves"
+      }
+    },
+    {
+      "id": "REG-2006",
+      "failure": "A damaged sticky file read as empty and was overwritten.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aDamagedStickyFileIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2007",
+      "failure": "An unreadable memory page was overwritten by the compiler.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anUnreadableMemoryPageIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2008",
+      "failure": "A removed meeting could not be listed, restored or deleted.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
+      }
+    },
+    {
+      "id": "REG-2009",
+      "failure": "Exported microphone audio ignored how long it started before the video.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theMicrophoneLeadIsTakenOffTheStart"
+      }
+    },
+    {
+      "id": "REG-2010",
+      "failure": "Microphone write failures were swallowed.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+      }
+    },
+    {
+      "id": "REG-2011",
+      "failure": "The words sun and sat were read as due days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "shortDayNamesNeedByOrOn"
+      }
+    },
+    {
+      "id": "REG-2012",
+      "failure": "The Fn+Control preset overwrote a talk key the person had just recorded.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anotherKeyTurnsTheFnControlSwitchOff"
+      }
+    },
+    {
+      "id": "REG-2013",
+      "failure": "A new daily note was treated as a first connection, so a finished recurring task ticked the new day's template line.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+      }
+    },
+    {
+      "id": "REG-2014",
+      "failure": "A new daily note received every finished task from earlier days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aNewDayCarriesUnfinishedTasksAndNotFinishedOnes"
+      }
+    },
+    {
+      "id": "REG-2015",
+      "failure": "An input change mid-recording left a hole in the microphone file, so later audio played early.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theGapAfterAnInputChangeIsFilledWithSilence"
+      }
+    },
+    {
+      "id": "REG-2016",
+      "failure": "A crash left the microphone file unreadable, so the recorded voice was lost.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+      }
+    },
+    {
+      "id": "REG-2017",
+      "failure": "A recording cut off by a crash stayed on disk but never appeared in Zeus again.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+      }
+    },
+    {
+      "id": "REG-2018",
+      "failure": "A recording cut off too early to play replaced the saved project with one that could not open.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+      }
+    },
+    {
+      "id": "REG-2019",
+      "failure": "A broken cut-off recording stopped an older playable one from coming back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+      }
+    },
+    {
+      "id": "REG-2020",
+      "failure": "A cut-off recording older than the saved project replaced it.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+      }
+    },
+    {
+      "id": "REG-2021",
+      "failure": "A cancelled recording left a marker that could bring it back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aCancelledRecordingLeavesNoMarker"
+      }
+    },
+    {
+      "id": "REG-1690",
+      "failure": "Typed chat on a Mac with only a key, an endpoint or a local model got no answer: only an installed command line tool counted.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithOnlyALocalModelIsAnswered"
+      }
+    },
+    {
+      "id": "REG-1691",
+      "failure": "Typed chat removed the person's message from the conversation when no AI could answer it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatWithNoAIAtAllKeepsTheMessageAndSaysWhy"
+      }
+    },
+    {
+      "id": "REG-1692",
+      "failure": "Typed chat removed the person's message when the provider failed before its first word.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "chatKeepsTheMessageWhenTheProviderFailsBeforeAnyText"
+      }
+    },
+    {
+      "id": "REG-1693",
+      "failure": "Under Reduce Motion, which CI reports, the stage step timer had no test and the frame-tick test failed.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeStageAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
+        "function": "presenterAdvancesStepsOnATimerUnderReduceMotion"
+      }
+    },
+    {
+      "id": "REG-1694",
+      "failure": "The closed-loop runner failed a passing suite because Swift Testing prints declared known issues with its failure mark.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_declared_known_issue_alone_passes"
+      }
+    },
+    {
+      "id": "REG-1695",
+      "failure": "Qualified native events rejected a declared known issue, so the required target_ tests could never pass.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_declared_known_issue_is_an_executed_pass"
+      }
+    },
+    {
+      "id": "REG-1696",
+      "failure": "A parent suite partition also ran its separately bound nested suites, so receipts failed with a test executed twice.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_current_map_gives_no_native_test_to_two_partitions"
+      }
+    },
+    {
+      "id": "REG-1697",
+      "failure": "Any known issue passed the gate, declared or not, and a declared one that stopped failing went unnoticed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_a_known_issue_must_be_declared_by_name_and_really_fail"
+      }
+    },
+    {
+      "id": "REG-1698",
+      "failure": "Sending a failed question again put it in the chat twice, and a half written answer was replaced by the error.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopCopilotAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
+        "function": "sendingAFailedQuestionAgainShowsItOnce"
+      }
+    },
+    {
+      "id": "REG-2420",
+      "failure": "The parent suite's filter still matched a nested suite by its own name, so the runner ran every test inside it again and its declared known issues failed the parent check.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_native_evidence.py",
+        "function": "test_the_parent_filter_does_not_match_the_nested_suite_itself"
+      }
+    },
+    {
+      "id": "REG-1535",
+      "failure": "Typing and key presses were posted while macOS secure input was on (a password field), and the Desktop Copilot gave no sign that the event went nowhere or into the wrong place.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "secureInputRefusesTypeAndPressButNotAScroll"
+      }
+    },
+    {
+      "id": "REG-1536",
+      "failure": "Takeover was a 45 ms pointer poll: a click or key press by the user did not pause the run, our own synthetic events could not be told apart, and the stop acknowledgement had no measured budget.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aClickOrAKeyNotAimedAtAZeusPanelPausesTheRun"
+      }
+    },
+    {
+      "id": "REG-1651",
+      "failure": "execute() disarmed the takeover monitor, so a click without pointer movement was never noticed and keys pressed while Zeus typed were masked.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aKeyWhileZeusTypesStopsAfterTheCurrentChunk"
+      }
+    },
+    {
+      "id": "REG-1652",
+      "failure": "After a stop one more action could go out: the step checks ignored the kill flag, AXPress did not ask it, and a drag killed mid-way could end in a drop.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aDragKilledMidWayIsCancelledWithEscapeAndNeverDropped"
+      }
+    },
+    {
+      "id": "REG-1653",
+      "failure": "Scrolling by the person did not count as taking control.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aClickKeyOrScrollDuringExecuteStopsZeusWithoutAPointerMove"
+      }
+    },
+    {
+      "id": "REG-1654",
+      "failure": "Escape had no tap during a live tool call, and the tap was removed the moment a stop ended the run, so a press or repeat could reach the front app.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp"
+      }
+    },
+    {
+      "id": "REG-1655",
+      "failure": "No test failed when the review card's wiring to the Escape tap was removed, and stop latency was measured only for the requestStop call.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "theSharedStopControllerHearsTheReviewCardOpen"
+      }
+    },
+    {
+      "id": "REG-1656",
+      "failure": "A drag released without Escape (Zeus active or another app in front) let go at the current point and could drop the item there.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-DesktopInputSeamAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+        "function": "aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt"
+      }
+    },
+    {
+      "id": "REG-1699",
+      "failure": "A first-turn flagship lesson opened the plain Studio window instead of the hologram, and any chat history turned the instant built-in scenes off.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeHologramReviewTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+        "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+      }
+    },
+    {
+      "id": "REG-2421",
+      "failure": "A web page could open lesson links in a loop, and each one started a model call.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "linksCannotStartOneModelLessonAfterAnother"
+      }
+    },
+    {
+      "id": "REG-2422",
+      "failure": "A mapped script-runner test sat in a second suite of its file that no check ran, so CI failed only after all 12,414 tests had passed.",
+      "features": [
+        "F09"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_every_mapped_app_test_is_in_a_suite_that_a_check_runs"
+      }
+    },
+    {
+      "id": "REG-1815",
+      "failure": "The persona effect moved formants together with pitch, so the size of the voice could not be set.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "formantMovesWhilePitchStays"
+      }
+    },
+    {
+      "id": "REG-1816",
+      "failure": "A pitch change dragged the formants with it and made the voice muddy.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "pitchMovesWhileFormantStays"
+      }
+    },
+    {
+      "id": "REG-1817",
+      "failure": "Ring modulation replaced the dry voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "ringModulationIsParallel"
+      }
+    },
+    {
+      "id": "REG-1818",
+      "failure": "A hot voice with boosts and echoes clipped the output.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "chainNeverClips"
+      }
+    },
+    {
+      "id": "REG-1819",
+      "failure": "A neutral voice effect altered samples.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "neutralIsBitExact"
+      }
+    },
+    {
+      "id": "REG-1820",
+      "failure": "The voice effect held back more than 60 ms or lost audio at the end of a line.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "latencyIsUnder60Milliseconds"
+      }
+    },
+    {
+      "id": "REG-1821",
+      "failure": "Processed audio drifted in time against the text shown with it.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "outputIsAlignedWithInput"
+      }
+    },
+    {
+      "id": "REG-1822",
+      "failure": "Consonants lost their high band when the voice was lowered.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "consonantsStayIntelligible"
+      }
+    },
+    {
+      "id": "REG-1823",
+      "failure": "A non-finite sample reached the output.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "badSamplesNeverReachTheOutput"
+      }
+    },
+    {
+      "id": "REG-1824",
+      "failure": "Silence picked up a tone or noise from the effect.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "silenceStaysSilent"
+      }
+    },
+    {
+      "id": "REG-1825",
+      "failure": "A very short line lost or gained samples.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "veryShortInputKeepsItsLength"
+      }
+    },
+    {
+      "id": "REG-1826",
+      "failure": "The sound depended on how the stream was cut into blocks.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "blockSizeDoesNotChangeTheSound"
+      }
+    },
+    {
+      "id": "REG-1827",
+      "failure": "A nonsense sample rate crashed or grew without limit.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "nonsenseSampleRatesDoNotCrash"
+      }
+    },
+    {
+      "id": "REG-1828",
+      "failure": "Turning a character on made Zeus much quieter.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "theCharactersKeepRoughlyTheSameLoudness"
+      }
+    },
+    {
+      "id": "REG-1829",
+      "failure": "Another sample rate or a stereo buffer bypassed or broke the voice effect.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronVoiceEffectTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+        "function": "otherRatesAndChannelCountsAreProcessed"
+      }
+    },
+    {
+      "id": "REG-1830",
+      "failure": "The voice effect ran on the main actor and froze the screen on a long sentence.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "drainedWaitsForWhatIsStillInTheWorker"
+      }
+    },
+    {
+      "id": "REG-1831",
+      "failure": "Processed audio of a stopped line could play after a barge-in.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "nothingFromAStoppedLinePlaysAfterABargeIn"
+      }
+    },
+    {
+      "id": "REG-1832",
+      "failure": "A long sentence was fully processed before its first audio was queued.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "theFirstAudioOfALongBufferIsQueuedBeforeTheRestIsProcessed"
+      }
+    },
+    {
+      "id": "REG-1833",
+      "failure": "A setting changed mid-line rebuilt the effect and dropped the audio it held.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "aSettingChangedMidLineAppliesFromTheNextLine"
+      }
+    },
+    {
+      "id": "REG-1834",
+      "failure": "A stream that failed after some audio never ended its line, losing its last 45 ms.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "aStreamedLineEndsOnceWhetherItFinishesOrFails"
+      }
+    },
+    {
+      "id": "REG-1835",
+      "failure": "Audio arriving from the effect restarted a paused voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "pauseHoldsWhileLaterPiecesArrive"
+      }
+    },
+    {
+      "id": "REG-2060",
+      "failure": "A password field focused at delivery could be pasted into and submitted.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+      }
+    },
+    {
+      "id": "REG-2061",
+      "failure": "Dictation wrote into wherever focus had moved.",
+      "features": [
+        "F01"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+      }
+    },
+    {
+      "id": "REG-2062",
+      "failure": "A forgotten dictation kept the microphone open.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aForgottenDictationEndsItself"
+      }
+    },
+    {
+      "id": "REG-2063",
+      "failure": "Hey Zeus woke during a meeting recording or Polyglot.",
+      "features": [
+        "F02",
+        "S02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "theWakeWordPausesForEveryCaptureZeusRuns"
+      }
+    },
+    {
+      "id": "REG-2064",
+      "failure": "A changing microphone could crash Polyglot.",
+      "features": [
+        "S02"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+      }
+    },
+    {
+      "id": "REG-2065",
+      "failure": "An unread date set a reminder for today or tomorrow.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-timed-reminders",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ReminderParseTests.swift",
+        "function": "aDateTheReaderCannotReadGivesNoTimeInsteadOfTodayOrTomorrow"
+      }
+    },
+    {
+      "id": "REG-2066",
+      "failure": "Any request containing every or daily saved a routine.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "wordsThatOnlyContainEveryOrDailyAreNotARoutine"
+      }
+    },
+    {
+      "id": "REG-2067",
+      "failure": "Routines lost pm and minutes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "amPmAndMinutesAreReadAndTheScheduleLeavesThePrompt"
+      }
+    },
+    {
+      "id": "REG-2068",
+      "failure": "Questions about a meeting's time got the current time.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIntentFixTests.swift",
+        "function": "aQuestionThatMentionsTimeOrDayReachesTheModel"
+      }
+    },
+    {
+      "id": "REG-2069",
+      "failure": "Chat claimed success for a failed fast command.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aFastCommandThatFailsSaysSoInTheChat"
+      }
+    },
+    {
+      "id": "REG-2070",
+      "failure": "Split characters in command line output were corrupted.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-voice-understanding",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+        "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+      }
+    },
+    {
+      "id": "REG-2071",
+      "failure": "A cut-off stream showed as a complete answer.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VoiceUnderstandingAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+        "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
+      }
+    },
+    {
       "id": "REG-1680",
       "failure": "A typed or Desktop Copilot turn carrying screen content reached Claude Code with its tools, user settings, hooks and plugins active.",
       "features": [

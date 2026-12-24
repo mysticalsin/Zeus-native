@@ -157,7 +157,7 @@ final class ResearchRunner {
             + "then finish with a short answer of one or two sentences and the page addresses you used."
         usingBrowser = true
         defer { usingBrowser = false }
-        switch await runner.start(goal: goal, speak: false) {
+        switch await runner.start(goal: goal, speak: false, research: true) {
         case .done(let answer)? where !answer.isEmpty: return (answer, nil)
         case .failed(let why)?: return (nil, why)
         default: return (nil, nil)
@@ -184,6 +184,7 @@ final class ResearchRunner {
 
     private func record(question: String, depth: ResearchDepth, parsed: ResearchReport.Parsed, engine: String, report: URL?) {
         var answer = parsed.summary.isEmpty ? "" : "**\(parsed.summary)**\n\n"
+        if !parsed.sources.isEmpty { answer += "_\(ResearchReport.sourcesCaveat)_\n\n" }
         answer += parsed.body
         if let report { answer += "\n\nSaved to \(ProjectIndex.tilde(report.path))" }
         ChatModel.shared.recordExchange(user: "Research (\(depth.rawValue)): \(question)", assistant: answer, engine: engine)

@@ -1,8 +1,9 @@
 import Foundation
 import ZeusCore
 
-/// Settings for the Ultron persona effect. The audio chain itself is `UltronAudioChain`; the numbers
-/// behind each intensity are `UltronEffectParameters`. Applies to every engine, the Mac voice included.
+/// Settings for the Ultron persona effect. The switch and slider are `UltronEffectParameters`; the sound
+/// they ask for is `VoiceEffectPresets.ultron`, run by `UltronAudioChain` on every engine's audio,
+/// the Mac voice included.
 enum UltronVoiceEffect {
     static let enabledKey = "voice.ultronEffect"
     static let intensityKey = "voice.ultronEffect.intensity"

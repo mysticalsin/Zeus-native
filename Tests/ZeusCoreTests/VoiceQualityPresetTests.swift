@@ -282,7 +282,7 @@ struct VoiceQualityPresetTests {
         HangURLStub.reset()
         let speaker = VoiceQualitySpeaker(
             meter: try VoiceQualityMeter(directory: try temporaryDirectory()),
-            transport: URLSessionProviderTransport(protocolClasses: [HangURLStub.self], timeout: 2)
+            transport: URLSessionProviderTransport(protocolClasses: [HangURLStub.self], timeout: 120)
         )
         let synthesis = routed(speaker, text: "Hello", preset: .googleNeural2, voiceID: nil, credential: ProviderCredential(fields: [ProviderCredentialLocation.account: googleKey]))
         let finished = Task { () -> String in
@@ -293,11 +293,18 @@ struct VoiceQualityPresetTests {
                 return VoiceQualityError.publicName(error)
             }
         }
-        #expect(HangURLStub.waitUntilStarted(timeout: 3))
+        #expect(await offCooperativePool { HangURLStub.waitUntilStarted(timeout: 60) })
         synthesis.cancel()
         let name = await finished.value
         #expect(name == ProviderFailure.cancelled.logName)
-        #expect(HangURLStub.waitUntilStopped(timeout: 2))
+        #expect(await offCooperativePool { HangURLStub.waitUntilStopped(timeout: 60) })
+    }
+
+    /// The stub's waits block their thread. On a cooperative thread that starves the request being waited for.
+    private func offCooperativePool(_ wait: @escaping @Sendable () -> Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: wait()) }
+        }
     }
 
     @Test func http401429And5xxUseTheExistingFallbackOrder() async throws {

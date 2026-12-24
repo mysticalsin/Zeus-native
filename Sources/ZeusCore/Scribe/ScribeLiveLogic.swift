@@ -1307,6 +1307,8 @@ public struct ScribeMeetingRecord: Codable, Equatable, Sendable {
     /// Who each name came from (typed, call window, invite, introduction, saved voice), how sure, names the
     /// person declined, and folded tiny voices. Absent in older files: their names then count as typed.
     public var speakerBook: ScribeSpeakerBook?
+    /// True while the meeting is still being recorded or written up. Memory does not learn from it.
+    public var inProgress: Bool?
 
     public init(
         id: UUID,

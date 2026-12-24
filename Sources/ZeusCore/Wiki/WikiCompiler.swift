@@ -201,7 +201,8 @@ public enum WikiCompiler {
         var editedRemoved = 0
         let known = Set(meetings.map(\.id))
         let included = meetings
-            .filter { ingest && !excluding.contains($0.id) }
+            // A meeting still being recorded or written up may yet be thrown away.
+            .filter { ingest && !excluding.contains($0.id) && $0.inProgress != true }
             .sorted { ($0.endedAt, $0.id.uuidString) < ($1.endedAt, $1.id.uuidString) }
         let reingest = Set(included.map(\.id))
 

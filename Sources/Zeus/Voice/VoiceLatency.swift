@@ -6,7 +6,15 @@ import ZeusCore
 /// engine names only: no transcript, no answer text, no key.
 @MainActor
 final class VoiceLatency {
+    #if DEBUG
+    /// A test that measures a turn gives itself a recorder of its own. Other suites run voice turns in the same
+    /// process, and a turn that ends closes whatever trace is open in the one they share.
+    @TaskLocal static var isolated: VoiceLatency?
+    private static let process = VoiceLatency()
+    static var shared: VoiceLatency { isolated ?? process }
+    #else
     static let shared = VoiceLatency()
+    #endif
 
     private var trace: VoiceLatencyTrace?
     private var origin: ContinuousClock.Instant?
@@ -66,6 +74,18 @@ final class VoiceLatency {
         }
     }
 
+    /// Marks `stage` as it happened `msAgo` milliseconds before now. A stop is acknowledged on another thread
+    /// and reported to the main actor later; the mark keeps the moment it happened, not the moment it arrived.
+    func mark(_ stage: VoiceStage, msAgo: Double) {
+        guard trace != nil, scopeMatchesActiveTurn else { return }
+        let now = max(0, elapsedMs() - Int(max(0, msAgo).rounded()))
+        if stage.isDesktop {
+            trace?.mark(stage, atMs: now, round: currentRound)
+        } else {
+            trace?.mark(stage, atMs: now)
+        }
+    }
+
     /// A new observe, act, verify round of a multi-step desktop run starts.
     func setRound(_ round: Int) {
         guard trace != nil, scopeMatchesActiveTurn else { return }
@@ -107,15 +127,15 @@ final class VoiceLatency {
 
     /// A stop was asked for. Counts only while a desktop run is active, so a spoken "stop" with nothing
     /// running does not turn a plain voice turn into a desktop line.
-    func markStopRequested(desktopRunActive: Bool) {
+    func markStopRequested(desktopRunActive: Bool, msAgo: Double = 0) {
         guard desktopRunActive else { return }
-        mark(.stopRequested)
+        mark(.stopRequested, msAgo: msAgo)
     }
 
     /// The stop finished cancelling the run. Same rule as `markStopRequested`.
-    func markStopAcknowledged(desktopRunActive: Bool) {
+    func markStopAcknowledged(desktopRunActive: Bool, msAgo: Double = 0) {
         guard desktopRunActive else { return }
-        mark(.stopAck)
+        mark(.stopAck, msAgo: msAgo)
     }
 
     func finish() {

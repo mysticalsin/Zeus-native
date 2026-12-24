@@ -34,6 +34,9 @@ public enum FinderCutPastePolicy {
 
     public struct State: Equatable, Sendable {
         public var cutPending: Bool = false
+        /// Pasteboard change count when Cmd+X was pressed, and once Finder had copied the files.
+        private var cutBaseline: Int?
+        private var cutLanded: Int?
 
         public init(cutPending: Bool = false) {
             self.cutPending = cutPending
@@ -47,7 +50,8 @@ public enum FinderCutPastePolicy {
             command: Bool,
             option: Bool,
             shift: Bool,
-            control: Bool
+            control: Bool,
+            pasteboardChange: Int? = nil
         ) -> ShortcutAction {
             guard enabled, frontmostBundleID == FinderCutPastePolicy.finderBundleID else {
                 if !enabled { cutPending = false }
@@ -60,6 +64,8 @@ public enum FinderCutPastePolicy {
             let plainCommand = command && !option && !shift && !control
             if plainCommand && lower == "x" {
                 cutPending = true
+                cutBaseline = pasteboardChange
+                cutLanded = nil
                 return .rewriteCutToCopy
             }
             if plainCommand && lower == "c" {
@@ -68,6 +74,11 @@ public enum FinderCutPastePolicy {
             }
             if plainCommand && lower == "v", cutPending {
                 cutPending = false
+                // A copy made since the cut (a menu, another app) must be pasted, never moved.
+                if let now = pasteboardChange {
+                    let stillOurs = cutLanded.map { now == $0 } ?? cutBaseline.map { now != $0 } ?? true
+                    guard stillOurs else { return .passThrough }
+                }
                 return .rewritePasteToMove
             }
             return .passThrough
@@ -100,6 +111,18 @@ public enum FinderCutPastePolicy {
                 return .pasteImageAsPNG
             }
             return .passThrough
+        }
+
+        /// The pasteboard change count seen once Finder has handled the rewritten copy.
+        public mutating func noteCutLanded(_ change: Int) {
+            guard cutPending, change != cutBaseline else { return }
+            cutLanded = change
+        }
+
+        /// Finder never copied anything for this Cmd+X (nothing was selected), so there is nothing to move.
+        public mutating func cutNeverLanded(after baseline: Int) {
+            guard cutBaseline == baseline, cutLanded == nil else { return }
+            cutPending = false
         }
 
         public mutating func clear() {

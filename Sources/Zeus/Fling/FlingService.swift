@@ -401,9 +401,15 @@ final class FlingService: FlingSending {
                 }
             }
         case .declined(let stack, let direction, let reason):
+            let accepted = isReceiving(stack)
             finish(stack); flush(stack); pendingOffer = pendingOffer?.stackID == stack ? nil : pendingOffer
             if direction == .send { sends[stack] = nil; problem(Self.words(for: reason)) }
+            else if reason == .diskFull { problem("This Mac does not have room for what was sent.") }
+            else if accepted, reason != .declined, reason != .timeout {
+                problem("The transfer from the other Mac was stopped. Ask them to send it again.")
+            }
         case .failed(let stack, let direction, let reason):
+            let receiving = stack.map { isReceiving($0) || pendingOffer?.stackID == $0 } ?? false
             if let stack { finish(stack); flush(stack); if pendingOffer?.stackID == stack { pendingOffer = nil } }
             if direction == .send {
                 if let stack { sends[stack] = nil }
@@ -414,12 +420,18 @@ final class FlingService: FlingSending {
                 }
             } else if reason == "hashMismatch" {
                 problem("Could not verify a file from the other Mac. It was not kept.")
+            } else if receiving {
+                problem("The transfer from the other Mac stopped before it finished. Ask them to send it again.")
             }
         case .cancelled(let stack, _):
             finish(stack); flush(stack); sends[stack] = nil
             if pendingOffer?.stackID == stack { pendingOffer = nil }
         case .rejected: break
         }
+    }
+
+    private func isReceiving(_ stack: UUID) -> Bool {
+        arrivals[stack] != nil || activity.contains { $0.stackID == stack && $0.direction == .receive }
     }
 
     static func words(for reason: FlingDeclineReason) -> String {

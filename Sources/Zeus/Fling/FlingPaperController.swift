@@ -90,6 +90,7 @@ final class FlingPaperController {
             }
             let id = UUID()
             let panel = FlingPaperPanel(contentRect: CGRect(origin: .zero, size: Self.paperSize), styleMask: FlingPaperFlags.styleMask, backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.level = FlingPaperFlags.level
             panel.collectionBehavior = FlingPaperFlags.collectionBehavior
             panel.animationBehavior = .none

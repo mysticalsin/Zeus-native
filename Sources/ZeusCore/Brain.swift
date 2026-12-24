@@ -10,6 +10,7 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable {
     case dust
     case anthropicAPI
     case openAIAPI
+    case anyLLM
 }
 
 public struct ProviderCapabilities: OptionSet, Sendable {
@@ -129,6 +130,9 @@ public struct BrainRequest: Sendable {
     /// The screenshot is attached because talk drawing is on. A persistent Claude process that took it is replaced
     /// before the next turn; with drawing off nothing is flagged and the process is reused as before.
     public let carriesDrawImage: Bool
+    /// A restricted command-line turn: nothing from another turn may reach it and it may reach no other turn,
+    /// so a provider must not serve it from a kept conversation.
+    public let isolated: Bool
     /// Why `screenshots` is empty, when it is. Nil reads as "not captured this turn".
     public let screenReason: ScreenSightReason?
     /// Optional explicit output token cap (e.g. structured NDJSON streaming scenes). Nil keeps provider defaults.
@@ -150,7 +154,8 @@ public struct BrainRequest: Sendable {
         carriesDrawImage: Bool = false,
         screenReason: ScreenSightReason? = nil,
         maxTokens: Int? = nil,
-        carriesScreenContent: Bool = false
+        carriesScreenContent: Bool = false,
+        isolated: Bool = false
     ) {
         // A plain context line (front app, clock) is one line; a window or page reading is more.
         self.carriesScreenContent = carriesScreenContent || !screenshots.isEmpty || carriesDrawImage || activeTab != nil
@@ -159,6 +164,7 @@ public struct BrainRequest: Sendable {
             || [transcript, systemPrompt].contains {
                 $0.range(of: #"<untrusted_data nonce="[0-9a-f]{32}""#, options: .regularExpression) != nil
             }
+        self.isolated = isolated
         self.carriesDrawImage = carriesDrawImage
         self.screenReason = screenReason
         self.maxTokens = maxTokens
@@ -185,7 +191,7 @@ public struct BrainRequest: Sendable {
                      carriesDrawImage: carriesDrawImage ?? self.carriesDrawImage,
                      screenReason: screenReason ?? self.screenReason,
                      maxTokens: maxTokens ?? self.maxTokens,
-                     carriesScreenContent: carriesScreenContent)
+                     carriesScreenContent: carriesScreenContent, isolated: isolated)
     }
 }
 

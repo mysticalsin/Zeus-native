@@ -75,7 +75,6 @@ enum AboutInfo {
 /// Settings, About: who built Zeus, which version this is, and where to find the rest.
 struct AboutPage: View {
     let navigation: GSNavigation
-    @State private var checked = false
     @State private var showNotices = false
 
     var body: some View {
@@ -98,15 +97,14 @@ struct AboutPage: View {
         .padding(.vertical, 14)
         GSCard {
             GSRow(symbol: "arrow.triangle.2.circlepath", title: "Check for Updates",
-                  text: checked ? "Checked. An available update appears at the top of this page." : nil) {
+                  text: UpdateCoordinator.shared.checkNote) {
                 HStack(spacing: 8) {
                     Button("Check now") {
                         if let action = SettingsStore.shared.actions["about.checkNow"] {
                             action()
                         } else {
-                            UpdateCoordinator.shared.refreshBadge()
+                            Task { await UpdateCoordinator.shared.checkNow() }
                         }
-                        checked = true
                     }.buttonStyle(GSButtonStyle())
                 }
             }

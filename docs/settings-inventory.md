@@ -4,9 +4,9 @@ Source: a reference app (build 26) from app-71mb.dmg, studied on the box: the fr
 
 Sidebar (the reference app order): General, Appearance, Notifications, Sounds, Voice, Dictation, Shortcut, Integrations, Permissions, Privacy, Interview, iPhone, Diagnostics, License. The Assistant (ChatGPT sign-in) strings exist but have no sidebar icon in 0.3.1.
 
-**Coverage:** 394 of 394 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 394 in scope). 383 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
+**Coverage:** 396 of 396 the reference app options are in Zeus Settings with a matching control (100% of all, 100% of the 396 in scope). 385 are wired to real behaviour (97%). 11 are labelled stubs with a TODO. 0 are excluded.
 
-**Before this round:** has 19, partial 27, missing 343.
+**Before this round:** has 19, partial 27, missing 345.
 
 Status key: **live** wired this round, **custom** an existing hand-built Zeus row, **stub** stored, exported and labelled "Coming" with a TODO, **excluded** not built on purpose.
 
@@ -59,7 +59,7 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 | Displays without a notch | Width | slider | 185 pt | Width of the drawn notch, shown while calibrating. | missing | live | `notch.drawnWidth` | D3. Points, 140 to 280 in steps of 5. Never wider than a quarter of the display. |
 | Displays without a notch | Height | slider | 32 pt | Height of the drawn notch, shown while calibrating. | missing | live | `notch.drawnHeight` | D3. Points, 30 to 44 in steps of 1. Never under 30 because the closed wings are laid out for that bar. |
 | Displays without a notch | Position | slider | Centre | Where the drawn notch sits sideways, shown while calibrating. | missing | live | `notch.drawnOffset` | D4. Points, minus 400 to 400 in steps of 5; below 0 is left. The drawn shape only: the hardware notch and the pill stay centred. Never further than the open panel leaves room for on the display. |
-| Notch behavior | Show Zeus next to cursor | toggle | off | When summoned, Zeus anchors beside the mouse pointer instead of the notch. | missing | live | `presence.nearCursor` | P0 item I. Offset 18 pt right and down from the pointer, clamped and flipped at screen edges, multi-display aware, 60 fps with a light spring; off keeps the notch/top-bar placement. Also in the menu bar menu and `zeus debug presence`. |
+| Notch behavior | Show the dictation recorder next to the pointer | toggle | off | The dictation recorder appears beside the mouse pointer instead of at the notch. | missing | live | `presence.nearCursor` | P0 item I. Offset 18 pt right and down from the pointer, clamped and flipped at screen edges, multi-display aware, 60 fps with a light spring; off keeps the notch/top-bar placement. Also in the menu bar menu and `zeus debug presence`. |
 | Halo | Halo style | menu | Classic halo | The closed-notch glow while an agent works or needs you. One setting: the notch, Settings and the welcome guide all read it. | partial | custom | `halo.style` | Stable ids; titles come from ZeusCore.HaloStyle. Replaces the old topBar.halo key (migrated at launch). |
 | Halo | Halo entrance | menu | Sweep | Animation as the halo lights up. | partial | custom | `halo.entrance` | Stable ids; titles come from ZeusCore.HaloEntrance. Each has its own choreography. |
 | Halo | Entrance intensity | slider | 100 % | Strength of the entrance. | missing | live | `halo.intensity` | Controls the halo entrance effects and live preview. |
@@ -148,6 +148,8 @@ Status key: **live** wired this round, **custom** an existing hand-built Zeus ro
 |---|---|---|---|---|---|---|---|---|
 | Voice answer | Listen for approval keywords | toggle | off | Say a keyword to answer a permission card. The microphone opens only while a card is waiting. Off until you turn it on. | partial | live | `voice.answers` | Opt-in: it opens the microphone. ZEUS also answers out loud (Answers card). |
 | Voice answer | Speak replies | toggle | - | Zeus reads answers aloud with the Ultron voice. | missing | live | `voice.speakReplies` |  |
+| Visualize lessons | Lesson presentation (Hologram, Studio) | segmented | - | Where a narrated lesson plays: floating on the desktop with no frame, or in the framed Studio window. | missing | live | `visualize.presentation` | Read when a lesson starts; the Studio button on the hologram switches mid-lesson. |
+| Visualize lessons | Lesson labels | toggle | - | Show short labels on the parts while a lesson explains them. | missing | live | `visualize.lessonLabels` | Read when a part is revealed. |
 | Your keywords | Approve keywords | text | ok, yes | Comma separated; the last word counts. | missing | live | `voice.approveWords` |  |
 | Your keywords | Deny keywords | text | no | Comma separated. | missing | live | `voice.denyWords` |  |
 | Your keywords | Open the app keywords | text | open | Comma separated. | missing | live | `voice.openWords` |  |

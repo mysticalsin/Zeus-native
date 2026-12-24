@@ -282,6 +282,7 @@ final class WhiteboardGlassOverlay {
         } else {
             glass = WhiteboardGlassPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                          backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: glass)
             glass.backgroundColor = .clear
             glass.hasShadow = false
             glass.animationBehavior = .none

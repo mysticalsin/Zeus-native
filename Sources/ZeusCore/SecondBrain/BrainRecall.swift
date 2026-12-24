@@ -39,13 +39,25 @@ public enum BrainRecall {
         return nil
     }
 
-    public static func search(vault: URL, topic: String, limit: Int = 3, maxFiles: Int = 600) -> [Hit] {
-        let needles = topic.lowercased().split(separator: " ").map(String.init).filter { $0.count >= 2 }
-        guard !needles.isEmpty else { return [] }
+    /// True when the vault holds more notes than one search reads.
+    public static func isPartial(vault: URL, maxFiles: Int = 6000) -> Bool {
+        scan(vault: vault, needles: [], maxFiles: maxFiles).partial
+    }
+
+    public static func search(vault: URL, topic: String, limit: Int = 3, maxFiles: Int = 6000) -> [Hit] {
+        Array(scan(vault: vault, needles: needles(topic), maxFiles: maxFiles).hits.prefix(limit))
+    }
+
+    private static func needles(_ topic: String) -> [String] {
+        topic.lowercased().split(separator: " ").map(String.init).filter { $0.count >= 2 }
+    }
+
+    private static func scan(vault: URL, needles: [String], maxFiles: Int) -> (hits: [Hit], partial: Bool) {
         guard let walker = FileManager.default.enumerator(at: vault, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return ([], false) }
         var ranked: [(score: Int, hit: Hit)] = []
         var files = 0
+        var partial = false
         for case let url as URL in walker {
             guard let relative = VaultPathBoundary.relativePath(of: url, in: vault) else {
                 walker.skipDescendants()
@@ -59,7 +71,8 @@ public enum BrainRecall {
             }
             guard url.pathExtension.lowercased() == "md", (values?.fileSize ?? 0) < 400_000 else { continue }
             files += 1
-            if files > maxFiles { break }
+            if files > maxFiles { partial = true; break }
+            guard !needles.isEmpty else { continue }
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             let lower = text.lowercased()
             let score = needles.reduce(0) { partial, needle in
@@ -69,20 +82,22 @@ public enum BrainRecall {
             let snippet = snippet(from: text, needles: needles)
             ranked.append((score * 10 + min(text.count, 5000) / 500, Hit(file: relative, snippet: snippet)))
         }
-        return ranked.sorted { $0.score == $1.score ? $0.hit.file < $1.hit.file : $0.score > $1.score }
-            .prefix(limit).map(\.hit)
+        return (ranked.sorted { $0.score == $1.score ? $0.hit.file < $1.hit.file : $0.score > $1.score }
+            .map(\.hit), partial)
     }
 
-    public static func spokenAnswer(vault: URL, topic: String) -> String {
-        let hits = search(vault: vault, topic: topic)
+    public static func spokenAnswer(vault: URL, topic: String, maxFiles: Int = 6000) -> String {
+        let found = scan(vault: vault, needles: needles(topic), maxFiles: maxFiles)
+        let note = found.partial ? " I only searched the first \(maxFiles) notes, so there may be more." : ""
+        let hits = Array(found.hits.prefix(3))
         guard let first = hits.first else {
-            return "I looked in your vault and didn't find notes about \(topic)."
+            return "I looked in your vault and didn't find notes about \(topic)." + note
         }
         if hits.count == 1 {
-            return "In \(first.file): \(first.snippet)"
+            return "In \(first.file): \(first.snippet)" + note
         }
         let others = hits.dropFirst().map(\.file).joined(separator: ", ")
-        return "In \(first.file): \(first.snippet) Also see \(others)."
+        return "In \(first.file): \(first.snippet) Also see \(others)." + note
     }
 
     /// One line for `zeus debug second-brain-lookup` (no model, no vault contents in logs beyond snippets).

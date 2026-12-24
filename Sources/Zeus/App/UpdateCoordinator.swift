@@ -11,7 +11,7 @@ final class UpdateCoordinator {
 
     private(set) var badgeState: UpdateBadgeState = .hidden
     var onBadgeDidChange: (() -> Void)?
-    private let source: BundleUpdateSource
+    private let source: any UpdateSource
     private let defaults: UserDefaults
     private var pollTask: Task<Void, Never>?
     private var refreshState = UpdateRefresh.State.idle
@@ -20,10 +20,23 @@ final class UpdateCoordinator {
     private var lastFeedSucceeded = false
     private var retrySchedule = LiveDataRetrySchedule(delays: [15, 60, 300, 3600])
 
-    private init(defaults: UserDefaults = .standard) {
+    private let feedSettings: @MainActor () -> (auto: Bool, url: String)
+    /// What the last "Check now" found, in words.
+    private(set) var checkNote: String?
+    /// Kept so a background refresh with automatic checks off does not erase what "Check now" found.
+    private var manualOffer: UpdateOffer?
+
+    init(
+        defaults: UserDefaults = .standard,
+        source: (any UpdateSource)? = nil,
+        feedSettings: @escaping @MainActor () -> (auto: Bool, url: String) = {
+            (SettingsStore.shared.bool("about.autoUpdate"), SettingsStore.shared.string("about.updateFeedURL"))
+        }
+    ) {
         self.defaults = defaults
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        source = BundleUpdateSource(bundleShortVersion: version)
+        self.source = source ?? BundleUpdateSource(bundleShortVersion: version)
+        self.feedSettings = feedSettings
         refreshBadge()
     }
 
@@ -50,10 +63,16 @@ final class UpdateCoordinator {
         }
     }
 
-    func refreshBadge() {
+    /// "Check now": asks the feed even when automatic checks are off, and says what happened.
+    func checkNow() async {
+        checkNote = nil
+        refreshBadge(manual: true)
+        await refreshTask?.value
+    }
+
+    func refreshBadge(manual: Bool = false) {
         let current = source.currentVersion()
-        let feedOn = SettingsStore.shared.bool("about.autoUpdate")
-        let feedURL = SettingsStore.shared.string("about.updateFeedURL")
+        let (feedOn, feedURL) = feedSettings()
         let fake = defaults.string(forKey: DebugUpdateFake.defaultsKey)
         lastRefreshToken &+= 1
         let token = lastRefreshToken
@@ -66,7 +85,7 @@ final class UpdateCoordinator {
                 refreshTask = nil
             case .startFetch:
                 refreshTask = Task { @MainActor [weak self] in
-                    await self?.fetch(token: token, current: current, feedOn: feedOn, feedURL: feedURL, fake: fake)
+                    await self?.fetch(token: token, current: current, feedOn: feedOn, manual: manual, feedURL: feedURL, fake: fake)
                 }
             case .apply:
                 break
@@ -75,8 +94,18 @@ final class UpdateCoordinator {
     }
 
     /// Only the newest request writes the badge: an older check that finishes late is dropped.
-    private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, feedURL: String, fake: String?) async {
-        var offer = await source.latestOffer(feedEnabled: feedOn, feedURL: feedURL)
+    private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, manual: Bool, feedURL: String, fake: String?) async {
+        var offer = await source.latestOffer(feedEnabled: feedOn || manual, feedURL: feedURL)
+        if manual, !Task.isCancelled {
+            if feedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                checkNote = "Add an update feed URL first."
+            } else if let offer {
+                manualOffer = offer
+                checkNote = offer.latest > current ? "Version \(offer.latest.displayShort) is available." : "Zeus is up to date."
+            } else {
+                checkNote = "Could not read the update feed. Check the URL and try again."
+            }
+        }
         let fetchedLive = offer != nil
         if offer == nil, let fake, let v = ZeusVersion(parsing: fake) {
             offer = UpdateOffer(latest: v)
@@ -93,8 +122,8 @@ final class UpdateCoordinator {
         }
         badgeState = UpdateBadgeLogic.badgeState(
             current: current,
-            offer: offer,
-            feedEnabled: feedOn,
+            offer: offer ?? manualOffer,
+            feedEnabled: feedOn || manualOffer != nil,
             debugFake: fake,
             defaults: defaults
         )

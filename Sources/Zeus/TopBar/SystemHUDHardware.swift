@@ -40,16 +40,17 @@ enum DisplayBrightness {
         return setter(displayID, Float(max(0, min(1, value)))) == 0
     }
 
-    static func step(direction: Int, fine: Bool) {
-        guard let current = main() else { return }
-        DisplayBrightness.set(SystemHUDMath.steppedValue(current, direction: direction, fine: fine))
+    /// False when the main display's level cannot be read or set, so the key belongs to macOS.
+    static func step(direction: Int, fine: Bool) -> Bool {
+        guard let current = main() else { return false }
+        return DisplayBrightness.set(SystemHUDMath.steppedValue(current, direction: direction, fine: fine), on: CGMainDisplayID())
     }
 
-    static func step(direction: Int, delta: Float) {
-        guard let current = main() else { return }
+    static func step(direction: Int, delta: Float) -> Bool {
+        guard let current = main() else { return false }
         let stepMag = Double(abs(delta.isFinite ? delta : (1.0 / 16.0)))
         let signed = direction >= 0 ? stepMag : -stepMag
-        DisplayBrightness.set(max(0, min(1, current + signed)))
+        return DisplayBrightness.set(max(0, min(1, current + signed)), on: CGMainDisplayID())
     }
 }
 

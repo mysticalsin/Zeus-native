@@ -59,13 +59,31 @@ public struct StickyStore: Sendable {
     }
 
     public func load() -> [StickyNote] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
+        let read = loadChecked()
+        if read.unreadable { try? setAsideUnreadable() }
+        return read.notes
+    }
+
+    /// Says when the file is there and could not be read, so it is never mistaken for "no notes".
+    public func loadChecked() -> (notes: [StickyNote], unreadable: Bool) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([], false) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([StickyNote].self, from: data)) ?? []
+        guard let data = try? Data(contentsOf: url), let notes = try? decoder.decode([StickyNote].self, from: data) else {
+            return ([], true)
+        }
+        return (notes, false)
+    }
+
+    /// Keeps an unreadable file under a dated name beside the original.
+    @discardableResult
+    public func setAsideUnreadable(now: Date = Date()) throws -> URL {
+        try DatedAside.move(url, now: now)
     }
 
     public func save(_ notes: [StickyNote]) throws {
+        // If the old file cannot be set aside, this throws and nothing is written over it.
+        if loadChecked().unreadable { try setAsideUnreadable() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601

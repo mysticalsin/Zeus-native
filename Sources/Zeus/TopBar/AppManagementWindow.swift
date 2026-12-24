@@ -161,7 +161,8 @@ struct AppManagementWindowView: View {
         let selectedBytes = items
             .filter { visibleSelected.contains($0.path) }
             .reduce(UInt64(0)) { $0 + $1.bytes }
-        let allVisibleSelected = !items.isEmpty && visibleSelected.count == items.count
+        let selectable = CleanerSafetyPolicy.selectableByAll(items)
+        let allVisibleSelected = !selectable.isEmpty && selectable.isSubset(of: visibleSelected)
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Picker("Category", selection: $cleanerCategoryFilter) {
@@ -195,7 +196,7 @@ struct AppManagementWindowView: View {
                         if allVisibleSelected {
                             selectedCleanerPaths.subtract(visibleSet)
                         } else {
-                            selectedCleanerPaths.formUnion(visibleSet)
+                            selectedCleanerPaths.formUnion(selectable)
                         }
                     }
                     .buttonStyle(GSButtonStyle())

@@ -34,9 +34,10 @@ public enum VoiceStage: String, CaseIterable, Sendable {
     case settleDone = "settle_done"
     /// Post-action verification finished (zero cost when the step skips it).
     case verifyDone = "verify_done"
-    /// A stop was asked for: the spoken stop, Esc, or the takeover monitor saw the user's hand on the mouse or keys.
+    /// A stop request (spoken stop, Esc, takeover) was detected: the first moment Zeus knows. Marked before the
+    /// kill flag is set, so `stop_ack` minus this is the cost of the stop itself.
     case stopRequested = "stop_requested"
-    /// A stop request (spoken stop, Esc, takeover) finished cancelling the run.
+    /// The kill flag is set: no input is posted after this. Held buttons are released and the run cancelled next.
     case stopAck = "stop_ack"
 
     /// The stages written first in the log line, unchanged since before the desktop stages existed.

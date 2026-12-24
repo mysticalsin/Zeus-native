@@ -268,6 +268,8 @@ final class TopBarServices {
 
     private func observeClipboard() {
         loadPersistedClipboardIfEnabled()
+        // Installed after the load: saving while loading would drop entries whose files are away for now.
+        model.onClipboardHistoryChange = { [weak self] in self?.savePersistedClipboardIfEnabled() }
         startClipboardPolling()
         let wsCenter = NSWorkspace.shared.notificationCenter
         let wsSleepObserver = wsCenter.addObserver(
@@ -387,7 +389,6 @@ final class TopBarServices {
         }
         if added {
             ClipboardMedia.prune(keeping: model.clipboard.imageFilesInUse)
-            savePersistedClipboardIfEnabled()
             let restore = clipboardBaseline
             let token = model.clipboard.entries.first?.id.uuidString ?? ""
             model.recordPrivateAction(kind: .clipboard, withheld: withheld, restore: restore, token: token)

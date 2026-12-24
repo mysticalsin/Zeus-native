@@ -40,6 +40,8 @@ final class ChatModel {
     /// The visual explanation store removes its linked local record with Chat.
     var onDeleteConversation: (UUID, UUID) -> Void = { _, _ in }
     private var failedVisualLinkIDs = Set<UUID>()
+    /// Failed replies that hold no answer. Sending the same question again replaces that pair.
+    private var unansweredReplyIDs = Set<UUID>()
     private var visualLinkProblem: String?
     var hasUnsavedVisualLinks: Bool { !failedVisualLinkIDs.isEmpty }
     var visualStoreError: String? {
@@ -50,6 +52,8 @@ final class ChatModel {
     }
 
     private let store: ChatStore
+    private let router: RouterSettings
+    private let fast: FastActions
     private var turn: UUID?
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
@@ -61,8 +65,10 @@ final class ChatModel {
     /// A test's stand-in for the routed engine.
     var providerOverride: BrainProvider?
 
-    init(store: ChatStore = .standard) {
+    init(store: ChatStore = .standard, router: RouterSettings = .shared, fast: FastActions = .shared) {
         self.store = store
+        self.router = router
+        self.fast = fast
         conversations = store.all()
         currentID = conversations.first?.id
     }
@@ -240,14 +246,14 @@ final class ChatModel {
         sendingID = conversation.id
         let id = conversation.id
         let taskKind = RouterTask.classify(text)
-        var candidates = RouterSettings.shared.brainEngineCandidates(
+        var candidates = router.brainEngineCandidates(
             task: taskKind,
-            hasAnthropicKey: AnthropicAPIProvider.hasKey,
+            hasAnthropicKey: router.hasAnthropicKey(),
             claude: brain,
             preferAppClaude: true
         )
         let keepsLocal = taskKind == .privateLocal
-            || RouterSettings.shared.choices[taskKind] == .engine(.ollama)
+            || router.choices[taskKind] == .engine(.ollama)
             || (!candidates.isEmpty && candidates.allSatisfy { RouterSettings.isLocalEngine($0.engine) })
         if wantsScreen, screenPermitted, !keepsLocal, !candidates.contains(where: { $0.provider.capabilities.contains(.images) }) {
             if let fallback = candidates.first?.provider ?? brain {
@@ -304,16 +310,28 @@ final class ChatModel {
                 hasScreenshot: !shots.isEmpty,
                 screenReferenced: wantsScreen
             )
-            let result = await VisualizePresenter.shared.presentLive(
-                topic: text,
-                overrideEngine: engineOverride,
-                candidates: appCandidates,
-                speaker: nil,
-                speak: false,
-                context: context,
-                screenshots: shots,
-                history: priorHistory
-            )
+            // A plain explain ask with no override, refinement or screenshot becomes a lesson (silent from chat).
+            let startsLesson = !refining && engineOverride == nil && shots.isEmpty && VisualizeRouter.isLessonAsk(text)
+            let result: VisualizePresenter.PresentationResult
+            if startsLesson {
+                result = await VisualizePresenter.shared.presentLesson(
+                    topic: text,
+                    candidates: appCandidates,
+                    context: context,
+                    history: priorHistory
+                )
+            } else {
+                result = await VisualizePresenter.shared.presentLive(
+                    topic: text,
+                    overrideEngine: engineOverride,
+                    candidates: appCandidates,
+                    speaker: nil,
+                    speak: false,
+                    context: context,
+                    screenshots: shots,
+                    history: priorHistory
+                )
+            }
             guard let self, self.turn == turnID else { return }
             let summary: String
             if Task.isCancelled {
@@ -384,6 +402,10 @@ final class ChatModel {
             return
         }
         var conversation = current
+        if let last = conversation.messages.last, unansweredReplyIDs.contains(last.id),
+           let asked = conversation.messages.dropLast().last, asked.role == .user, asked.text == text {
+            conversation.messages.removeLast(2)
+        }
         let history = conversation.exchanges()
         let userMessage = ChatMessage(role: .user, text: text)
         conversation.append(userMessage)
@@ -396,15 +418,25 @@ final class ChatModel {
             return
         }
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
-            switch FastActions.shared.resolve(intent) {
+            switch fast.resolve(intent) {
             case .plan(let plan):
                 draft = ""
                 attachScreen = false
                 let ack = plan.ack ?? plan.summary
-                conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
+                let reply = ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant")
+                conversation.append(reply)
                 upsert(conversation)
                 onExchangeFinished()
-                Task { _ = await plan.run { } }
+                let conversationID = conversation.id
+                Task { [weak self] in
+                    // The acknowledgement was said up front: a problem takes its place.
+                    guard let problem = await plan.run({ }) else { return }
+                    self?.mutate(conversationID) { chat in
+                        guard let index = chat.messages.firstIndex(where: { $0.id == reply.id }) else { return }
+                        chat.messages[index].text = problem
+                        chat.messages[index].failed = true
+                    }
+                }
                 return
             case .ask(let question):
                 draft = ""
@@ -432,10 +464,10 @@ final class ChatModel {
             || (FeatureSettings.talkSeeScreen() && (ScreenAwareness.isScreenQuestion(text) || BrainTurnPrep.usesFrontContext(transcript: text)))
         let screenPermitted = CGPreflightScreenCaptureAccess()
         // The router picks the engine for this kind of task (Settings › Intelligence).
-        let (routed, decision) = RouterSettings.shared.provider(for: text, claude: brain)
+        let (routed, decision) = router.provider(for: text, claude: brain)
         // `provider(for:)` falls back to Claude when the picked CLI isn't installed: label the engine that really answers.
         let picked = decision.engine
-        let fellBack = picked != nil && picked != .claude && RouterSettings.shared.installed[picked!] == nil
+        let fellBack = picked != nil && picked != .claude && router.installed[picked!] == nil
         let answering = fellBack ? RouterEngine.claude : picked
         var selectedProvider = providerOverride ?? routed
         var replyEngine = answering?.rawValue
@@ -452,11 +484,27 @@ final class ChatModel {
                 replyReason = upgradedReason
             }
         }
+        // No command line engine can take this: ask whatever else is available instead of giving up.
+        if picked == nil || routed == nil {
+            var candidates = router.chatCandidates(task: taskKind, claude: brain)
+            if wantsScreen, screenPermitted {
+                candidates = candidates.filter { $0.provider.capabilities.contains(.images) }
+                    + candidates.filter { !$0.provider.capabilities.contains(.images) }
+            }
+            let unanswered: String? = taskKind == .privateLocal ? decision.reason
+                : (router.hasConnectedAI ? nil : FallbackChatProvider.setUpMessage)
+            if let fallback = FallbackChatProvider(candidates: candidates, unanswered: unanswered) {
+                selectedProvider = fallback
+                replyEngine = candidates[0].engine
+                replyReason = "No command line engine for this, so Zeus asked the next AI available."
+            }
+        }
         let reply = ChatMessage(role: .assistant, text: "", engine: replyEngine, engineReason: replyReason)
         guard let brain = selectedProvider else {
-            let message = answering == nil ? decision.reason : "Zeus isn't connected to \(answering!.title) yet. Open Setup to connect it."
-            conversation.messages.removeAll { $0.id == userMessage.id }
-            conversation.append(ChatMessage(role: .assistant, text: message, failed: true))
+            let message = taskKind == .privateLocal ? decision.reason : FallbackChatProvider.setUpMessage
+            let unanswered = ChatMessage(role: .assistant, text: message, failed: true)
+            unansweredReplyIDs.insert(unanswered.id)
+            conversation.append(unanswered)
             upsert(conversation)
             onExchangeFinished()
             return
@@ -528,10 +576,17 @@ final class ChatModel {
                 }
                 absorb(parser.finish())
                 let final = written.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let answered = (brain as? FallbackChatProvider)?.answeredBy {
+                    self?.mutate(id) { conversation in
+                        guard let index = conversation.messages.firstIndex(where: { $0.id == reply.id }) else { return }
+                        conversation.messages[index].engine = answered
+                    }
+                }
                 if Task.isCancelled {
                     // Stop ends the stream quietly; before the first word that is "Stopped.", not a missing answer.
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "Stopped." : final) }
                 } else {
+                    if final.isEmpty { self?.unansweredReplyIDs.insert(reply.id) }
                     self?.mutate(id) { $0.update(reply.id, text: final.isEmpty ? "No answer came back." : final, failed: final.isEmpty) }
                 }
             } catch {
@@ -540,16 +595,17 @@ final class ChatModel {
                     self?.mutate(id) { $0.update(reply.id, text: partial.isEmpty ? "Stopped." : partial) }
                 } else if partial.isEmpty {
                     if let self, self.turn == turn {
-                        self.mutate(id) { conversation in
-                            conversation.messages.removeAll { $0.id == userMessage.id || $0.id == reply.id }
-                            conversation.append(ChatMessage(role: .assistant, text: VoiceTurnController.spokenError(error), failed: true))
-                        }
+                        // What the person typed stays in the chat; the reply under it says why.
+                        let why = (error as? FallbackChatProvider.NoAnswer)?.message ?? VoiceTurnController.spokenError(error)
+                        self.unansweredReplyIDs.insert(reply.id)
+                        self.mutate(id) { $0.update(reply.id, text: why, failed: true) }
                         if self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             self.draft = text
                         }
                     }
                 } else {
-                    self?.mutate(id) { $0.update(reply.id, text: VoiceTurnController.spokenError(error), failed: true) }
+                    let cutOff = "\(partial)\n\n\(VoiceTurnController.spokenError(error))"
+                    self?.mutate(id) { $0.update(reply.id, text: cutOff, failed: true) }
                 }
             }
             guard let self, self.turn == turn else { return }

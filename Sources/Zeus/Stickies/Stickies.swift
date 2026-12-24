@@ -149,6 +149,7 @@ final class StickiesController {
         states[id] = state
         let panel = StickyPanel(contentRect: CGRect(x: 0, y: 0, width: 260, height: 220),
                                 styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

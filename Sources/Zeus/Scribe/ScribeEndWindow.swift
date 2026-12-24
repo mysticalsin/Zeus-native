@@ -24,6 +24,7 @@ final class ScribeEndWindow {
         if let panel { panel.orderFrontRegardless(); return }
         let panel = EndPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 240),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.contentView = FirstMouseHostingView(rootView: ScribeEndWindowView(scribe: scribe, dismiss: { [weak self] in self?.hide() })
             .environment(\.ownedWindowControlRegistry, journeyRegistry))
         panel.isFloatingPanel = true

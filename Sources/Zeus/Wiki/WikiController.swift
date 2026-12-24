@@ -264,7 +264,7 @@ final class WikiController {
         meetingTitles = Dictionary(result.records.filter { !cancelled.contains($0.id) }.map { ($0.id, $0.title) },
                                    uniquingKeysWith: { first, _ in first })
         dismissedMeetingIDs = Set(result.records.filter { $0.dismissedAt != nil }.map(\.id))
-        availableMeetingIDs = Set(result.records.filter { $0.dismissedAt == nil }.map(\.id))
+        availableMeetingIDs = Set(result.records.filter { $0.dismissedAt == nil && $0.inProgress != true }.map(\.id))
             .subtracting(forgotten).subtracting(cancelled)
         invalidateUnavailableExportSources()
         let removeMissing = WikiCompiler.mayRemoveMissing(
@@ -762,6 +762,7 @@ final class WikiController {
         windowDelegate = delegate
         let controller = NSHostingController(rootView: WikiView(controller: self))
         let window = NSWindow(contentViewController: controller)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Memory"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 900, height: 600))
