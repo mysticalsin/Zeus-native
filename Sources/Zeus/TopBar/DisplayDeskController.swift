@@ -287,6 +287,7 @@ final class DisplayShadeOverlay {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.animationBehavior = .none
         panel.isOpaque = false
         panel.hasShadow = false
@@ -370,6 +371,7 @@ final class DisplayXDRHeadroomOverlay {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear

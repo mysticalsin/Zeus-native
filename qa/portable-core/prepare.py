@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "privacy-safety": (
+        core("SpeechText.swift", "EarlyClauseBox.swift", "SplitSentenceBox.swift", "LongFirstWordsBox.swift",
+             "SentenceFlushBox.swift", "HookEnvelope.swift", "JSONValue.swift", "AgentCards.swift",
+             "AgentCardsBox.swift", "ClientInputPolicy.swift", "CompletionSummaryBox.swift"),
+        tests("ApprovalPhraseSafetyTests", "VoiceKeywordTests"),
+    ),
     "timed-reminders": (
         core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
         tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),
@@ -42,9 +48,9 @@ GROUPS = {
              "DesktopCopilot/DesktopLocalCommands.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopLatencyBudget.swift",
              "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
-             "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
+             "DesktopCopilot/DesktopFrameStreamPolicy.swift", "Mac/DriveTypingFlow.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
-              "DesktopFrameStreamPolicyTests"),
+              "DesktopFrameStreamPolicyTests", "DesktopInputSeamCoreTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -57,8 +63,9 @@ GROUPS = {
     ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
-             "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
-             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
+             "DesktopCopilot/DesktopInputGuard.swift", "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
+             "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift",
+             "Mac/DriveTypingFlow.swift"),
         tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
     ),
     "visualize": (
@@ -99,6 +106,44 @@ GROUPS = {
              "Whiteboard/WhiteboardOverlayModel.swift", "Whiteboard/WhiteboardOverlayMotion.swift",
              "Whiteboard/WhiteboardOverlaySession.swift"),
         tests("VoiceVisualSceneTests", "VoiceVisualFixtureTests", "VoiceVisualExplainTests", "ExplainWalkthroughCaptureShareTests", "WhiteboardSceneTests"),
+    ),
+    # "Show" contracts (G0). The later packages share the two contract files. A file that does not
+    # exist yet is not listed: each package appends its own sources and tests to its group.
+    "show-contracts": (
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("ShowTypesTests", "BoardModelTests", "ShowFixtures"),
+    ),
+    "show-intent": (
+        # G1 appends: "Show/ShowIntentClassifier.swift" and tests "ShowIntentClassifierTests".
+        core("Show/ShowTypes.swift"),
+        tests("ShowTypesTests"),
+    ),
+    "show-layout": (
+        # G2 appends: "Show/BoardCompiler.swift", "Show/BoardLayouts.swift" and tests "BoardCompilerTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "show-ink": (
+        # G3 appends: "Show/InkStroke.swift", "Show/InkGlyphs.swift", "Show/InkPathParser.swift",
+        # "Show/BoardTheme.swift", "Show/BoardRenderer.swift" and tests "InkTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "show-script": (
+        # G4 appends: "Show/BoardScriptParser.swift", "Show/ShowLint.swift", "Show/ShowRepair.swift",
+        # "Show/ShowPrompt.swift", "Show/FactCard.swift", "Show/BuiltinBoards.swift" and tests "BoardScriptTests".
+        core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
+        tests("BoardModelTests", "ShowFixtures"),
+    ),
+    "voice-dsp": (
+        core("Voice/VoiceEffectSpec.swift", "Voice/UltronEffectParameters.swift",
+             "Voice/SpectralEnvelopeShifter.swift", "Voice/VoiceMetrics.swift", "Voice/VoiceEffectProcessor.swift",
+             "Voice/VoiceEffectWorker.swift"),
+        tests("VoiceDSPTests", "VoiceRenderProofTests"),
+    ),
+    "voice-effect-spec": (
+        core("Voice/VoiceEffectSpec.swift"),
+        tests("VoiceEffectSpecTests"),
     ),
     "voice-path-seams": (
         core("Voice/VoicePathSeam.swift"),

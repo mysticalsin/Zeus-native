@@ -185,7 +185,8 @@ final class DesktopAXScanner: @unchecked Sendable {
 
     /// Re-verifies `target` and performs `AXPress` ONCE without moving the mouse.
     /// Marks the saved snapshot used before invoking so a timeout or uncertain app response is never retried.
-    func press(_ target: DesktopControlTarget) async -> Bool {
+    /// `mayPress` is asked on the scanner queue right before the `AXPress`: a stop can arrive during the checks.
+    func press(_ target: DesktopControlTarget, mayPress: @escaping @Sendable () -> Bool = { true }) async -> Bool {
         let token = lock.withLock { cancelledToken }
         // A value change during the review must not refuse a target the live check below would accept: the model
         // re-walks once and asks again. The live recheck still gates the press.
@@ -197,7 +198,7 @@ final class DesktopAXScanner: @unchecked Sendable {
         let pressed: Bool = await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let self else { continuation.resume(returning: false); return }
-                continuation.resume(returning: self.runVerifyOrPress(target: target, press: true, token: token))
+                continuation.resume(returning: self.runVerifyOrPress(target: target, press: true, token: token, mayPress: mayPress))
             }
         }
         // Whatever the app did next, the walk before the press no longer describes it.
@@ -563,7 +564,9 @@ final class DesktopAXScanner: @unchecked Sendable {
         return WorldFocus(role: simpleRole == "textfield" || simpleRole == "textarea" ? "textfield" : simpleRole, name: label, isSecure: false, elementID: elementID)
     }
 
-    private func runVerifyOrPress(target: DesktopControlTarget, press: Bool, token: UInt64) -> Bool {
+    private func runVerifyOrPress(
+        target: DesktopControlTarget, press: Bool, token: UInt64, mayPress: () -> Bool = { true }
+    ) -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + 0.240
         guard AXIsProcessTrusted(), !isCancelled(token, deadline: deadline) else { return false }
         let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -617,7 +620,7 @@ final class DesktopAXScanner: @unchecked Sendable {
                 saved = snap
                 return true
             }
-            guard claimed, !isCancelled(token, deadline: deadline) else { return false }
+            guard claimed, !isCancelled(token, deadline: deadline), mayPress() else { return false }
             return AXUIElementPerformAction(entry.element, kAXPressAction as CFString) == .success
         }
         return true

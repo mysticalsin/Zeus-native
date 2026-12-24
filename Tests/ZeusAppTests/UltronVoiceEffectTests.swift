@@ -33,13 +33,8 @@ import ZeusCore
         let original = samples(input)
         let overlap = min(original.count, processed.count)
         let difference = (0..<overlap).reduce(Float(0)) { $0 + abs(original[$1] - processed[$1]) }
-        if let refusal = Self.hostRefusesChain() {
-            // This host's AVFAudio refuses the chain (CI runners have no audio device): the render must
-            // then be the untouched voice, never a crash or silence.
-            #expect(difference < 0.001, "host refused the chain: \(refusal)")
-        } else {
-            #expect(difference > 1)
-        }
+        // The offline render needs no engine and no device, so it changes the voice on every host.
+        #expect(difference > 1)
     }
 
     /// Offline rendering never touches an audio device, so a refusal there is a wiring bug, not the host. The
@@ -90,6 +85,31 @@ import ZeusCore
         let processed = samples(out)
         let drift = (0..<original.count).reduce(Float(0)) { $0 + abs(original[$1] - processed[$1]) } / Float(original.count)
         #expect(drift < 0.02)
+    }
+
+    @Test func neutralParametersLeaveEverySampleAsItWas() throws {
+        let input = tone()
+        let out = try #require(UltronOfflineRender.render(input, parameters: .neutral))
+        #expect(samples(out).map(\.bitPattern) == samples(input).map(\.bitPattern))
+    }
+
+    /// Engines hand over different rates and channel counts; the effect sees one format and keeps the length.
+    @Test(arguments: [(16_000.0, 1), (44_100, 2), (48_000, 2)])
+    func otherRatesAndChannelCountsAreProcessed(rate: Double, channels: Int) throws {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate,
+                                                channels: AVAudioChannelCount(channels), interleaved: false))
+        let frames = Int(rate / 5)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = AVAudioFrameCount(frames)
+        for channel in 0..<channels {
+            for index in 0..<frames { buffer.floatChannelData![channel][index] = 0.3 * sin(Float(index) * 0.05) }
+        }
+        let out = try #require(UltronOfflineRender.render(buffer, parameters: .make(percent: 75)))
+        #expect(out.format.sampleRate == 24_000)
+        #expect(out.format.channelCount == 1)
+        // 0.2 s of speech plus the 0.6 s ring-out, give or take the converter's edge.
+        #expect(abs(Int(out.frameLength) - 19_200) < 200)
+        #expect(UltronVoiceEffect.isNonSilent(samples(out)))
     }
 
     @Test func silenceStaysSilent() throws {

@@ -208,6 +208,8 @@ final class DesktopActionReviewController {
     static let shared = DesktopActionReviewController()
 
     private(set) var isReviewing = false
+    /// Told when a review opens or closes. The Escape tap reads that from its own thread.
+    @ObservationIgnored var onReviewingChanged: ((Bool) -> Void)?
     private(set) var reviewCount: UInt64 = 0
     private(set) var activeRequest: DesktopActionReviewRequest?
 
@@ -281,6 +283,7 @@ final class DesktopActionReviewController {
         #endif
         guard !isReviewing else { return false }
         isReviewing = true
+        onReviewingChanged?(true)
         reviewCount &+= 1
         let token = reviewCount
         activeRequest = request
@@ -331,6 +334,7 @@ final class DesktopActionReviewController {
         panel?.orderOut(nil)
         activeRequest = nil
         isReviewing = false
+        onReviewingChanged?(false)
         let cont = continuation
         continuation = nil
         cont?.resume(returning: allowed)
@@ -391,6 +395,7 @@ final class DesktopActionReviewController {
                 backing: .buffered,
                 defer: false
             )
+            ZeusWindowSharing.applyCurrent(to: p)
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = true

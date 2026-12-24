@@ -160,12 +160,27 @@ final class SyntheticDesktop: DesktopHost {
     private(set) var emittedNotifications: [AXNotification] = []
     private(set) var sentAppleEvents: [AppleEvent] = []
 
+    var accessibilityPressSucceeds = true
+
     // MARK: Input
-    private(set) var postedEvents: [DesktopInputEvent] = []
+    /// The recording poster: it applies the same policy as the real one (kill flag, secure input, Drive) and
+    /// records every event with its tag instead of sending it.
+    let poster = RecordingInputPoster()
+    var postedEvents: [DesktopInputEvent] { poster.recorded.map(\.event) }
     /// Runs when an Accessibility press lands.
     var onPress: (@MainActor () -> Void)?
     /// Called after each recorded event. The stop-mid-run case uses it to press Stop at a chosen moment.
     var onPost: ((DesktopInputEvent) -> Void)?
+    /// Where the synthetic pointer is. Posted pointer events move it, a case can also set it ("the user moved").
+    var pointer = DesktopPoint(x: 700, y: 450)
+    /// What the scripted secure-input and Drive probes answer.
+    var secureInputEnabled = false { didSet { poster.secureInput = secureInputEnabled } }
+    var driveRunning = false { didSet { poster.driveRunning = driveRunning } }
+    /// True reads the real monotonic clock from `nowMs()`, for the wall-clock stop measurement. Off by default.
+    var useWallClock = false
+    /// The scripted stand-ins for the two operating-system taps. Tests call `emit` and `press` where the system would.
+    let observer = ScriptedInputObserver()
+    let escapeInterceptor = ScriptedEscapeInterceptor()
 
     // MARK: Transcript and model
     var scriptedTranscript = "synthetic request"
@@ -189,6 +204,23 @@ final class SyntheticDesktop: DesktopHost {
         worldFeed.observe(pid: Self.syntheticPID)
         subscribeToNotifications { source.deliver($0) }
         worldFeed.setFrontmost(pid: Self.syntheticPID)
+        escapeInterceptor.clock = { [unowned self] in nowMs() }
+        poster.afterDeliver = { [unowned self] event in
+            switch event {
+            case .mouseMove(let point):
+                // A move shows nothing new in a note app, and the pointer really is where it was sent.
+                pointer = point
+                if let hoverHighlightRect {
+                    for delay in hoverHighlightDelaysMs { pendingRepaints.append((clockMs + Double(delay), hoverHighlightRect, hoverHighlightRect, [])) }
+                }
+            case .mouseDown(let point), .mouseDragged(let point), .mouseUp(let point), .click(let point, _, _):
+                pointer = point
+                appReacts()
+            default:
+                appReacts()
+            }
+            onPost?(event)
+        }
     }
 
     private func applyPendingWorldReset() async {
@@ -226,7 +258,8 @@ final class SyntheticDesktop: DesktopHost {
         jpegEncodeCount = 0
         accessibilitySnapshotCount = 0
         pressedControlIDs = []
-        postedEvents = []
+        poster.reset()
+        pointer = DesktopPoint(x: 700, y: 450)
         emittedNotifications = []
         sentAppleEvents = []
         modelRequestCount = 0
@@ -351,11 +384,14 @@ final class SyntheticDesktop: DesktopHost {
     /// The real scanner's press: the model's gate first (`authorizeDispatch`), then the identity recheck, then one
     /// press, then the world is invalidated through the ordered feed.
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
+        guard accessibilityPressSucceeds else { return false }
         let decision = await world.resolveForDispatch(
             elementID: target.control.id, windowID: target.windowID, checker: identityChecker,
             rewalk: { [self] in await self.walkScriptedTree() }
         )
         guard case .allowed = decision else { return false }
+        // The real host asks the kill flag right before it presses.
+        guard !poster.gate.killFlag.isTripped else { return false }
         pressedControlIDs.append(target.control.id)
         onPress?()
         appReacts()
@@ -379,26 +415,22 @@ final class SyntheticDesktop: DesktopHost {
 
     func focusedElementIsSecure() -> Bool { focusedElementIsSecureValue }
 
+    var inputPoster: any DesktopInputPoster { poster }
+
+    /// Posts through the recording poster, as the executor does. For tests that script a bare event.
     func post(_ event: DesktopInputEvent) throws {
-        postedEvents.append(event)
-        if case .mouseMove(let point) = event {
-            // A move shows nothing new in a note app, and the pointer really is where it was sent.
-            pointer = point
-            if let hoverHighlightRect {
-                for delay in hoverHighlightDelaysMs { pendingRepaints.append((clockMs + Double(delay), hoverHighlightRect, hoverHighlightRect, [])) }
-            }
-        } else {
-            appReacts()
-        }
-        onPost?(event)
+        var counters = DesktopRunCounters()
+        try poster.post(event, counters: &counters)
     }
 
-    /// Where the fake pointer is: fixed, and moved only by the moves the executor posts. Nothing here reads the real
-    /// pointer, so no test depends on where the machine's cursor happens to be.
-    var pointer = DesktopPoint(x: 700, y: 450)
+    func makeInputObserver() -> any DesktopInputObserver { observer }
+    func makeEscapeInterceptor() -> any DesktopEscapeInterceptor { escapeInterceptor }
+
     func pointerLocation() -> DesktopPoint { pointer }
-    func secondsSinceLastKeyDown() -> TimeInterval { 1_000 }
-    func nowMs() -> Double { clockMs }
+    /// What the host reports as the age of the last key-down from any source. Long ago unless a case sets it.
+    var secondsSinceKeyDown: TimeInterval = 1_000
+    func secondsSinceLastKeyDown() -> TimeInterval { secondsSinceKeyDown }
+    func nowMs() -> Double { useWallClock ? ProcessInfo.processInfo.systemUptime * 1000.0 : clockMs }
 
     func sleep(milliseconds: Int) async {
         guard !Task.isCancelled else { return }
@@ -675,6 +707,109 @@ private struct SyntheticModel: BrainProvider, @unchecked Sendable {
                 }
             }
         })
+    }
+}
+
+
+/// A poster that applies the real policy and sends nothing. `recorded` holds every delivered event and its tag.
+@MainActor
+final class RecordingInputPoster: DesktopInputPoster {
+    struct Recorded: Equatable {
+        var event: DesktopInputEvent
+        var tag: Int64
+    }
+
+    let gate = DesktopInputGate()
+    private(set) var recorded: [Recorded] = []
+    var afterDeliver: ((DesktopInputEvent) -> Void)?
+    var secureInput = false
+    var driveRunning = false
+
+    init() {
+        gate.isSecureInputEnabled = { [unowned self] in secureInput }
+        gate.isDriveRunning = { [unowned self] in driveRunning }
+        gate.frontmostPID = { [unowned self] in frontmostPID }
+        gate.isZeusActive = { [unowned self] in zeusActive }
+        gate.windowOwnerPID = { [unowned self] _ in windowOwnerAtPoint }
+    }
+
+    /// The scripted frontmost app (a person's app, not Zeus) and whether Zeus is the active app.
+    var frontmostPID: pid_t? = 4242
+    var zeusActive = false
+    /// The scripted owner of the window under any point; `nil` is bare desktop.
+    var windowOwnerAtPoint: pid_t?
+
+    func deliver(_ event: DesktopInputEvent, tag: Int64) throws {
+        recorded.append(Recorded(event: event, tag: tag))
+        afterDeliver?(event)
+    }
+
+    func reset() {
+        recorded = []
+        gate.killFlag.reset()
+        gate.heldButton = nil
+        windowOwnerAtPoint = nil
+        secureInput = false
+        driveRunning = false
+        frontmostPID = 4242
+        zeusActive = false
+    }
+}
+
+/// Stands in for the listen-only event tap. `emit` is what the system would call for a real event.
+@MainActor
+final class ScriptedInputObserver: DesktopInputObserver {
+    private var handler: (@MainActor (DesktopObservedInput, Double?) -> Void)?
+    private(set) var startCount = 0
+    /// False models "the system would not give a tap" (no Input Monitoring or Accessibility).
+    var available = true
+    var isRunning: Bool { handler != nil }
+
+    func start(_ handler: @escaping @MainActor (DesktopObservedInput, Double?) -> Void) -> Bool {
+        startCount += 1
+        guard available else { return false }
+        self.handler = handler
+        return true
+    }
+
+    func stop() { handler = nil }
+
+    /// `atMs` is the event's own time on the host clock, as the real tap reads it from the event.
+    func emit(_ input: DesktopObservedInput, atMs: Double? = nil) { handler?(input, atMs) }
+}
+
+/// Stands in for the active Escape tap. `press` runs the same pure decision the real tap runs on its own
+/// thread, reports to the main actor the way the real one hops, and returns whether the key would be consumed.
+@MainActor
+final class ScriptedEscapeInterceptor: DesktopEscapeInterceptor {
+    private var state: DesktopEscapeState?
+    private var killFlag: DesktopKillFlag?
+    private var onEscape: (@MainActor (DesktopEscapeReport) -> Void)?
+    private var lastPressWasConsumed = false
+    /// False models "no Accessibility, so the active tap cannot be created".
+    var available = true
+    var clock: () -> Double = { 0 }
+    var isRunning: Bool { state != nil }
+
+    func start(state: DesktopEscapeState, killFlag: DesktopKillFlag, onEscape: @escaping @MainActor (DesktopEscapeReport) -> Void) -> Bool {
+        guard available else { return false }
+        self.state = state
+        self.killFlag = killFlag
+        self.onEscape = onEscape
+        return true
+    }
+
+    func stop() {
+        state = nil
+        killFlag = nil
+        onEscape = nil
+    }
+
+    func press(atMs timestampMs: Double) -> Bool {
+        guard let state, let killFlag else { return false }
+        let decision = DesktopEscapeTapLogic.resolve(state: state, killFlag: killFlag, atMs: timestampMs, ackClock: clock)
+        if let report = decision.report { onEscape?(report) }
+        return decision.consume
     }
 }
 

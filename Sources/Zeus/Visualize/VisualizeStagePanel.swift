@@ -38,6 +38,7 @@ final class VisualizeStagePanel: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: created)
         created.animationBehavior = .none
         created.titleVisibility = .hidden
         created.titlebarAppearsTransparent = true
@@ -74,6 +75,14 @@ final class VisualizeStagePanel: NSObject, NSWindowDelegate {
     func hide() {
         panel?.orderOut(nil)
     }
+
+    /// Hides the panel and drops its hosted SceneKit view, so only one stage host is mounted at a time.
+    func hide(releasingContent: Bool) {
+        panel?.orderOut(nil)
+        if releasingContent { panel?.contentView = nil }
+    }
+
+    var hasContent: Bool { panel?.contentView != nil }
 
     func close() {
         guard let existing = panel else { return }

@@ -172,6 +172,7 @@ async function handle({ type, params }: BridgeRequest): Promise<unknown> {
         url: (tab.url ?? "").slice(0, 2_048),
         active: tab.active,
         windowId: tab.windowId,
+        openerTabId: tab.openerTabId,
       }));
     }
 

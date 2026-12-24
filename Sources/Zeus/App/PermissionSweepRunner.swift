@@ -275,6 +275,7 @@ final class PermissionSweepGuide {
     init(runner: PermissionSweepRunner) {
         panel = Panel(contentRect: NSRect(origin: .zero, size: Self.size),
                       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

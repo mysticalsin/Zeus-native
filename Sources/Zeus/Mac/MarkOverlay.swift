@@ -247,6 +247,7 @@ final class MarkOverlay {
     private func makePanel(frame: CGRect) -> NSPanel {
         let panel = MarkPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

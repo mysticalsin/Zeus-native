@@ -49,8 +49,33 @@ final class VisualizeSCNHostView: SCNView {
     var onSelectPart: ((String?) -> Void)?
     var onProjectedAnchors: (([String: VisualizePoint2D]) -> Void)?
 
+    // MARK: Hologram presentation (lessons)
+
+    /// `.hologram`: transparent background, no floor, no cast shadows, drag-to-move on empty space,
+    /// grow-in and progressive framing. `.studio`: exactly the regular stage.
+    var presentation: VisualizePresentation = .studio {
+        didSet {
+            guard presentation != oldValue else { return }
+            applyPresentation()
+        }
+    }
+    /// Lesson reveal gate: a part whose reveal step is above this has no node. nil = no gate (Studio, samples).
+    var revealedThroughStep: Int?
+    var revealStepByPart: [String: Int] = [:]
+    /// Asked to move the whole panel. Defaults to `window.performDrag(with:)`.
+    var onRequestWindowMove: ((NSEvent) -> Void)?
+    /// Test seam for the mouse-down hit test; nil uses the real SceneKit hit test.
+    var objectHitProvider: ((NSPoint) -> Bool)?
+    private var keyLightNode: SCNNode?
+    private var needsPartRebuildForPresentation = false
+    private var lastFramingPartCount = -1
+    private var rightDragLastPoint: NSPoint?
+
     /// Prevent AppKit's `isMovableByWindowBackground` from hijacking 3D orbit drags.
     override var mouseDownCanMoveWindow: Bool { false }
+
+    /// The first click on an inactive (non-activating) panel orbits or moves; it is not swallowed.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame frameRect: NSRect, options: [String: Any]? = nil) {
         var opts = options ?? [:]
@@ -66,7 +91,7 @@ final class VisualizeSCNHostView: SCNView {
 
     private func configureStudioScene() {
         scene = sceneRoot
-        antialiasingMode = .multisampling4X
+        antialiasingMode = VisualizeLessonLook.scenePost(for: .studio).antialiasing
         autoenablesDefaultLighting = false
         allowsCameraControl = false
         isPlaying = false
@@ -105,12 +130,13 @@ final class VisualizeSCNHostView: SCNView {
         key.light?.type = .directional
         key.light?.intensity = 1080
         key.light?.color = NSColor(srgbRed: 1.0, green: 0.97, blue: 0.93, alpha: 1)
-        key.light?.castsShadow = true
+        key.light?.castsShadow = VisualizeLessonLook.scenePost(for: presentation).castsShadows
         key.light?.shadowRadius = 4.0
         key.light?.shadowSampleCount = 8
         key.light?.shadowColor = NSColor.black.withAlphaComponent(0.22)
         key.eulerAngles = SCNVector3(-0.68, 0.58, 0)
         sceneRoot.rootNode.addChildNode(key)
+        keyLightNode = key
 
         let fill = SCNNode()
         fill.light = SCNLight()
@@ -131,11 +157,66 @@ final class VisualizeSCNHostView: SCNView {
 
     func applyTheme(_ theme: VisualizeTheme) {
         mountedTheme = theme
-        let bg = VisualizeCADGeometry.nsColor(theme.backdrop)
+        let post = VisualizeLessonLook.scenePost(for: presentation)
+        // Hologram: clear background so the object floats over the desktop; the IBL below is kept.
+        let bg = presentation == .hologram ? NSColor.clear : VisualizeCADGeometry.nsColor(theme.backdrop)
         backgroundColor = bg
         sceneRoot.background.contents = bg
         sceneRoot.lightingEnvironment.contents = VisualizeCADGeometry.studioSoftboxEnvironment(theme: theme)
-        sceneRoot.lightingEnvironment.intensity = theme == .light ? 0.95 : 0.72
+        sceneRoot.lightingEnvironment.intensity = theme == .light ? post.environmentIntensityLight : post.environmentIntensityDark
+    }
+
+    private func applyPresentation() {
+        let post = VisualizeLessonLook.scenePost(for: presentation)
+        keyLightNode?.light?.castsShadow = post.castsShadows
+        antialiasingMode = post.antialiasing
+        cameraNode.camera?.wantsHDR = post.wantsHDR
+        cameraNode.camera?.exposureOffset = CGFloat(post.exposureOffset)
+        layer?.isOpaque = presentation != .hologram
+        applyTheme(mountedTheme)
+        needsPartRebuildForPresentation = true
+        lastFramingPartCount = -1
+        updateTrackingAreas()
+    }
+
+    var backgroundAlpha: CGFloat {
+        (backgroundColor.usingColorSpace(.sRGB) ?? backgroundColor).alphaComponent
+    }
+
+    var sceneBackgroundAlpha: CGFloat {
+        guard let color = sceneRoot.background.contents as? NSColor else { return 1 }
+        return (color.usingColorSpace(.sRGB) ?? color).alphaComponent
+    }
+
+    /// Any mounted floor plate, contact blob or ring. In hologram mode a base mount is only an invisible
+    /// transform node, so this is true only when a base mount node actually carries geometry.
+    var hasFloorOrShadowGeometry: Bool {
+        mountedSpecs.contains { id, spec in
+            spec.kind == .baseMount && mountedNodes[id]?.geometry != nil
+        }
+    }
+
+    var sceneCastsShadows: Bool {
+        var casts = false
+        sceneRoot.rootNode.enumerateHierarchy { node, stop in
+            if node.light?.castsShadow == true {
+                casts = true
+                stop.pointee = true
+            }
+        }
+        return casts
+    }
+
+    func hasNode(forPartID id: String) -> Bool { mountedNodes[id] != nil }
+    func node(forPartID id: String) -> SCNNode? { mountedNodes[id] }
+    var orbitYaw: Double { camYaw }
+    var cameraTargetPosition: SCNVector3 { camTarget }
+
+    /// Whether part `spec` has a node right now: the lesson reveal gate. (A base mount is still mounted in
+    /// hologram mode, as an invisible transform node, so its children keep its offset.)
+    private func isPartRevealed(_ spec: VisualizePartSpec) -> Bool {
+        guard let limit = revealedThroughStep else { return true }
+        return (revealStepByPart[spec.id] ?? 0) <= limit
     }
 
     /// Synchronizes SceneKit nodes with the current streaming scene parts and evaluated physics frame.
@@ -154,6 +235,7 @@ final class VisualizeSCNHostView: SCNView {
         lastCallouts = frame.callouts
 
         let epochChanged = (sceneEpoch != lastSceneEpoch)
+        let lastCameraRevisionBeforeSync = lastCameraRevision
         if epochChanged {
             lastSceneEpoch = sceneEpoch
             lastCameraRevision = cameraRevision
@@ -165,9 +247,13 @@ final class VisualizeSCNHostView: SCNView {
         if theme != mountedTheme {
             applyTheme(theme)
             rebuildAllParts(for: specScene, theme: theme)
+        } else if needsPartRebuildForPresentation {
+            needsPartRebuildForPresentation = false
+            rebuildAllParts(for: specScene, theme: theme)
         } else {
             reconcileParts(for: specScene, theme: theme)
         }
+        let cameraPoseChanged = epochChanged || cameraRevision != lastCameraRevisionBeforeSync
 
         if epochChanged {
             setTargetCameraPose(frame.camera, snap: true)
@@ -178,6 +264,10 @@ final class VisualizeSCNHostView: SCNView {
             setTargetCameraPose(frame.camera, snap: frame.reducedMotion || isInitialPose)
         }
 
+        if presentation == .hologram, !userOrbitOverride {
+            applyProgressiveFraming(for: specScene, fieldOfView: frame.camera.fov, forced: cameraPoseChanged, snap: frame.reducedMotion)
+        }
+
         // Smooth exponential camera tween strictly when dt > 0 (never double-step on dt == 0)
         if !userOrbitOverride {
             if frame.reducedMotion {
@@ -186,7 +276,7 @@ final class VisualizeSCNHostView: SCNView {
                 camPitch = targetPitch
                 camDistance = targetDistance
             } else if clampedDT > 0 {
-                let k = VisualizeMotionMath.expSmoothFactor(dt: clampedDT, speed: 6.5)
+                let k = VisualizeMotionMath.expSmoothFactor(dt: clampedDT, speed: presentation == .hologram ? 5.0 : 6.5)
                 camTarget.x += (targetCamTarget.x - camTarget.x) * CGFloat(k)
                 camTarget.y += (targetCamTarget.y - camTarget.y) * CGFloat(k)
                 camTarget.z += (targetCamTarget.z - camTarget.z) * CGFloat(k)
@@ -209,9 +299,19 @@ final class VisualizeSCNHostView: SCNView {
             guard state.visible else { continue }
 
             let reveal: Double
+            let isHologram = presentation == .hologram
             if frame.reducedMotion {
                 reveal = 1.0
                 popInProgress[spec.id] = 1.0
+                if isHologram { node.opacity = 1 }
+            } else if isHologram {
+                // Lesson grow-in: 300 ms, scale 0.85 to 1, opacity 0 to 1, ease-out.
+                let cur = popInProgress[spec.id] ?? 1.0
+                let next = clampedDT > 0 ? min(1.0, cur + clampedDT / VisualizeLessonLook.growInDuration) : cur
+                popInProgress[spec.id] = next
+                let eased = VisualizeMotionMath.easeOut(next)
+                reveal = VisualizeLessonLook.growInStartScale + (1 - VisualizeLessonLook.growInStartScale) * eased
+                node.opacity = CGFloat(eased)
             } else {
                 let cur = popInProgress[spec.id] ?? 1.0
                 let next = clampedDT > 0 ? min(1.0, cur + clampedDT * 3.8) : cur
@@ -304,6 +404,8 @@ final class VisualizeSCNHostView: SCNView {
         onUserInteract = nil
         onSelectPart = nil
         onProjectedAnchors = nil
+        onRequestWindowMove = nil
+        objectHitProvider = nil
         for node in mountedNodes.values {
             node.enumerateHierarchy { child, _ in
                 child.geometry?.materials = []
@@ -325,7 +427,8 @@ final class VisualizeSCNHostView: SCNView {
     // MARK: - Part Reconciliation (Cycle-Safe)
 
     private func reconcileParts(for specScene: VisualizeScene, theme: VisualizeTheme) {
-        let wantedIDs = Set(specScene.parts.map(\.id))
+        let visibleParts = specScene.parts.filter(isPartRevealed)
+        let wantedIDs = Set(visibleParts.map(\.id))
         for id in Array(mountedNodes.keys) where !wantedIDs.contains(id) {
             mountedNodes[id]?.removeFromParentNode()
             mountedNodes.removeValue(forKey: id)
@@ -333,10 +436,22 @@ final class VisualizeSCNHostView: SCNView {
             popInProgress.removeValue(forKey: id)
             lastFocusApplied.removeValue(forKey: id)
         }
-        for spec in specScene.parts {
+        let materialProvider: ((VisualizePartSpec, VisualizeTheme, Bool) -> SCNMaterial)? =
+            specScene.header.mode == .lesson ? { VisualizeLessonLook.material(for: $0, theme: $1, doubleSided: $2) } : nil
+        for spec in visibleParts {
             if let existing = mountedSpecs[spec.id], existing == spec { continue }
             mountedNodes[spec.id]?.removeFromParentNode()
-            let node = VisualizeCADGeometry.buildNode(for: spec, theme: theme)
+            let node: SCNNode
+            if presentation == .hologram, spec.kind == .baseMount {
+                // No floor in the hologram: keep only the transform, so parts parented to the mount still sit right.
+                node = SCNNode()
+                node.name = spec.id
+                node.position = VisualizeCADGeometry.scnVec(spec.position)
+                node.eulerAngles = VisualizeCADGeometry.scnVec(spec.rotation)
+                node.scale = VisualizeCADGeometry.scnVec(spec.scale)
+            } else {
+                node = VisualizeCADGeometry.buildNode(for: spec, theme: theme, materialProvider: materialProvider)
+            }
             mountedNodes[spec.id] = node
             mountedSpecs[spec.id] = spec
             popInProgress[spec.id] = 0.0
@@ -344,7 +459,7 @@ final class VisualizeSCNHostView: SCNView {
             assemblyRoot.addChildNode(node)
         }
         // Wire parent-child hierarchy safely: prevent self-parenting or cycles from malformed LLM JSON
-        for spec in specScene.parts {
+        for spec in visibleParts {
             guard let node = mountedNodes[spec.id] else { continue }
             var candidateParent = spec.parent.flatMap { mountedNodes[$0] } ?? assemblyRoot
             var ancestor: SCNNode? = candidateParent
@@ -433,10 +548,42 @@ final class VisualizeSCNHostView: SCNView {
         return delta
     }
 
+    // MARK: - Progressive framing (hologram)
+
+    /// Frames the bounding sphere of the parts revealed so far. Yaw and pitch come from the beat's
+    /// camera; the target and distance follow the revealed parts, so the view starts close and pulls
+    /// back as the mechanism builds. Suspended while the user has taken the camera (`userOrbitOverride`).
+    private func applyProgressiveFraming(for specScene: VisualizeScene, fieldOfView: Double, forced: Bool, snap: Bool) {
+        let revealedParts = specScene.parts.filter { isPartRevealed($0) && !($0.kind == .baseMount && presentation == .hologram) }
+        guard forced || revealedParts.count != lastFramingPartCount else { return }
+        lastFramingPartCount = revealedParts.count
+        guard let sphere = VisualizeProgressiveFraming.boundingSphere(of: revealedParts) else { return }
+        let distance = max(2.2, min(40, VisualizeProgressiveFraming.cameraDistance(radius: sphere.radius, fieldOfViewDegrees: fieldOfView)))
+        targetCamTarget = VisualizeCADGeometry.scnVec(sphere.center)
+        targetDistance = distance
+        if snap {
+            camTarget = targetCamTarget
+            camDistance = targetDistance
+        }
+    }
+
+    // MARK: - Pointer routing
+
+    private func gestureModifiers(_ event: NSEvent) -> VisualizePointerGesture.Modifiers {
+        var modifiers: VisualizePointerGesture.Modifiers = []
+        if event.modifierFlags.contains(.option) { modifiers.insert(.option) }
+        if event.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
+        if event.modifierFlags.contains(.control) { modifiers.insert(.control) }
+        if event.modifierFlags.contains(.command) { modifiers.insert(.command) }
+        return modifiers
+    }
+
     /// True when no solid part of the model lies under `point`. Volumetric envelopes (air, plume) do not
     /// count, so the translucent flow around an engine still drags the window.
     func isEmptyStageSpace(at point: NSPoint) -> Bool {
         guard !isDisposed else { return true }
+        // Test seam: lets a test decide what is under the pointer without a rendered frame.
+        if let objectHitProvider { return !objectHitProvider(point) }
         let hits = hitTest(point, options: [
             .searchMode: SCNHitTestSearchMode.all.rawValue,
             .ignoreHiddenNodes: true,
@@ -458,11 +605,26 @@ final class VisualizeSCNHostView: SCNView {
         )
     }
 
+    private func requestWindowMove(with event: NSEvent) {
+        NSCursor.closedHand.push()
+        defer { NSCursor.pop() }
+        if let onRequestWindowMove {
+            onRequestWindowMove(event)
+        } else {
+            // performDrag runs AppKit's own move loop and consumes the matching mouse-up.
+            window?.performDrag(with: event)
+        }
+    }
+
+    /// Clicking the object or empty space must not make the (non-activating) hologram panel key.
+    override var needsPanelToBecomeKey: Bool { false }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for area in trackingAreas where area.owner === self {
             removeTrackingArea(area)
         }
+        // `.activeAlways`: the hologram panel never activates the app, and cursor feedback must still work.
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -471,34 +633,40 @@ final class VisualizeSCNHostView: SCNView {
         ))
     }
 
-    /// Open hand over empty space says "drag to move"; the arrow over the model says "drag to rotate, click to select".
+    /// Open hand over empty space says "drag to move". Over the model the hologram shows a rotate cursor
+    /// (drag rotates); Studio keeps the arrow (drag rotates, click selects). Option moves from anywhere.
     override func mouseMoved(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-        if isEmptyStageSpace(at: pt) {
-            NSCursor.openHand.set()
-        } else {
-            NSCursor.arrow.set()
-        }
+        updateCursor(at: convert(event.locationInWindow, from: nil), event: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        updateCursor(at: convert(event.locationInWindow, from: nil), event: event)
     }
 
     override func mouseExited(with event: NSEvent) {
         NSCursor.arrow.set()
     }
 
+    private func updateCursor(at point: NSPoint, event: NSEvent) {
+        if isEmptyStageSpace(at: point) || (presentation == .hologram && event.modifierFlags.contains(.option)) {
+            NSCursor.openHand.set()
+        } else if presentation == .hologram {
+            VisualizeHologramCursors.rotate.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
-        let modifiers: VisualizePointerGesture.Modifiers = event.modifierFlags.contains(.option) ? [.option] : []
-        if leftDragAction(at: pt, modifiers: modifiers) == .moveWindow, let window {
+        if leftDragAction(at: pt, modifiers: gestureModifiers(event)) == .moveWindow {
             mouseDownPoint = nil
             lastDragPoint = nil
             didDragSinceMouseDown = false
-            let originBeforeDrag = window.frame.origin
-            NSCursor.closedHand.push()
-            // performDrag runs AppKit's own move loop and consumes the matching mouse-up.
-            window.performDrag(with: event)
-            NSCursor.pop()
+            let originBeforeDrag = window?.frame.origin
+            requestWindowMove(with: event)
             // A click on empty space without moving still clears the part selection, as before.
-            if window.frame.origin == originBeforeDrag {
+            if window?.frame.origin == originBeforeDrag {
                 onSelectPart?(nil)
             }
             return
@@ -506,6 +674,36 @@ final class VisualizeSCNHostView: SCNView {
         mouseDownPoint = pt
         lastDragPoint = pt
         didDragSinceMouseDown = false
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        rightDragLastPoint = convert(event.locationInWindow, from: nil)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        defer { rightDragLastPoint = point }
+        guard let previous = rightDragLastPoint, bounds.height > 1 else { return }
+        userOrbitOverride = true
+        onUserInteract?()
+        let fieldOfViewRadians = Double(cameraNode.camera?.fieldOfView ?? 30) * .pi / 180
+        let worldUnitsPerPoint = 2 * camDistance * tan(fieldOfViewRadians / 2) / Double(bounds.height)
+        let deltaX = Double(point.x - previous.x) * worldUnitsPerPoint
+        let deltaY = Double(point.y - previous.y) * worldUnitsPerPoint
+        let right = cameraNode.simdWorldRight
+        let up = cameraNode.simdWorldUp
+        // The picture follows the pointer, so the camera target moves the other way.
+        camTarget.x -= CGFloat(Double(right.x) * deltaX + Double(up.x) * deltaY)
+        camTarget.y -= CGFloat(Double(right.y) * deltaX + Double(up.y) * deltaY)
+        camTarget.z -= CGFloat(Double(right.z) * deltaX + Double(up.z) * deltaY)
+        targetCamTarget = camTarget
+        applyCameraTransform()
+        projectCalloutAnchors()
+        needsDisplay = true
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        rightDragLastPoint = nil
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -569,12 +767,24 @@ struct VisualizeEngineAView: NSViewRepresentable {
     let onUserInteract: () -> Void
     let onSelectPart: (String?) -> Void
     let onProjectedAnchors: ([String: VisualizePoint2D]) -> Void
+    var presentation: VisualizePresentation = .studio
+    var revealedThroughStep: Int?
+    var revealStepByPart: [String: Int] = [:]
+    var onRequestWindowMove: ((NSEvent) -> Void)?
+
+    private func configureHologramInputs(_ view: VisualizeSCNHostView) {
+        view.presentation = presentation
+        view.revealedThroughStep = revealedThroughStep
+        view.revealStepByPart = revealStepByPart
+        view.onRequestWindowMove = onRequestWindowMove
+    }
 
     func makeNSView(context: Context) -> VisualizeSCNHostView {
         let view = VisualizeSCNHostView(frame: .zero)
         view.onUserInteract = onUserInteract
         view.onSelectPart = onSelectPart
         view.onProjectedAnchors = onProjectedAnchors
+        configureHologramInputs(view)
         view.sync(
             scene: scene,
             frame: frame,
@@ -592,6 +802,7 @@ struct VisualizeEngineAView: NSViewRepresentable {
         nsView.onUserInteract = onUserInteract
         nsView.onSelectPart = onSelectPart
         nsView.onProjectedAnchors = onProjectedAnchors
+        configureHologramInputs(nsView)
         nsView.sync(
             scene: scene,
             frame: frame,
@@ -607,4 +818,27 @@ struct VisualizeEngineAView: NSViewRepresentable {
     static func dismantleNSView(_ nsView: VisualizeSCNHostView, coordinator: ()) {
         nsView.dispose()
     }
+}
+
+
+/// Cursors for the hologram panel. macOS has no public rotate cursor, so one is drawn from an SF Symbol.
+@MainActor
+enum VisualizeHologramCursors {
+    static let rotate: NSCursor = {
+        func glyph(_ color: NSColor) -> NSImage? {
+            let configuration = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+            return NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "Rotate")?
+                .withSymbolConfiguration(configuration)
+        }
+        guard let dark = glyph(.black), let light = glyph(.white) else { return .crosshair }
+        let size = NSSize(width: 22, height: 22)
+        // A white halo under a dark glyph reads on any desktop.
+        let image = NSImage(size: size, flipped: false) { rect in
+            light.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            dark.draw(in: rect.insetBy(dx: 2, dy: 2), from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }()
 }

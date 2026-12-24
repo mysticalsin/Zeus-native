@@ -1507,6 +1507,22 @@
       "scope": "Own-process native SceneKit CAD primitive builder (all 32 Engine A kinds and all procedural PBR finishes + softbox IBL), VisualizeSCNHostView mount/reconcile/dispose, and VisualizePresenter instant builtin + fake-brain streaming NDJSON + screen-share lifecycle. No live LLM call, microphone, or Mac-device temporal parity claim."
     },
     {
+      "id": "native-VisualizeHologramAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VisualizeHologramAppTests",
+      "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+      "scope": "Own-process native hologram stage: borderless clear shadowless non-activating panel, transparent host view with no floor or shadow, reveal-gated parts, plain-drag move versus orbit routing, 80 pt reachable clamp, narrator scene lead and label timing on a fake clock, sample lesson to finished with no provider, Reduce Motion, and the offscreen preview harness. No real window server, microphone, network or permission prompt."
+    },
+    {
+      "id": "native-VisualizeHologramReviewTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VisualizeHologramReviewTests",
+      "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+      "scope": "Own-process lessons with a recorded fake model and a speaker that never starts: a lesson link sends no screen, tab, context or speech and stops at its limit, a talk-key pause survives and resumes, Escape and clicks on the panel, and a built-in topic never calls the model. No network, audio or screen capture."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -1565,6 +1581,14 @@
       "scope": "Own-process SyntheticDesktop test double: the fake clock advances on sleep and counts fixed waits, frames change on input and each capture encodes a real JPEG, the menu bar, Accessibility notifications and Apple Event sink are scripted and recorded, and the scripted streaming model delivers its first line and the rest of the reply at their own simulated times. No real display, microphone, Accessibility, input posting, network or OS prompt."
     },
     {
+      "id": "native-DesktopInputSeamAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "DesktopCopilotAppTests/DesktopInputSeamAppTests",
+      "file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift",
+      "scope": "Own-process Desktop input seam against SyntheticDesktop: the tagged, counted DesktopInputPoster, secure-input refusal of typing and keys, Drive exclusion, grapheme-safe unicode typing with no clipboard, AXPress success judged by the result code with no HID retry, reviewed drag released on every exit, the event-based takeover monitor with synthetic events, Escape handling, DesktopStopControl and the cost of one requestStop call measured on the wall clock. No real input posting, CGEvent tap, secure-input state, microphone, screen capture or OS prompt."
+    },
+    {
       "id": "native-AffordanceActuatorAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -1603,6 +1627,14 @@
       "suite": "ScriptRunnerAppTests",
       "file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift",
       "scope": "Own-process script runner with a fake executor: no token or a token for another hash refuses and runs nothing, a valid token runs the script once and the journal keeps only the hash, a source changed after approval refuses, a blocked capability stays blocked unless the approved request named it, a timeout returns promptly, a target without Automation permission is reported before running, and an unresolved target is refused. No real script, osascript process or consent prompt."
+    },
+    {
+      "id": "native-OsascriptProcessExecutorAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "OsascriptProcessExecutorAppTests",
+      "file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift",
+      "scope": "The child process that runs an approved script, on a fake process runner: the source goes in on stdin and never into an argument or a shell, the child gets a minimal environment, a killed child is reported as timed out, and output and errors are trimmed. The real runner is only given /bin/sleep, to prove it kills a child that outlives its deadline. No osascript, no real script, no consent prompt."
     },
     {
       "id": "native-ShortcutsBridgeAppTests",
@@ -1760,6 +1792,11 @@
       "file": "Tests/ZeusAppTests/BrowserAgentV2GuardsTests.swift",
       "scope": "Own-process Browser Agent v2 app guards covering FeatureSettings catalog default parity, SettingsStore.neverEnabledByImport protection for browserAgent.watchesEnabled, BrowserPageWatchController zero-work idle guarantee when opt-in is off, synthetic due-watch evaluation with 0600 store persistence, and BrowserAgentRunner continue voice guard without a paused continuation. Uses disposable temp folders and synthetic fetchers; zero network or hardware."
     },
+    {"id": "portable-privacy-safety", "kind": "portable", "tier": "contract", "group": "privacy-safety", "scope": "Spoken approval phrases and the high-risk rule. Pure text; no microphone and no card."},
+    {"id": "native-RestrictedTurnTests", "kind": "native-fixture", "tier": "native-integration", "suite": "RestrictedTurnTests", "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift", "scope": "A command-line turn with control off: nothing stored is read, written or sent to a model."},
+    {"id": "native-ApprovalArmingAndCancelTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ApprovalArmingAndCancelTests", "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift", "scope": "A new approval card ignores an immediate yes; cancelling a fast answer ends the run. Fake providers, own-process panel."},
+    {"id": "native-WindowSharingStateTests", "kind": "native-fixture", "tier": "native-integration", "suite": "WindowSharingStateTests", "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift", "scope": "The teleprompter private session and new panels against the screen-sharing policy. No capture."},
+    {"id": "native-PrivacyWiringTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PrivacyWiringTests", "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift", "scope": "The deep-link handler, the runner's tab pin and the open and ask-AI tags against a scripted bridge. No Chrome."},
     {"id": "native-DataSafetyAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DataSafetyAppTests", "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift", "scope": "Live transcript on disk, crash recovery, removed meetings, cut-off recording reopens, mic write failure. Inert capture, synthetic media, temporary folders."},
     {
       "id": "native-MacToolsFixAppTests",
@@ -1768,7 +1805,15 @@
       "suite": "MacToolsFixAppTests",
       "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
       "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
-    }
+    },
+    {"id": "portable-voice-dsp", "kind": "portable", "tier": "contract", "group": "voice-dsp", "scope": "Pitch and formant shifter, voice metrics and the Steward and Monolith chain on synthetic vowels, tones and noise. No playback, capture or listening test."},
+    {"id": "native-UltronAudioChainTests", "kind": "native-fixture", "tier": "native-integration", "suite": "UltronAudioChainTests", "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift", "scope": "The production chain and stream feeder in AVAudioEngine manual rendering mode on synthetic samples. No device, playback, capture or preferences."},
+    {"id": "portable-show-contracts", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-contracts"},
+    {"id": "portable-show-intent", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-intent"},
+    {"id": "portable-show-layout", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-layout"},
+    {"id": "portable-show-ink", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-ink"},
+    {"id": "portable-show-script", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-script"},
+    {"id": "portable-voice-effect-spec", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "voice-effect-spec"}
   ],
   "features": [
     {
@@ -6840,6 +6885,116 @@
           ]
         },
         {
+          "id": "F09.visualize-hologram-native",
+          "check": "native-VisualizeHologramAppTests",
+          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts. A built-in topic opens in the hologram with its own narrated beats and calls no model; unrelated chat history keeps it, and a refinement of the scene on screen goes to the model.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "panelIsBorderlessClearShadowlessAndNonActivating"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "hostViewBackgroundIsClearInHologramAndTheThemeColourInStudio"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "hologramHasNoFloorNoContactShadowAndNoShadowCastingLight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aPartRevealedAtStepTwoHasNoNodeUntilTheSceneSeeksThere"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "leftDragOnTheObjectOrbitsAndDoesNotMoveTheWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "leftDragOnEmptySpaceRequestsAWindowMoveAndLeavesTheCameraAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "optionDragMovesTheWindowEvenOverTheObject"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "rightDragPansTheCameraTargetWithoutOrbiting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "keepReachableLeavesAtLeastEightyPointsOnAVisibleScreen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "escapeOutcomeIsCloseWhenKeyOrHoveredElseVoiceOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "narratorSeeksThenSpeaksWithAtLeastAOneHundredTwentyMillisecondLead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "labelsRevealAtTheComputedOffsetsOnTheSpeechClock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "theSampleLessonPlaysToFinishedWithNoProviderAndRevealsPartsBeatByBeat"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "reduceMotionShowsAPartAtFullSizeImmediatelyAndNeverTicks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "previewHarnessWritesTheFiveArtefactsForOneFixture"
+            }
+          ]
+        },
+        {
+          "id": "F09.visualize-hologram-native-review",
+          "check": "native-VisualizeHologramReviewTests",
+          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts. A built-in topic opens in the hologram with its own narrated beats and calls no model; unrelated chat history keeps it, and a refinement of the scene on screen goes to the model.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonLinkSendsNoScreenNoTabNoContextAndNoSpeech"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonStreamSurvivesCancellationOfTheCallingTaskAndStaysPaused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aVoiceTurnEndingResumesOnlyALessonTheVoiceInterrupted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aSpeakerThatNeverStartsKeepsTheLineUpForItsMutedDurationThenFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "clickingThePanelDoesNotMakeItKeyUnlessAFieldNeedsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "escapeIsDeliveredAsCloseWhenKeyOrHoveredAndAsPauseVoiceOtherwise"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aLessonThatEndsWithoutClosingHidesTheHologram"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "unrelatedChatHistoryKeepsABuiltInAndARefinementOfTheSceneOnScreenDoesNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+            }
+          ]
+        },
+        {
           "id": "F09.timed-reminders",
           "check": "portable-timed-reminders",
           "acceptance": "ReminderParse reads English and French reminder requests against a fake clock: at 7 takes the next 7:00 or 19:00 still ahead, at 7pm and at 19h are fixed, in 20 minutes and in an hour count from now, tomorrow, tonight and weekday names resolve in the given time zone, a past time today rolls to its next occurrence, midnight and month ends roll the date, and daylight-saving days keep wall-clock days and elapsed hours. A day with no clock is a date, not a timed reminder, and words without a time return no due date. ReminderPlan chooses a timed reminder, a timer (set a timer for 10 minutes, minuteur 10 minutes) or today's untimed to-do and says the confirmation back in the language of the request. ReminderRunner saves a timed reminder with its title, due date and an alarm at the due time through the store, schedules one local notification for a timer, asks for Reminders access only when a timed reminder is about to be saved, reports a denied or restricted answer and a failed save, and leaves the untimed path alone.",
@@ -7391,6 +7546,7 @@
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_noFixedSleeps"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_reviewedClick_doneIsBackedByAPredicate"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_modelRun_mostStepsNeedNoScreenshotOrModelCall"},
+            {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "target_stopMidRun_isAcknowledgedWithinTheBudgetAndNothingPostsAfterIt"},
             {"file": "Tests/ZeusAppTests/DesktopBenchAppTests.swift", "function": "benchWritesJSONAndMarkdownReport"}
           ]
         },
@@ -7404,6 +7560,149 @@
             {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "menuBarNotificationsAndAppleEventsAreScriptedAndRecorded"},
             {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "theScriptedModelStreamsAFirstLineThenTheRestAndChargesTheFakeClock"},
             {"file": "Tests/ZeusAppTests/SyntheticDesktopAppTests.swift", "function": "theFirstChunkArrivesBeforeTheRestOfTheReplyIsCharged"}
+          ]
+        },
+        {
+          "id": "F09.desktop-input-seam",
+          "check": "native-DesktopInputSeamAppTests",
+          "acceptance": "Every synthetic desktop event goes through one DesktopInputPoster: each event carries the Zeus tag, the kill flag is checked before every post, nothing posts while Drive runs, HID posts and pointer moves are counted, and typing and key presses are refused under secure input (G4) while scroll still works. Typing posts grapheme-safe chunks of at most 20 UTF-16 units and never touches the clipboard. A click that AXPress cannot confirm is reported and never retried silently through HID or postToPid. A succeeded AXPress never gets a second click. Drag is always reviewed and releases the button on cancel, stop, error and takeover, with a tagged Escape first so an aborted drag is cancelled, not dropped. The event-based takeover monitor ignores Zeus-tagged events and fires on a move over 6 points, a click or a key not aimed at a Zeus panel (G6); it needs a permission preflight and falls back to the pointer poll when the tap cannot start. The active Escape tap decides consume or pass on its own thread from the kill flag and an atomic run-active flag: Escape is consumed only while a run is active, twice stops, once cancels the review card. A stop is one requestStop call; stop_requested comes from the triggering event time and stop_ack from the kill flag. The wall-clock case measures the cost of one synchronous requestStop call mid-run (detectedAtMs set at the call, so it is requestStop cost, not event-to-ack latency) against the 4 ms p50 and 10 ms p95 budget. The drag-abort Escape is sent only while the app the drag started in is still frontmost and Zeus is not active, and is recorded as a Zeus key. The bar's local Escape monitor ignores Zeus-tagged Escape. A tap start that times out leaves no tap behind. Event timestamps are converted by a pure, tested mach or nanosecond mapping and a fallback to now is counted. A takeover is timed from the observed event. The fallback poll's key window covers its sampling interval. A stop stays final against a late tool call until a new user run. Synthetic events only; no real input posting, event tap, secure-input state or OS prompt.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "everyEventThroughThePosterCarriesZeusTagAndIsCounted"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theRealPosterBuildsEveryEventTaggedWithoutPostingAnything"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTextChunkOverTwentyUnitsIsRefusedByThePoster"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "secureInputRefusesTypeAndPressButNotAScroll"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "nothingIsPostedWhileDriveRuns"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "typingPostsGraphemeSafeChunksOfTwentyUnitsAndLeavesTheClipboardAlone"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragPostsDownDraggedAndUpWithTheButtonReleased"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragIsReviewedEvenWhenTheCallerAsksForLocalOnlyAndNothingMovesWhenDenied"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragReleasesTheButtonOnCancel"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragReleasesTheButtonOnStop"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragReleasesTheButtonOnAnError"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "dragReleasesTheButtonOnTakeover"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "ownEventsAreIgnoredByTheTakeoverMonitor"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aRealMoveOverSixPointsPausesTheRunAndStopsPostingAtOnce"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aClickOrAKeyNotAimedAtAZeusPanelPausesTheRun"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "disarmingStopsTheObserverAndTheOldPollIsGone"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "resumeClearsATakeoverButNeverAStop"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "escapeIsConsumedWhileBusyAndTwiceStops"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aSingleEscapeCancelsAnOpenReviewCard"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theStopControlReportsTakeoverToItsObserverAndResumes"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "stopRequestedIsTheEventTimeAndAckIsAfterTheKillFlagOnDistinctFakeClockTimes"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStopThatAnotherThreadAlreadyAcknowledgedKeepsThatAckTime"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStopDuringARunAcknowledgesWithinTheBudgetAndNothingPostsAfterIt"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "requestStopCostMeetsTheAckBudgetMidRunOnTheWallClock"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aLateToolCallAfterAStopRefusesAndTheStopStaysFinal"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverIsNeverAutoResumedByAToolCallAndANewUserRunClearsIt"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverCaughtInsideExecuteSetsTheKillFlagTheStateAndTheStopAck"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aVoiceOnlyStopWritesNoDesktopStopMarks"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "oneStopThroughTheControllerRunsRequestStopOnceWithTheRealRunFlag"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "withoutTheTapASingleEscapeStopsABusyRunAsItDidBefore"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "withTheTapRunningTheBarsLocalMonitorStillUsesTheTwoPressRule"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "whenTheTapCannotStartThePointerPollKeepsTakeoverAlive"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "whenTheTapStartsThereIsNoPoll"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theSystemObserverNeverTouchesTheTapWithoutAPermissionAlreadyGranted"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aConstructedZeusTaggedEventIsIgnoredAndAnUntaggedMoveOverSixPointsIsATakeover"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aConstructedClickAndKeyAreTakeoversUnlessAimedAtAZeusPanel"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeTapConsumesEscapeOnlyWhileARunIsActive"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeTapIgnoresZeusOwnEscapeEvenWhileARunIsActive"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "twoEscapesStopAndTheKillFlagIsSetRightInTheDecision"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aSingleEscapeCancelsAnOpenReviewWithoutTrippingTheKillFlag"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aKeyRepeatOfAConsumedEscapeIsConsumedToo"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeDecisionDoesNotNeedTheMainActor"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDeferredTeardownWaitsForTheNextRunLoopTurnAndRunsOnce"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "droppingATapWithoutStoppingItStillInvalidatesIt"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anAbortedDragSendsATaggedEscapeBeforeTheReleaseSoItIsNotADrop"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aCompletedDragSendsNoEscape"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "thePosterRecordsTheFrontmostAppAtMouseDownAndClearsItAtMouseUp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "releasingADragSendsTheAbortEscapeOnlyWhileTheSameAppIsInFrontAndZeusIsNot"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anInterruptedDragReleasesWithoutAnEscapeWhenThePersonMovedToAnotherApp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theAbortEscapeIsRecordedAsAZeusKeySoItIsNotReadAsAPersonTyping"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theBarsLocalEscapeMonitorLeavesZeusTaggedEscapeAlone"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStartThatTimesOutDoesNotLeaveATapRunningWithNoOwner"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aStartThatSucceedsKeepsTheTapUntilItIsStopped"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "noTapIsCreatedWithoutAccessibility"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventTimestampsMapToUptimeMsOnBothTimebases"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "anUntrustworthyEventTimestampIsRejectedByTheConversion"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aFallbackToNowIsCountedAndAGoodTimestampIsNot"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theStopReportCarriesTheFallbackCount"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverCarriesTheObservedEventTimeIntoTheStopMarks"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aTakeoverWithoutAnEventTimeIsTimedFromNow"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionClearsALatchedTakeoverAndAStop"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionDoesNothingWhileARunIsInFlight"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aNewLiveSessionDoesNothingWhileTheExecutorIsExecuting"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "everyPollsKeyWindowIsWiderThanItsSamplingInterval"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollTreatsAKeyFromBetweenTwoSamplesAsATakeover"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theFallbackPollIgnoresAKeyOlderThanItsWindow"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aClickKeyOrScrollDuringExecuteStopsZeusWithoutAPointerMove"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aKeyWhileZeusTypesStopsAfterTheCurrentChunk"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theMonitorIsArmedDuringExecuteWithNoPointerPollAndDisarmedOnEveryExit"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theMonitorIsDisarmedWhileTheReviewCardIsOpenAndArmedAgainAfter"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "withNoEventTapTheOldChecksRemainAndTheStatusSaysProtectionIsReduced"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aKillFlagSetByAnotherThreadStopsTheRunBeforeTheNextAction"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theRealScannerAsksTheKillFlagRightBeforeAXPress"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDragKilledMidWayIsCancelledWithEscapeAndNeverDropped"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "escapeWorksDuringAToolCallAndTheStoppingPressNeverReachesTheApp"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theEscapeTapStaysUntilTheStopHasSettled"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "theSharedStopControllerHearsTheReviewCardOpen"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "eventArrivalToStopMeetsTheAckBudgetOnTheWallClock"},
+            {"file": "Tests/ZeusAppTests/DesktopInputSeamAppTests.swift", "function": "aDragThatCannotBeEscapedGoesBackToItsStartUnlessAnotherAppCoversIt"}
+          ]
+        },
+        {
+          "id": "F09.desktop-input-seam-core",
+          "check": "portable-desktop-copilot",
+          "acceptance": "The portable half of the input seam: grapheme-safe chunker (20 UTF-16 unit cap, no split family emoji, flag, combining mark, CJK or surrogate pair, oversized cluster refused), the drag action (both ends validated, decodes from a tool call, always reviewed, no local-only shortcut), the input policy refusal order and release allowance, the kill flag, and the pure takeover and Escape rules (6 point move from the anchor, own tag ignored, click or key is takeover, Escape consumed during a run, double Escape stops). No native event tap or HID.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "chunksPlainTextAtTwentyUnitsOrFewer"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "neverSplitsFamilyEmojiOrFlags"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "neverSplitsACombiningMarkFromItsBase"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "chunksCJKAndSurrogatePairsOnBoundaries"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "emptyTextHasNoChunksAndAnOversizedClusterIsRefused"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "dragValidatesBothEndsAndDescribesItselfForReview"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "dragDecodesFromAToolCallAndIsInTheSchema"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "dragIsAlwaysReviewedAndRunsNoLocalOnlyShortcut"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "policyRefusesInTheDocumentedOrder"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aReleaseIsAllowedWhileKilledOrDriveRunsButOnlyForAHeldButton"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theKillFlagTripsAndResets"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aRealMoveOverSixPointsReportsTakeoverAndAShorterOneDoesNot"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "moveDistanceIsMeasuredFromTheAnchorNotFromTheLastEvent"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "ownTaggedEventsAreIgnoredAndRelocateTheAnchor"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "anyUntaggedClickIsATakeover"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aKeyIsATakeoverUnlessItIsAimedAtAZeusPanelOrIsEscape"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theFirstMoveAnchorsWhenNoPointerIsKnown"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theToleranceSettingWidensTheMoveLimit"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapePassesThroughWhenIdleAndUnfocused"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeIsConsumedWhileARunIsActiveAndTwiceWithinASecondStops"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aSingleEscapeCancelsAnOpenReviewCardAndDoesNotCountTowardsStop"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theBarKeepsItsDoubleEscapeToHideWhenNothingRuns"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard01_sensitiveToleranceIsFivePixelsDuringAnAction"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard02_standardToleranceIsTenPixels"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard03_controllerToleranceIsSixteenPixels"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard04_waitingForAModelNeverGetsTighterThanSixPixels"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard05_toleranceIsEuclideanNotPerAxis"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard06_theWatcherNeverReportsOnItsFirstSample"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard07_aSensitiveWatcherDoesNotFollowCreep"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard08_aControllerWatcherFollowsSlowStickDriftWithinTheHardCap"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard09_aControllerWatcherStopsAtSixtyFourFromTheOrigin"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard10_aControllerWatcherStillReportsAFastJump"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard11_anIdenticalIneffectiveClickIsBlockedAfterAFreshObservation"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard12_clicksInTheSameFiveUnitCellShareASignatureAndFarOnesDoNot"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard13_aStepThatChangedTheScreenClearsTheRetryBlock"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard14_scrollingTheOtherWayIsNotARepeat"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard15_aMutatingStepWaitsForANewScreenAfterAnUnverifiedOneButAWaitDoesNot"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "guard16_twoDifferentDragsAreNotTheSameRepeat"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theTakeoverLimitIsSixTenAndSixteenPointsBySensitivity"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aControllerClassifierFollowsSlowStickDriftOnTheEventPath"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aControllerClassifierStillStopsAtSixtyFourFromTheOriginAndOnAFastJump"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aSensitiveClassifierDoesNotFollowCreep"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "ownEventsStillRelocateTheAnchorForEveryMode"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "theTapIsTriedOnlyWhenInputMonitoringOrAccessibilityIsAlreadyGranted"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "aTapThatDidNotStartFallsBackToThePointerPoll"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateIgnoresEscapeWhileNothingRuns"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateStopsOnTheSecondPressAndCancelsAReviewOnOne"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeStateIsSafeToHitFromManyThreads"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "anUntaggedScrollIsATakeoverButZeusScrollsAndMomentumAreNot"},
+            {"file": "Tests/ZeusCoreTests/DesktopInputSeamCoreTests.swift", "function": "escapeRightAfterAStopIsStillZeusKeyThoughTheRunHasEnded"}
           ]
         },
         {
@@ -7574,11 +7873,22 @@
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aValidTokenRunsTheScriptOnceAndLogsOnlyTheHash"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aSourceThatChangedAfterApprovalRefuses"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aBlockedCapabilityStaysBlockedUnlessTheApprovedRequestNamedIt"},
-            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "anExecutorErrorIsAFailureWithItsMessage"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetWithoutAutomationPermissionIsReportedBeforeRunningAndKeepsTheTokenUsable"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetThatCannotBeResolvedToABundleIDIsRefusedNotRunBlind"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aScriptWithNoTargetNeedsNoPermission"}
+          ]
+        },
+        {
+          "id": "F09.affordance-script-child",
+          "check": "native-OsascriptProcessExecutorAppTests",
+          "acceptance": "An approved script runs in a child process that Zeus can end: the source goes in on stdin and never into a shell or an argument, the child does not inherit Zeus's environment, and a child that outlives its deadline is killed and reported as timed out.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theSourceGoesInOnStdinAndNothingIsBuiltIntoAShellOrAnArgument"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theChildGetsAMinimalEnvironmentAndNotZeusOwn"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "outputAndErrorsAreTrimmedAndStatusDecidesTheOutcome"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theSystemRunnerKillsAHelperThatOutlivesItsDeadline"}
           ]
         },
         {
@@ -8203,6 +8513,89 @@
               "function": "repeatedWordingIsSpokenOnce"
             }
           ]
+        },
+        {
+          "id": "F09.show-contracts",
+          "check": "portable-show-contracts",
+          "acceptance": "The board script is read within its bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "everyInkSourceRoundTrips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "optionalPartsDefault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "decodeRejectsOversizedScript"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "nonFiniteNumbersAreRejected"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "geometryAndTextMeasureAreDeterministic"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "relationsStateTheirDirection"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "drawingHoldsCuedElements"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-intent",
+          "check": "portable-show-intent",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ShowTypesTests.swift",
+              "function": "showIntentRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-layout",
+          "check": "portable-show-layout",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-ink",
+          "check": "portable-show-ink",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
+        },
+        {
+          "id": "F09.show-script",
+          "check": "portable-show-script",
+          "acceptance": "The shared show types this group compiles hold their contract.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BoardModelTests.swift",
+              "function": "boardScriptRoundTrips"
+            }
+          ]
         }
       ]
     },
@@ -8560,6 +8953,185 @@
           ]
         },
         {
+          "id": "F10.privacy-restricted-turn",
+          "check": "native-RestrictedTurnTests",
+          "acceptance": "With command-line control off, zeus ask writes and reads nothing stored, carries no history and leaves none.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+              "function": "aRestrictedTurnWritesNoMemoryAndNoAgentNote"
+            },
+            {
+              "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+              "function": "aRestrictedTurnReadsNoStoredData"
+            },
+            {
+              "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+              "function": "aRestrictedQuestionCarriesNoHistoryNoMemoryAndLeavesNoTrace"
+            },
+            {
+              "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+              "function": "aRestrictedTurnStillTellsTheTime"
+            }
+          ]
+        },
+        {
+          "id": "F10.privacy-browser-agent",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "The browser agent asks before an unnamed site, pauses when the person switches tab, and asks before risky English or French steps.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "openingAnUnnamedHostAsksBeforeTheBrowserMoves"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "aLookAlikeHostIsNotTheNamedOne"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "aResearchRunOpensPublicPagesUntilItReadsAnotherTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "aTabSwitchByThePersonPausesBeforeAnythingIsSentOrDone"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "thePinFollowsOnlyTabsTheAgentOpened"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "riskyWordsAreMatchedInEnglishAndFrenchWithAccentsFolded"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+              "function": "aSpokenClickThatPaysSendsOrDeletesAsksInBothLanguages"
+            }
+          ]
+        },
+        {
+          "id": "F10.privacy-links-export-watches",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Links cannot end a recording, overwrite a draft or flood notes; diagnostics carry no snippets; a standing watch condition alerts once.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "aLinkCannotStopOrCancelARecording"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "aLinkNeverOverwritesWhatWasTyped"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "linksCannotFloodStickyNotes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "diagnosticsSettingsCarryNoSnippetsTilesOrProfiles"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PageWatchAlertTests.swift",
+              "function": "aConditionThatStaysTrueAlertsOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PageWatchAlertTests.swift",
+              "function": "everyChangeStillAlerts"
+            }
+          ]
+        },
+        {
+          "id": "F10.privacy-named-sites",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Only the person's words name a site, a bare name means the main site, a paused or replayed run gains no trust, and links that leave after another tab was read ask.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aGoalTheModelWroteNamesNoSite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aBareNameIsOnlyTheMainSite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "continuingKeepsTheStartSiteAndNeverTrustsThePageInFront"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "onlyATabTheRunDoesNotOwnCountsAsAnotherTab"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "aSiteAllowedDuringTheRunIsNotAskedAgain"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "afterAnotherTabALinkToAnotherHostAsksLikeAnAddress"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+              "function": "frenchConfirmAcceptShareAndReplyButtonsAsk"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "theMarkSurvivesSavingAndLoading"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aSavedFileWithoutTheMarkCountsAsModelWritten"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aScrubbedRunKeepsTheMarkItIsGiven"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "anImportedFileCountsAsModelWrittenWhateverItClaims"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "aModelWrittenGoalNamesNoSiteOnReplay"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+              "function": "onlyThePersonsExtraWordsNameASite"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+              "function": "diagnosticsSettingsAreAnAllowListWithoutFreeText"
+            }
+          ]
+        },
+        {
+          "id": "F10.privacy-wiring",
+          "check": "native-PrivacyWiringTests",
+          "acceptance": "A link cannot end a recording, the runner refuses a tab the person picked, an unnamed address asks, and an unsent prompt is reported as unsent.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "aToggleLinkDuringARecordingNeverReachesTheApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "theRunnerRefusesATabThePersonPicked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "aPromptThatStayedInTheBoxIsNotReportedAsSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+              "function": "anAddressThePersonDidNotNameNeedsACardBeforeItOpens"
+            }
+          ]
+        },
+        {
           "id": "F10.data-safety",
           "check": "native-ZeusCoreTests",
           "acceptance": "Sync and damaged files never lose to-dos, notes or pages; a new day is not a first connection.",
@@ -8664,7 +9236,7 @@
         },
         {
           "check": "native-UltronVoiceEffectTests",
-          "acceptance": "Actual native Ultron audio chain (pitch, EQ, distortion, comb, room) rendered offline on synthetic buffers: speech is processed, silence stays silent, neutral settings pass through.",
+          "acceptance": "Actual native Ultron audio path rendered offline on synthetic buffers: speech is processed, silence stays silent, neutral settings are bit exact, other rates and channel counts are handled.",
           "cases": [
             {
               "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
@@ -8685,6 +9257,14 @@
             {
               "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
               "function": "int16StreamBecomesFloatSamples"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+              "function": "neutralParametersLeaveEverySampleAsItWas"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+              "function": "otherRatesAndChannelCountsAreProcessed"
             }
           ],
           "id": "F11.2"
@@ -11305,6 +11885,215 @@
           "check": "missing-voice-id-device",
           "acceptance": "A person on a Mac enrolls, says Hey Zeus, and only they wake Zeus and answer a review card by voice. This is not claimed from this host.",
           "cases": []
+        },
+        {
+          "id": "F11.voice-dsp",
+          "check": "portable-voice-dsp",
+          "acceptance": "Pitch and formants move separately (F0 within 1 %, formants within 5 % of a directly synthesised reference), a neutral spec is bit exact, output never clips and lags less than 60 ms.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "formantMovesWhilePitchStays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "pitchMovesWhileFormantStays"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "ringModulationIsParallel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "chainNeverClips"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "neutralIsBitExact"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "latencyIsUnder60Milliseconds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "outputIsAlignedWithInput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "consonantsStayIntelligible"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "badSamplesNeverReachTheOutput"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "silenceStaysSilent"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "veryShortInputKeepsItsLength"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "blockSizeDoesNotChangeTheSound"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "nonsenseSampleRatesDoNotCrash"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "theCharactersKeepRoughlyTheSameLoudness"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "slicesAreAQuarterSecondAndKeepEverySample"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "theWorkerKeepsOrderThroughTheEndOfALine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+              "function": "aDiscardedGenerationDeliversNothingAndLeavesNoTrace"
+            }
+          ]
+        },
+        {
+          "id": "F11.audio-chain",
+          "check": "native-UltronAudioChainTests",
+          "acceptance": "The effect runs off the main actor in order; stopped audio never follows a barge-in; drained waits for audio still being processed; the neutral path is synchronous and bit exact; every sentence ends once; a setting changed mid-line applies from the next line.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "orderIsKeptAcrossBuffersAndTheEndOfTheLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "nothingFromAStoppedLinePlaysAfterABargeIn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "drainedWaitsForWhatIsStillInTheWorker"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "theNeutralPathIsSynchronousAndBitExact"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "theFirstAudioOfALongBufferIsQueuedBeforeTheRestIsProcessed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aSettingChangedMidLineAppliesFromTheNextLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aFileLineEndsItselfOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "aStreamedLineEndsOnceWhetherItFinishesOrFails"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "anOldStreamCannotEndANewerLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "pauseHoldsWhileLaterPiecesArrive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+              "function": "schedulingCostsTheMainActorLittle"
+            }
+          ]
+        },
+        {
+          "id": "F11.voice-effect-spec",
+          "check": "portable-voice-effect-spec",
+          "acceptance": "The voice effect stays within its stated bounds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecClampsToSafeRanges"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "voiceEffectSpecNeverKeepsNonFiniteOrTooManyBands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceEffectSpecTests.swift",
+              "function": "neutralEffectIsNeutral"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-voice-approval",
+          "check": "portable-privacy-safety",
+          "acceptance": "Only a whole yes approves by voice, a no in any apostrophe denies, and a high-risk card is never approved by voice.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "aQuestionOrARefusalThatContainsAYesWordDoesNotApprove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "theCurlyApostropheStillDenies"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "wholeApprovalsStillPass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "denyAndOpenStayLoose"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "aHighRiskCardIsNeverApprovedByVoice"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-card-arming",
+          "check": "native-ApprovalArmingAndCancelTests",
+          "acceptance": "A second yes cannot approve the next card, and a cancelled fast answer throws without starting another engine.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+              "function": "aYesPressedTwiceDoesNotApproveTheNextCard"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+              "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-whole-yes",
+          "check": "portable-privacy-safety",
+          "acceptance": "Everyday whole yeses approve and a taken-back yes does not.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+              "function": "everydayWholeYesesApproveAndATakenBackYesDoesNot"
+            }
+          ]
+        },
+        {
+          "id": "F11.privacy-queued-text",
+          "check": "native-ApprovalArmingAndCancelTests",
+          "acceptance": "Cancelling a fast answer shows no text that was already waiting.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+              "function": "cancellingStopsTextAlreadyWaitingToBeShown"
+            }
+          ]
         }
       ]
     },
@@ -14194,6 +14983,21 @@
             {
               "file": "qa/release-scripts/test_release_scripts.py",
               "function": "test_installer_refuses_windows_drive_unc_and_backslash_paths"
+            }
+          ]
+        },
+        {
+          "id": "S06.privacy-screen-share",
+          "check": "native-WindowSharingStateTests",
+          "acceptance": "Every new window takes the screen-sharing policy and a private teleprompter session survives every refresh.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+              "function": "theTeleprompterPrivateSessionSurvivesEveryRefresh"
+            },
+            {
+              "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+              "function": "aNewPanelStartsHiddenWhileTheSessionIsPrivate"
             }
           ]
         }

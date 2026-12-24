@@ -95,6 +95,7 @@ GlassFonts.register()
 if !startupPolicy.isQA {
     if MainActor.assumeIsolated({ SnapshotRenderer.runEngineLogosIfRequested() }) { exit(0) }
     if SnapshotRenderer.runIfRequested() { exit(0) }
+    if MainActor.assumeIsolated({ VisualizePreviewHarness.runIfRequested() }) { exit(0) }
     if MainActor.assumeIsolated({ FilmRenderer.runIfRequested() }) { exit(0) }
     if DebugCommands.runIfRequested() { app.run() }
     if MainActor.assumeIsolated({ OnboardingParity.runIfRequested() || GSParity.runIfRequested() }) { app.run() }

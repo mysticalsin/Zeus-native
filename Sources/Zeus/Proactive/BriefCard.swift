@@ -53,6 +53,7 @@ final class BriefCardWindow {
     private func makePanel() -> BriefPanel {
         let panel = BriefPanel(contentRect: CGRect(x: 0, y: 0, width: 420, height: 220),
                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

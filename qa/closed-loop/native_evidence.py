@@ -51,7 +51,7 @@ def selector(definitions):
         elif definition["kind"] == "native-fixture":
             nested = definition.get("nested")
             parts.append("^" + module_for(definition) + r"\." + definition["suite"] + "/"
-                         + ("(?!(?:" + "|".join(nested) + ")/)" if nested else ""))
+                         + ("(?!(?:" + "|".join(nested) + ")(?:/|$))" if nested else ""))
     require(parts and len(parts) == len(set(parts)), "native selection is empty or duplicated")
     return "|".join(parts)
 

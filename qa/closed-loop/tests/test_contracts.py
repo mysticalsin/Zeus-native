@@ -29,6 +29,27 @@ class MatrixContractTests(unittest.TestCase):
         c.validate_registry(c.load(c.ROOT / "qa/regressions.json"), checks)
         self.assertEqual(len(self.data["features"]), 21)
 
+    def test_every_mapped_app_test_is_in_a_suite_that_a_check_runs(self):
+        # One file can hold several suites. A case in a suite no check names never runs, yet counted as mapped.
+        feature_map = json.loads((c.ROOT / "qa/feature-map.json").read_text())
+        registry = json.loads((c.ROOT / "qa/regressions.json").read_text())
+        cases = [(o["check"], case) for f in feature_map["features"] for o in f["obligations"] for case in o["cases"]]
+        cases += [(row["check"], row["guard"]) for row in registry["regressions"]]
+        # A nested suite is `Parent/Name`; its file declares both names without an indent. Portable groups run whole files.
+        suites = {row["id"]: row["suite"].split("/") for row in feature_map["checks"]
+                  if row["kind"] in ("native-fixture", "trusted-native-fixture")}
+        lost = []
+        for check, case in cases:
+            if check not in suites or not case["file"].startswith("Tests/ZeusAppTests/"):
+                continue
+            before = re.split(rf"@Test\b(?:(?!\bfunc\b)[\s\S])*?\bfunc {case['function']}\s*\(",
+                              (c.ROOT / case["file"]).read_text())[0]
+            # The outermost type around the test: the last declaration with no indent before it.
+            types = re.findall(r"^(?:@\w+(?:\([^\n]*\))? +)*(?:(?:private|final) +)*(?:struct|class|actor|enum|extension) +(\w+)", before, re.M)
+            if not types or types[-1] not in suites[check]:
+                lost.append(f"{check}: {case['function']} is in {types[-1:]}")
+        self.assertEqual(sorted(set(lost)), [])
+
     def test_current_map_gives_no_native_test_to_two_partitions(self):
         import native_evidence as native
         checks = c.validate_map(self.data, self.portable)
