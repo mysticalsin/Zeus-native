@@ -14454,6 +14454,18 @@
         "file": "Tests/ZeusAppTests/VisualizeStageAppTests.swift",
         "function": "aVisualRequestIsMarkedOnlyForARealScreenOrTabAndARefinementKeepsTheMark"
       }
+    },
+    {
+      "id": "REG-2424",
+      "failure": "A live lesson built from an open tab was not marked as screen content, so it could go to an AI tool that keeps its tools.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-VisualizeHologramReviewTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+        "function": "aLessonDrawnFromATabOrAnEarlierScreenAnswerIsMarkedAsScreenContent"
+      }
     }
   ]
 }
