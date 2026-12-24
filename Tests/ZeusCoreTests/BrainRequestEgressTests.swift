@@ -51,6 +51,23 @@ struct BrainRequestEgressTests {
         #expect(clean.history.first?.assistant == "ok")
     }
 
+    /// A field added later and left out of the copy fails here: every field is set away from its default, and all survive.
+    @Test func everyFieldSurvivesTheScrub() {
+        func fields(_ request: BrainRequest) -> [String: String] {
+            Dictionary(uniqueKeysWithValues: Mirror(reflecting: request).children.map { ($0.label ?? "", String(reflecting: $0.value)) })
+        }
+        let full = BrainRequest(
+            transcript: "hello",
+            screenshots: [ScreenShot(jpegData: Data([1]), label: "one", pixelWidth: 1, pixelHeight: 1, displayFrame: .zero)],
+            axSummary: "Front app", activeTab: TabContext(url: "https://example.com", title: "Page"),
+            history: [Exchange(user: "earlier", assistant: "answer")], systemPrompt: "rules", deep: true, firstTextBudget: 8,
+            carriesDrawImage: true, screenReason: .turnedOff, maxTokens: 100, isolated: true
+        )
+        let plain = fields(BrainRequest(transcript: "", systemPrompt: "")), before = fields(full)
+        for (name, value) in before { #expect(plain[name] != value, "give \(name) a value of its own in this test") }
+        #expect(fields(full.egressScrubbed().request) == before)
+    }
+
     @Test func aCleanRequestIsReturnedUnchangedWithNothingHidden() {
         let plain = BrainRequest(transcript: "what time is it", systemPrompt: "Be brief.")
         let (clean, hidden) = plain.egressScrubbed()
