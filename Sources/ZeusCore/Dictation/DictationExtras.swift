@@ -223,6 +223,8 @@ public enum ZeusDeepLink: Equatable, Sendable {
     /// so this is the way in when the menu bar icon is hidden. The section is the lowercased first path segment; the app
     /// matches it to a Settings page and just opens Settings when it matches none.
     case settings(section: String?)
+    /// `zeus://lesson?topic=…` starts a narrated lesson; `zeus://lesson?sample=bicycle` plays a bundled one with no model.
+    case lesson(topic: String?, sample: String?)
 
     public static let scheme = "zeus"
 
@@ -243,6 +245,13 @@ public enum ZeusDeepLink: Equatable, Sendable {
             return key.isEmpty ? nil : .dictationMode(key)
         case ("chat", "new"): return .chatNew
         case ("prompter", _), ("teleprompter", _): return .prompter
+        case ("lesson", _):
+            let topic = query["topic"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sample = query["sample"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let hasTopic = topic?.isEmpty == false
+            let hasSample = sample?.isEmpty == false
+            guard hasTopic || hasSample else { return nil }
+            return .lesson(topic: hasTopic ? topic : nil, sample: hasSample ? sample : nil)
         case ("settings", _): return .settings(section: parts.dropFirst().first)
         case ("sticky", nil), ("sticky", "new"), ("note", "new"):
             let text = query["text"].map(StickyNoteTextBox.trimmedText)

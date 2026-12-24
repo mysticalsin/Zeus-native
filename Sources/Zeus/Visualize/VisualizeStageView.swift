@@ -50,7 +50,9 @@ struct VisualizeStageView: View {
                                 onSelectPart: { presenter.selectPart($0) },
                                 onProjectedAnchors: { next in
                                     updateAnchorsIfNeeded(next)
-                                }
+                                },
+                                revealedThroughStep: presenter.lessonRevealedThroughStep,
+                                revealStepByPart: presenter.lessonRevealStepByPart
                             )
                         case .engineC:
                             VisualizeEngineCView(
@@ -572,6 +574,12 @@ struct VisualizeStageView: View {
                 presenter.toggleTheme()
             }
 
+            if scene.header.mode == .lesson {
+                dockIconButton(symbol: "sparkles.rectangle.stack", label: "Show as hologram", theme: theme) {
+                    presenter.switchPresentation(to: .hologram)
+                }
+            }
+
             if scene.header.engine == .engineA {
                 dockIconButton(symbol: "arrow.counterclockwise", label: "Reset 3D camera", theme: theme) {
                     presenter.resetView()
@@ -644,7 +652,7 @@ private extension View {
 
 // MARK: - Collision-Resolved Callout Overlay
 
-private struct VisualizeCalloutOverlay: View {
+struct VisualizeCalloutOverlay: View {
     let callouts: [VisualizeCalloutSpec]
     let anchors: [String: VisualizePoint2D]
     let viewport: CGSize

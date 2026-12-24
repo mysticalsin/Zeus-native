@@ -25,7 +25,7 @@ final class ChromeActions {
         let payload = action.payload
         do {
             switch action.kind {
-            case .macDrive, .macWalkthrough, .presentCard, .browserAgent, .terminalAgent, .terminalOpen, .terminalRun, .research:
+            case .macDrive, .macWalkthrough, .presentCard, .browserAgent, .terminalAgent, .terminalOpen, .terminalRun, .research, .visualizeLesson:
                 return nil // handled by DriveController / WalkthroughController / BrowserAgentRunner / CodeActions
 
             case .browserOpen:
