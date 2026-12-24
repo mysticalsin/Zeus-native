@@ -20,6 +20,7 @@ struct RecordlyExportRequest: Sendable {
     let cursorSpace: RecordlyExportPlan.CursorSpace.Pending?
     /// Descriptor-pinned microphone sidecar validated through `RecordlyCheckpointStore`.
     let micMedia: RecordlyValidatedMedia?
+    let micLeadSeconds: Double
     let audioMix: RecordlyAudioMixSettings
     let cutRanges: [RecordlyCutRange]
     let blurRegions: [RecordlyBlurRegion]
@@ -33,6 +34,7 @@ struct RecordlyExportRequest: Sendable {
         cursorSamples: [RecordlyCursorSample],
         cursorSpace: RecordlyExportPlan.CursorSpace.Pending?,
         micMedia: RecordlyValidatedMedia? = nil,
+        micLeadSeconds: Double = 0,
         audioMix: RecordlyAudioMixSettings = .default,
         cutRanges: [RecordlyCutRange] = [],
         blurRegions: [RecordlyBlurRegion] = []
@@ -45,6 +47,7 @@ struct RecordlyExportRequest: Sendable {
         self.cursorSamples = cursorSamples
         self.cursorSpace = cursorSpace
         self.micMedia = micMedia
+        self.micLeadSeconds = micLeadSeconds
         self.audioMix = audioMix
         self.cutRanges = cutRanges
         self.blurRegions = blurRegions
@@ -317,10 +320,15 @@ final class RecordlyExporter: Sendable {
                             }
                         }
                     }
-                    if let micTrack, let compMicAudio, let bounds = micTrackRange {
-                        let clamped = range.intersection(bounds)
+                    if let micTrack, let compMicAudio, let bounds = micTrackRange,
+                       let clip = RecordlyMicSync.clip(videoStart: seg.start, duration: seg.duration, lead: request.micLeadSeconds) {
+                        let wanted = CMTimeRange(
+                            start: CMTime(seconds: clip.micStart, preferredTimescale: 600),
+                            duration: CMTime(seconds: clip.duration, preferredTimescale: 600)
+                        )
+                        let clamped = wanted.intersection(bounds)
                         if clamped.isValid && !clamped.isEmpty && clamped.duration > .zero {
-                            let offset = clamped.start - range.start
+                            let offset = clamped.start - wanted.start + CMTime(seconds: clip.delay, preferredTimescale: 600)
                             if (try? compMicAudio.insertTimeRange(clamped, of: micTrack, at: insertAt + offset)) != nil {
                                 micInserted = true
                             }
