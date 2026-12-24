@@ -19,6 +19,34 @@ runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 
 
+# Comments and string literals, so a brace or a keyword inside them is not read as code.
+_SWIFT_NOT_CODE = re.compile(
+    r'(?P<raw>(#+)"(?:""[\s\S]*?""|[^\n]*?)"\2)|"""[\s\S]*?"""|"(?:\\\((?:[^()"]|"[^"\n]*"|\([^()]*\))*\)|\\.|[^"\\\n])*"'
+    r"|//[^\n]*|/\*[\s\S]*?\*/")
+
+
+def swift_test_suites(source):
+    """The suite path (`Name` or `Parent/Name`) of every `@Test` in one file; "" for a test outside every type."""
+    code = _SWIFT_NOT_CODE.sub(" ", source)
+    stack, depth, pending, suites = [], 0, None, []
+    declaration = r"(?<![\w.])(?:struct|class|actor|enum|extension)\s+(?!func\b|var\b|let\b)([\w.]+)|@Test\b|[{}]"
+    for token in re.finditer(declaration, code):
+        if token.group() == "{":
+            depth += 1
+            if pending:
+                stack.append((depth, pending))
+                pending = None
+        elif token.group() == "}":
+            if stack and stack[-1][0] == depth:
+                stack.pop()
+            depth -= 1
+        elif token.group() == "@Test":
+            suites.append("/".join(name for _, name in stack))
+        else:
+            pending = token.group(1).replace(".", "/")
+    return suites
+
+
 class MatrixContractTests(unittest.TestCase):
     def setUp(self):
         self.data = c.load(c.ROOT / "qa/feature-map.json")
@@ -49,6 +77,27 @@ class MatrixContractTests(unittest.TestCase):
             if not types or types[-1] not in suites[check]:
                 lost.append(f"{check}: {case['function']} is in {types[-1:]}")
         self.assertEqual(sorted(set(lost)), [])
+
+    def test_every_app_test_suite_has_a_check_that_runs_it(self):
+        # A suite no check names compiles and never runs. Only these may stay out, each for a stated reason.
+        allowed = {
+            "VoiceProviderLiveContractTests": "calls the real voice providers and needs live keys",
+            "NotchTrustedAccessibilityTests": "trusted accessibility journey: CI cannot be a trusted assistive client",
+        }
+        feature_map = json.loads((c.ROOT / "qa/feature-map.json").read_text())
+        checked = {row["suite"] for row in feature_map["checks"]
+                   if row["kind"] in ("native-fixture", "trusted-native-fixture")}
+        found = {}
+        for path in sorted((c.ROOT / "Tests/ZeusAppTests").rglob("*.swift")):
+            for suite in swift_test_suites(path.read_text()):
+                found.setdefault(suite, path.name)
+        self.assertGreater(len(found), 200, "the suite reader found too little to be trusted")
+        self.assertNotIn("", found, f"a test outside every suite has no check: {found.get('')}")
+        # A nested suite without a check of its own runs with its parent's.
+        unrun = {suite for suite in found
+                 if not any("/".join(suite.split("/")[:depth]) in checked for depth in range(1, suite.count("/") + 2))}
+        self.assertEqual(sorted(unrun - set(allowed)), [], "add a native-fixture check for each suite")
+        self.assertEqual(sorted(set(allowed) - unrun), [], "this exception is no longer needed")
 
     def test_current_map_gives_no_native_test_to_two_partitions(self):
         import native_evidence as native
