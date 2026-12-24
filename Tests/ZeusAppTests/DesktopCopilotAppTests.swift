@@ -780,11 +780,10 @@ extension DesktopCopilotAppTests {
     }
 
     @Test func aChatReplyIsMarkedWhenItsTurnCarriedAScreenAnswer() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-marks-\(UUID().uuidString)")
+        let (model, root) = try makeChat()
         defer { try? FileManager.default.removeItem(at: root) }
         let brain = ScriptedBrain()
-        let model = ChatModel(store: ChatStore(root: root))
-        model.providerOverride = brain
+        model.brain = brain
         try await answered(model, "Highlight the key risks in this plan")
         #expect(brain.requests.last?.carriesScreenContent == false)
         #expect(model.current.messages.last?.fromScreen == false)
