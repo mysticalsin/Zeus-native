@@ -86,7 +86,6 @@ final class PlaybackLedger {
         for waiter in ready { waiter.run() }
     }
 
-    /// Runs `run` once `upTo` buffers have played: now when that is already so.
     /// Takes back bookings for buffers that will never be made.
     func retract(_ count: Int) {
         guard count > 0 else { return }
@@ -97,6 +96,7 @@ final class PlaybackLedger {
         for waiter in ready { waiter.run() }
     }
 
+    /// Runs `run` once `upTo` buffers have played: now when that is already so.
     func whenPlayed(upTo: Int, run: @escaping @MainActor () -> Void) {
         if completed >= upTo { run() } else { waiters.append((upTo, run)) }
     }
