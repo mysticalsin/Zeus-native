@@ -72,6 +72,7 @@ final class VisualizeHologramPanel: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: created)
         created.animationBehavior = .none
         created.isFloatingPanel = true
         created.hidesOnDeactivate = false

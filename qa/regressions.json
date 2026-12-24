@@ -13673,6 +13673,18 @@
         "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
         "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
       }
+    },
+    {
+      "id": "REG-2421",
+      "failure": "A web page could open lesson links in a loop, and each one started a model call.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "linksCannotStartOneModelLessonAfterAnother"
+      }
     }
   ]
 }

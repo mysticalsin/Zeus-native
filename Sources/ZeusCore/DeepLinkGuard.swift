@@ -27,5 +27,7 @@ public enum DeepLinkGuard {
     public static let lessonLimit = 3
     public static let lessonWindow: TimeInterval = 60
 
-    public static func allowsLesson(recent: [Date], now: Date) -> Bool { true }
+    public static func allowsLesson(recent: [Date], now: Date) -> Bool {
+        recent.filter { now.timeIntervalSince($0) < lessonWindow }.count < lessonLimit
+    }
 }

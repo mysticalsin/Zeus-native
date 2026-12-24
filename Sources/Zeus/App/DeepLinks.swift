@@ -20,6 +20,7 @@ enum DeepLinks {
     static var openSettings: ((String?) -> Void)?
 
     private static var recentNotes: [Date] = []
+    /// Lessons started by a link; each one costs a model call.
     static var recentLessons: [Date] = []
 
     /// `zeus://lesson?topic=`: its own path, not chat. Chat decides from the topic text whether to capture the
@@ -64,6 +65,10 @@ enum DeepLinks {
             if let sample {
                 _ = VisualizePresenter.shared.presentSample(slug: sample, speaker: nil)
             } else if let topic {
+                let now = Date()
+                recentLessons = recentLessons.filter { now.timeIntervalSince($0) < DeepLinkGuard.lessonWindow }
+                guard DeepLinkGuard.allowsLesson(recent: recentLessons, now: now) else { return }
+                recentLessons.append(now)
                 lessonTopicHandler(topic)
             }
         case .chatOpen(let prefill):
