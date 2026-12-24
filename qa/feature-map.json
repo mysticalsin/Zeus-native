@@ -1813,7 +1813,96 @@
     {"id": "portable-show-layout", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-layout"},
     {"id": "portable-show-ink", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-ink"},
     {"id": "portable-show-script", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-script"},
-    {"id": "portable-voice-effect-spec", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "voice-effect-spec"}
+    {"id": "portable-voice-effect-spec", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "voice-effect-spec"},
+    {"id": "native-AdversarialSwarmWave2AppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AdversarialSwarmWave2AppTests", "file": "Tests/ZeusAppTests/AdversarialSwarmWave2AppTests.swift", "scope": "Own-process settings import and permission audit keys on disposable stores. No permission prompt or real preference write."},
+    {"id": "native-AgentStatusTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AgentStatusTests", "file": "Tests/ZeusAppTests/AgentStatusTests.swift", "scope": "Own-process agent status rules and stores with a fake clock. No real agent process."},
+    {"id": "native-BluetoothConsentTests", "kind": "native-fixture", "tier": "native-integration", "suite": "BluetoothConsentTests", "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift", "scope": "Own-process Bluetooth consent gate with injected reads and makes. No radio or permission prompt."},
+    {"id": "native-BrandTests", "kind": "native-fixture", "tier": "native-integration", "suite": "BrandTests", "file": "Tests/ZeusAppTests/BrandTests.swift", "scope": "Draws the bundled logo into an off-screen bitmap."},
+    {"id": "native-BrowserBackendSelectionTests", "kind": "native-fixture", "tier": "native-integration", "suite": "BrowserBackendSelectionTests", "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift", "scope": "Own-process backend selection over temporary folders. No browser is launched."},
+    {"id": "native-BrowserUseBackendTests", "kind": "native-fixture", "tier": "native-integration", "suite": "BrowserUseBackendTests", "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift", "scope": "Own-process backend against a fake MCP server that answers from a closure. No browser or network."},
+    {"id": "native-CLIAccessWiringTests", "kind": "native-fixture", "tier": "native-integration", "suite": "CLIAccessWiringTests", "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift", "scope": "The command gate with a stub peer and switch. No Keychain, socket or capture."},
+    {"id": "native-CLIEngineLeanArgumentsTests", "kind": "native-fixture", "tier": "native-integration", "suite": "CLIEngineLeanArgumentsTests", "file": "Tests/ZeusAppTests/CLIEngineLeanArgumentsTests.swift", "scope": "Argument construction only. No CLI is launched."},
+    {"id": "native-CLIVersionLineBoxTests", "kind": "native-fixture", "tier": "native-integration", "suite": "CLIVersionLineBoxTests", "file": "Tests/ZeusAppTests/CLIVersionLineBoxTests.swift", "scope": "Pure string rule in the app target."},
+    {"id": "native-ChatHotkeyMonitorTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ChatHotkeyMonitorTests", "file": "Tests/ZeusAppTests/ChatHotkeyMonitorTests.swift", "scope": "Own-process monitor with an injected registrar. No global hot key."},
+    {"id": "native-ChromeBridgeHintTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ChromeBridgeHintTests", "file": "Tests/ZeusAppTests/ChromeBridgeHintTests.swift", "scope": "Reads the message text only."},
+    {"id": "native-DebugForwardTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DebugForwardTests", "file": "Tests/ZeusAppTests/DebugCommandTests.swift", "scope": "Pure decisions. No app is launched, quit or controlled."},
+    {"id": "native-DebugScreenshotTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DebugScreenshotTests", "file": "Tests/ZeusAppTests/DebugCommandTests.swift", "scope": "Own-process windows rendered into temporary files. No screen capture of other apps."},
+    {"id": "native-FolderAccessStatusTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DebugScreenshotTests/FolderAccessStatusTests", "file": "Tests/ZeusAppTests/DebugCommandTests.swift", "scope": "Pure status rule with injected probe answers. No folder prompt."},
+    {"id": "native-DefaultOutputWatchTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DefaultOutputWatchTests", "file": "Tests/ZeusAppTests/DefaultOutputWatchTests.swift", "scope": "Own-process watch with an injected listener. No audio."},
+    {"id": "native-DictationAutoInsertE2ETests", "kind": "native-fixture", "tier": "native-integration", "suite": "DictationAutoInsertE2ETests", "file": "Tests/ZeusAppTests/DictationAutoInsertE2ETests.swift", "scope": "The text rules on a supplied transcript. say writes a speech file that is not recognised; no microphone, typing or playback."},
+    {"id": "native-DictationSettingsTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DictationSettingsTests", "file": "Tests/ZeusAppTests/DictationSettingsTests.swift", "scope": "Disposable defaults."},
+    {"id": "native-EarbudsAddressBoxTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EarbudsAddressBoxTests", "file": "Tests/ZeusAppTests/EarbudsAddressBoxTests.swift", "scope": "Pure string rule in the app target."},
+    {"id": "native-EarbudsBatteryProbeTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EarbudsBatteryProbeTests", "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift", "scope": "Injected class and value reads. No Bluetooth device."},
+    {"id": "native-EarbudsBluetoothFeedTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EarbudsBluetoothFeedTests", "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift", "scope": "Injected registrations and devices. No Bluetooth device."},
+    {"id": "native-EarbudsSessionSourceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EarbudsSessionSourceTests", "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift", "scope": "Injected notification registrations. No real lock or sleep."},
+    {"id": "native-EarbudsSwitchForwarderTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EarbudsSwitchForwarderTests", "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift", "scope": "Fake controllers."},
+    {"id": "native-EgressCoverageAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EgressCoverageAppTests", "file": "Tests/ZeusAppTests/EgressCoverageAppTests.swift", "scope": "Request construction and a loopback listener. No external network, key or screen."},
+    {"id": "native-EqualiserKernelAllocationTests", "kind": "native-fixture", "tier": "native-integration", "suite": "EqualiserKernelAllocationTests", "file": "Tests/ZeusAppTests/EqualiserAllocationTests.swift", "scope": "Heap statistics around the kernel on generated samples. No audio device."},
+    {"id": "native-HardeningAndCraftProofTests", "kind": "native-fixture", "tier": "native-integration", "suite": "HardeningAndCraftProofTests", "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift", "scope": "Own-process models with temporary files and synthetic stores."},
+    {"id": "native-HotkeyMonitorMachineTests", "kind": "native-fixture", "tier": "native-integration", "suite": "HotkeyMonitorMachineTests", "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift", "scope": "Own-process monitor fed synthetic key events with timers. No event tap or keyboard, and no sound."},
+    {"id": "native-InsomniaFailureDetailBoxTests", "kind": "native-fixture", "tier": "native-integration", "suite": "InsomniaFailureDetailBoxTests", "file": "Tests/ZeusAppTests/InsomniaFailureDetailBoxTests.swift", "scope": "Pure string rule in the app target."},
+    {"id": "native-InsomniaInstallerTests", "kind": "native-fixture", "tier": "native-integration", "suite": "InsomniaInstallerTests", "file": "Tests/ZeusAppTests/InsomniaAppTests.swift", "scope": "Recording command runner and temporary folders. No command is run."},
+    {"id": "native-InsomniaStatusDetailBoxTests", "kind": "native-fixture", "tier": "native-integration", "suite": "InsomniaStatusDetailBoxTests", "file": "Tests/ZeusAppTests/InsomniaStatusDetailBoxTests.swift", "scope": "Pure string rule in the app target."},
+    {"id": "native-JevSettingsHarnessTests", "kind": "native-fixture", "tier": "native-integration", "suite": "JevSettingsHarnessTests", "file": "Tests/ZeusAppTests/JevSettingsHarnessTests.swift", "scope": "Synthetic settings centre."},
+    {"id": "native-KeyAccessNoticeTests", "kind": "native-fixture", "tier": "native-integration", "suite": "KeyAccessNoticeTests", "file": "Tests/ZeusAppTests/KeyAccessNoticeTests.swift", "scope": "Pure decision and message."},
+    {"id": "native-LicenseServerBindingTests", "kind": "native-fixture", "tier": "native-integration", "suite": "LicenseServerBindingTests", "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift", "scope": "Disposable defaults, an in-memory keychain and a recording stub. No network or system Keychain."},
+    {"id": "native-LidSleepGuardTests", "kind": "native-fixture", "tier": "native-integration", "suite": "LidSleepGuardTests", "file": "Tests/ZeusAppTests/InsomniaAppTests.swift", "scope": "Recording command runner and temporary folders. No command is run."},
+    {"id": "native-ListeningModeDeviceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ListeningModeDeviceTests", "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift", "scope": "Injected property calls. No audio device."},
+    {"id": "native-LockSpaceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "LockSpaceTests", "file": "Tests/ZeusAppTests/LockSpaceTests.swift", "scope": "Stand-in addresses that are never called."},
+    {"id": "native-MCPStdioClientTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MCPStdioClientTests", "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift", "scope": "Small shell scripts as servers in a temporary folder."},
+    {"id": "native-MeetingCardContrastTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MeetingCardContrastTests", "file": "Tests/ZeusAppTests/MeetingCardContrastTests.swift", "scope": "Colour arithmetic on the card's own colours."},
+    {"id": "native-MotionStyleLiveUpdateTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MotionStyleLiveUpdateTests", "file": "Tests/ZeusAppTests/MotionStyleLiveUpdateTests.swift", "scope": "Own-process hosted SwiftUI with the motion centre's test switch. No system setting is written."},
+    {"id": "native-ParityWiringTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ParityWiringTests", "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift", "scope": "Reads the settings catalog and source files."},
+    {"id": "native-PermissionSweepGuideTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PermissionSweepGuideTests", "file": "Tests/ZeusAppTests/PermissionSweepGuideTests.swift", "scope": "Own-process panels and synthetic click events. No permission prompt or System Settings."},
+    {"id": "native-PermissionSweepStartTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PermissionSweepStartTests", "file": "Tests/ZeusAppTests/PermissionSweepStartTests.swift", "scope": "Own-process runner with injected access. No permission prompt."},
+    {"id": "native-PermissionsAutomationTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PermissionsAutomationTests", "file": "Tests/ZeusAppTests/PermissionsAutomationTests.swift", "scope": "The consent cache with a stubbed status call. No Apple event is sent for the watched app."},
+    {"id": "native-PermissionsCalendarGrantTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PermissionsCalendarGrantTests", "file": "Tests/ZeusAppTests/PermissionsCalendarGrantTests.swift", "scope": "Injected access answers. No calendar read or prompt."},
+    {"id": "native-PromptBudgetTests", "kind": "native-fixture", "tier": "native-integration", "suite": "PromptBudgetTests", "file": "Tests/ZeusAppTests/PromptBudgetTests.swift", "scope": "Builds the prompt text only."},
+    {"id": "native-QA22SettingsTests", "kind": "native-fixture", "tier": "native-integration", "suite": "QA22SettingsTests", "file": "Tests/ZeusAppTests/QA22SettingsTests.swift", "scope": "Own-process settings model."},
+    {"id": "native-QARoundOneTests", "kind": "native-fixture", "tier": "native-integration", "suite": "QARoundOneTests", "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift", "scope": "Pure voice text rules."},
+    {"id": "native-QARoundTwoTests", "kind": "native-fixture", "tier": "native-integration", "suite": "QARoundTwoTests", "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift", "scope": "Pure voice rules with injected times."},
+    {"id": "native-R24AppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "R24AppTests", "file": "Tests/ZeusAppTests/R24AppTests.swift", "scope": "Pure routing."},
+    {"id": "native-ScribeCalendarReaderTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeCalendarReaderTests", "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift", "scope": "Pure mapping of synthetic calendar events. No calendar access."},
+    {"id": "native-ScribeJoinAppResolverTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeJoinAppResolverTests", "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift", "scope": "A described set of installed apps. Nothing is opened."},
+    {"id": "native-ScribeMeetingCardHostedMotionTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeMeetingCardHosted/ScribeMeetingCardHostedMotionTests", "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift", "scope": "Own-process hosted card in an offscreen window."},
+    {"id": "native-ScribeMeetingCardPanelTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeMeetingCardHosted/ScribeMeetingCardPanelTests", "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift", "scope": "Own-process panel with injected fades and meetings. No calendar or recording."},
+    {"id": "native-ScribeMeetingCardViewTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeMeetingCardHosted/ScribeMeetingCardViewTests", "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift", "scope": "Own-process hosted view read into a bitmap."},
+    {"id": "native-ScribeMeetingCardMotionTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ScribeMeetingCardMotionTests", "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift", "scope": "Pure motion plan sampled at chosen instants."},
+    {"id": "native-SettingsConsumerTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SettingsConsumerTests", "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift", "scope": "Reads the settings catalog, source files and disposable stores."},
+    {"id": "native-SettingsFluidityTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SettingsFluidityTests", "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift", "scope": "Own-process services timed and observed on the main thread."},
+    {"id": "native-SettingsSidebarFitTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SettingsSidebarFitTests", "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift", "scope": "Layout arithmetic."},
+    {"id": "native-ShortcutRecorderModelTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ShortcutRecorderModelTests", "file": "Tests/ZeusAppTests/ShortcutRecorderModelTests.swift", "scope": "Own-process recorder models with an injected pause."},
+    {"id": "native-SpeakerBrowserTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SpeakerBrowserTests", "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift", "scope": "Injected browser calls. No network."},
+    {"id": "native-StepZeroEarbudsTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroEarbudsTests", "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift", "scope": "Fake device calls and clock. No Bluetooth."},
+    {"id": "native-StepZeroFocusTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroFocusTests", "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift", "scope": "Fake sources and clock. No real Focus change."},
+    {"id": "native-StepZeroFocusWatchTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroFocusWatchTests", "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift", "scope": "Real file watchers on a temporary folder."},
+    {"id": "native-StepZeroKillTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroKillTests", "file": "Tests/ZeusAppTests/StepZeroKillTests.swift", "scope": "Fake process and clock. Nothing is killed."},
+    {"id": "native-StepZeroLockPanelTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroLockPanelTests", "file": "Tests/ZeusAppTests/StepZeroLockPanelTests.swift", "scope": "Own-process views. The screen is not locked."},
+    {"id": "native-StepZeroLockTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroLockTests", "file": "Tests/ZeusAppTests/StepZeroLockTests.swift", "scope": "A fake lock host and clock. The screen is not locked."},
+    {"id": "native-StepZeroMusicTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroMusicTests", "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift", "scope": "Fake notices and clock. No player is controlled."},
+    {"id": "native-StepZeroOutputTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroOutputTests", "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift", "scope": "Fake devices and clock. The system output is not changed."},
+    {"id": "native-StepZeroSessionTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroSessionTests", "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift", "scope": "Own-process session with a fake clock and hosted view."},
+    {"id": "native-StepZeroSystemSourceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroSystemSourceTests", "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift", "scope": "Fake helper replies and clock. No player is controlled."},
+    {"id": "native-StepZeroWriterTests", "kind": "native-fixture", "tier": "native-integration", "suite": "StepZeroWriterTests", "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift", "scope": "Real files in a temporary folder."},
+    {"id": "native-SystemFocusStoreReaderTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SystemFocusStoreReaderTests", "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift", "scope": "Real files in a temporary folder. The user's Focus store is not read."},
+    {"id": "native-SystemSourceCanaryTests", "kind": "native-fixture", "tier": "native-integration", "suite": "SystemSourceCanaryTests", "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift", "scope": "Injected publisher and clock."},
+    {"id": "native-TalkChordHotkeyTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TalkChordHotkeyTests", "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift", "scope": "Own-process registrar stand-in. No global hot key."},
+    {"id": "native-TestHostSilenceTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TestHostSilenceTests", "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift", "scope": "Reads the mute flag and the source files."},
+    {"id": "native-TilingConsumedKeyTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingConsumedKeyTests", "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift", "scope": "Real monitors fed synthetic events through the tap's notification. No event tap."},
+    {"id": "native-TilingControllerTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingControllerTests", "file": "Tests/ZeusAppTests/TilingControllerTests.swift", "scope": "A fake driver, hand-run scheduler and private notification centres. No window is moved."},
+    {"id": "native-TilingDriverTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingDriverTests", "file": "Tests/ZeusAppTests/TilingDriverTests.swift", "scope": "The real driver with its trust check off."},
+    {"id": "native-TilingKeyClashTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingKeyClashTests", "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift", "scope": "Reads key settings from disposable stores."},
+    {"id": "native-TilingKeyLayerTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingKeyLayerTests", "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift", "scope": "A fake tap and permission answers."},
+    {"id": "native-TilingKeyTapLifecycleTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingKeyTapLifecycleTests", "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift", "scope": "A real tap object fed directly; one smoke case starts a system tap only where Accessibility is already granted."},
+    {"id": "native-TilingKeyTapStandInTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingKeyTapStandInTests", "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift", "scope": "A stand-in tap system on real threads."},
+    {"id": "native-TilingOverlayTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingOverlayTests", "file": "Tests/ZeusAppTests/TilingOverlayTests.swift", "scope": "Own-process panels; without a display only the policy is checked."},
+    {"id": "native-TilingRunLoopThreadTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingRunLoopThreadTests", "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift", "scope": "Real threads with a plain run loop source in place of the system tap."},
+    {"id": "native-TilingSettingsCatalogTests", "kind": "native-fixture", "tier": "native-integration", "suite": "TilingSettingsCatalogTests", "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift", "scope": "Reads the settings catalog and disposable stores."},
+    {"id": "native-VoicePersonaRulesTests", "kind": "native-fixture", "tier": "native-integration", "suite": "VoicePersonaRulesTests", "file": "Tests/ZeusAppTests/VoicePersonaRulesTests.swift", "scope": "Prompt text and timing rules."},
+    {"id": "native-VoiceRestoreTests", "kind": "native-fixture", "tier": "native-integration", "suite": "VoiceRestoreTests", "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift", "scope": "Request construction and settings on disposable stores. No network."},
+    {"id": "native-VoiceSelfTestTests", "kind": "native-fixture", "tier": "native-integration", "suite": "VoiceSelfTestTests", "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift", "scope": "A speech file written to disk and a supplied transcript. No microphone or playback."},
+    {"id": "native-WakeCleanupTests", "kind": "native-fixture", "tier": "native-integration", "suite": "WakeCleanupTests", "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift", "scope": "Pure voice routing rules."},
+    {"id": "native-ZeusPromptUntrustedTests", "kind": "native-fixture", "tier": "native-integration", "suite": "ZeusPromptUntrustedTests", "file": "Tests/ZeusAppTests/ZeusPromptTests.swift", "scope": "Builds the prompt text only."}
   ],
   "features": [
     {
@@ -2188,6 +2277,32 @@
             {
               "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
               "function": "anotherKeyTurnsTheFnControlSwitchOff"
+            }
+          ]
+        },
+        {
+          "id": "F01.suite-dictation-auto-insert-e2-e",
+          "check": "native-DictationAutoInsertE2ETests",
+          "acceptance": "Dictation inserts by default and a spoken self-correction is rewritten to the corrected words.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DictationAutoInsertE2ETests.swift",
+              "function": "autoInsertDefaultAndSelfCorrectionOnARealSpokenSentence"
+            }
+          ]
+        },
+        {
+          "id": "F01.suite-dictation-settings",
+          "check": "native-DictationSettingsTests",
+          "acceptance": "Dictation inserts by default and keeps a saved choice to preview first.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DictationSettingsTests.swift",
+              "function": "previewBeforeInsertDefaultsToFalse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DictationSettingsTests.swift",
+              "function": "previewBeforeInsertStaysTrueOncePersisted"
             }
           ]
         }
@@ -3070,6 +3185,258 @@
               "function": "callAppFollowsTheUnwrappedLink"
             }
           ]
+        },
+        {
+          "id": "F04.suite-meeting-card-contrast",
+          "check": "native-MeetingCardContrastTests",
+          "acceptance": "The meeting card accent text meets WCAG AA on the card's mid tone and stays tinted.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MeetingCardContrastTests.swift",
+              "function": "theAccentIsStillTintedNotPlainWhite"
+            },
+            {
+              "file": "Tests/ZeusAppTests/MeetingCardContrastTests.swift",
+              "function": "theAccentTextMeetsAAOnTheCardsMidTone"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-permissions-calendar-grant",
+          "check": "native-PermissionsCalendarGrantTests",
+          "acceptance": "A calendar grant replans the meeting detector and a refusal or a reminder grant does not.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PermissionsCalendarGrantTests.swift",
+              "function": "aCalendarGrantReplansTheMeetingDetector"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionsCalendarGrantTests.swift",
+              "function": "aCalendarRefusalOrAReminderGrantDoesNotReplan"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-calendar-reader",
+          "check": "native-ScribeCalendarReaderTests",
+          "acceptance": "A declined, all-day, canceled or self-reminder event is not a meeting, and a meeting carries its link and only display names.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift",
+              "function": "aMeetingTheCurrentUserDeclinedIsNotAMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift",
+              "function": "aMissingTitleReadsAsMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift",
+              "function": "aReminderToYourselfIsNotAMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift",
+              "function": "anAllDayOrCanceledEventIsNotAMeeting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeDetectorTests.swift",
+              "function": "theSlotCarriesTheLinkTheAppAndOnlyDisplayNames"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-join-app-resolver",
+          "check": "native-ScribeJoinAppResolverTests",
+          "acceptance": "The apps offered for a call link are the installed provider app then the browsers, at most four.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "aLinkNoCallBrandOwnsOffersOnlyTheBrowsers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "aMeetingWithNoLinkHasNoAppsAndNothingIsAsked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "aProviderAppThatIsNotInstalledIsLeftOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "atMostFourAreOffered"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "openingDoesNothingWithoutALinkOrWithAnAppThatIsGone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "openingHandsTheCardsLinkToTheChosenApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "theAnswerIsRememberedPerLink"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeJoinAppResolverTests.swift",
+              "function": "theInstalledProviderAppComesFirstThenTheBrowsersTheDefaultFirst"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-meeting-card-hosted-motion",
+          "check": "native-ScribeMeetingCardHostedMotionTests",
+          "acceptance": "The countdown ring sweeps once in a hosted card.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "aCountdownThatAppearsFromHiddenDrainsOverTheWholeCountdownNotOnTheEntranceSpring"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "aCountdownThatReplacesAnOfferDrainsAtOneSteadyRateAcrossEveryPerSecondRedraw"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "withReduceMotionTheRingStepsDownAtEachRedrawAndTheDigitStillCounts"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-meeting-card-panel",
+          "check": "native-ScribeMeetingCardPanelTests",
+          "acceptance": "The meeting card panel shows the newest card, survives a late fade, stays on its screen and answers its keys.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "aFadeOutThatEndsAfterANewCardArrivedLeavesTheNewCardOnScreen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "aFadeOutThatEndsWithNothingNewTakesTheCardDown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "aNewAppearanceStartsWithoutTheHover"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "aScreenParameterChangeMovesTheCardWhereItIsShown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "everyButtonHandsOverTheCardTheViewDrew"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "everyStateAndEveryTitleLengthHasTheSameWindowSoTheCardNeverJumps"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "hidingWhatIsNotOnScreenDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "noStateDrawsAFieldToTypeIn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "onlyTheLatestHideTakesTheCardDownWhenHideShowHideInterleave"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "returnJoinsInTheFirstAppWhenTheOfferHasALinkAndRecordsWhenItHasNone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "theAppsComeFromTheMeetingsLinkAndOnlyThen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "theButtonsDoNotAnswerWhileTheCardFadesOutAndAnswerAgainForANewCard"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "theCardStaysOnTheScreenItAppearedOnWhileItIsShown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "thePointerReachesTheViewAndLeavesWithIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardPanelTests.swift",
+              "function": "theWindowHoldsTheSlabAndItsShadowRoomAndSitsAnEvenMarginFromTheTopRight"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-meeting-card-view",
+          "check": "native-ScribeMeetingCardViewTests",
+          "acceptance": "The glass card has its two surfaces, follows Reduce Transparency and Reduce Motion, and keeps its size.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift",
+              "function": "reduceMotionAndTheSystemDefaultBothHostWithoutTheEntranceMoving"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift",
+              "function": "reduceTransparencyChoosesTheOpaqueSurfaceAndNothingElseDoes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift",
+              "function": "theHostedCardIsTheSlabPlusItsShadowRoom"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift",
+              "function": "theRimStaysWhenTheSurfaceGoesOpaque"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardViewTests.swift",
+              "function": "withReduceTransparencyTheSlabIsOpaqueAndWithoutItTheSystemBlursTheDesktopBehindIt"
+            }
+          ]
+        },
+        {
+          "id": "F04.suite-scribe-meeting-card-motion",
+          "check": "native-ScribeMeetingCardMotionTests",
+          "acceptance": "The countdown, entrance and glow are planned from the deadline and Reduce Motion removes the sweep.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "aRingBornPartWayThroughStartsFromTheShareLeftAndEndsWithTheDeadline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "aStateChangeInsideTheCardIsTheShortCrossfade"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "entranceUsesTheAlertSpringScaleAndDropAndReduceMotionOnlyFades"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "nothingSweepsOncePastTheDeadline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "reduceMotionHasNoSweepWhileTheRingAndDigitStillStepDown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "theGlowBreathesTwoSlowHalfCyclesAcrossTheCountdownAndNeverLoops"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "theGlowDoesNotBreatheWithReduceMotionOrOncePastTheDeadline"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "theSweepStartsFullAndRunsForTheWholeCountdown"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ScribeMeetingCardMotionTests.swift",
+              "function": "withMotionTheDrawnShareIsTheStartingShareOfTheSweep"
+            }
+          ]
         }
       ]
     },
@@ -3304,6 +3671,17 @@
             {
               "file": "Tests/ZeusAppTests/TickingTests.swift",
               "function": "mirrorChangeStampTracksTheStoreAndItsLog"
+            }
+          ]
+        },
+        {
+          "id": "F05.suite-motion-style-live-update",
+          "check": "native-MotionStyleLiveUpdateTests",
+          "acceptance": "A Reduce Motion change re-renders views, modifiers and styles while they are on screen.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/MotionStyleLiveUpdateTests.swift",
+              "function": "aReduceMotionFlipRerendersEachKind"
             }
           ]
         }
@@ -8596,6 +8974,2036 @@
               "function": "boardScriptRoundTrips"
             }
           ]
+        },
+        {
+          "id": "F09.suite-agent-status",
+          "check": "native-AgentStatusTests",
+          "acceptance": "Agent sessions stall on time, a new event resumes them, the most urgent state colours the halo, Stop all leaves a pending approval, and alerts hide the project when details are hidden.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "aNewEventResumesAStalledSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "agentAlertTextHidesTheProjectWhenDetailsAreHidden"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "failedAndStalledHaveTheirOwnColours"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "halosPickTheMostUrgentState"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "stopAllHaltsStartedAndHookedRunsAndLeavesTheApproval"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "trustedChatStoreAppliesTheRules"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AgentStatusTests.swift",
+              "function": "workingSessionStallsAfterTheLimitWithAFakeClock"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-bluetooth-consent",
+          "check": "native-BluetoothConsentTests",
+          "acceptance": "Only the four system values count as a Bluetooth grant, and a manager is made once, only when the question was never asked.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aDecidedOrUnknownGrantMakesNoManager"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aHeldManagerIsNotMadeAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aRefusedMakeIsNotAskedAgainInsideTheCall"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aSecondCallStartsEmpty"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aStateChangeFinishesOnlyWhenThePropertyIsDecided"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "aValueOutsideTheFourIsNotAGrant"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "abandonReleasesAHeldManagerAndReadsAtThatMoment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "currentReadsTheClassPropertyOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "fourClassPropertyValuesAreTheOnlyGrants"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BluetoothConsentTests.swift",
+              "function": "notAskedMakesOneManagerWithThePowerAlertOff"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-browser-backend-selection",
+          "check": "native-BrowserBackendSelectionTests",
+          "acceptance": "The browser runner follows the setting and the flag, setup status reads what is on disk, and its profile lives under Zeus support.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "profileAndConfigLiveUnderZeusSupport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "setupStatusReadsWhatIsOnDisk"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "theRunnerFollowsTheSettingAndTheFlag"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-browser-use-backend",
+          "check": "native-BrowserUseBackendTests",
+          "acceptance": "The separate browser backend refuses password and card fields, stale pages and sites outside the allowlist before anything is sent.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "aDeadServerIsNotConnected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "aPageThatChangedUnderTheBrainIsStaleAndNothingIsTouched"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "anAllowlistBlocksOtherSitesBeforeAnythingIsSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "anUnlabelledInputOnAPageWithAPasswordFieldIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "browserUseSayingAnElementIsGoneIsAStalePage"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "clickUsesBrowserUsesOwnIndexAfterLookingAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "closeEndsTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "dropdownsAndForwardAreSaidToBeUnsupported"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "extractReadsThePageHTMLNotTheAIBackedTool"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "observeShowsNumberedElementsTheRealTitleAndAStateID"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "passwordAndCardFieldsAreRefusedAgainstTheBackendToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "scrollBackOpenAndTabsMapToTheirTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "submitTypesThenClicksTheSendingButton"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "typingReachesTheRightInput"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-cli-access-wiring",
+          "check": "native-CLIAccessWiringTests",
+          "acceptance": "A sensitive command-line request is refused without the switch and an accepted peer, and a screenshot path outside the allowed folders is refused.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aBroadFolderChosenAtLaunchDoesNotWidenTheScreenshotFolders"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aCommandThatIsNotSensitiveNeedsNeitherTheSwitchNorThePeer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aScreenshotPathInsideTheAppCachesFolderIsAccepted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aScreenshotPathOutsideTheAllowedFoldersIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aSensitiveCommandIsRefusedWhenTheSwitchIsOnButThePeerIsRejected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "aSensitiveCommandIsRefusedWhenThereIsNoPeerAtAll"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "anAllowedCapturingCommandRaisesTheCueAndOthersDoNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIAccessWiringTests.swift",
+              "function": "theSwitchOffRefusesBeforeThePeerIsEverRead"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-chrome-bridge-hint",
+          "check": "native-ChromeBridgeHintTests",
+          "acceptance": "The not-connected message says to restart Chrome after the kind of build changes.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ChromeBridgeHintTests.swift",
+              "function": "theNotConnectedMessageSaysToRestartChromeAfterChangingBuildKind"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-earbuds-address-box",
+          "check": "native-EarbudsAddressBoxTests",
+          "acceptance": "A Bluetooth address is trimmed of real blanks only.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EarbudsAddressBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysInTheAddressCheck"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsAddressBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysInTheTrimmedAddress"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsAddressBoxTests.swift",
+              "function": "blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-earbuds-battery-probe",
+          "check": "native-EarbudsBatteryProbeTests",
+          "acceptance": "The battery probe reads only allowed, known values and drops anything outside its tables.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "aMissingClassDoesNotReadTheEncodingOrTheValue"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "aRefusedGrantDoesNotAskForSlots"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "anOverlongEncodingIsOtherAndIsNotRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "encodingsOutsideTheIntegerTableStayClosed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "fourNamesShareOneStemAndKeepNoBlank"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "levelsAndValueClassesDropAnythingOutsideTheTable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "onlyAnIntegerOnARespondingInstanceIsRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBatteryProbeTests.swift",
+              "function": "routeOpensOnlyForLeftOrSingleAndOnlyWhenAllowed"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-earbuds-bluetooth-feed",
+          "check": "native-EarbudsBluetoothFeedTests",
+          "acceptance": "The feed watches only earbud devices, registers each address once and unregisters everything on stop.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aDeviceThatIsNotEarbudsIsLeftOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aDisconnectWithoutAConnectRegistrationRefusesStart"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aNilConnectRegistrationHoldsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aNilDisconnectRegistrationSkipsThatDeviceOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aNilWatchDoesNotHoldTheAddress"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aRepeatedAddressRegistersOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "aSecondStartWhileWatchingRegistersNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "accessThatIsNotAllowedRegistersNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "copyKeepsThePlainFieldsAfterTheSourceChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "noConnectedDeviceStillHoldsTheConnectRegistration"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "startHoldsOneConnectAndOneDisconnectPerDevice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "stopDropsLeftoverDisconnectsWithoutAConnectRegistration"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "stopUnregistersEverythingAndASecondStopDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "theAudioClassIsTheThreeEarbudMinors"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "unwatchDropsOneAndLeavesTheConnectRegistration"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "watchDisconnectHoldsOneAndASecondCallDoesNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsBluetoothFeedTests.swift",
+              "function": "watchDisconnectWhileStoppedOrBlankRegistersNothing"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-earbuds-session-source",
+          "check": "native-EarbudsSessionSourceTests",
+          "acceptance": "Lock and session notes are registered once, reported once and removed on stop.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "aNilRegistrationIsLeftOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "aRepeatedNameReportsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "aReportedNoteStaysPutWhenTheBookMoves"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "aSecondApplyOfTheSameFactIsQuiet"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "aSecondStartRegistersNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "lockAndUnlockLeaveTheSessionActive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "lockThenResignKeepsTheLock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "resignAndBecomeReportTheSession"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "sleepWakeBlankAndADifferentCaseChangeNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "startAfterStopRegistersAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "startRegistersEachNameOnceAndDoesNotReport"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "stopBeforeStartRemovesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "stopKeepsTheLastNote"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "stopRemovesTheHeldNamesAndALaterNoteIsQuiet"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "theFourNamesChooseABoard"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSessionSourceTests.swift",
+              "function": "theLiveTypeStartsActiveAndUnlocked"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-earbuds-switch-forwarder",
+          "check": "native-EarbudsSwitchForwarderTests",
+          "acceptance": "Each earbud setting reaches only its own controller and never asks for Bluetooth.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "aMissingControllerDoesNotCallTheOther"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "aSecondChangeSendsASecondCall"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "anUnknownIdCallsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "eachStoredValueReachesOnlyItsController"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "listeningModeOffCallsTheModeOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "listeningModeOnCallsOnlyTheMode"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "presenceOffCallsTheSwitchOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "presenceOnWhileNotAskedCallsTheSwitchAndNeverAllow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EarbudsSwitchForwarderTests.swift",
+              "function": "theForwarderNamesNoBluetoothCall"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-equaliser-kernel-allocation",
+          "check": "native-EqualiserKernelAllocationTests",
+          "acceptance": "The equaliser kernel allocates nothing across a thousand buffers.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EqualiserAllocationTests.swift",
+              "function": "aThousandBuffersAllocateNothing"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-hardening-and-craft-proof",
+          "check": "native-HardeningAndCraftProofTests",
+          "acceptance": "Stale maintenance callbacks are rejected, idle cancels are safe, keyboard navigation wraps and safety switches cannot be turned on by import.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "appWindowSwitcherSwallowsCommandQWMWhenEmptyAndRespectsToggle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "captureEditorStopScrollingAndWatermarkDebounceAreSafeWhenIdle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "liveWindowThemeAndCheckNowAreShownWhileSafetySwitchesStayImportProtected"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "logWatcherCreateStopAndDeinitAreIdempotentWithoutUseAfterFree"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "maintenanceOrderedBusyTasksPreserveOuterSpinnerWhenInnerFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "maintenanceStaleUninstallCallbackIsRejectedAfterClear"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "mediaToolsCancelWhenIdleIsSafeNoOp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "onboardingDefaultsAndDynamicSettingsPaletteStayConsistent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "physicalPointerToggleMirrorsToEngineAndImportRefusesToEnable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "quickPanelGridNavigationWrapsCleanlyAcrossTiles"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HardeningAndCraftProofTests.swift",
+              "function": "quickUtilitiesRadialSubmenuTracksParentTitleAndEscPopsFirst"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-insomnia-failure-detail-box",
+          "check": "native-InsomniaFailureDetailBoxTests",
+          "acceptance": "An admin step failure detail is trimmed of real blanks only.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/InsomniaFailureDetailBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysOnTheAdminStepFailure"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaFailureDetailBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysOnTheTrimmedFailure"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaFailureDetailBoxTests.swift",
+              "function": "blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-insomnia-installer",
+          "check": "native-InsomniaInstallerTests",
+          "acceptance": "The lid sleep installer reads status, asks for one admin prompt and leaves nothing after a cancel.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "cancelLeavesNothingBehind"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "installRunsOneAdminPromptAndWritesThePlist"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "statusReadsTheFileThenSudo"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-insomnia-status-detail-box",
+          "check": "native-InsomniaStatusDetailBoxTests",
+          "acceptance": "A sudo status detail is trimmed of real blanks only.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/InsomniaStatusDetailBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysOnTheSudoStatus"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaStatusDetailBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysOnTheTrimmedDetail"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaStatusDetailBoxTests.swift",
+              "function": "blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-lid-sleep-guard",
+          "check": "native-LidSleepGuardTests",
+          "acceptance": "The lid sleep guard journals before every change, restores it all and does nothing without its rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "armWithoutTheRuleChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "journalsBeforeEveryChangeAndRestoresAll"
+            },
+            {
+              "file": "Tests/ZeusAppTests/InsomniaAppTests.swift",
+              "function": "nudgesStalledAgentPanesOnly"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-listening-mode-device",
+          "check": "native-ListeningModeDeviceTests",
+          "acceptance": "Listening mode reads and writes only the expected bytes and never sends a rejected write again.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aCheckedWriteSendsFourBytesOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aFailedCheckDoesNotWrite"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aFailedStatusDoesNotReadTheBytes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aMaskFailureDropsTheModeValue"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aMissingPropertyOrBadSizeAsksForNothingFurther"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aReadKeepsBothValuesAndAsksInOrder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aRejectedWriteIsNotSentAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "aSecondCallStartsEmpty"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "bytesOutsideFourAreDropped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ListeningModeDeviceTests.swift",
+              "function": "twoSelectorsUseGlobalScopeAndFourBytes"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-prompt-budget",
+          "check": "native-PromptBudgetTests",
+          "acceptance": "The system prompt stays under its size limit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PromptBudgetTests.swift",
+              "function": "theSystemPromptStaysUnderTheLimit"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-speaker-browser",
+          "check": "native-SpeakerBrowserTests",
+          "acceptance": "The speaker browser asks only its two declared types and cancels each opened one once.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "aHostileSlotIsNotCancelled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "aNameOutsideTheTwoIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "aRefusalIsKeptAndTheOtherTypeIsStillAsked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "aSecondCallStartsEmpty"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "aStartAsksEachDeclaredTypeOnceInOrder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "bothRefusalsOpenNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "cancelAsksOnlyAnOpenedDeclaredTypeOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "cancelDoesNotOpenAndStartDoesNotCancel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "parametersUseTheDefaultDomainWithPeerToPeerOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SpeakerBrowserTests.swift",
+              "function": "twoDeclaredTypesAreTheOnlyNames"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-earbuds",
+          "check": "native-StepZeroEarbudsTests",
+          "acceptance": "The earbuds probe touches no device without consent, restores what it writes and ends on its time limits.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "aDeniedConsentTouchesNoDevice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "aManagerThatNeverReportsEndsAtTenSeconds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "aMaskThatDisagreesWritesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "aPromptAtStepBMakesManagerPromptsNotMeasured"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "anEncodingOutsideTheTableBecomesOther"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "classicCallsStayOnTheMainThreadAndHungAtFifteenSeconds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "theModeWriteIsRestoredWhenTheReadBackFails"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "theModeWriteIsRestoredWhenTheReadBackTimesOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroEarbudsTests.swift",
+              "function": "theOrderIsAccessClassicManagerBatteryIdentityTimelineModeThenWithdraw"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-focus",
+          "check": "native-StepZeroFocusTests",
+          "acceptance": "The focus probe keeps no names, refuses oversized input and leaves the grant as it found it.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "aFlipThatNeverLandsLeavesTheGrantWhereItStarted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "aGrantThatStartsOffEndsOffAndReadsTheErrorFirst"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "aGrantThatStartsOnEndsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "aNameDoesNotSurviveAndAMissingKeyIsANo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "aReplacedFileReopensTheSource"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "anInPlaceRewriteIsSeenByTheFileSourceOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "bothSourcesDisabledStillSeeTheQuarterSecondCheck"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "historyIsIgnoredAndBytesOverTheCapAreRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "theToolReadsTheExitAndTimesOutAtFiveSeconds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusTests.swift",
+              "function": "theWindowIsCountedFromThePress"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-focus-watch",
+          "check": "native-StepZeroFocusWatchTests",
+          "acceptance": "Rewritten and replaced files are seen, the source reopens and no file bytes are kept.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "aGrantThatWasOffAtTheStartEndsOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "aGrantThatWasOnAtTheStartEndsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "aMissingFolderReportsWatchFailed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "aSightKeepsNoFileBytes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "anUnchangedStampAddsNoPoll"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "fileSourceSeesAnInPlaceRewrite"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "pollSeesTheChangeWhenBothSourcesAreOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "replacedFileIsSeenAndTheSourceReopens"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "stoppingDropsLaterChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroFocusWatchTests.swift",
+              "function": "theFolderSourceRunsUntilTheFileAppears"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-kill",
+          "check": "native-StepZeroKillTests",
+          "acceptance": "The kill test journals before it acts, fails closed and always destroys its hold once.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "aResumeBeforeTheKillMarksNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "aResumedJournalMarksTheOrphanAndTheCensus"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "anOpenRowStaysIdleAndASecondBeginDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "bootMarksGiveYesAndNoAndTheCharactersAreDropped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "skipArmsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "theCardQuestionWaitsForTheResume"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "theHoldAlwaysDestroysOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "theJournalIsWrittenBeforeTheSelfKillAndTheBoundaryHolds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "theOrphanRuleFailsClosed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroKillTests.swift",
+              "function": "zeroAndNegativeWaitsDoNotMoveTheClock"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-music",
+          "check": "native-StepZeroMusicTests",
+          "acceptance": "The music probe records positions without titles and ignores what is outside its window.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "aNoticeDuringPlayDoesNotFillTheNextAction"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "aNoticeOutsideTheWatchIsIgnored"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "aNoticePastTheCapIsNotRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "keysPastThirtyTwoAndOverlongKeysAreNotRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "positionKeysAreClosedAndTheCharactersAreDropped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "silenceAtFifteenSecondsIsNotPostedAndTheBoundaryHolds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "skipArmsNothingAndASecondBeginDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "theFourActionsRecordPostedAndPositionWithoutATitle"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "theWatchStaysUpUntilAPositionKeyArrives"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroMusicTests.swift",
+              "function": "zeroAndNegativeWaitsDoNotCloseTheWindow"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-output",
+          "check": "native-StepZeroOutputTests",
+          "acceptance": "The output probe drops names and raw codes and puts the first device back after a switch.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "aHexPrefixIsCountedAndTheNameIsDropped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "aStalledCallStillRestoresOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "aWirelessCodeIsSeenAndTheRawCodeIsDropped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "recordKeysOutsideTheTwoAreIgnored"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theBrowserCancelsAtTwentySecondsAndWhenThePartEnds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theDeviceCapDropsAConnectedOutputPastThirtyTwo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theMenuRecordsTheOwnerAndReadsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theSightingCapStopsAtOneHundredTwentyEight"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theSwitchNeedsAConnectedBluetoothOutput"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "theSwitchWritesOnceAndPutsTheFirstDeviceBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "transportCodesOutsideTheTableBecomeOther"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroOutputTests.swift",
+              "function": "waitingBeforeTheAnswerLeavesTheBrowserRunning"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-session",
+          "check": "native-StepZeroSessionTests",
+          "acceptance": "A probe session waits for Continue, ends each section on its limit and keeps window sharing off.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "everyResultWordResolves"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "finishedSectionStaysDone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "hangingSectionEndsOnTheLimit"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "hostedViewUsesTheFixedList"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "runStaysIdleUntilContinue"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "sentencesMatchTheTable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "showReportWaitsForDoneOrSkipped"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "watchdogKeepsOneTimer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSessionTests.swift",
+              "function": "windowSharingIsNone"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-system-source",
+          "check": "native-StepZeroSystemSourceTests",
+          "acceptance": "The system source probe sends no command without a report and ends playback as it began.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "aChangedElectedAppAsksTheOwnerAndRecordsTheRestore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "aChildThatNeverAnswersGivesTimedOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "aChildThatReportsNothingSendsNoCommand"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "aMissOnAttemptAAndAHitOnBRecordsHomeUserTmp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "aPauseIsJournaledBeforeTheCommand"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "nextIsNotSentBefore21Seconds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "nextPreviousAndSeekAreNeverSentWhenTheClassIsNotPlayer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "noLineReachesAnAnswerExceptThroughTheDecoder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "theCanaryIsClearedOnEveryPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "theCanaryIsNotPublishedWhileStillPlayingUnlessTheFiveSecondWaitRan"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "theChildStandardErrorIsTheNullDevice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroSystemSourceTests.swift",
+              "function": "thePlayStateEndsAsItBeganAfterTheKeyPress"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-step-zero-writer",
+          "check": "native-StepZeroWriterTests",
+          "acceptance": "The probe report is written once, private, inside its one folder and within its byte limit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aBadNameCreatesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aFailedWriteRemovesTheFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aFolderAtTheWrongModeIsLeftAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aLinkAtTheNameIsLeftAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aLinkToAFolderIsNotTheFolder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aMissingFolderIsMadeAndAnyOtherFolderIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aMissingParentIsNotCreated"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aNewFileIsPrivateAndItsDigestIsTheBytes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "aSecondNameLeavesTheFirstFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "anExistingFileIsLeftAlone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "theByteLimitIsWrittenAndOnePastItIsNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroWriterTests.swift",
+              "function": "theScreenKeepsSixteenDigitsOfAFullDigest"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-system-focus-store-reader",
+          "check": "native-SystemFocusStoreReaderTests",
+          "acceptance": "The Focus store reader refuses links, pipes and closed files and caps what it reads.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "aClosedFolderAndAClosedFileAreDenied"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "aMissingFolderAndAMissingAssertionsFileStayApart"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "aPipeAndADirectoryAreNotFiles"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "aSymlinkIsNotAFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "equalStampsSkipTheReadAndARewriteIsRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "errnoClasses"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "folderJoinsTheLibraryPathAndRefusesABrokenHome"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "oneByteChunksReturnTheWholeFile"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "theCapKeepsFourMegabytesAndDropsOneMoreByte"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemFocusStoreReaderTests.swift",
+              "function": "twoFilesComeBackAndASecondReadStartsAgain"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-system-source-canary",
+          "check": "native-SystemSourceCanaryTests",
+          "acceptance": "The now-playing canary publishes nothing while locked, asleep or inactive and clears itself.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "aFreshStateShowsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "aPublishAfterClearOrHoldShowsTheNewToken"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "aSecondPublishKeepsTheFirstEntry"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "aTokenOutsideLowercaseHexPublishesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "anOpenPublishShowsZeusTheTokenAndPlaying"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "clearRemovesTheEntryEvenWhileLocked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "lockedAsleepAndAnInactiveSessionEachPublishNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "lockedWinsWhenTheOtherGatesFailToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "theTokenByteLimitIsTheHelperLineCap"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SystemSourceCanaryTests.swift",
+              "function": "twoSecondsKeepsTheEntryAndThreeSecondsClearsIt"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-consumed-key",
+          "check": "native-TilingConsumedKeyTests",
+          "acceptance": "A chord the tiling tap consumes never starts or sends a voice turn in the other monitors.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aCancelledHoldDoesNotRestartWhenTheExtraModifierIsLetGo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aDedicatedDictationHoldThatTheRestOfThePairEndsIsCancelledNotInserted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aDictationKeyOnRightCommandDoesNotStartWhenTheOthersAreReleasedFirst"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aDictationPressThatShiftJoinedIsSentOnceAndNeverLatchesHandsFree"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aModifierChangeHeardBeforeTheForwardedKeyOnlyCostsACancelledTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aModifierJoiningThePressThatEndedAHandsFreeTurnDoesNotCancelIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aModifierJoiningTheSecondTapOfADoubleTapStillCancelsTheOpenTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aPlainHoldAndReleaseStillSendsTheTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aPointingHoldDoesNotBeginWhenCommandIsReleasedFirstAfterAConsumedChord"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aPointingHoldThatTheRestOfTheTilingPairEndsIsCancelledNotEnded"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aSharedHoldInTheSameOrderStartsNothingWhenTheRestOfThePairArrivesInTime"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aSharedHoldOfAPairInsideTheTilingPairDoesNotStartDictationWhenCommandComesFirst"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aSharedHoldOfExactlyItsOwnKeyStillStartsDictationAndExtraModifiersDoNotEndIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aSingleModifierHoldThatAnotherModifierEndsIsCancelledToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aSlowPressOfTheSameOrderIsCancelledToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aTalkHoldDoesNotStartWhenCommandIsReleasedFirstAfterAConsumedChord"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "aTalkTurnThatTheRestOfTheTilingPairEndsIsCancelledNotSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "shiftJoiningADictationHoldKeepsItUntilTheKeyIsLetGo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "theKeyThatEndedAHandsFreeTurnDoesNotStartANewOneWhenTheExtraModifierIsLetGo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "theNotificationCarriesTheEventAndNothingElse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingConsumedKeyTests.swift",
+              "function": "theNotificationCarriesTheTimeTheKeyWentDownWhenTheTapKnowsIt"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-controller",
+          "check": "native-TilingControllerTests",
+          "acceptance": "Tiling lays out, floats and restores windows as ruled, does nothing while off and stops writing when Accessibility is revoked.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aBurstOfApplicationEventsQueuesOnePass"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aChangedKeyBaseReachesTheKeyLayerAndAChangedGapRelaysTheWindows"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aClashThatAppearsWhileRunningRemovesTheTapAndTheObservers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aDisplayChangeDropsStaleWorkAndRebuildsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aDisplayThatIsGoneTakesItsTreeAndTheWindowsMoveToTheDisplayThatRemains"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFlipKeyStacksTheTwoWindows"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFocusAfterWhichTheKeyboardIsInAnUntiledAppDrawsNoRing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFocusKeyFocusesTheNeighbourThroughTheDriverAndMovesTheRing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFocusKeyWithNothingThatWayDoesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFocusTheWindowCannotTakeLeavesTheRingWhereTheKeyboardIs"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFocusedWindowThatIsNotTiledGetsNoRing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aFullScreenAppInFrontPausesEveryWriteUntilItEnds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aMoveThatDoesNotLandFloatsTheWindowForTheSessionAndTheRestLayOutAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aNudgeKeyMovesTheSplit"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aPairAnotherZeusKeyHoldsIsRefusedAndNothingExists"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aPausedControllerNoticesRevokedAccessibilityOnAnUnchangedSettingsWriteToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aRunOfNudgesIsOneResizePassWithTheSameResultAsOneAtATime"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aSettingsWriteThatChangesNothingDoesNotNotifyThePage"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aSettingsWriteThatChangesNothingStillNoticesRevokedAccessibility"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aSpaceChangeCancelsStaleWorkToo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aSwapKeyExchangesTheFramesAndKeepsFocusOnTheMovedWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowMissingFromACompleteListingLeavesTheLayoutAndItsSiblingGrows"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowOfAnAppThatDidNotAnswerKeepsItsSlotAndIsNotWritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowThatIsGoneLeavesTheUndoMemory"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowTheDriverRefusesToListIsNeverWritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowTooSmallExcludedOrOnNoDisplayIsLeftAloneEvenIfTheDriverListsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "aWindowWhoseOwnReadTimedOutKeepsItsSlotWhileItsSiblingsAreListed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "accessibilityDeniedStartsNothingAndWaitsWithoutAPrompt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "accessibilityRevokedInTheMiddleOfAPassFloatsNoWindowAndTilingResumesWhenItReturns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "accessibilityRevokedThenASettingChangeWaitsAndComesBackWhenItIsGranted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "accessibilityRevokedWhileRunningStopsEveryWrite"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "actionsOnTheFocusedWindowDoNothingWhenTheFrontAppIsNotTiled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "anUnchangedConfigIsNotAChange"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "choosingAnotherPairStartsTilingAndClearsTheNote"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "eachDisplayGetsItsOwnTreeAndWindowsStayOnTheirDisplay"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "everyActionIsIgnoredWhileOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "everySnapshotFixtureIsDeterministic"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "onePassHasOneTimeBudgetAcrossEveryDisplay"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "oneSlowAppDoesNotPinTheSlotsOfWindowsThatClosedInOtherApps"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "pausingStopsWritingAndResumingLaysEverythingOutAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "resumingFromPauseWorksOverAFullScreenApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "retileLaysADraggedWindowBackIntoItsSlot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "showKeysShowsTheSheetAndATimerOrTheNextKeyHidesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "sleepCancelsPendingWorkAndWakeRebuildsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "startingTwiceChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "stopIsTheSameAsTurningOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theFloatKeyReleasesTheFocusedWindowAndTakesItBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theFramesBeforeTilingAreRememberedAndNeverRestored"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theKeyLayerHandsActionsToTheController"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theKeySheetShowsOverAFullScreenApp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theRingFollowsTheFocusedWindowOnlyWhileTheSettingIsOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theSectionWritesThroughTheSettingsStoreAndNothingElse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theSnapshotFixtureReadsNothingAndStartsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theTapGivingUpPausesTilingAndTheSectionSaysSo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "theVoiceOverWatchIsInstalledOnceWhileTheSwitchIsOnAndKeptWhileAClashHoldsTiling"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "turningOffRemovesEveryObserverTimerTapAndOverlayAndLeavesWindowsWhereTheyAre"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "turningOnTilesTheWindowsOfTheCurrentSpaceAndInstallsTheObservers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "turningTheRingOffWhileRunningOrdersItOutAndTurningItOnBringsItBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "turningTheSwitchOffClearsTheNote"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "turningTheSwitchOffRemovesTheVoiceOverWatchAndANewOnInstallsOneAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "voiceOverStartingWhileTilingRunsRemovesTheTapAndStoppingItBringsTilingBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "whileOffNothingExistsNoObserverNoTimerNoTapNoRingNoRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingControllerTests.swift",
+              "function": "windowsTheBudgetDeferredAreNotFloatedAndALaterPassTakesThem"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-driver",
+          "check": "native-TilingDriverTests",
+          "acceptance": "With Accessibility off the real driver reads and writes nothing.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingDriverTests.swift",
+              "function": "aWindowTheDriverNeverListedIsNotWritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingDriverTests.swift",
+              "function": "theAnswerCodesThePureRuleReadsAreTheSystemsOwn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingDriverTests.swift",
+              "function": "withAccessibilityOffEveryEntryPointIsANoOpThatReportsTheState"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-key-clash",
+          "check": "native-TilingKeyClashTests",
+          "acceptance": "Tiling keys that clash with another Zeus key or VoiceOver are refused by name, and every registration has its own signature.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "aKeyedShortcutTheTilingKeysBindIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "aSecondTalkKeyTheTilingKeysBindIsNamedByTheReader"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "aTilingKeyOnAnApprovalAnswerKeyIsRefusedWithThatKeysName"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "aTilingKeyOnTheTalkChordIsRefusedWithItsName"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "aToggleDictationKeyInsideTheTilingPairIsRefusedByTheReader"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "anotherZeusShortcutTheTilingKeysBindIsRefused"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "everyCarbonRegistrationHasItsOwnSignature"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "everyHotKeyCenterBindingIsRepresentedInTheLiveKeys"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "everyKeyMonitorInTheAppIsAccountedForByTheLiveKeys"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theApprovalAnswerKeysAreListedWhileTheSettingIsOnAndOnlyThen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysCarryThePolyglotKeyAsItsMonitorReadsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysCarryTheSameFieldsAsTheMonitorsRead"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysCarryTheSecondTalkKeyOnlyWhileItIsActive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysCarryTheTalkChordOnlyWhileItIsActive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysIncludeTheSelectedPresetsAndThePrompterPause"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theLiveKeysReadTheToggleBehaviourTheDictationMonitorReads"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theNoteFollowsTheKeyTheTalkMonitorListensOnWhileVoiceOverRuns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theShippedPolyglotKeyIsRefusedOnTheControlOptionPair"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "theShippedShortcutPresetsAreReadAsKeyedShortcuts"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyClashTests.swift",
+              "function": "voiceOverRefusesEveryPairThatHoldsControlAndOptionAndNothingElse"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-key-layer",
+          "check": "native-TilingKeyLayerTests",
+          "acceptance": "No key tap exists while tiling is off or Accessibility is missing, and it is removed when either changes.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aChordTheTapMatchedReachesTheOwnerOnTheMainActor"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aHoldKeyInsideTheBoundChordsWaitsOnlyWhileTheTapIsInstalled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aStopThatDidNotFinishWhenAccessibilityIsRevokedStillBlocksTheNextTap"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aTapThatCannotStartReportsOnceAndStaysOffUntilTilingIsToggled"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aTapThatEndedOnItsFirstStopIsNeverStoppedAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aTapTheSystemKeepsDisablingIsRemovedAndReportedOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aTapWhoseStopDidNotFinishBlocksANewOneUntilALaterStopSeesItEnd"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "aWaitThatFiresAfterTilingWasTurnedOffInstallsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "offMeansNoTapAndNoWait"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "revokedAccessibilityRemovesTheTapAndWaitsForItAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "stopRemovesTheTapAndCancelsTheWaitWhateverTheState"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "theTapStartsOnceAccessibilityArrivesWithTheKeymapAndThePauseThatWasAskedFor"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "turningTilingOffRemovesTheTapAndCancelsTheWait"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "withAccessibilityOnTheTapIsInstalledAtOnceAndLaterCallsOnlyUpdateIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingKeyLayerTests.swift",
+              "function": "withoutAccessibilityNoTapExistsAndOneWaitIsRegistered"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-key-tap-lifecycle",
+          "check": "native-TilingKeyTapLifecycleTests",
+          "acceptance": "A burst of repeated key actions runs once and other actions run in order while the main thread is busy.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aBurstOfFocusRepeatsWhileMainIsBusyRunsOneAction"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aLiveSmokeTapStartsAndStopsWhetherOrNotTheRunnerIsTrusted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "everyOtherActionIsRunInOrder"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "repeatsThatArriveDuringARunningScanMergeBehindItAndOnlyTheNewestRuns"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-key-tap-stand-in",
+          "check": "native-TilingKeyTapStandInTests",
+          "acceptance": "The tap is enabled and serviced on its own thread, stops completely before returning and leaves nothing running.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aBoundChordDecidedAfterStopTookTheLockPassesThrough"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aSetEnabledThatTakesTheTapsLockReturnsWhenStartAsksForAnEnable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aStopThatTimesOutKeepsTheRunSoNoSecondTapIsCreatedBesideIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aStopThatWinsTheRaceStillInvalidatesThePort"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aTapThatIsDroppedWhileRunningEndsItsThreadAndIsFreed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "anEnableAskedForBeforeAStopIsNotAppliedAfterIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "startingAndStoppingManyTimesCreatesOnePortEachAndLeavesNoneValid"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "startingAndStoppingManyTimesLeavesNothingRunning"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "stopTurnsTheTapOffAndInvalidatesItsPortBeforeItReturns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "theTapIsEnabledAndServicedOnAThreadOfItsOwnWhileMainIsBlocked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "theTapIsMadeOffAndOnlyItsOwnThreadSwitchesItOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "twoStopsAtOnceBothReturnOnlyWhenTheTapIsGone"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-overlay",
+          "check": "native-TilingOverlayTests",
+          "acceptance": "The focus ring and key sheet never take focus or the mouse and follow the screen share policy.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "aPanelCreatedAfterTheSharePolicyWasSetStartsWithThatPolicy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "hidingRemovesThePanel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "hidingTheKeySheetRemovesItAndAnEmptyListShowsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "showingAgainMovesThePanelWithoutMakingAnother"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theKeySheetFollowsTheScreenSharePolicyAndTheCaptureBoost"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theKeySheetIsCentredOnTheDisplayItNames"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theKeySheetPanelNeverBecomesKeyOrMainAndIgnoresTheMouse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theRingFollowsTheScreenSharePolicyAndTheCaptureBoost"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theRingJoinsEverySpaceAndSitsBelowTheNotchWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theRingPanelNeverBecomesKeyOrMainAndIgnoresTheMouse"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "theRingSitsJustOutsideTheWindowItMarksInAppKitCoordinates"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "underASnapshotTheKeySheetDrawsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+              "function": "underASnapshotTheRingDrawsNothing"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-run-loop-thread",
+          "check": "native-TilingRunLoopThreadTests",
+          "acceptance": "The key tap's run loop is serviced off the main thread and torn down exactly once.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aCallbackIsServicedWhileTheMainThreadIsBlocked"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aStopDuringACallbackWaitsForItAndTearsDownAfterwards"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "aStopRequestedBeforeTheThreadGotToInstallStillRunsTheTeardownOnTheTapThread"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "everyThreadTearsDownExactlyOnceWhateverTheStopTiming"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "stopRemovesTheSourceAndEndsTheThreadBeforeItReturns"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "stoppingTwiceIsHarmless"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "switchingOnAndOffManyTimesLeaksNoThreadAndKeepsNothingAlive"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingRunLoopThreadTests.swift",
+              "function": "theSourceIsInstalledAndRemovedOnTheTapThreadNeverTheMainOne"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-tiling-settings-catalog",
+          "check": "native-TilingSettingsCatalogTests",
+          "acceptance": "Tiling is off by default, its rows match the readers and an import never turns it on.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "anExportFromAMacWithTilingOnDoesNotTurnItOnHere"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "anImportKeepsOnlyValuesTheRowsAccept"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "anImportMayTurnTilingOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "anImportNeverTurnsTilingOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "engineDefaultsEqualCatalogDefaults"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "everyKeyBaseChoiceIsARealBase"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "everyNoteIsOurOwnWording"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "everyRowIsALiveRowOnTheTilingSection"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "readerDefaultsEqualCatalogDefaults"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "resettingTheSectionPutsEveryRowBackAndLeavesTilingOff"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "theCatalogListsTilingAmongTheSwitchesAnImportCannotTurnOn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "theLegacySectionNamesTheSameWords"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "theRowsHaveTheSpecifiedKindsTitlesAndRanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "theSplitChoicesAreReachableOnTheSlider"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "theTilingPageIsASectionInYourTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TilingSettingsCatalogTests.swift",
+              "function": "tilingIsOffByDefault"
+            }
+          ]
+        },
+        {
+          "id": "F09.suite-zeus-prompt-untrusted",
+          "check": "native-ZeusPromptUntrustedTests",
+          "acceptance": "Untrusted text stays inside its tags and cannot close them.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ZeusPromptTests.swift",
+              "function": "aSecretInATabTitleOrUrlNeverReachesThePrompt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ZeusPromptTests.swift",
+              "function": "oneRequestSharesOneNonceAndEachRequestGetsItsOwn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ZeusPromptTests.swift",
+              "function": "tabTitleUrlControlsAndElementsAreFencedAsData"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ZeusPromptTests.swift",
+              "function": "theSystemPromptStatesTheDataRuleAndTheNonceRule"
+            }
+          ]
         }
       ]
     },
@@ -9159,6 +11567,60 @@
             {
               "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
               "function": "loadingADamagedStickyFileKeepsIt"
+            }
+          ]
+        },
+        {
+          "id": "F10.suite-egress-coverage-app",
+          "check": "native-EgressCoverageAppTests",
+          "acceptance": "Explanation and pointing requests lose their secrets, a dictation holding a secret is not rewritten, and a gateway redirect is refused.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/EgressCoverageAppTests.swift",
+              "function": "aDictationPromptWithASecretIsNotRewritten"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EgressCoverageAppTests.swift",
+              "function": "aLoopbackGatewayRedirectIsRefusedNotFollowed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EgressCoverageAppTests.swift",
+              "function": "theExplanationRequestTextLosesItsSecrets"
+            },
+            {
+              "file": "Tests/ZeusAppTests/EgressCoverageAppTests.swift",
+              "function": "theSharedPromptBuilderBehindExplanationAndPointingScrubs"
+            }
+          ]
+        },
+        {
+          "id": "F10.suite-mcp-stdio-client",
+          "check": "native-MCPStdioClientTests",
+          "acceptance": "The stdio MCP client handshakes, times out, answers pings, reports a crash and waits for a clean exit.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "aCrashFailsTheCallWithTheLastErrorLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "aMissingProgramIsALaunchFailure"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "aRequestThatNeverAnswersTimesOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "closeWaitsForTheServerToFinishWhenItsInputEnds"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "handshakeListAndCall"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrowserUseBackendTests.swift",
+              "function": "serverPingsAreAnswered"
             }
           ]
         }
@@ -12094,6 +14556,403 @@
               "function": "cancellingStopsTextAlreadyWaitingToBeShown"
             }
           ]
+        },
+        {
+          "id": "F11.suite-cli-engine-lean-arguments",
+          "check": "native-CLIEngineLeanArgumentsTests",
+          "acceptance": "A spoken Claude turn runs with the lean flags and a written one keeps the owner's setup.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/CLIEngineLeanArgumentsTests.swift",
+              "function": "aSpokenClaudeTurnRunsLean"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIEngineLeanArgumentsTests.swift",
+              "function": "aWrittenClaudeTurnKeepsTheOwnersSetup"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIEngineLeanArgumentsTests.swift",
+              "function": "theLeanFlagsAreTheDedicatedClaudePathsSpokenFlags"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-default-output-watch",
+          "check": "native-DefaultOutputWatchTests",
+          "acceptance": "Subscribers share one default output listener and each change reaches every subscriber once.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DefaultOutputWatchTests.swift",
+              "function": "aChangeReachesEverySubscriberOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DefaultOutputWatchTests.swift",
+              "function": "removingBothRemovesTheBlock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DefaultOutputWatchTests.swift",
+              "function": "removingOneKeepsTheOther"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DefaultOutputWatchTests.swift",
+              "function": "twoSubscribersShareOneBlock"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-hotkey-monitor-machine",
+          "check": "native-HotkeyMonitorMachineTests",
+          "acceptance": "The real voice key monitor calls press, release and cancel exactly as the voice key machine decides, in every press order the reviews found.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aCancelNeverCallsOnRelease"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aConsumedKeyAndTheSameKeyFedDirectlyGiveTheSameCallbacks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aConsumedKeyHandledLateIsReadAtTheTimeItHappened"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aFlagsEventHandledLateIsReadAtTheTimeItHappened"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aGapSendDueBeforeASecondKeyReleaseIsOneSendWhenTheTimerIsLate"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aHoldKeyInsideATilingChordActsOnlyAfterItsConfirm"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aKeyJoiningADedicatedDictationHoldCancelsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aKeyThatCameAfterTheConfirmStillStartsTheTurnWhateverTheHandlingTime"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aLauncherSpaceTappedDuringTheHoldCancelsItAtTheRelease"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aMonitorWithNoConfirmOfItsOwnAsksTilingForOne"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aMouseClickHeardLateIsReadAtTheTimeItHappened"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aMouseDownDuringTheControlOptionKeyChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aMouseDownWhileTheSecondKeyIsHeldCancelsItAndNeverSendsIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aRefusedPressFollowedByAForeignKeyCallsNeitherReleaseNorCancel"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aRefusedPressIsNotSentWhenTheKeyIsLetGo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aRefusedSecondKeyPressIsAbandonedAndTheNextPressStarts"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aReleaseNoEventReportedEndsTheTurnWithinAMoment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSecondKeyPressDuringAPrimaryTurnCallsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSecondKeyTurnedOffDuringAHandsFreeTurnIsCancelledAtOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSecondStartDueBeforeTheControlKeyActsBeforeItWhenTheTimerIsLate"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSpaceDownAtTheReleaseOfASecondKeyTurnCancelsItInsteadOfSendingIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSpaceTypedAloneCallsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSwallowedSpaceFoundOnALateFlagsEventIsReadAtThatEventsTime"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSwallowedSpaceHeldBeforeTheSetKeepsTheSetFromStarting"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aSwallowedSpaceHeldPastTheSendDoesNotLetTheSetStartAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "aToggleFiresOncePerPress"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "anOrdinaryKeyTheSystemStillReportsDownStaysForeign"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "anOrdinaryKeyWhoseKeyUpNoMonitorSawDoesNotKillTheKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "anOwnersEchoOfASendDoesNotEndTheTurnTheSameCallOpens"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "sleepCancelsAnOpenTurnAndNothingStartsUntilEveryKeyIsUp"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theDictationMonitorNeverHearsTheSecondKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theSecondKeyCallsPressOnceAndReleaseOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theSwapChordPressedControlOptionShiftCommandSendsAndLatchesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theTalkChordCallsPressOnceAndReleaseOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theTalkChordWithTheChordOffCancelsAsBefore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "theVoiceOverRefusalComesOncePerPressInEveryMode"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "turnEndedAfterTheMachinesOwnSendChangesNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/HotkeyMonitorMachineTests.swift",
+              "function": "turnEndedWhileLatchedLetsTheNextPressStart"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-qa-round-one",
+          "check": "native-QARoundOneTests",
+          "acceptance": "Error text is spoken plainly in one short sentence, the CLI banner is skipped and repeated words collapse.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "cliErrorLineSkipsTheBanner"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "everySpokenErrorKindStaysOneShortSentence"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "quotaErrorsAreSpokenPlainly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "repeatedWordsCollapse"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-qa-round-two",
+          "check": "native-QARoundTwoTests",
+          "acceptance": "Sign-in, quota and timeout errors are told apart, exhausted engines expire and a misheard wake word keeps the request.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "allEnginesFailingOnQuotaOrSignInSaysSo"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "markingExhaustedWithACustomIntervalExpiresOnItsOwnSchedule"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "misheardSiriKeepsTheRequest"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "signInErrorsAreRecognised"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "timeoutErrorsAreRecognisedAndDistinctFromQuotaOrSignIn"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-talk-chord-hotkey",
+          "check": "native-TalkChordHotkeyTests",
+          "acceptance": "The talk chord is registered once while active, released while a recorder listens and answers only its own signature.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "aFailedRegistrationIsSaidInPlainWords"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "aRecorderPausesItAndResumeTakesItBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "aRefusedRegistrationIsAskedAgainOnTheNextSync"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "itRegistersOnceForTheChordAndLetsGoWhenItIsNil"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "itTakesTheKeyOnlyWhileTheTalkMonitorCanHearKeys"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkChordHotkeyTests.swift",
+              "function": "itsHandlerAnswersOnlyItsOwnSignature"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-test-host-silence",
+          "check": "native-TestHostSilenceTests",
+          "acceptance": "A test host starts muted and every source file that can make a sound follows the one mute rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift",
+              "function": "aTestHostStartsMuted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift",
+              "function": "everySourceFileThatCanMakeASoundAsksTheOneRule"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift",
+              "function": "noTestTurnsTheSoundBackOn"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-voice-persona-rules",
+          "check": "native-VoicePersonaRulesTests",
+          "acceptance": "The spoken persona prompt carries its rules and a slow start gets a filler.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoicePersonaRulesTests.swift",
+              "function": "aSlowStartGetsAFillerAndAFastStartDoesNot"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoicePersonaRulesTests.swift",
+              "function": "theUltronPromptNeverThreatensTony"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoicePersonaRulesTests.swift",
+              "function": "theUltronSystemPromptCarriesTheSpokenRules"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-voice-restore",
+          "check": "native-VoiceRestoreTests",
+          "acceptance": "George is the default voice with offline Kokoro behind it, and rejected keys pause and are shown.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "a401PausesForFifteenMinutes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "a429PausesForAboutAMinuteNotFifteen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "clearingThePauseRemovesItAndTheMessage"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "directRequestUsesGeorgeWhenNoSavedVoice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "georgeIsTheDefaultElevenLabsVoice"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "keyRejectionsMapToSettingsAndLogDetail"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "offlineFallbackIsKokoroMichael"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "plainDeliveryIsUnchangedAndStudioDeliversUltronItsOwnSettings"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "settingsStoresRejectionLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceRestoreTests.swift",
+              "function": "ultronDeliveryIsTakeCSettings"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-voice-self-test",
+          "check": "native-VoiceSelfTestTests",
+          "acceptance": "A generated speech file goes through the voice stages from file to route.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "danielVoiceWavThroughTheStages"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "wavThroughTheStages"
+            }
+          ]
+        },
+        {
+          "id": "F11.suite-wake-cleanup",
+          "check": "native-WakeCleanupTests",
+          "acceptance": "Leading wake echoes are dropped and quota errors are recognised.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "quotaErrorsAreRecognised"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceSelfTestTests.swift",
+              "function": "wakeEchoesAreDroppedFromTheFront"
+            }
+          ]
         }
       ]
     },
@@ -12297,6 +15156,17 @@
             {
               "file": "Tests/ZeusCoreTests/SurfaceAffordanceTests.swift",
               "function": "aSeekableLineShowsThePlayhead"
+            }
+          ]
+        },
+        {
+          "id": "F12.suite-chat-hotkey-monitor",
+          "check": "native-ChatHotkeyMonitorTests",
+          "acceptance": "Moving the Chat hot key lets the old one go, tells the talk chord and only then registers the new one.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ChatHotkeyMonitorTests.swift",
+              "function": "movingChatLetsGoThenTellsTheChordThenRegisters"
             }
           ]
         }
@@ -14605,6 +17475,360 @@
             {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "theWatchdogHandsTheFansBackWhenZeusDies"},
             {"file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift", "function": "unreadableKeyMappingsAreNeverOverwritten"}
           ]
+        },
+        {
+          "id": "F13.suite-adversarial-swarm-wave2-app",
+          "check": "native-AdversarialSwarmWave2AppTests",
+          "acceptance": "A settings import cannot lower a privacy setting or set an unsafe choice, and every permission the audit model names exists in the Settings catalog.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/AdversarialSwarmWave2AppTests.swift",
+              "function": "permissionsModelAuditKeysExistInSettingsCatalog"
+            },
+            {
+              "file": "Tests/ZeusAppTests/AdversarialSwarmWave2AppTests.swift",
+              "function": "settingsImportBlocksPrivacyDowngradesAndUnsafeChoices"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-brand",
+          "check": "native-BrandTests",
+          "acceptance": "The brand logo loads at vector size and its corners are transparent.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/BrandTests.swift",
+              "function": "logoCornersAreTransparentNotAnOpaqueWhiteSquare"
+            },
+            {
+              "file": "Tests/ZeusAppTests/BrandTests.swift",
+              "function": "logoLoadsWithVectorSize"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-cli-version-line-box",
+          "check": "native-CLIVersionLineBoxTests",
+          "acceptance": "A CLI version line is trimmed of real blanks only.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/CLIVersionLineBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysInTheTrimmedLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIVersionLineBoxTests.swift",
+              "function": "aZeroWidthSpaceStaysInTheVersionLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLIVersionLineBoxTests.swift",
+              "function": "blankScalarsAreSpaceTabNewlineCarriageReturnAndNoBreakSpace"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-debug-forward",
+          "check": "native-DebugForwardTests",
+          "acceptance": "The debug command and single-instance guard decide correctly when to forward, exit or stay.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "debugForwardDetectsTheArgvShape"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "instanceGuardExitsForAnOrdinaryRelaunch"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "instanceGuardStaysForExemptFlags"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "instanceGuardStaysPutWithNoOtherInstance"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-debug-screenshot",
+          "check": "native-DebugScreenshotTests",
+          "acceptance": "A debug screenshot writes only the matching Zeus windows, only to an allowed path, and keeps the drawing the right way up.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "QA20CaptureWritesTheGivenPngPath"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "aPlanRefusesAPathOutsideTheAllowedFolders"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "aPlanWithNoPathUsesTheDefaultBase"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "aValidatedPathWithASpaceReachesTheCaptureUnchanged"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "argumentParsingSplitsPathAndWindowFlag"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "captureKeepsTheTopLeftCornerOnTop"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "captureRastersizesLayerBackedContentNotJustBlankWhite"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "captureWritesOnlyMatchingNamedWindows"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "filterMatchesByName"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-folder-access-status",
+          "check": "native-FolderAccessStatusTests",
+          "acceptance": "Folder access that was never asked for reads as not determined, and an asked one reflects what the probe found.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "askedReflectsWhatTheProbeFound"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DebugCommandTests.swift",
+              "function": "notAskedIsAlwaysNotDeterminedRegardlessOfWhatProbingWouldHaveFound"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-jev-settings-harness",
+          "check": "native-JevSettingsHarnessTests",
+          "acceptance": "The isolated settings profile never reads or writes the user's preferences or providers.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/JevSettingsHarnessTests.swift",
+              "function": "syntheticCenterNeverReadsOrWritesUserPreferencesOrProviders"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-key-access-notice",
+          "check": "native-KeyAccessNoticeTests",
+          "acceptance": "A missing Accessibility grant produces a visible notice that points at it.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/KeyAccessNoticeTests.swift",
+              "function": "noNoticeWhenGranted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/KeyAccessNoticeTests.swift",
+              "function": "noticeWhenNotGrantedPointsAtAccessibility"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-parity-wiring",
+          "check": "native-ParityWiringTests",
+          "acceptance": "Every row the Settings window shows reaches something that acts on it.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "cardStylesMapToFinishes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "everySoundSlotIsPlayedSomewhere"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-permission-sweep-guide",
+          "check": "native-PermissionSweepGuideTests",
+          "acceptance": "A step change in the permission guide never takes the keyboard, and a click arms it without activating the app.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PermissionSweepGuideTests.swift",
+              "function": "aClickInTheGuideArmsTheKeyboardWithoutShowTakingKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionSweepGuideTests.swift",
+              "function": "aStepChangeWhileAnotherAppIsFrontmostDoesNotMakeThePanelKey"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-permission-sweep-start",
+          "check": "native-PermissionSweepStartTests",
+          "acceptance": "Allow all starts from the access already read and never claims zero before the first read.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PermissionSweepStartTests.swift",
+              "function": "allowAllStartsTheFirstPromptWithoutReadingAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionSweepStartTests.swift",
+              "function": "theLineDoesNotClaimZeroBeforeTheFirstRead"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-permissions-automation",
+          "check": "native-PermissionsAutomationTests",
+          "acceptance": "A slow or hanging automation check never blocks the caller, starts no second check, and cannot overwrite a newer answer.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/PermissionsAutomationTests.swift",
+              "function": "checkStartedBeforeAllowCannotOverwriteTheGrantOrDeleteTheSavedOne"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionsAutomationTests.swift",
+              "function": "pendingStateDoesNotStartParallelChecks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionsAutomationTests.swift",
+              "function": "refreshReturnsPromptlyWhenStatusCheckHangs"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-qa22-settings",
+          "check": "native-QA22SettingsTests",
+          "acceptance": "The Settings sidebar hides the iPhone page until a pairing exists and the page is not empty.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/QA22SettingsTests.swift",
+              "function": "glanceSidebarHidesIPhoneUntilPairingExists"
+            },
+            {
+              "file": "Tests/ZeusAppTests/QA22SettingsTests.swift",
+              "function": "iPhonePageIsNotEmpty"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-r24-app",
+          "check": "native-R24AppTests",
+          "acceptance": "Opening Settings accepts every section id and alias.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/R24AppTests.swift",
+              "function": "openSettingsAcceptsEverySectionIdAndAlias"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-settings-consumer",
+          "check": "native-SettingsConsumerTests",
+          "acceptance": "Settings values reach their consumers and every sound slot is played somewhere.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "alwaysAskWordsStopAClick"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "coreDefaultsMatchTheCatalog"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "everyRowOnAPageHasAConsumer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "inertRowsAreHidden"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "modelCapsAreDescribedAndNeverAboveSonnet"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "recentFeaturesHaveACatalogRowAndAConsumer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "researchReportsGoWhereTheyAreSent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsConsumerTests.swift",
+              "function": "settingsReachTheirConsumers"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-settings-fluidity",
+          "check": "native-SettingsFluidityTests",
+          "acceptance": "Settings rows answer from memory and opening Settings does not wait on the disk or a daemon.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
+              "function": "integrationRowsAnswerFromMemory"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
+              "function": "launchAtLoginSwitchDrawsFromTheCacheNotTheService"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
+              "function": "openingSettingsDoesNotWaitOnDiskProbes"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-settings-sidebar-fit",
+          "check": "native-SettingsSidebarFitTests",
+          "acceptance": "The Settings sidebar rows always end above the version line.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift",
+              "function": "aRowNeverGetsTallerThanTheDesign"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift",
+              "function": "everySectionShownStillClearsTheVersionLine"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift",
+              "function": "fewRowsKeepTheOriginalSpacing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift",
+              "function": "theHeadingsAreThreeGroupsWithTwoGaps"
+            },
+            {
+              "file": "Tests/ZeusAppTests/SettingsSidebarFitTests.swift",
+              "function": "theShownRowsClearTheVersionLine"
+            }
+          ]
+        },
+        {
+          "id": "F13.suite-shortcut-recorder-model",
+          "check": "native-ShortcutRecorderModelTests",
+          "acceptance": "The global hot keys stay paused while any recorder listens and come back when the last one stops.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/ShortcutRecorderModelTests.swift",
+              "function": "aRecorderThatBeginsAgainDoesNotLetGoOfThePause"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShortcutRecorderModelTests.swift",
+              "function": "aRecordingModelThatIsFreedGivesTheKeysBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShortcutRecorderModelTests.swift",
+              "function": "leavingTheAppEndsTheRecordingAndGivesTheKeysBack"
+            },
+            {
+              "file": "Tests/ZeusAppTests/ShortcutRecorderModelTests.swift",
+              "function": "twoRecordersKeepTheKeysPausedUntilTheLastOneStops"
+            }
+          ]
         }
       ]
     },
@@ -15000,6 +18224,57 @@
               "function": "aNewPanelStartsHiddenWhileTheSessionIsPrivate"
             }
           ]
+        },
+        {
+          "id": "S06.suite-license-server-binding",
+          "check": "native-LicenseServerBindingTests",
+          "acceptance": "The license key is sent only to the server address the owner saved in Settings.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "aDefaultsWriteAloneDoesNotNameTheServer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "aRedirectedDefaultsValueIsIgnored"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "aServerTheOwnerSavedIsUsed"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "anAddressThatCannotCarryACredentialIsNotSaved"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "clearingTheServerRemovesItsBinding"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "deactivatingWithAnUnboundServerKeepsTheKeyAndSaysWhy"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "deactivatingWorksAfterTheServerIsSavedAgain"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "noServerSetMeansNothingToReenter"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "savingTheServerInSettingsBindsItsOrigin"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "theLicenseKeyIsNotSentToAnUnboundServer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LicenseServerBindingTests.swift",
+              "function": "theLicenseKeyIsSentToTheBoundServer"
+            }
+          ]
         }
       ]
     },
@@ -15306,6 +18581,111 @@
             {
               "file": "Tests/ZeusAppTests/SettingsCatalogTests.swift",
               "function": "unknownLockAfterFallsBackToTwoMinutes"
+            }
+          ]
+        },
+        {
+          "id": "F14.suite-lock-space",
+          "check": "native-LockSpaceTests",
+          "acceptance": "One missing private symbol drops the whole lock space table and names it.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "aMissingRemovalNameDoesNotDropTheTable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "allSevenPresentKeepsTheTableAndCallsNothing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "anUnloadedHostKeepsNoPointer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "everyNameMissingListsTheWholeTable"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "oneMissingNameDropsTheTableAndNamesIt"
+            },
+            {
+              "file": "Tests/ZeusAppTests/LockSpaceTests.swift",
+              "function": "theCatalogHoldsTheUnverifiedConstants"
+            }
+          ]
+        },
+        {
+          "id": "F14.suite-step-zero-lock-panel",
+          "check": "native-StepZeroLockPanelTests",
+          "acceptance": "The lock probe card draws its words and ruler and counts keys without their codes.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockPanelTests.swift",
+              "function": "aKeyIsACountWithNoCode"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockPanelTests.swift",
+              "function": "theCardDrawsWordsAButtonAndARuler"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockPanelTests.swift",
+              "function": "theRulerIgnoresClicks"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockPanelTests.swift",
+              "function": "theWindowFactsMatchTheLockPanelStyle"
+            }
+          ]
+        },
+        {
+          "id": "F14.suite-step-zero-lock",
+          "check": "native-StepZeroLockTests",
+          "acceptance": "The lock probe always destroys its window, on unlock, limit or failure.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "aFakeHostThatFailsAttachLeavesNoWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "aFalseCallEndsThePartWithThatStep"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "aRefusedNotRunningOrTimedOutPlayerGetsNoScript"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "aSessionResignedNoticeDestroys"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "automationIsReadBeforeTheFirstLock"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "noMakeSpaceDuringAnL6Transition"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "theDictionaryPollDestroysWhenNoUnlockArrives"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "theFirstWayOutWinsAndTheCensusIsLast"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "theHardLimitDestroysWhenNeitherWayCame"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "theKeyCounterStoresCountsOnly"
+            },
+            {
+              "file": "Tests/ZeusAppTests/StepZeroLockTests.swift",
+              "function": "unlockAlwaysDestroys"
             }
           ]
         }

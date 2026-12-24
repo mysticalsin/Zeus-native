@@ -122,28 +122,28 @@ struct DebugScreenshotTests {
     }
 
     @Suite("Folder access status")
-struct FolderAccessStatusTests {
-    // QA7 round 11 (report-11.md): "App stays responsive through onboarding, tabs, animations,
-    // Settings" FAIL, a 10+ minute hang, `zeus status` exit 3. `sample` on the hung pid showed the
-    // main thread stuck for the entire hang inside `open()`, reached via
-    // AirDropPermissionRow.body -> FolderAccess.status(for:) -> contentsOfDirectory(atPath:).
-    // Root cause: `status(for:)` probed the real (TCC-protected) folder unconditionally, even
-    // from a passive SwiftUI `body` read -- the *first* probe for a never-decided folder blocks
-    // the thread in `open()` until the user answers a one-time system consent dialog nothing here
-    // ever taps. These exercise the pure decision function only (never the real target folders):
-    // merely viewing a Settings page must never be able to trigger that probe.
-    @Test func notAskedIsAlwaysNotDeterminedRegardlessOfWhatProbingWouldHaveFound() {
-        #expect(FolderAccess.status(asked: false, exists: true, listable: true) == .notDetermined)
-        #expect(FolderAccess.status(asked: false, exists: false, listable: false) == .notDetermined)
-        #expect(FolderAccess.status(asked: false, exists: true, listable: false) == .notDetermined)
-    }
+    struct FolderAccessStatusTests {
+        // QA7 round 11 (report-11.md): "App stays responsive through onboarding, tabs, animations,
+        // Settings" FAIL, a 10+ minute hang, `zeus status` exit 3. `sample` on the hung pid showed the
+        // main thread stuck for the entire hang inside `open()`, reached via
+        // AirDropPermissionRow.body -> FolderAccess.status(for:) -> contentsOfDirectory(atPath:).
+        // Root cause: `status(for:)` probed the real (TCC-protected) folder unconditionally, even
+        // from a passive SwiftUI `body` read -- the *first* probe for a never-decided folder blocks
+        // the thread in `open()` until the user answers a one-time system consent dialog nothing here
+        // ever taps. These exercise the pure decision function only (never the real target folders):
+        // merely viewing a Settings page must never be able to trigger that probe.
+        @Test func notAskedIsAlwaysNotDeterminedRegardlessOfWhatProbingWouldHaveFound() {
+            #expect(FolderAccess.status(asked: false, exists: true, listable: true) == .notDetermined)
+            #expect(FolderAccess.status(asked: false, exists: false, listable: false) == .notDetermined)
+            #expect(FolderAccess.status(asked: false, exists: true, listable: false) == .notDetermined)
+        }
 
-    @Test func askedReflectsWhatTheProbeFound() {
-        #expect(FolderAccess.status(asked: true, exists: false, listable: false) == .denied)
-        #expect(FolderAccess.status(asked: true, exists: true, listable: false) == .denied)
-        #expect(FolderAccess.status(asked: true, exists: true, listable: true) == .granted)
+        @Test func askedReflectsWhatTheProbeFound() {
+            #expect(FolderAccess.status(asked: true, exists: false, listable: false) == .denied)
+            #expect(FolderAccess.status(asked: true, exists: true, listable: false) == .denied)
+            #expect(FolderAccess.status(asked: true, exists: true, listable: true) == .granted)
+        }
     }
-}
 
 // QA7 round 11 (report-11.md): `zeus debug screenshot` returned a path but the PNG was solid
     // white for every real window, because every real content view is layer-backed (hosts
