@@ -1,3 +1,4 @@
+import AVFoundation
 import Testing
 @testable import Zeus
 import ZeusCore
@@ -26,5 +27,15 @@ struct TalkCuePlayerTests {
         #expect(cues.heldAmbientPlayer === bed)
         cues.startAmbient(volume: 0.5)
         #expect(cues.heldAmbientPlayer === bed)
+    }
+
+    @Test func aCueLoadsAtItsOwnVolumeAndAMutedHostStartsNone() throws {
+        let cues = InstalledTalkCuePlayer()
+        cues.preload()
+        let start = try #require(cues.heldPlayer(.start) as? AVAudioPlayer)
+        let end = try #require(cues.heldPlayer(.end) as? AVAudioPlayer)
+        #expect(start.volume == 1 && end.volume == 1, "the person hears the cue")
+        cues.playStart()
+        #expect(!start.isPlaying, "a test host plays nothing")
     }
 }

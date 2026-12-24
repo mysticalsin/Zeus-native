@@ -14847,6 +14847,10 @@
           "cases": [
             {
               "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift",
+              "function": "aCueLoadsAtItsOwnVolumeAndAMutedHostStartsNone"
+            },
+            {
+              "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift",
               "function": "aSecondPreloadKeepsTheCuePlayers"
             },
             {
