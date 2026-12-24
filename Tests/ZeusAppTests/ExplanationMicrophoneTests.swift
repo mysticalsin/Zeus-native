@@ -46,9 +46,14 @@ struct ExplanationMicrophoneTests {
         var calls = 0
         var ordinaryCalls = 0
         var pending: CheckedContinuation<String, Never>?
-        var releaseTask: Task<Void, Never>?
         let held: Bool
-        init(kind: TranscriptionEngineKind = .whisperKit, held: Bool = false) { self.kind = kind; self.held = held }
+        /// Yields once transcription is parked, so a test waits for that moment and not for a clock.
+        nonisolated let parked: AsyncStream<Void>
+        private nonisolated let didPark: AsyncStream<Void>.Continuation
+        init(kind: TranscriptionEngineKind = .whisperKit, held: Bool = false) {
+            self.kind = kind; self.held = held
+            (parked, didPark) = AsyncStream<Void>.makeStream()
+        }
         func availability() async -> EngineAvailability { ready ? .ready : .notDownloaded }
         func cacheOnlyAvailability() async -> EngineAvailability { ready ? .ready : .notDownloaded }
         func prepare(progress: (@Sendable (Double) -> Void)?) async throws { preparations += 1 }
@@ -61,16 +66,12 @@ struct ExplanationMicrophoneTests {
             if held {
                 return await withCheckedContinuation {
                     pending = $0
-                    releaseTask = Task {
-                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                        release()
-                    }
+                    didPark.yield()
                 }
             }
             return "Locally transcribed"
         }
         func release() {
-            releaseTask?.cancel(); releaseTask = nil
             pending?.resume(returning: "Late old transcript"); pending = nil
         }
         var waiting: Bool { pending != nil }
@@ -195,14 +196,14 @@ struct ExplanationMicrophoneTests {
         #expect(!SpeechInput.CapturePolicy(maximumSamples: 90 * 16_000 + 1).isValid)
     }
 
-    @Test func cancelledLocalInferenceKeepsItsSlotAndRejectsLateTranscript() async throws {
+    // The limit only stops a hang: a transcription that never starts ends the wait and fails below.
+    @Test(.timeLimit(.minutes(1))) func cancelledLocalInferenceKeepsItsSlotAndRejectsLateTranscript() async throws {
         let capture = Capture(), engine = Engine(held: true)
         let microphone = ExplanationMicrophone(permissions: Permissions(), capture: capture)
         try await microphone.start(selection: .installedLocal(engine))
         let finishing = Task { try await microphone.finish() }
         defer { finishing.cancel(); microphone.cancel() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !(await engine.waiting), ContinuousClock.now < deadline { await Task.yield() }
+        for await _ in engine.parked { break }
         #expect(await engine.waiting)
         microphone.cancel()
         await #expect(throws: ExplanationMicrophoneError.busy) { try await microphone.start() }

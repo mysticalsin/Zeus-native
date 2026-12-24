@@ -458,6 +458,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
                 contentRect: NSRect(origin: .zero, size: OB.size),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: window)
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = false

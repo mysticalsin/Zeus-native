@@ -27,6 +27,10 @@ public struct DesktopRunCounters: Equatable, Sendable {
     /// Steps whose "done" was backed by a checked predicate. Zero today: verification compares frames.
     public var predicateBackedSteps = 0
 
+    /// Event timestamps the taps could not trust, so a stop or takeover was timed from "now" instead of from the
+    /// event. Should stay 0; a count here means the stop latency it reports is a lower bound.
+    public var eventTimeFallbacks = 0
+
     public init() {}
 
     /// M2: share of steps with no screenshot and no model call. A step in a turn that called a model follows

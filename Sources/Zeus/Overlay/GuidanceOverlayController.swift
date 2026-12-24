@@ -205,6 +205,7 @@ final class GuidanceOverlayController {
 
     private func makePanel(frame: CGRect, displayID: Int, ignoresMouse: Bool, hidesFromAccessibility: Bool) -> GuidancePanel {
         let panel = GuidancePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.displayID = displayID
         panel.isOpaque = false
         panel.backgroundColor = .clear

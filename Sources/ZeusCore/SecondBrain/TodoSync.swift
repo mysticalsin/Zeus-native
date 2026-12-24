@@ -17,6 +17,8 @@ public struct TodoSync: Sendable {
     public private(set) var syncError: String?
     /// True after a `pull` changed the list but the save failed: the next `pull` (or `noteMayHaveChanged`) retries it.
     public private(set) var pendingSave = false
+    /// What the list and the note both held when they were last in step, in the note's order.
+    private var synced: Snapshot?
     private var noteStamp: Date?
     private var noteURLCache: String?
     /// True when an unreadable file could not be moved aside: saving would overwrite it, so nothing is saved.
@@ -28,16 +30,31 @@ public struct TodoSync: Sendable {
         let loaded = Self.loadStore(at: storeFile)
         list = loaded.list
         loadNotice = loaded.notice
+        synced = loaded.synced
         storeLocked = loaded.locked
+    }
+
+    struct Snapshot: Codable, Equatable, Sendable {
+        var note: String
+        /// In the note's order.
+        var items: [TodoItem]
+        /// The order of ZEUS's list then, to tell a move made in ZEUS from the two orders simply differing.
+        var order: [UUID]
+    }
+
+    /// todos.json: the list, plus the last synced snapshot. Older files have no snapshot.
+    private struct Stored: Codable {
+        var items: [TodoItem]
+        var synced: Snapshot?
     }
 
     /// Reads the saved list. A missing file is a fresh start; a file that exists but does not decode
     /// is moved aside (never overwritten) so the next save cannot destroy what is still on disk.
-    static func loadStore(at file: URL, now: Date = Date()) -> (list: TodoList, notice: String?, locked: Bool) {
+    static func loadStore(at file: URL, now: Date = Date()) -> (list: TodoList, synced: Snapshot?, notice: String?, locked: Bool) {
         let manager = FileManager.default
-        guard manager.fileExists(atPath: file.path) else { return (TodoList(), nil, false) }
-        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(TodoList.self, from: data) {
-            return (saved, nil, false)
+        guard manager.fileExists(atPath: file.path) else { return (TodoList(), nil, nil, false) }
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Stored.self, from: data) {
+            return (TodoList(items: saved.items), saved.synced, nil, false)
         }
         let stamp = Int(now.timeIntervalSince1970)
         let suffix = UUID().uuidString.prefix(4).lowercased()
@@ -45,10 +62,18 @@ public struct TodoSync: Sendable {
             .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent).corrupt-\(stamp)-\(suffix).\(file.pathExtension)")
         do {
             try manager.moveItem(at: file, to: aside)
-            return (TodoList(), "Your to-do file could not be read. It was kept as \(aside.lastPathComponent) next to it, and a new list was started.", false)
+            return (TodoList(), nil, "Your to-do file could not be read. It was kept as \(aside.lastPathComponent) next to it, and a new list was started.", false)
         } catch {
-            return (TodoList(), "Your to-do file could not be read and could not be moved aside, so Zeus will not save to-dos until it is fixed or removed.", true)
+            return (TodoList(), nil, "Your to-do file could not be read and could not be moved aside, so Zeus will not save to-dos until it is fixed or removed.", true)
         }
+    }
+
+    /// Connects (or disconnects) the note. The next pass is a first sync: it merges, and deletes nothing.
+    public mutating func connect(_ connection: BrainConnection?) {
+        self.connection = connection
+        synced = nil
+        noteURLCache = nil
+        noteStamp = nil
     }
 
     /// The note this list mirrors today, if any. Nil for read-only or unconnected brains.
@@ -68,7 +93,7 @@ public struct TodoSync: Sendable {
         return stamp != noteStamp
     }
 
-    /// Reads the note if it changed since we last saw it and adopts its tasks. True if the list changed.
+    /// Reads the note if it changed since we last saw it and merges it. True if the list changed.
     @discardableResult
     public mutating func pull(now: Date = Date()) -> Bool {
         if pendingSave {
@@ -77,50 +102,96 @@ public struct TodoSync: Sendable {
         guard let url = noteURL(on: now) else { return false }
         if noteURLCache != url.path { noteURLCache = url.path; noteStamp = nil }
         guard let stamp = Self.modified(url), stamp != noteStamp else { return false }
-        let text: String
+        let before = list
+        let snapshot = synced
         do {
-            text = try String(contentsOf: url, encoding: .utf8)
+            try reconcile(url, pushing: false)
         } catch {
-            // The stamp stays unseen so the next tick retries; the list is left as it is.
-            syncError = "The note \(url.lastPathComponent) could not be read: \(error.localizedDescription)"
-            return false
+            // The stamp stays unseen so the next tick retries.
+            syncError = "The note \(url.lastPathComponent) could not be synced: \(error.localizedDescription)"
+            return list != before
         }
         syncError = nil
-        noteStamp = stamp
-        let before = list
-        list.adopt(TodoMarkdown.items(in: text))
         lastSync = now
-        guard list != before else { return false }
-        do { try saveStore() } catch { pendingSave = true }
-        return true
+        if list != before || synced != snapshot {
+            do { try saveStore() } catch { pendingSave = true }
+        }
+        return list != before
     }
 
-    /// Saves ZEUS's copy and, when allowed, writes the tasks into the note (only task lines change).
+    /// Saves ZEUS's copy and, when allowed, merges it with the note (only task lines change).
     /// A note that exists but cannot be read is never treated as empty: this throws and leaves it alone.
     public mutating func commit(now: Date = Date()) throws {
         try saveStore()
         pendingSave = false
         guard let url = noteURL(on: now) else { return }
-        let existing: String
-        if FileManager.default.fileExists(atPath: url.path) {
-            do {
-                existing = try String(contentsOf: url, encoding: .utf8)
-            } catch {
-                syncError = "The note \(url.lastPathComponent) could not be read, so Zeus left it unchanged: \(error.localizedDescription)"
-                throw error
-            }
-        } else {
-            existing = ""
+        do {
+            try reconcile(url, pushing: true)
+        } catch {
+            syncError = "The note \(url.lastPathComponent) could not be synced, so Zeus left it unchanged: \(error.localizedDescription)"
+            throw error
         }
         syncError = nil
-        let updated = TodoMarkdown.apply(list.items, to: existing)
-        if updated != existing {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try updated.write(to: url, atomically: true, encoding: .utf8)
-        }
         noteURLCache = url.path
-        noteStamp = Self.modified(url)
         lastSync = now
+        try saveStore()
+    }
+
+    /// The note's text, nil when there is no note. A cloud placeholder or an unreadable file throws.
+    private static func read(_ url: URL) throws -> String? {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: url.path) { return try String(contentsOf: url, encoding: .utf8) }
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        if manager.fileExists(atPath: placeholder.path) { throw CocoaError(.fileReadUnknown) }
+        return nil
+    }
+
+    /// One three-way pass. `pushing` means the person changed something in ZEUS.
+    private mutating func reconcile(_ url: URL, pushing: Bool) throws {
+        // The note is read again right before writing; if it moved on meanwhile, the pass starts over.
+        for _ in 0..<3 {
+            let text = try Self.read(url)
+            // A daily note moves on every day. That is not a new connection.
+            let previous = synced.flatMap { $0.note != url.path && connection?.todo == .dailyNote ? $0 : nil }
+            let first = previous == nil && synced?.note != url.path
+            let blank = text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+            let before = synced?.order ?? []
+            let current = list.items.map(\.id)
+            let movedInZeus = current.filter(Set(before).contains) != before.filter(Set(current).contains)
+            let merged: [TodoItem]
+            let noteIDs: [UUID?]
+            if let previous, !blank || pushing {
+                let result = TodoNoteMerge.rollOver(ours: list.items, base: previous.items,
+                                                    note: TodoMarkdown.items(in: text ?? ""))
+                merged = result.items
+                noteIDs = result.noteIDs
+            } else if blank {
+                // Nothing to learn from a missing or empty note, and never a reason to delete.
+                guard pushing || first else { noteStamp = Self.modified(url); return }
+                merged = list.items
+                noteIDs = []
+            } else {
+                let result = TodoNoteMerge.merge(ours: list.items, base: first ? nil : synced?.items,
+                                                 note: TodoMarkdown.items(in: text ?? ""))
+                merged = result.items
+                noteIDs = result.noteIDs
+            }
+            let output = TodoMarkdown.rewrite(merged, noteIDs: noteIDs, reorder: !first && previous == nil && movedInZeus, in: text ?? "")
+            var written = false
+            if output.text != (text ?? ""), !(text == nil && merged.isEmpty) {
+                guard try Self.read(url) == text else { continue }
+                list.items = merged
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try output.text.write(to: url, atomically: true, encoding: .utf8)
+                written = true
+            }
+            list.items = merged
+            let byID = Dictionary(merged.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            synced = Snapshot(note: url.path, items: output.order.compactMap { byID[$0] }, order: merged.map(\.id))
+            if written || text != nil { noteStamp = Self.modified(url) }
+            return
+        }
+        throw CocoaError(.fileWriteUnknown)
     }
 
     /// Writes ZEUS's copy atomically. Throws (and records `saveError`) instead of failing silently.
@@ -130,7 +201,7 @@ public struct TodoSync: Sendable {
             throw CocoaError(.fileWriteUnknown)
         }
         do {
-            let data = try JSONEncoder().encode(list)
+            let data = try JSONEncoder().encode(Stored(items: list.items, synced: synced))
             try FileManager.default.createDirectory(at: storeFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: storeFile, options: .atomic)
             saveError = nil

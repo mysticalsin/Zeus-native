@@ -398,6 +398,8 @@ public struct BrowserAgentContinuation: Equatable, Sendable {
     public let history: [BrowserAgentRecord]
     public let stepsTaken: Int
     public let lastURL: String?
+    /// What the paused run had been trusted with.
+    public var guards = BrowserAgentGuardState()
 
     public init(goal: String, mode: BrowserAgentMode, approvedPlan: BrowserAgentPlan?,
                 history: [BrowserAgentRecord], stepsTaken: Int, lastURL: String? = nil) {
@@ -461,10 +463,31 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
     public var placeholders: [String]
     public var steps: [BrowserAgentWorkflowStep]
     public var createdAt: Date
+    /// A model wrote the goal, so it names no site as the person's on a later run.
+    public var modelWritten: Bool = true
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, goalTemplate, mode, startURL, placeholders, steps, createdAt, modelWritten
+    }
+
+    /// A file saved before the mark existed cannot say who wrote its goal, so it counts as model-written.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        goalTemplate = try values.decode(String.self, forKey: .goalTemplate)
+        mode = try values.decode(BrowserAgentMode.self, forKey: .mode)
+        startURL = try values.decodeIfPresent(String.self, forKey: .startURL)
+        placeholders = try values.decode([String].self, forKey: .placeholders)
+        steps = try values.decode([BrowserAgentWorkflowStep].self, forKey: .steps)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        modelWritten = try values.decodeIfPresent(Bool.self, forKey: .modelWritten) ?? true
+    }
 
     public init(id: String = UUID().uuidString, name: String, goalTemplate: String, mode: BrowserAgentMode = .act,
                 startURL: String? = nil, placeholders: [String] = [], steps: [BrowserAgentWorkflowStep] = [],
-                createdAt: Date = Date()) {
+                createdAt: Date = Date(), modelWritten: Bool = true) {
+        self.modelWritten = modelWritten
         self.id = id
         self.name = name
         self.goalTemplate = goalTemplate
@@ -492,10 +515,21 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// The run that replays this workflow.
+    public func loop(extra: String, extraIsThePersons: Bool, maxSteps: Int = BrowserAgentLoop.defaultMaxSteps,
+                     mode: BrowserAgentMode = .act, planBeforeAct: Bool = false) -> BrowserAgentLoop {
+        let goal = extra.isEmpty ? renderGoal() : "\(renderGoal())\nAdditional context: \(extra)"
+        var loop = BrowserAgentLoop(goal: goal, maxSteps: maxSteps, mode: mode, planBeforeAct: planBeforeAct)
+        // The outline and start page in `goal` came from a past run, not from the person: they name nothing.
+        loop.guards.personWords = [modelWritten ? "" : goalTemplate, extraIsThePersons ? extra : ""].joined(separator: "\n")
+        return loop
+    }
+
     /// Creates a value-free workflow from a completed run, replacing every typed string with `{{input_N}}`
     /// and refusing any residual secret, card, IBAN, email, or phone number.
     public static func scrub(name rawName: String, goal rawGoal: String, mode: BrowserAgentMode,
-                             history: [BrowserAgentRecord], now: Date = Date()) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
+                             history: [BrowserAgentRecord], now: Date = Date(),
+                             modelWritten: Bool = true) -> Result<BrowserAgentWorkflow, BrowserAgentWorkflowError> {
         let name = String(rawName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         guard !name.isEmpty else { return .failure(.invalidName) }
         let goal = String(rawGoal.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
@@ -554,7 +588,8 @@ public struct BrowserAgentWorkflow: Codable, Equatable, Identifiable, Sendable {
             startURL: startURL,
             placeholders: placeholders,
             steps: scrubbedSteps,
-            createdAt: now
+            createdAt: now,
+            modelWritten: modelWritten
         )
         if let problem = validateSafe(workflow) {
             return .failure(.containsSensitiveData(problem))
@@ -736,6 +771,8 @@ public struct BrowserAgentWorkflowStore: Sendable {
             }
             workflow.name = trimmedName
             workflow.goalTemplate = trimmedGoal
+            // A file from outside cannot vouch for who wrote its goal.
+            workflow.modelWritten = true
             if let problem = BrowserAgentWorkflow.validateSafe(workflow) {
                 throw BrowserAgentWorkflowError.containsSensitiveData(problem)
             }
@@ -813,6 +850,8 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
     public var lastCheckedAt: Date?
     public var lastDigest: String?
     public var lastTriggeredAt: Date?
+    /// Whether the rule held at the last check.
+    public var lastMatched: Bool?
 
     public init(id: String = UUID().uuidString, name: String, url: String, matchMode: MatchMode,
                 needle: String = "", intervalMinutes: Int = 60, enabled: Bool = false,
@@ -900,6 +939,11 @@ public struct BrowserPageWatch: Codable, Equatable, Identifiable, Sendable {
         guard enabled else { return false }
         guard let lastCheckedAt else { return true }
         return now.timeIntervalSince(lastCheckedAt) >= TimeInterval(intervalMinutes * 60)
+    }
+
+    public func shouldAlert(_ evaluation: Evaluation) -> Bool {
+        // "contains" and "missing" describe a state: say so when it starts, not at every check.
+        evaluation.matched && (matchMode == .changed || lastMatched != true)
     }
 
     /// Pure deterministic evaluation of fetched page plain text against this watch's match rule.

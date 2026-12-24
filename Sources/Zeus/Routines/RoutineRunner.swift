@@ -207,6 +207,7 @@ final class RoutineCardWindow {
         let panel = self.panel ?? {
             let panel = BriefPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.level = .statusBar
             panel.hidesOnDeactivate = false
             panel.isReleasedWhenClosed = false

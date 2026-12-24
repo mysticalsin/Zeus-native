@@ -42,6 +42,8 @@ struct DesktopBenchCaseResult: Codable, Equatable {
     var m4PredicateBackedSteps: Int
     /// M5: model round trips for the task.
     var m5ModelRoundTrips: Int
+    /// Stop requested to stop acknowledged (kill flag set), from the trace. Nil when the case did not stop.
+    var stopAckMs: Int?
     var logLine: String
     /// The frame-stream lifecycle events the run sent, in order.
     var streamNotes: [String]
@@ -76,7 +78,16 @@ enum DesktopBench {
     static let simulatedLabel = "Capture, Accessibility, transcript and model delays are SIMULATED on a fake clock. "
         + "Counts, fixed sleeps and review counts are real: they come from the shipped executor and agent code."
 
-    static func run(_ benchCase: DesktopBenchCase) async throws -> DesktopBenchCaseResult {
+    /// `meanwhile` runs once the measured turn has begun: whatever else the process does in the middle of it.
+    static func run(_ benchCase: DesktopBenchCase,
+                    meanwhile: (@MainActor () async -> Void)? = nil) async throws -> DesktopBenchCaseResult {
+        try await VoiceLatency.$isolated.withValue(VoiceLatency()) {
+            try await measure(benchCase, meanwhile: meanwhile)
+        }
+    }
+
+    private static func measure(_ benchCase: DesktopBenchCase,
+                                meanwhile: (@MainActor () async -> Void)?) async throws -> DesktopBenchCaseResult {
         let desk = SyntheticDesktop()
         let executor = DesktopCopilotExecutor.shared
         let agent = DesktopCopilotAgent.shared
@@ -131,6 +142,7 @@ enum DesktopBench {
         latency.begin()
         desk.advanceClock(byMs: desk.delays.transcriptMs)
         latency.mark(.transcriptFinal)
+        await meanwhile?()
 
         let savedControl = DesktopControlMap.build(
             snapshot: DesktopControlSnapshot(windowID: desk.windowID, controls: desk.controls),
@@ -232,6 +244,7 @@ enum DesktopBench {
             m3FocusChanges: counters.focusChanges,
             m4PredicateBackedSteps: counters.predicateBackedSteps,
             m5ModelRoundTrips: counters.modelCalls,
+            stopAckMs: { if let requested = trace.ms(.stopRequested), let ack = trace.ms(.stopAck) { return ack - requested } else { return nil } }(),
             logLine: finishedLine,
             streamNotes: desk.lifecycleNotes.map { String(describing: $0) }
         )
@@ -361,6 +374,17 @@ struct DesktopBenchAppTests {
         #expect(result.screenshots == 0)
         #expect(result.modelCalls == 0)
         #expect(result.hidPosts == 0)
+        #expect(result.stageMs["ax_snapshot"] != nil)
+        #expect(result.stageMs["route_decided"] != nil)
+    }
+
+    /// Suites outside the desktop parent run real voice turns in parallel, and a turn that ends closes whatever
+    /// trace is open. A bench case must keep its own marks when that happens in the middle of it.
+    @Test func anotherSuitesTurnEndingDoesNotCloseTheBenchTrace() async throws {
+        let result = try await DesktopBench.run(.axPoint, meanwhile: {
+            // Detached, like another suite's test: it does not inherit this task's values.
+            await Task.detached { @MainActor in VoiceLatency.shared.finish() }.value
+        })
         #expect(result.stageMs["ax_snapshot"] != nil)
         #expect(result.stageMs["route_decided"] != nil)
     }
@@ -626,6 +650,16 @@ struct DesktopBenchAppTests {
             }
         }
         return !debugDepths.isEmpty
+    }
+
+    @Test func target_stopMidRun_isAcknowledgedWithinTheBudgetAndNothingPostsAfterIt() async throws {
+        let result = try await DesktopBench.run(.stopMidRun)
+        let requested = try #require(result.stageMs["stop_requested"])
+        let ack = try #require(result.stageMs["stop_ack"])
+        #expect(requested <= ack, "stop_requested is marked at detection, before the kill flag is acknowledged")
+        let ackMs = try #require(result.stopAckMs)
+        #expect(Double(ackMs) <= DesktopLatencyBudget.stopAck.p50Ms)
+        #expect(result.hidPosts == 1, "no event was posted after the kill flag")
     }
 
     @Test func baseline_logLinesCarryCountsAndMillisecondsOnly() async throws {

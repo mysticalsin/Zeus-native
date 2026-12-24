@@ -11,6 +11,7 @@ enum HandsLive {
         let box = HandsScratchBox()
         let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 320, height: 180),
                               styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Zeus Scratch"
         window.isReleasedWhenClosed = false
         let field = NSTextField(string: "hello there friend")

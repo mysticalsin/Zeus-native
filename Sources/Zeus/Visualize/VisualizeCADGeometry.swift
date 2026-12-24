@@ -302,15 +302,22 @@ enum VisualizeCADGeometry {
 
     // MARK: - Build Any of the 26 Engine A Primitives
 
-    static func buildNode(for spec: VisualizePartSpec, theme: VisualizeTheme) -> SCNNode {
+    /// `materialProvider` lets lesson mode route the part material through `VisualizeLessonLook`;
+    /// without it Studio builds exactly what it always did.
+    static func buildNode(
+        for spec: VisualizePartSpec,
+        theme: VisualizeTheme,
+        materialProvider: ((VisualizePartSpec, VisualizeTheme, Bool) -> SCNMaterial)? = nil
+    ) -> SCNNode {
         let root = SCNNode()
         root.name = spec.id
-        let mat = makeMaterial(
+        let needsDoubleSidedMaterial = spec.kind == .cutawayCylinder || spec.kind == .loftedShell || spec.kind == .carBody || spec.kind == .glassVessel
+        let mat = materialProvider?(spec, theme, needsDoubleSidedMaterial) ?? makeMaterial(
             tone: spec.tone,
             finish: spec.finish,
             opacity: spec.opacity,
             theme: theme,
-            doubleSided: spec.kind == .cutawayCylinder || spec.kind == .loftedShell || spec.kind == .carBody || spec.kind == .glassVessel
+            doubleSided: needsDoubleSidedMaterial
         )
 
         switch spec.kind {

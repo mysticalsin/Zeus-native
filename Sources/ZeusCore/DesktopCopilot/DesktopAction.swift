@@ -18,7 +18,7 @@ struct DesktopSendableRegex: @unchecked Sendable {
     }
 }
 
-/// All 14 canonical desktop actions supported by the native Desktop Copilot engine
+/// The canonical desktop actions supported by the native Desktop Copilot engine
 /// (adapted from saadkamal/opensky, MIT License).
 public enum DesktopActionKind: String, Codable, CaseIterable, Equatable, Sendable {
     case open
@@ -35,6 +35,8 @@ public enum DesktopActionKind: String, Codable, CaseIterable, Equatable, Sendabl
     case copyRegion = "copy_region"
     case record
     case wait
+    /// Press at (x, y), move to (x2, y2), release. Always reviewed; the button is released on every exit.
+    case drag
 
     public var isClick: Bool {
         switch self {
@@ -50,9 +52,12 @@ public enum DesktopActionKind: String, Codable, CaseIterable, Equatable, Sendabl
         }
     }
 
+    /// Reviewed whatever the source or the caller's `localOnly`: a drag holds a button down across events.
+    public var isAlwaysReviewed: Bool { self == .drag }
+
     public var isMutating: Bool {
         switch self {
-        case .click, .doubleClick, .rightClick, .type, .press, .scroll, .open:
+        case .click, .doubleClick, .rightClick, .type, .press, .scroll, .open, .drag:
             true
         default:
             false
@@ -75,6 +80,7 @@ public enum DesktopActionKind: String, Codable, CaseIterable, Equatable, Sendabl
         case .copyRegion: "Copying screenshot..."
         case .record: "Recording screen..."
         case .wait: "Waiting..."
+        case .drag: "Dragging..."
         }
     }
 
@@ -94,6 +100,7 @@ public enum DesktopActionKind: String, Codable, CaseIterable, Equatable, Sendabl
         case .box: "Show box"
         case .line: "Show line"
         case .wait: "Wait"
+        case .drag: "Drag"
         }
     }
 }
@@ -108,6 +115,9 @@ public struct DesktopActionStep: Codable, Equatable, Sendable {
     public var text: String?
     public var dy: Int?
     public var seconds: Int?
+    /// Where a `drag` ends, in the same 0...1000 space as `x` and `y`.
+    public var x2: Double?
+    public var y2: Double?
 
     public init(
         action: DesktopActionKind,
@@ -117,7 +127,9 @@ public struct DesktopActionStep: Codable, Equatable, Sendable {
         h: Double? = nil,
         text: String? = nil,
         dy: Int? = nil,
-        seconds: Int? = nil
+        seconds: Int? = nil,
+        x2: Double? = nil,
+        y2: Double? = nil
     ) {
         self.action = action
         self.x = x
@@ -127,10 +139,12 @@ public struct DesktopActionStep: Codable, Equatable, Sendable {
         self.text = text
         self.dy = dy
         self.seconds = seconds
+        self.x2 = x2
+        self.y2 = y2
     }
 
     private enum CodingKeys: String, CodingKey {
-        case action, x, y, w, h, text, dy, seconds
+        case action, x, y, w, h, text, dy, seconds, x2, y2
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +155,8 @@ public struct DesktopActionStep: Codable, Equatable, Sendable {
         self.w = try container.decodeIfPresent(Double.self, forKey: .w)
         self.h = try container.decodeIfPresent(Double.self, forKey: .h)
         self.text = try container.decodeIfPresent(String.self, forKey: .text)
+        self.x2 = try container.decodeIfPresent(Double.self, forKey: .x2)
+        self.y2 = try container.decodeIfPresent(Double.self, forKey: .y2)
         if (try? container.decodeNil(forKey: .dy)) == true {
             self.dy = nil
         } else if let intDY = try? container.decodeIfPresent(Int.self, forKey: .dy) {
@@ -180,6 +196,7 @@ public enum DesktopActionValidationError: Error, Equatable, Sendable, LocalizedE
     case invalidRecordDuration
     case invalidPosition
     case invalidRegion
+    case invalidDrag
 
     public var errorDescription: String? {
         switch self {
@@ -192,6 +209,7 @@ public enum DesktopActionValidationError: Error, Equatable, Sendable, LocalizedE
         case .invalidRecordDuration: "Record length must be 1 to 15 seconds."
         case .invalidPosition: "Invalid position."
         case .invalidRegion: "Invalid region."
+        case .invalidDrag: "A drag needs a start and a different end."
         }
     }
 }
@@ -320,6 +338,8 @@ public enum DesktopActionValidator {
     public static let maxSteps = 8
     public static let maxTextLength = 5_000
     public static let maxScrollAmount = 3_000
+    /// A drag shorter than this (in 0...1000 units) is a click in disguise.
+    public static let minimumDragDistance = 2.0
 
     public static func validate(_ steps: [DesktopActionStep]) throws -> [DesktopActionStep] {
         guard !steps.isEmpty, steps.count <= maxSteps else {
@@ -341,6 +361,10 @@ public enum DesktopActionValidator {
 
             case .type, .label:
                 guard let raw = step.text, !raw.isEmpty, raw.count <= maxTextLength else {
+                    throw DesktopActionValidationError.invalidText
+                }
+                // Typed text is posted in whole grapheme clusters; one longer than a chunk cannot be typed safely.
+                if step.action == .type, DesktopTextChunker.chunks(raw) == nil {
                     throw DesktopActionValidationError.invalidText
                 }
 
@@ -368,10 +392,24 @@ public enum DesktopActionValidator {
                 if let raw = step.text, raw.count > maxTextLength {
                     throw DesktopActionValidationError.invalidText
                 }
+
+            case .drag:
+                // Both ends are required, inside the display, and apart. The text becomes the review card's
+                // description, and keeps two different drags from sharing one repeat-block signature.
+                guard let x = step.x, let y = step.y, let x2 = step.x2, let y2 = step.y2 else {
+                    throw DesktopActionValidationError.invalidDrag
+                }
+                guard [x, y, x2, y2].allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1000 }) else {
+                    throw DesktopActionValidationError.invalidPosition
+                }
+                guard hypot(x2 - x, y2 - y) >= minimumDragDistance else {
+                    throw DesktopActionValidationError.invalidDrag
+                }
+                step.text = "Drag from \(Int((x / 10).rounded()))%, \(Int((y / 10).rounded()))% to \(Int((x2 / 10).rounded()))%, \(Int((y2 / 10).rounded()))%"
             }
 
             let requiresPosition: Bool = switch step.action {
-            case .move, .label, .line, .box, .copyRegion: true
+            case .move, .label, .line, .box, .copyRegion, .drag: true
             default: step.x != nil || step.y != nil
             }
             if requiresPosition {
@@ -550,6 +588,8 @@ public enum DesktopCopilotToolSchema {
                             "y": axis,
                             "w": axis,
                             "h": axis,
+                            "x2": axis,
+                            "y2": axis,
                             "text": [
                                 "type": "string",
                                 "description": "Literal typing, label, shortcut or app name: " + DesktopAppCatalog.allAllowedNames.joined(separator: ", "),

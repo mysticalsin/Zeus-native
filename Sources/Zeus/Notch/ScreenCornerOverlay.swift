@@ -103,6 +103,7 @@ final class ScreenCornerOverlay {
     static func makePanel(visibleInShare: Bool) -> NSPanel {
         let flags = ScreenCornerPanelFlags.standard
         let panel = NSPanel(contentRect: .zero, styleMask: flags.styleMask, backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         flags.apply(to: panel)
         panel.isReleasedWhenClosed = false
         ZeusWindowSharing.apply(to: panel, visibleInShare: visibleInShare, surface: .zeusStandard)

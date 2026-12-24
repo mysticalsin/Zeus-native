@@ -61,6 +61,7 @@ final class ChatWindowController {
         let panel = ChatPanel(contentRect: CGRect(x: 0, y: 0, width: 680, height: 520),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.title = "Zeus Chat"
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden

@@ -66,6 +66,20 @@ extension ShortcutConflicts {
 public enum DictationFnControlPreset {
     public static let savedKey = "dictation.shortcut.beforeFnControl"
 
+    public enum Step: Equatable, Sendable {
+        case none
+        case write(key: String, saved: String?)
+        /// The person picked another key: the switch goes off and their key stays.
+        case switchOff
+    }
+
+    /// `applied` is what the switch read the last time this ran.
+    public static func step(wanted: Bool, applied: Bool, current: String, saved: String?) -> Step {
+        guard let next = next(wanted: wanted, current: current, saved: saved) else { return .none }
+        if wanted, applied { return .switchOff }
+        return .write(key: next.key, saved: next.saved)
+    }
+
     /// The dictation value to write and the value to remember, or nil when nothing changes.
     public static func next(wanted: Bool, current: String, saved: String?) -> (key: String, saved: String?)? {
         let preset = Shortcut.stored(.functionControl)

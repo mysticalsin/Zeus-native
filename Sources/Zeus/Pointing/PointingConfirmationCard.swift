@@ -49,6 +49,7 @@ final class PointingConfirmationCardController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: created)
         created.isOpaque = false
         created.backgroundColor = .clear
         created.hasShadow = true

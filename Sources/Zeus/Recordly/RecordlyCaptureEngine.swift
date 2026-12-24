@@ -81,6 +81,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         var finishing = false
         var writerFailureReported = false
         var timeline = RecordlyCaptureTimeline()
+        var micLeadMarked = false
     }
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Zeus", category: "recordly")
@@ -92,6 +93,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
     private let levelLock = OSAllocatedUnfairLock<(peak: Float, at: TimeInterval)>(initialState: (0, 0))
     /// Latest microphone peak (0...1) and when it arrived. Written by RecordlyMicRecorder, read by the page's meter.
     private let micLevelLock = OSAllocatedUnfairLock<(peak: Float, at: TimeInterval)>(initialState: (0, 0))
+    private let micProblemLock = OSAllocatedUnfairLock<String?>(initialState: nil)
     // Guarded by stateLock.
     private var owner: RecordlyRecordingAttempt?
     private var beginInFlight = false
@@ -116,7 +118,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             await cancelAttempt(Self.legacyAttempt)
             throw error
         }
-        let (url, samples, _) = try await endAttempt(Self.legacyAttempt)
+        let (url, samples, _, _) = try await endAttempt(Self.legacyAttempt)
         return (url, samples, resolved)
     }
 
@@ -142,7 +144,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     @MainActor
     func endCapture() async throws -> (URL, [RecordlyCursorSample]) {
-        let (url, samples, _) = try await endAttempt(Self.legacyAttempt)
+        let (url, samples, _, _) = try await endAttempt(Self.legacyAttempt)
         return (url, samples)
     }
 
@@ -306,8 +308,8 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         try Self.preparePrivateDirectory(directory)
         let baseName = "capture-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString)"
         let url = directory.appendingPathComponent("\(baseName).mp4")
-        let micURL = directory.appendingPathComponent("\(baseName)-mic.m4a")
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let micURL = Self.microphoneURL(in: directory, baseName: baseName)
+        let writer = try Self.makeWriter(url: url)
 
         // From here on this attempt owns a writer (and soon a stream); any throw unwinds exactly that.
         // The stream is also held here, because a cancel can take the published copy while startCapture is still
@@ -342,8 +344,10 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
                 audioInput = input
             }
 
+            micProblemLock.withLock { $0 = nil }
             if microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-                let recorder = RecordlyMicRecorder(outputURL: micURL) { [weak self] peak in
+                let problem: @Sendable (String) -> Void = { [micProblemLock] text in micProblemLock.withLock { $0 = text } }
+                let recorder = RecordlyMicRecorder(outputURL: micURL, onProblem: problem) { [weak self] peak in
                     guard let self else { return }
                     let now = ProcessInfo.processInfo.systemUptime
                     self.micLevelLock.withLock { $0 = (peak, now) }
@@ -358,6 +362,8 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
                 throw RecordlyCaptureError.writer(writer.error?.localizedDescription ?? "Writer failed.")
             }
             try Self.restrictFile(url)
+            RecordlyUnfinishedCapture.mark(videoPath: url.path, audio: RecordlyAudioOptions(
+                microphone: attemptMicRecorder != nil, systemAudio: systemAudio))
             try throwIfCancelled(attempt)
 
             let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
@@ -399,6 +405,35 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         return (url, validatedSource)
     }
 
+    static func makeWriter(url: URL, fragmentSeconds: Double = 10) throws -> AVAssetWriter {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        // The index is written as it goes, so a recording cut off by a crash or a kill still opens.
+        writer.movieFragmentInterval = CMTime(seconds: fragmentSeconds, preferredTimescale: 600)
+        return writer
+    }
+
+    /// AAC as a plain stream (ADTS): every packet carries its own header, so a file cut off by a crash still plays.
+    /// An `.m4a` keeps its index to the end and is unreadable without it.
+    static func microphoneURL(in directory: URL, baseName: String) -> URL {
+        directory.appendingPathComponent("\(baseName)-mic.aac")
+    }
+
+    static func makeMicFile(url: URL, sampleRate: Double, channels: Int) throws -> AVAudioFile {
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVEncoderBitRateKey: 128_000,
+        ]
+        return try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    }
+
+    /// Removes the video of a recording that was cancelled or never started, and its unfinished marker.
+    static func removeCapture(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+        RecordlyUnfinishedCapture.clear(videoPath: url.path)
+    }
+
     /// Tears down one attempt's native resources and removes its partial file. Safe to repeat; a published
     /// attempt is taken exactly once, otherwise the caller's local writer is cancelled.
     @MainActor
@@ -411,10 +446,10 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             // Stopping a stream that never started throws; that is fine here.
             try? await taken.stream.stopCapture()
             Self.cancelIfLive(taken.writer)
-            try? FileManager.default.removeItem(at: taken.url)
+            Self.removeCapture(taken.url)
         } else if let writer {
             Self.cancelIfLive(writer)
-            if let url { try? FileManager.default.removeItem(at: url) }
+            if let url { Self.removeCapture(url) }
         }
     }
 
@@ -449,11 +484,25 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     // MARK: Cursor
 
+    /// Adds the microphone lead to the marker once both have started, so a cut-off recording reopens in step.
+    @MainActor
+    private func markMicLead() {
+        let known = stateLock.withLockUnchecked { () -> (video: String, audio: RecordlyAudioOptions, lead: Double)? in
+            guard let current = active, !current.micLeadMarked, let origin = current.timeline.origin,
+                  let started = current.micRecorder?.firstSampleHostTime else { return nil }
+            active?.micLeadMarked = true
+            let audio = RecordlyAudioOptions(microphone: true, systemAudio: current.audioInput != nil)
+            return (current.url.path, audio, origin - started)
+        }
+        if let known { RecordlyUnfinishedCapture.mark(videoPath: known.video, audio: known.audio, micLead: known.lead) }
+    }
+
     private func startCursorLogging() {
         cursorTimer?.invalidate()
         cursorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                self.markMicLead()
                 let hostTime = CMClockGetTime(CMClockGetHostTimeClock()).seconds
                 guard let t = self.stateLock.withLockUnchecked({
                     self.active?.timeline.elapsed(at: hostTime)
@@ -485,7 +534,13 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         // withLock is @Sendable. CMSampleBuffer and AVAssetWriterInput are not, so append stays here.
         let failure = stateLock.withLockUnchecked { () -> (RecordlyRecordingAttempt, StopHook, String)? in
             // Only the stream the current attempt owns may feed its writer; frames from an older stream are dropped.
-            guard var current = self.active, current.stream === stream, current.writer.status == .writing else { return nil }
+            guard var current = self.active, current.stream === stream else { return nil }
+            if current.writer.status == .failed, !current.writerFailureReported, let hook = current.onUnexpectedStop {
+                current.writerFailureReported = true
+                self.active = current
+                return (current.attempt, hook, current.writer.error?.localizedDescription ?? "The recording could not be written.")
+            }
+            guard current.writer.status == .writing else { return nil }
             let input: AVAssetWriterInput?
             switch track {
             case .video: input = current.videoInput
@@ -513,6 +568,12 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
         let latest = levelLock.withLock { $0 }
         return ProcessInfo.processInfo.systemUptime - latest.at > 0.3 ? 0 : latest.peak
     }
+
+    /// An attempt still owns native resources (starting, recording, or writing its file).
+    var holdsAttempt: Bool { stateLock.withLockUnchecked { owner != nil } }
+
+    /// What went wrong with the microphone during the current recording, if anything.
+    var micProblem: String? { micProblemLock.withLock { $0 } }
 
     /// Linear peak (0...1) of the live microphone recorder, or 0 once no audio arrived for 0.3 s.
     func currentMicLevel() -> Float {
@@ -571,7 +632,7 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
     // MARK: Finish and cancel
 
     @MainActor
-    private func endAttempt(_ attempt: RecordlyRecordingAttempt) async throws -> (URL, [RecordlyCursorSample], URL?) {
+    private func endAttempt(_ attempt: RecordlyRecordingAttempt) async throws -> (URL, [RecordlyCursorSample], URL?, Double?) {
         cursorTimer?.invalidate()
         cursorTimer = nil
         var streamAlreadyStopped = false
@@ -601,6 +662,12 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
             throw RecordlyCaptureError.writer("The recording was cancelled before it finished.")
         }
         let micURL = taken.micRecorder?.stopAndFinalize()
+        // How long the microphone had been running when the first video frame arrived.
+        let micLead: Double? = if let origin = taken.timeline.origin, let started = taken.micRecorder?.firstSampleHostTime {
+            origin - started
+        } else {
+            nil
+        }
         if taken.writer.status == .writing, taken.timeline.origin != nil {
             taken.videoInput.markAsFinished()
             taken.audioInput?.markAsFinished()
@@ -623,18 +690,24 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
                 try? Self.restrictFile(micURL)
             }
             release(attempt)
-            return (taken.url, samples, micURL)
+            return (taken.url, samples, micURL, micLead)
         }
 
         let writerMessage = taken.writer.error?.localizedDescription
             ?? (taken.timeline.origin == nil ? "The recording stopped before a complete video frame arrived. Please try again." : "Export incomplete.")
-        try? FileManager.default.removeItem(at: taken.url)
-        if let micURL { try? FileManager.default.removeItem(at: micURL) }
-        release(attempt)
-        if let stopError {
-            throw RecordlyCaptureError.writer("\(writerMessage) The capture stream also reported: \(stopError.localizedDescription)")
+        // Only a recording with no frame at all is removed.
+        let kept = RecordlyPartialRecording.settle(framesWritten: taken.timeline.origin != nil, video: taken.url, mic: micURL)
+        if kept == nil {
+            RecordlyUnfinishedCapture.clear(videoPath: taken.url.path)
+        } else {
+            try? Self.restrictFile(taken.url)
+            if let micURL { try? Self.restrictFile(micURL) }
         }
-        throw RecordlyCaptureError.writer(writerMessage)
+        release(attempt)
+        var message = writerMessage
+        if let stopError { message += " The capture stream also reported: \(stopError.localizedDescription)" }
+        if let kept { message += " \(kept)" }
+        throw RecordlyCaptureError.writer(message)
     }
 
     /// Marks the attempt cancelled and unwinds whatever it has published. A begin still in flight sees the mark at
@@ -664,6 +737,36 @@ final class RecordlyCaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @
     }
 }
 
+/// Writes microphone buffers and says so the first time one cannot be written.
+final class RecordlyMicSink: @unchecked Sendable {
+    private let write: (AVAudioPCMBuffer) throws -> Void
+    private let onProblem: @Sendable (String) -> Void
+
+    init(write: @escaping (AVAudioPCMBuffer) throws -> Void, onProblem: @escaping @Sendable (String) -> Void) {
+        self.write = write
+        self.onProblem = onProblem
+    }
+
+    private let lock = NSLock()
+    private var reported = false
+
+    func handle(_ buffer: AVAudioPCMBuffer) {
+        do {
+            try write(buffer)
+        } catch {
+            report("The microphone audio could not be written, so your voice may be missing: \(error.localizedDescription)")
+        }
+    }
+
+    func report(_ message: String) {
+        let first = lock.withLock { () -> Bool in
+            defer { reported = true }
+            return !reported
+        }
+        if first { onProblem(message) }
+    }
+}
+
 /// Separate microphone sidecar recorder using `AVAudioEngine` so mic audio stays independent
 /// of ScreenCaptureKit's system audio track and can be muted/mixed independently in the Editor.
 private final class RecordlyMicRecorder: @unchecked Sendable {
@@ -675,11 +778,22 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var active = false
     private var wroteFrames = false
+    private var firstHostTime: Double?
+    private var framesWritten: Int64 = 0
+    /// Set after a restart: the next buffer is preceded by silence for the time the input was away.
+    private var fillGap = false
+    private var sink: RecordlyMicSink?
+    private var configurationObserver: NSObjectProtocol?
+    private let onProblem: @Sendable (String) -> Void
 
-    init(outputURL: URL, onPeak: (@Sendable (Float) -> Void)? = nil) {
+    init(outputURL: URL, onProblem: @escaping @Sendable (String) -> Void, onPeak: (@Sendable (Float) -> Void)? = nil) {
         self.outputURL = outputURL
+        self.onProblem = onProblem
         self.onPeak = onPeak
     }
+
+    /// Host-clock time of the first sample written to the file.
+    var firstSampleHostTime: Double? { lock.withLock { firstHostTime } }
 
     private static func bufferPeak(_ buffer: AVAudioPCMBuffer) -> Float {
         let frames = Int(buffer.frameLength)
@@ -713,88 +827,35 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { return false }
         let outChannels = AVAudioChannelCount(min(2, Int(inputFormat.channelCount)))
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
-            AVSampleRateKey: inputFormat.sampleRate,
-            AVNumberOfChannelsKey: Int(outChannels),
-            AVEncoderBitRateKey: 128_000,
-        ]
-        guard let outFile = try? AVAudioFile(
-            forWriting: outputURL,
-            settings: settings,
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
+        guard let outFile = try? RecordlyCaptureEngine.makeMicFile(
+            url: outputURL, sampleRate: inputFormat.sampleRate, channels: Int(outChannels)
         ) else {
             return false
         }
-        let targetFormat = outFile.processingFormat
-        let audioConverter: AVAudioConverter?
-        if inputFormat.channelCount != targetFormat.channelCount
-            || inputFormat.sampleRate != targetFormat.sampleRate
-            || inputFormat.commonFormat != targetFormat.commonFormat
-            || inputFormat.isInterleaved != targetFormat.isInterleaved {
-            audioConverter = AVAudioConverter(from: inputFormat, to: targetFormat)
-        } else {
-            audioConverter = nil
-        }
-
         lock.lock()
         guard !active else {
             lock.unlock()
             return true
         }
         self.file = outFile
-        self.converter = audioConverter
         self.wroteFrames = false
-        let peakReporter = onPeak
+        self.firstHostTime = nil
+        self.framesWritten = 0
+        self.fillGap = false
+        self.sink = RecordlyMicSink(write: { [unowned self] buffer in try self.append(buffer) }, onProblem: onProblem)
         lock.unlock()
 
-        // Never hold `lock` across installBufferTap/engine.start/removeTap: CoreAudio tap callbacks
-        // acquire `lock` and could otherwise AB-BA deadlock with the audio I/O queue.
-        OffMainAudioCallbacks.installBufferTap(on: input, bufferSize: 2048, format: inputFormat) { [weak self] buffer in
-            guard let self else { return }
-            if let peakReporter {
-                peakReporter(Self.bufferPeak(buffer))
-            }
-            self.lock.lock()
-            defer { self.lock.unlock() }
-            guard self.active, let target = self.file else { return }
-            do {
-                if let conv = self.converter {
-                    let ratio = target.processingFormat.sampleRate / max(1, buffer.format.sampleRate)
-                    let outCapacity = AVAudioFrameCount(max(1, Int((Double(buffer.frameLength) * ratio).rounded(.up)) + 16))
-                    guard let converted = AVAudioPCMBuffer(pcmFormat: target.processingFormat, frameCapacity: outCapacity) else {
-                        return
-                    }
-                    nonisolated(unsafe) let source = buffer
-                    nonisolated(unsafe) var consumed = false
-                    var error: NSError?
-                    let status = conv.convert(to: converted, error: &error) { _, outStatus in
-                        if consumed {
-                            outStatus.pointee = .noDataNow
-                            return nil
-                        }
-                        consumed = true
-                        outStatus.pointee = .haveData
-                        return source
-                    }
-                    if status != .error, error == nil, converted.frameLength > 0 {
-                        try target.write(from: converted)
-                        self.wroteFrames = true
-                    }
-                } else {
-                    try target.write(from: buffer)
-                    self.wroteFrames = true
-                }
-            } catch {
-                // Ignore transient write errors; video capture continues uninterrupted.
-            }
-        }
+        installTap(on: input, format: inputFormat)
         do {
             try engine.start()
             lock.lock()
             active = true
             lock.unlock()
+            // Unplugging or switching the input stops the engine; start it again on the new device.
+            configurationObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                self?.restart()
+            }
             return true
         } catch {
             input.removeTap(onBus: 0)
@@ -808,7 +869,108 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         }
     }
 
+    /// Never holds `lock` across the tap install: CoreAudio tap callbacks acquire `lock`.
+    private func installTap(on input: AVAudioInputNode, format: AVAudioFormat) {
+        lock.lock()
+        if let target = file?.processingFormat,
+           format.channelCount != target.channelCount || format.sampleRate != target.sampleRate
+            || format.commonFormat != target.commonFormat || format.isInterleaved != target.isInterleaved {
+            converter = AVAudioConverter(from: format, to: target)
+        } else {
+            converter = nil
+        }
+        lock.unlock()
+        let peakReporter = onPeak
+        OffMainAudioCallbacks.installBufferTap(on: input, bufferSize: 2048, format: format) { [weak self] buffer in
+            guard let self else { return }
+            if let peakReporter {
+                peakReporter(Self.bufferPeak(buffer))
+            }
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            guard self.active else { return }
+            self.sink?.handle(buffer)
+        }
+    }
+
+    /// Writes one tap buffer. Called with `lock` held.
+    private func append(_ buffer: AVAudioPCMBuffer) throws {
+        guard let target = file else { return }
+        let output: AVAudioPCMBuffer
+        if let conv = converter {
+            let ratio = target.processingFormat.sampleRate / max(1, buffer.format.sampleRate)
+            let outCapacity = AVAudioFrameCount(max(1, Int((Double(buffer.frameLength) * ratio).rounded(.up)) + 16))
+            guard let converted = AVAudioPCMBuffer(pcmFormat: target.processingFormat, frameCapacity: outCapacity) else {
+                return
+            }
+            nonisolated(unsafe) let source = buffer
+            nonisolated(unsafe) var consumed = false
+            var error: NSError?
+            let status = conv.convert(to: converted, error: &error) { _, outStatus in
+                if consumed {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                consumed = true
+                outStatus.pointee = .haveData
+                return source
+            }
+            if let error { throw error }
+            guard status != .error, converted.frameLength > 0 else { return }
+            output = converted
+        } else {
+            output = buffer
+        }
+        let start = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+            - Double(buffer.frameLength) / max(1, buffer.format.sampleRate)
+        if fillGap, let firstHostTime {
+            try writeSilence(RecordlyMicSync.silentFrames(firstSample: firstHostTime, bufferStart: start,
+                                                          framesWritten: framesWritten,
+                                                          sampleRate: target.processingFormat.sampleRate), to: target)
+            fillGap = false
+        }
+        try target.write(from: output)
+        framesWritten += Int64(output.frameLength)
+        if firstHostTime == nil { firstHostTime = start }
+        wroteFrames = true
+    }
+
+    private func writeSilence(_ frames: Int64, to target: AVAudioFile) throws {
+        var left = frames
+        let chunk = AVAudioFrameCount(max(1, target.processingFormat.sampleRate))
+        while left > 0 {
+            let count = AVAudioFrameCount(min(left, Int64(chunk)))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: target.processingFormat, frameCapacity: count) else { return }
+            buffer.frameLength = count
+            for plane in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
+                if let data = plane.mData { memset(data, 0, Int(plane.mDataByteSize)) }
+            }
+            try target.write(from: buffer)
+            framesWritten += Int64(count)
+            left -= Int64(count)
+        }
+    }
+
+    private func restart() {
+        guard lock.withLock({ active }) else { return }
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        engine.stop()
+        lock.withLock { fillGap = true }
+        let format = input.outputFormat(forBus: 0)
+        var started = false
+        if format.sampleRate > 0, format.channelCount > 0 {
+            installTap(on: input, format: format)
+            started = (try? engine.start()) != nil
+        }
+        if !started {
+            lock.withLock { sink }?.report("The microphone stopped when the input changed, so your voice is no longer recorded.")
+        }
+    }
+
     func stopAndFinalize() -> URL? {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
         lock.lock()
         let wasActive = active
         active = false
@@ -825,6 +987,7 @@ private final class RecordlyMicRecorder: @unchecked Sendable {
         let hasAudio = wroteFrames
         file = nil
         converter = nil
+        sink = nil
         lock.unlock()
 
         guard hasAudio, FileManager.default.fileExists(atPath: outputURL.path) else {
@@ -876,8 +1039,8 @@ extension RecordlyCaptureEngine: RecordlyRecordingPort {
     @MainActor
     func end(attempt: RecordlyRecordingAttempt) async throws -> RecordlyRecordingOutput {
         do {
-            let (url, samples, micURL) = try await endAttempt(attempt)
-            return RecordlyRecordingOutput(url: url, cursorSamples: samples, micAudioURL: micURL)
+            let (url, samples, micURL, micLead) = try await endAttempt(attempt)
+            return RecordlyRecordingOutput(url: url, cursorSamples: samples, micAudioURL: micURL, micLeadSeconds: micLead)
         } catch let error as RecordlyCaptureError {
             throw Self.portFailure(error)
         }

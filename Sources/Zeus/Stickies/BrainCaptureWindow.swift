@@ -71,6 +71,7 @@ final class BrainCaptureWindow {
         let window = self.window ?? {
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 420),
                                   styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: window)
             window.title = "Save to Brain"
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false

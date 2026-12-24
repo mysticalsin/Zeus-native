@@ -129,30 +129,13 @@ public enum TodoMarkdown {
             .map { TodoItem(title: $0.title, done: $0.done, due: $0.due) }
     }
 
-    /// Writes `items` back into `text`: the existing top-level task lines are the slots, filled
-    /// in the new order; extra items go after the last task (or at the end); leftover slots go away.
+    /// Writes `items` back into `text`. Each task keeps its own line (and so its heading), a renamed task is
+    /// rewritten where it stands, new ones go after the last task, and no other text changes.
     public static func apply(_ items: [TodoItem], to text: String, heading: String = "## To-do") -> String {
-        var lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
-        let slots = lines.indices.filter { index in
-            guard let parsed = parse(line: lines[index]) else { return false }
-            return parsed.indent.isEmpty
-        }
-        let bullet = slots.first.flatMap { parse(line: lines[$0])?.bullet } ?? "-"
-        for (slot, item) in zip(slots, items) { lines[slot] = render(item, bullet: bullet) }
-        if items.count > slots.count {
-            let extra = items[slots.count...].map { render($0, bullet: bullet) }
-            if let last = slots.last {
-                lines.insert(contentsOf: extra, at: last + 1)
-            } else {
-                while lines.last?.isEmpty == true { lines.removeLast() }
-                if !lines.isEmpty { lines.append("") }
-                lines.append(heading)
-                lines.append(contentsOf: extra)
-            }
-        } else if slots.count > items.count {
-            for index in slots[items.count...].reversed() { lines.remove(at: index) }
-        }
-        var result = lines.joined(separator: "\n")
+        let tasks = self.items(in: text)
+        let matched = TodoNoteMerge.match(tasks, to: items, renames: true)
+        let noteIDs = tasks.indices.map { index in matched[index].map { items[$0].id } }
+        var result = rewrite(items, noteIDs: noteIDs, reorder: true, in: text, heading: heading).text
         if !result.hasSuffix("\n") { result += "\n" }
         return result
     }
@@ -187,7 +170,10 @@ public enum TodoQuickAdd {
             else if word == "week", last > 0, lower(last - 1) == "next" {
                 date = greg.date(byAdding: .day, value: 7, to: now); take = 2
             } else if word.rangeOfCharacter(from: .decimalDigits) == nil,
-                      let weekday = weekdays.firstIndex(where: { $0 == word || (word.count >= 3 && $0.prefix(3) == word) }) {
+                      // "sun" and "sat" are ordinary words: a short day name needs "by" or "on" before it.
+                      let weekday = weekdays.firstIndex(where: {
+                          $0 == word || (word.count >= 3 && $0.prefix(3) == word && last > 0 && lead.contains(lower(last - 1)))
+                      }) {
                 let today = greg.component(.weekday, from: now) - 1
                 var ahead = (weekday - today + 7) % 7
                 if ahead == 0 { ahead = 7 }

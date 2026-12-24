@@ -137,6 +137,7 @@ import ZeusCore
         _ = NSApplication.shared
         let controller = controller(pointerFromTop: 100)
         defer { controller.show(.closed) }
+        controller.approvalArmingDelay = .zero // answered the instant it appears, unlike a person
         let verdict = Task { @MainActor in
             await controller.requestApproval(agent: "Claude", project: "zeus", tool: "Bash", command: "ls", risk: .low,
                                              timeout: .seconds(30))
