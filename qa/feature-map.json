@@ -1621,6 +1621,14 @@
       "scope": "Own-process script runner with a fake executor: no token or a token for another hash refuses and runs nothing, a valid token runs the script once and the journal keeps only the hash, a source changed after approval refuses, a blocked capability stays blocked unless the approved request named it, a timeout returns promptly, a target without Automation permission is reported before running, and an unresolved target is refused. No real script, osascript process or consent prompt."
     },
     {
+      "id": "native-OsascriptProcessExecutorAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "OsascriptProcessExecutorAppTests",
+      "file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift",
+      "scope": "The child process that runs an approved script, on a fake process runner: the source goes in on stdin and never into an argument or a shell, the child gets a minimal environment, a killed child is reported as timed out, and output and errors are trimmed. The real runner is only given /bin/sleep, to prove it kills a child that outlives its deadline. No osascript, no real script, no consent prompt."
+    },
+    {
       "id": "native-ShortcutsBridgeAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -7842,11 +7850,22 @@
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aValidTokenRunsTheScriptOnceAndLogsOnlyTheHash"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aSourceThatChangedAfterApprovalRefuses"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aBlockedCapabilityStaysBlockedUnlessTheApprovedRequestNamedIt"},
-            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "anExecutorErrorIsAFailureWithItsMessage"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetWithoutAutomationPermissionIsReportedBeforeRunningAndKeepsTheTokenUsable"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTargetThatCannotBeResolvedToABundleIDIsRefusedNotRunBlind"},
             {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aScriptWithNoTargetNeedsNoPermission"}
+          ]
+        },
+        {
+          "id": "F09.affordance-script-child",
+          "check": "native-OsascriptProcessExecutorAppTests",
+          "acceptance": "An approved script runs in a child process that Zeus can end: the source goes in on stdin and never into a shell or an argument, the child does not inherit Zeus's environment, and a child that outlives its deadline is killed and reported as timed out.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theSourceGoesInOnStdinAndNothingIsBuiltIntoAShellOrAnArgument"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theChildGetsAMinimalEnvironmentAndNotZeusOwn"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "aTimeoutFromTheKillingRunnerIsReportedAsTimedOut"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "outputAndErrorsAreTrimmedAndStatusDecidesTheOutcome"},
+            {"file": "Tests/ZeusAppTests/ScriptRunnerAppTests.swift", "function": "theSystemRunnerKillsAHelperThatOutlivesItsDeadline"}
           ]
         },
         {
