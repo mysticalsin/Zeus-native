@@ -13697,6 +13697,258 @@
         "file": "qa/closed-loop/tests/test_contracts.py",
         "function": "test_every_mapped_app_test_is_in_a_suite_that_a_check_runs"
       }
+    },
+    {
+      "id": "REG-1815",
+      "failure": "The persona effect moved formants together with pitch, so the size of the voice could not be set.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "formantMovesWhilePitchStays"
+      }
+    },
+    {
+      "id": "REG-1816",
+      "failure": "A pitch change dragged the formants with it and made the voice muddy.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "pitchMovesWhileFormantStays"
+      }
+    },
+    {
+      "id": "REG-1817",
+      "failure": "Ring modulation replaced the dry voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "ringModulationIsParallel"
+      }
+    },
+    {
+      "id": "REG-1818",
+      "failure": "A hot voice with boosts and echoes clipped the output.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "chainNeverClips"
+      }
+    },
+    {
+      "id": "REG-1819",
+      "failure": "A neutral voice effect altered samples.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "neutralIsBitExact"
+      }
+    },
+    {
+      "id": "REG-1820",
+      "failure": "The voice effect held back more than 60 ms or lost audio at the end of a line.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "latencyIsUnder60Milliseconds"
+      }
+    },
+    {
+      "id": "REG-1821",
+      "failure": "Processed audio drifted in time against the text shown with it.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "outputIsAlignedWithInput"
+      }
+    },
+    {
+      "id": "REG-1822",
+      "failure": "Consonants lost their high band when the voice was lowered.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "consonantsStayIntelligible"
+      }
+    },
+    {
+      "id": "REG-1823",
+      "failure": "A non-finite sample reached the output.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "badSamplesNeverReachTheOutput"
+      }
+    },
+    {
+      "id": "REG-1824",
+      "failure": "Silence picked up a tone or noise from the effect.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "silenceStaysSilent"
+      }
+    },
+    {
+      "id": "REG-1825",
+      "failure": "A very short line lost or gained samples.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "veryShortInputKeepsItsLength"
+      }
+    },
+    {
+      "id": "REG-1826",
+      "failure": "The sound depended on how the stream was cut into blocks.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "blockSizeDoesNotChangeTheSound"
+      }
+    },
+    {
+      "id": "REG-1827",
+      "failure": "A nonsense sample rate crashed or grew without limit.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "nonsenseSampleRatesDoNotCrash"
+      }
+    },
+    {
+      "id": "REG-1828",
+      "failure": "Turning a character on made Zeus much quieter.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-dsp",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceDSPTests.swift",
+        "function": "theCharactersKeepRoughlyTheSameLoudness"
+      }
+    },
+    {
+      "id": "REG-1829",
+      "failure": "Another sample rate or a stereo buffer bypassed or broke the voice effect.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronVoiceEffectTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronVoiceEffectTests.swift",
+        "function": "otherRatesAndChannelCountsAreProcessed"
+      }
+    },
+    {
+      "id": "REG-1830",
+      "failure": "The voice effect ran on the main actor and froze the screen on a long sentence.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "drainedWaitsForWhatIsStillInTheWorker"
+      }
+    },
+    {
+      "id": "REG-1831",
+      "failure": "Processed audio of a stopped line could play after a barge-in.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "nothingFromAStoppedLinePlaysAfterABargeIn"
+      }
+    },
+    {
+      "id": "REG-1832",
+      "failure": "A long sentence was fully processed before its first audio was queued.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "theFirstAudioOfALongBufferIsQueuedBeforeTheRestIsProcessed"
+      }
+    },
+    {
+      "id": "REG-1833",
+      "failure": "A setting changed mid-line rebuilt the effect and dropped the audio it held.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "aSettingChangedMidLineAppliesFromTheNextLine"
+      }
+    },
+    {
+      "id": "REG-1834",
+      "failure": "A stream that failed after some audio never ended its line, losing its last 45 ms.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "aStreamedLineEndsOnceWhetherItFinishesOrFails"
+      }
+    },
+    {
+      "id": "REG-1835",
+      "failure": "Audio arriving from the effect restarted a paused voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-UltronAudioChainTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/UltronAudioChainTests.swift",
+        "function": "pauseHoldsWhileLaterPiecesArrive"
+      }
     }
   ]
 }

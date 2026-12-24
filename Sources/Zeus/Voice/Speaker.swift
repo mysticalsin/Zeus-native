@@ -287,6 +287,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         // the already-scheduled buffer fading smoothly at ducked volume.
         speakEpoch += 1
         queue.removeAll()
+        chain.abandonLine()
         PluginVoiceBridge.cancelSpeaking()
         pump?.cancel()
         pump = nil
@@ -387,6 +388,8 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         guard mayCommitAudio() else { return nil }
         let settings = VoiceSettings.shared
         lineOnStart = onStart
+        // No path should leave a line open; this keeps one that did from swallowing the next.
+        chain.endLine()
         lineBase = chain.ledger.scheduled
         defer { lineOnStart = nil }
         if let attemptOverride {
@@ -1143,15 +1146,19 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
                 }
             }
         }
+        var line: Int?
         for await box in stream {
             if !mayCommitAudio() || systemRenderID != myRenderID { break }
             if chain.schedule(box.buffer) {
+                line = chain.lineNumber
                 if !progress.gotAudio { markAudioReady() }
                 progress.gotAudio = true
                 progress.lastBufferAt = ContinuousClock.now
             }
         }
         watchdog.cancel()
+        // A newer render may have taken over; its line is left alone.
+        if progress.gotAudio, mayCommitAudio() { chain.endLine(line) }
         if !progress.gotAudio, mayCommitAudio(), systemRenderID == myRenderID {
             // The effect engine holds the output. Release it before the Mac voice speaks,
             // or the direct utterance is silent.
@@ -1337,6 +1344,7 @@ final class PCMStreamFeeder {
     private let onFirstAudio: () -> Void
     private var pending = Data()
     private var first = true
+    private var line: Int?
     private(set) var receivedAny = false
     private(set) var scheduledAny = false
 
@@ -1362,19 +1370,30 @@ final class PCMStreamFeeder {
 
     /// The sentence's last buffer, with its tail fade.
     func finish() {
-        guard !pending.isEmpty else { return }
+        guard !pending.isEmpty else { return endLine() }
         let held = pending
         pending.removeAll(keepingCapacity: false)
         flush(held, tail: true)
     }
 
-    func discard() { pending.removeAll(keepingCapacity: false) }
+    /// Drops the held tail. A stream that already queued audio still ends its line.
+    func discard() {
+        pending.removeAll(keepingCapacity: false)
+        endLine()
+    }
+
+    private func endLine() {
+        if let line { chain.endLine(line) }
+    }
 
     private func flush(_ data: Data, tail: Bool) {
         let shaped = Self.shaped(data, using: process)
         if chain.scheduleInt16(shaped, fadeHead: first, fadeTail: tail) {
             if !scheduledAny { onFirstAudio() }
             scheduledAny = true
+            if !tail { line = chain.lineNumber }
+        } else if tail {
+            endLine()
         }
         first = false
     }
