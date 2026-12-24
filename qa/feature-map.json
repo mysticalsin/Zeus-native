@@ -1515,6 +1515,14 @@
       "scope": "Own-process native hologram stage: borderless clear shadowless non-activating panel, transparent host view with no floor or shadow, reveal-gated parts, plain-drag move versus orbit routing, 80 pt reachable clamp, narrator scene lead and label timing on a fake clock, sample lesson to finished with no provider, Reduce Motion, and the offscreen preview harness. No real window server, microphone, network or permission prompt."
     },
     {
+      "id": "native-VisualizeHologramReviewTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VisualizeHologramReviewTests",
+      "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+      "scope": "Own-process lessons with a recorded fake model and a speaker that never starts: a lesson link sends no screen, tab, context or speech and stops at its limit, a talk-key pause survives and resumes, Escape and clicks on the panel, and a built-in topic never calls the model. No network, audio or screen capture."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -6943,6 +6951,17 @@
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
+              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+            }
+          ]
+        },
+        {
+          "id": "F09.visualize-hologram-native-review",
+          "check": "native-VisualizeHologramReviewTests",
+          "acceptance": "The lesson hologram floats clean: the panel is borderless, clear, shadowless and non-activating, the host view is transparent with no floor, contact shadow or shadow-casting light, and parts appear only at their reveal step. A plain left drag on empty space moves the panel, a drag on the object orbits, Option-drag moves, right-drag pans, and the moved panel keeps at least 80 pt on a visible screen. The narrator seeks the scene at least 120 ms before it speaks, labels reveal on the speech clock, Esc closes only when the panel is key or hovered, the bundled sample lesson plays to finished with no provider, Reduce Motion removes the grow-in, and the preview harness writes its five artefacts. A built-in topic opens in the hologram with its own narrated beats and calls no model; unrelated chat history keeps it, and a refinement of the scene on screen goes to the model.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "aLessonLinkSendsNoScreenNoTabNoContextAndNoSpeech"
             },
             {
@@ -6968,10 +6987,6 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "aLessonThatEndsWithoutClosingHidesTheHologram"
-            },
-            {
-              "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
-              "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
             },
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
