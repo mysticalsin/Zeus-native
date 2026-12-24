@@ -55,6 +55,7 @@ final class DictationHistoryWindow {
         }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 500),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Dictation History"
         window.isReleasedWhenClosed = false
         window.minSize = CGSize(width: 600, height: 380)

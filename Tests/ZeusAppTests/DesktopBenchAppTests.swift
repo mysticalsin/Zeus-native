@@ -76,7 +76,16 @@ enum DesktopBench {
     static let simulatedLabel = "Capture, Accessibility, transcript and model delays are SIMULATED on a fake clock. "
         + "Counts, fixed sleeps and review counts are real: they come from the shipped executor and agent code."
 
-    static func run(_ benchCase: DesktopBenchCase) async throws -> DesktopBenchCaseResult {
+    /// `meanwhile` runs once the measured turn has begun: whatever else the process does in the middle of it.
+    static func run(_ benchCase: DesktopBenchCase,
+                    meanwhile: (@MainActor () async -> Void)? = nil) async throws -> DesktopBenchCaseResult {
+        try await VoiceLatency.$isolated.withValue(VoiceLatency()) {
+            try await measure(benchCase, meanwhile: meanwhile)
+        }
+    }
+
+    private static func measure(_ benchCase: DesktopBenchCase,
+                                meanwhile: (@MainActor () async -> Void)?) async throws -> DesktopBenchCaseResult {
         let desk = SyntheticDesktop()
         let executor = DesktopCopilotExecutor.shared
         let agent = DesktopCopilotAgent.shared
@@ -131,6 +140,7 @@ enum DesktopBench {
         latency.begin()
         desk.advanceClock(byMs: desk.delays.transcriptMs)
         latency.mark(.transcriptFinal)
+        await meanwhile?()
 
         let savedControl = DesktopControlMap.build(
             snapshot: DesktopControlSnapshot(windowID: desk.windowID, controls: desk.controls),
@@ -361,6 +371,17 @@ struct DesktopBenchAppTests {
         #expect(result.screenshots == 0)
         #expect(result.modelCalls == 0)
         #expect(result.hidPosts == 0)
+        #expect(result.stageMs["ax_snapshot"] != nil)
+        #expect(result.stageMs["route_decided"] != nil)
+    }
+
+    /// Suites outside the desktop parent run real voice turns in parallel, and a turn that ends closes whatever
+    /// trace is open. A bench case must keep its own marks when that happens in the middle of it.
+    @Test func anotherSuitesTurnEndingDoesNotCloseTheBenchTrace() async throws {
+        let result = try await DesktopBench.run(.axPoint, meanwhile: {
+            // Detached, like another suite's test: it does not inherit this task's values.
+            await Task.detached { @MainActor in VoiceLatency.shared.finish() }.value
+        })
         #expect(result.stageMs["ax_snapshot"] != nil)
         #expect(result.stageMs["route_decided"] != nil)
     }

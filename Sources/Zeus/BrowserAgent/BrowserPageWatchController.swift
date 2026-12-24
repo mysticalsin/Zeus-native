@@ -84,7 +84,7 @@ final class BrowserPageWatchController {
 
         let watches = store.load()
         var evaluations: [BrowserPageWatch.Evaluation] = []
-        var updatesByID: [String: (checkedAt: Date, digest: String, triggeredAt: Date?)] = [:]
+        var updatesByID: [String: (checkedAt: Date, digest: String, triggeredAt: Date?, matched: Bool)] = [:]
 
         for watch in watches {
             guard !Task.isCancelled, runGeneration == generation,
@@ -101,11 +101,12 @@ final class BrowserPageWatchController {
                     return evaluations
                 }
                 let eval = watch.evaluate(pageText: text)
-                let triggeredAt = eval.matched ? now : watch.lastTriggeredAt
-                if eval.matched {
+                let alert = watch.shouldAlert(eval)
+                let triggeredAt = alert ? now : watch.lastTriggeredAt
+                if alert {
                     postMatchAlert(for: watch, evaluation: eval, at: now)
                 }
-                updatesByID[watch.id] = (checkedAt: now, digest: eval.digest, triggeredAt: triggeredAt)
+                updatesByID[watch.id] = (checkedAt: now, digest: eval.digest, triggeredAt: triggeredAt, matched: eval.matched)
                 evaluations.append(eval)
             } catch {
                 NSLog("[ZEUS] page watch %@ check failed: %@", watch.name, String(describing: error))
@@ -120,6 +121,7 @@ final class BrowserPageWatchController {
                 if let update = updatesByID[latest[idx].id] {
                     latest[idx].lastCheckedAt = update.checkedAt
                     latest[idx].lastDigest = update.digest
+                    latest[idx].lastMatched = update.matched
                     if let triggeredAt = update.triggeredAt {
                         latest[idx].lastTriggeredAt = triggeredAt
                     }

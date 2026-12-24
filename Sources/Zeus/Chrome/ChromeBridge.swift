@@ -51,7 +51,11 @@ enum ChromeBridge {
         }
     }
 
+    /// Tests answer bridge requests here; nil in the app.
+    @TaskLocal static var scripted: (@Sendable (String, [String: JSONValue]) async throws -> JSONValue?)?
+
     static func call(_ type: String, _ params: [String: JSONValue] = [:], timeout: TimeInterval = 22) async throws -> JSONValue? {
+        if let scripted { return try await scripted(type, params) }
         let request = BridgeRequest(type: type, params: params)
         let payload = try JSONEncoder().encode(request)
         let path = ZeusPaths.chromeSocket.path

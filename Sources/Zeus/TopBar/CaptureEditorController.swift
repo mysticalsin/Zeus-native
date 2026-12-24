@@ -1001,6 +1001,7 @@ final class CaptureEditorController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: win)
         win.isReleasedWhenClosed = false
         win.minSize = NSSize(width: 680, height: 460)
         return win
@@ -1278,6 +1279,7 @@ private final class CaptureDragOverlay {
                 backing: .buffered,
                 defer: false
             )
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.animationBehavior = .none
             panel.isOpaque = false
             panel.backgroundColor = NSColor.black.withAlphaComponent(0.10)

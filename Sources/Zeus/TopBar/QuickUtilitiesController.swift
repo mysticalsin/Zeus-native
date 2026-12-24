@@ -781,6 +781,7 @@ final class QuickUtilitiesController {
                 backing: .buffered,
                 defer: false
             )
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.animationBehavior = .none
             panel.isOpaque = style == .opaqueBlack
             panel.backgroundColor = style == .opaqueBlack ? NSColor.black : NSColor.clear

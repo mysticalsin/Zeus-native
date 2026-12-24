@@ -81,6 +81,7 @@ final class DesktopOverlayMarksController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: p)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false

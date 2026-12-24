@@ -12474,268 +12474,351 @@
       }
     },
     {
-      "id": "REG-2000",
-      "failure": "Quit, logout or restart ignored a live meeting or screen recording.",
+      "id": "REG-2030",
+      "failure": "zeus ask with command-line control off wrote and deleted memory.",
       "features": [
-        "F02",
-        "F08"
+        "F10"
       ],
-      "check": "native-ZeusCoreTests",
+      "check": "native-RestrictedTurnTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "quitWaitsForWhatIsStillBeingRecorded"
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedTurnWritesNoMemoryAndNoAgentNote"
       }
     },
     {
-      "id": "REG-2001",
-      "failure": "Connecting an empty note replaced the to-do list with nothing.",
+      "id": "REG-2031",
+      "failure": "A restricted turn sent earlier history and memory to the model and left its words for the owner's next turn.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-RestrictedTurnTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/RestrictedTurnTests.swift",
+        "function": "aRestrictedQuestionCarriesNoHistoryNoMemoryAndLeavesNoTrace"
+      }
+    },
+    {
+      "id": "REG-2032",
+      "failure": "\"is this ok\", \"not ok\" and a curly \"don't do it\" approved a card by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aQuestionOrARefusalThatContainsAYesWordDoesNotApprove"
+      }
+    },
+    {
+      "id": "REG-2033",
+      "failure": "A high-risk card could be approved by voice.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "aHighRiskCardIsNeverApprovedByVoice"
+      }
+    },
+    {
+      "id": "REG-2034",
+      "failure": "New windows stayed readable by screen shares with the setting off.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "aNewPanelStartsHiddenWhileTheSessionIsPrivate"
+      }
+    },
+    {
+      "id": "REG-2035",
+      "failure": "Closing the menu dropped the teleprompter's private session.",
+      "features": [
+        "S06"
+      ],
+      "check": "native-WindowSharingStateTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/WindowSharingStateTests.swift",
+        "function": "theTeleprompterPrivateSessionSurvivesEveryRefresh"
+      }
+    },
+    {
+      "id": "REG-2036",
+      "failure": "The browser agent opened any address a page talked it into, with no card.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
-        "function": "firstSyncNeverAdoptsAnEmptyNote"
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "openingAnUnnamedHostAsksBeforeTheBrowserMoves"
       }
     },
     {
-      "id": "REG-2002",
-      "failure": "A meeting being recorded was not on disk until recording ended.",
-      "features": [
-        "F02"
-      ],
-      "check": "native-DataSafetyAppTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
-        "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
-      }
-    },
-    {
-      "id": "REG-2003",
-      "failure": "A writer failure deleted a recording that already had frames.",
-      "features": [
-        "F08"
-      ],
-      "check": "native-ZeusCoreTests",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "aFailedRecordingKeepsItsFilesOnceAFrameWasWritten"
-      }
-    },
-    {
-      "id": "REG-2004",
-      "failure": "To-do sync matched by position and overwrote edits made in the note.",
+      "id": "REG-2037",
+      "failure": "The browser agent read whichever tab the person switched to.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
-        "function": "aRenameIsNotADeletePlusAnAdd"
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "aTabSwitchByThePersonPausesBeforeAnythingIsSentOrDone"
       }
     },
     {
-      "id": "REG-2005",
-      "failure": "A long recording's cursor log exceeded the record limit and could not be saved.",
-      "features": [
-        "F08"
-      ],
-      "check": "native-ZeusCoreTests",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "threeHoursOfMovingCursorStillSaves"
-      }
-    },
-    {
-      "id": "REG-2006",
-      "failure": "A damaged sticky file read as empty and was overwritten.",
+      "id": "REG-2038",
+      "failure": "\"Place your order\" and French buy, send and delete buttons were not risky.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "aDamagedStickyFileIsSetAsideNeverOverwritten"
+        "file": "Tests/ZeusCoreTests/BrowserAgentGuardTests.swift",
+        "function": "riskyWordsAreMatchedInEnglishAndFrenchWithAccentsFolded"
       }
     },
     {
-      "id": "REG-2007",
-      "failure": "An unreadable memory page was overwritten by the compiler.",
+      "id": "REG-2039",
+      "failure": "A contains or missing page watch alerted at every check.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "anUnreadableMemoryPageIsSetAsideNeverOverwritten"
+        "file": "Tests/ZeusCoreTests/PageWatchAlertTests.swift",
+        "function": "aConditionThatStaysTrueAlertsOnce"
       }
     },
     {
-      "id": "REG-2008",
-      "failure": "A removed meeting could not be listed, restored or deleted.",
-      "features": [
-        "F02"
-      ],
-      "check": "native-DataSafetyAppTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
-        "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
-      }
-    },
-    {
-      "id": "REG-2009",
-      "failure": "Exported microphone audio ignored how long it started before the video.",
-      "features": [
-        "F08"
-      ],
-      "check": "native-ZeusCoreTests",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "theMicrophoneLeadIsTakenOffTheStart"
-      }
-    },
-    {
-      "id": "REG-2010",
-      "failure": "Microphone write failures were swallowed.",
-      "features": [
-        "F08"
-      ],
-      "check": "native-DataSafetyAppTests",
-      "guard": {
-        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
-        "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
-      }
-    },
-    {
-      "id": "REG-2011",
-      "failure": "The words sun and sat were read as due days.",
+      "id": "REG-2041",
+      "failure": "Any zeus:// link could stop or discard a recording.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
-        "function": "shortDayNamesNeedByOrOn"
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkCannotStopOrCancelARecording"
       }
     },
     {
-      "id": "REG-2012",
-      "failure": "The Fn+Control preset overwrote a talk key the person had just recorded.",
-      "features": [
-        "F01"
-      ],
-      "check": "native-ZeusCoreTests",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "anotherKeyTurnsTheFnControlSwitchOff"
-      }
-    },
-    {
-      "id": "REG-2013",
-      "failure": "A new daily note was treated as a first connection, so a finished recurring task ticked the new day's template line.",
+      "id": "REG-2042",
+      "failure": "A zeus:// link overwrote a half-written chat message.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
-        "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "aLinkNeverOverwritesWhatWasTyped"
       }
     },
     {
-      "id": "REG-2014",
-      "failure": "A new daily note received every finished task from earlier days.",
+      "id": "REG-2043",
+      "failure": "The diagnostics export carried snippet bodies, tiles and radial profiles.",
       "features": [
         "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
-        "function": "aNewDayCarriesUnfinishedTasksAndNotFinishedOnes"
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsCarryNoSnippetsTilesOrProfiles"
       }
     },
     {
-      "id": "REG-2015",
-      "failure": "An input change mid-recording left a hole in the microphone file, so later audio played early.",
+      "id": "REG-2044",
+      "failure": "A second approve press approved the card that replaced the first.",
       "features": [
-        "F08"
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "aYesPressedTwiceDoesNotApproveTheNextCard"
+      }
+    },
+    {
+      "id": "REG-2045",
+      "failure": "Cancelling a fast answer left it hanging.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingAFastAnswerThrowsInsteadOfHanging"
+      }
+    },
+    {
+      "id": "REG-2046",
+      "failure": "A model-written goal named the site it then opened without a card.",
+      "features": [
+        "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "theGapAfterAnInputChangeIsFilledWithSilence"
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aGoalTheModelWroteNamesNoSite"
       }
     },
     {
-      "id": "REG-2016",
-      "failure": "A crash left the microphone file unreadable, so the recorded voice was lost.",
+      "id": "REG-2047",
+      "failure": "The browser.open tag opened any address the model wrote.",
       "features": [
-        "F08"
+        "F10"
       ],
-      "check": "native-DataSafetyAppTests",
+      "check": "native-PrivacyWiringTests",
       "guard": {
-        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
-        "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "anAddressThePersonDidNotNameNeedsACardBeforeItOpens"
       }
     },
     {
-      "id": "REG-2017",
-      "failure": "A recording cut off by a crash stayed on disk but never appeared in Zeus again.",
+      "id": "REG-2048",
+      "failure": "Saying \"Google\" allowed every Google subdomain.",
       "features": [
-        "F08"
-      ],
-      "check": "native-ZeusCoreTests",
-      "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
-      }
-    },
-    {
-      "id": "REG-2018",
-      "failure": "A recording cut off too early to play replaced the saved project with one that could not open.",
-      "features": [
-        "F08"
+        "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "aBareNameIsOnlyTheMainSite"
       }
     },
     {
-      "id": "REG-2019",
-      "failure": "A broken cut-off recording stopped an older playable one from coming back.",
+      "id": "REG-2049",
+      "failure": "Continue trusted the page in front and forgot approvals.",
       "features": [
-        "F08"
+        "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "continuingKeepsTheStartSiteAndNeverTrustsThePageInFront"
       }
     },
     {
-      "id": "REG-2020",
-      "failure": "A cut-off recording older than the saved project replaced it.",
+      "id": "REG-2050",
+      "failure": "Everyday whole yeses such as \"yes I approve\" no longer approved.",
       "features": [
-        "F08"
+        "F11"
+      ],
+      "check": "portable-privacy-safety",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ApprovalPhraseSafetyTests.swift",
+        "function": "everydayWholeYesesApproveAndATakenBackYesDoesNot"
+      }
+    },
+    {
+      "id": "REG-2051",
+      "failure": "Switching back to the run's own tab counted as reading another one.",
+      "features": [
+        "F10"
       ],
       "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
-        "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "onlyATabTheRunDoesNotOwnCountsAsAnotherTab"
       }
     },
     {
-      "id": "REG-2021",
-      "failure": "A cancelled recording left a marker that could bring it back.",
+      "id": "REG-2052",
+      "failure": "After another tab was read, a link click left for another host without a card.",
       "features": [
-        "F08"
+        "F10"
       ],
-      "check": "native-DataSafetyAppTests",
+      "check": "native-ZeusCoreTests",
       "guard": {
-        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
-        "function": "aCancelledRecordingLeavesNoMarker"
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "afterAnotherTabALinkToAnotherHostAsksLikeAnAddress"
+      }
+    },
+    {
+      "id": "REG-2053",
+      "failure": "Text already queued was still shown after a fast answer was cancelled.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ApprovalArmingAndCancelTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ApprovalArmingAndCancelTests.swift",
+        "function": "cancellingStopsTextAlreadyWaitingToBeShown"
+      }
+    },
+    {
+      "id": "REG-2054",
+      "failure": "A prompt left in the box was reported as sent.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-PrivacyWiringTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/PrivacyWiringTests.swift",
+        "function": "aPromptThatStayedInTheBoxIsNotReportedAsSent"
+      }
+    },
+    {
+      "id": "REG-2055",
+      "failure": "Free-text settings such as interview notes left in the diagnostics export.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DeepLinkAndDiagnosticsSafetyTests.swift",
+        "function": "diagnosticsSettingsAreAnAllowListWithoutFreeText"
+      }
+    },
+    {
+      "id": "REG-2056",
+      "failure": "French confirm, accept, share and reply buttons were not risky.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentReviewTests.swift",
+        "function": "frenchConfirmAcceptShareAndReplyButtonsAsk"
+      }
+    },
+    {
+      "id": "REG-2057",
+      "failure": "A saved workflow forgot that a model wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "aModelWrittenGoalNamesNoSiteOnReplay"
+      }
+    },
+    {
+      "id": "REG-2058",
+      "failure": "Addresses in a saved workflow outline counted as sites the person named.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "addressesInTheSavedOutlineAreNotNamedByThePerson"
+      }
+    },
+    {
+      "id": "REG-2059",
+      "failure": "An imported workflow file could claim the person wrote its goal.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserAgentWorkflowTrustTests.swift",
+        "function": "anImportedFileCountsAsModelWrittenWhateverItClaims"
       }
     },
     {
@@ -13096,6 +13179,271 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/MacToolsFixTests.swift",
         "function": "aFolderThatCannotBeReadIsNotOld"
+      }
+    },
+    {
+      "id": "REG-2000",
+      "failure": "Quit, logout or restart ignored a live meeting or screen recording.",
+      "features": [
+        "F02",
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "quitWaitsForWhatIsStillBeingRecorded"
+      }
+    },
+    {
+      "id": "REG-2001",
+      "failure": "Connecting an empty note replaced the to-do list with nothing.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "firstSyncNeverAdoptsAnEmptyNote"
+      }
+    },
+    {
+      "id": "REG-2002",
+      "failure": "A meeting being recorded was not on disk until recording ended.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aLiveMeetingIsOnDiskAndDiscardRemovesIt"
+      }
+    },
+    {
+      "id": "REG-2003",
+      "failure": "A writer failure deleted a recording that already had frames.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aFailedRecordingKeepsItsFilesOnceAFrameWasWritten"
+      }
+    },
+    {
+      "id": "REG-2004",
+      "failure": "To-do sync matched by position and overwrote edits made in the note.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRenameIsNotADeletePlusAnAdd"
+      }
+    },
+    {
+      "id": "REG-2005",
+      "failure": "A long recording's cursor log exceeded the record limit and could not be saved.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "threeHoursOfMovingCursorStillSaves"
+      }
+    },
+    {
+      "id": "REG-2006",
+      "failure": "A damaged sticky file read as empty and was overwritten.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aDamagedStickyFileIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2007",
+      "failure": "An unreadable memory page was overwritten by the compiler.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anUnreadableMemoryPageIsSetAsideNeverOverwritten"
+      }
+    },
+    {
+      "id": "REG-2008",
+      "failure": "A removed meeting could not be listed, restored or deleted.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aRemovedMeetingCanBeListedRestoredAndDeleted"
+      }
+    },
+    {
+      "id": "REG-2009",
+      "failure": "Exported microphone audio ignored how long it started before the video.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theMicrophoneLeadIsTakenOffTheStart"
+      }
+    },
+    {
+      "id": "REG-2010",
+      "failure": "Microphone write failures were swallowed.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "theFirstMicrophoneWriteFailureIsReportedOnce"
+      }
+    },
+    {
+      "id": "REG-2011",
+      "failure": "The words sun and sat were read as due days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "shortDayNamesNeedByOrOn"
+      }
+    },
+    {
+      "id": "REG-2012",
+      "failure": "The Fn+Control preset overwrote a talk key the person had just recorded.",
+      "features": [
+        "F01"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anotherKeyTurnsTheFnControlSwitchOff"
+      }
+    },
+    {
+      "id": "REG-2013",
+      "failure": "A new daily note was treated as a first connection, so a finished recurring task ticked the new day's template line.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aRecurringTaskFromTheTemplateStaysOpenTheNextDay"
+      }
+    },
+    {
+      "id": "REG-2014",
+      "failure": "A new daily note received every finished task from earlier days.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TodoSyncMergeTests.swift",
+        "function": "aNewDayCarriesUnfinishedTasksAndNotFinishedOnes"
+      }
+    },
+    {
+      "id": "REG-2015",
+      "failure": "An input change mid-recording left a hole in the microphone file, so later audio played early.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "theGapAfterAnInputChangeIsFilledWithSilence"
+      }
+    },
+    {
+      "id": "REG-2016",
+      "failure": "A crash left the microphone file unreadable, so the recorded voice was lost.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aMicrophoneFileCutOffWithoutFinishingStillPlays"
+      }
+    },
+    {
+      "id": "REG-2017",
+      "failure": "A recording cut off by a crash stayed on disk but never appeared in Zeus again.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aRecordingLeftUnfinishedByACrashOpensOnTheNextStart"
+      }
+    },
+    {
+      "id": "REG-2018",
+      "failure": "A recording cut off too early to play replaced the saved project with one that could not open.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "anEarlyCrashLeavesTheSavedProjectUntouched"
+      }
+    },
+    {
+      "id": "REG-2019",
+      "failure": "A broken cut-off recording stopped an older playable one from coming back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aBrokenNewestRecordingLetsTheOlderOneComeBack"
+      }
+    },
+    {
+      "id": "REG-2020",
+      "failure": "A cut-off recording older than the saved project replaced it.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataSafetyCoreTests.swift",
+        "function": "aCutOffRecordingOlderThanTheSavedProjectDoesNotReplaceIt"
+      }
+    },
+    {
+      "id": "REG-2021",
+      "failure": "A cancelled recording left a marker that could bring it back.",
+      "features": [
+        "F08"
+      ],
+      "check": "native-DataSafetyAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/DataSafetyAppTests.swift",
+        "function": "aCancelledRecordingLeavesNoMarker"
       }
     },
     {

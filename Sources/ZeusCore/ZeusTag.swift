@@ -473,9 +473,17 @@ public enum ModelActionApproval {
     public static func clickAlwaysAsks(label: String?) -> Bool {
         guard let label, !label.isEmpty else { return false }
         if HandsGate.intent(clicking: label) != nil { return true }
-        let words = label.lowercased().split { !$0.isLetter }.map(String.init)
-        return words.contains { sensitiveWords.contains($0) }
+        let plain = BrowserAgentSafety.normalized(label)
+        return sensitiveWords.contains { BrowserAgentSafety.has(plain, $0) }
     }
 
-    private static let sensitiveWords: Set<String> = ["send", "delete", "buy", "purchase", "pay", "checkout", "remove"]
+    /// Send, delete and buy, in English and French. Matched as whole words with accents folded.
+    private static let sensitiveWords = [
+        "send", "delete", "buy", "purchase", "pay", "checkout", "remove", "check out", "place order", "place your order",
+        "place my order", "submit order", "order now", "complete order", "confirm order",
+        "envoyer", "envoyez", "supprimer", "supprimez", "effacer", "acheter", "achetez", "payer", "payez", "paiement",
+        "regler", "commander", "commandez", "passer la commande", "passer commande", "valider la commande",
+        "confirmer la commande", "finaliser la commande", "virer", "virement",
+        "valider", "validez", "confirmer", "confirmez", "accepter", "acceptez", "partager", "partagez", "repondre", "repondez",
+    ]
 }

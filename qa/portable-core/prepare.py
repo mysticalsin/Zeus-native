@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    "privacy-safety": (
+        core("SpeechText.swift", "EarlyClauseBox.swift", "SplitSentenceBox.swift", "LongFirstWordsBox.swift",
+             "SentenceFlushBox.swift", "HookEnvelope.swift", "JSONValue.swift", "AgentCards.swift",
+             "AgentCardsBox.swift", "ClientInputPolicy.swift", "CompletionSummaryBox.swift"),
+        tests("ApprovalPhraseSafetyTests", "VoiceKeywordTests"),
+    ),
     "timed-reminders": (
         core("Reminders/ReminderParse.swift", "Reminders/ReminderPlan.swift", "Reminders/ReminderRunner.swift"),
         tests("ReminderParseTests", "ReminderPlanTests", "ReminderRunnerTests", "ReminderReviewTests"),

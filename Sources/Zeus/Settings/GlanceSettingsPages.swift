@@ -244,7 +244,7 @@ private struct GeneralPage: View {
             GSDivider()
             GSToggleRow(symbol: "person.2.wave.2", title: "Meeting mode", text: "Quiet sounds and private previews during calls and screen sharing.", isOn: bool("general.meetingMode"))
             GSDivider()
-            GSToggleRow(symbol: "shared.with.you", title: "Show in screen sharing", text: "Off keeps Zeus windows out of screen shares and recordings.", isOn: bool("general.showInScreenSharing"))
+            GSToggleRow(symbol: "shared.with.you", title: "Show in screen sharing", text: "Off keeps Zeus windows out of screen shares, recordings and your own screenshots.", isOn: bool("general.showInScreenSharing"))
             GSDivider()
             GSToggleRow(symbol: "hand.wave", title: "Welcome back recap", text: "After 10 minutes away, the notch shows what your agents finished.", detail: "It also shows what they are waiting on.", isOn: bool("general.welcomeBack"))
             GSDivider()

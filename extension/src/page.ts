@@ -271,7 +271,10 @@ export async function fillComposer(prompt: string, send: boolean, allowedOrigins
     }
   }
   composer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
-  return { filled: true, sent: true };
+  // Many sites ignore a synthetic key. Only an emptied composer proves the message left.
+  await sleep(500);
+  const left = composer instanceof HTMLTextAreaElement ? composer.value : composer.textContent;
+  return { filled: true, sent: !(left ?? "").trim() };
 }
 
 // MARK: indexed elements

@@ -145,6 +145,9 @@ final class VoiceTurnController {
     private var lastAnswerAt: Date?
 
     private var history: [Exchange] = []
+    /// Where personal memory and named agents live. Tests point these at temporary folders.
+    var memoryPersistence = UserMemoryPersistence.shared
+    var agentStore = AgentStore()
 
     /// True from release (or a wake phrase) until the turn's work is done.
     var turnRunning: Bool { turnRun.isActive }
@@ -855,7 +858,7 @@ final class VoiceTurnController {
         let chromeInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
         let activeTab = chromeInFront ? chrome.prepare(await ChromeBridge.activeTab(elements: true)) : nil
         let result = await runTurn(transcript: prompt, screenshots: screenshots, activeTab: activeTab, turn: turn,
-                                   deep: false, speak: true, awaitActions: false, forceSeeScreen: true)
+                                   deep: false, speak: true, awaitActions: false, forceSeeScreen: true, personWords: "")
         return result
     }
 
@@ -998,6 +1001,14 @@ final class VoiceTurnController {
                 buddy.hideCaptionNow()
                 return TurnResult(spoken: "")
             }
+            guard ApprovalPhrases.voiceMayApply(verdict, risk: approval.risk) else {
+                let answer = "That one is high risk. Click it, or press Control-Option-Y."
+                buddy.idle()
+                say(answer)
+                buddy.showCaption(answer)
+                buddy.hideCaption()
+                return TurnResult(spoken: answer)
+            }
             approval.resolve(verdict)
             buddy.idle()
             let result = verdict == .allow ? "Approved" : verdict == .ask ? "Over to the app" : "Denied"
@@ -1087,6 +1098,9 @@ final class VoiceTurnController {
                          activeTab: TabContext?, turn: UUID, deep: Bool, speak: Bool, awaitActions: Bool,
                          loadCaptures: Bool) async -> TurnResult {
         beginFinishChimeReply(turn)
+        if CLIAccess.turnRestricted {
+            return await deliverRestricted(transcript: transcript, turn: turn, deep: deep, speak: speak, awaitActions: awaitActions)
+        }
         let route = InstantTable.route(transcript)
         if case .files(let query) = route {
             return await openFound(query, transcript: transcript, speak: speak)
@@ -1106,7 +1120,7 @@ final class VoiceTurnController {
         if case .web(let query) = route, let url = URL(string: query), let page = await PageFetch.text(from: url) {
             let told = "Page text:\n\(UntrustedEnvelope.wrap(page, source: "fetched web page").text)\n\n\(transcript)"
             return await runTurn(transcript: told, screenshots: [], activeTab: activeTab, turn: turn,
-                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: true)
+                                 deep: deep, speak: speak, awaitActions: awaitActions, pageText: true, personWords: transcript)
         }
         // Explain, screen, front-context, and pointing asks must not be answered by a blind speculative run.
         if ExplainShowcase.blocksModelRace(transcript)
@@ -1991,7 +2005,7 @@ final class VoiceTurnController {
         return result
     }
 
-    static let restrictedNote = "Screen capture and actions aren't allowed from the command line. Turn on 'Allow command-line control' in Settings ▸ Privacy."
+    static let restrictedNote = "I didn't do that. From the command line I can't capture the screen, run actions or agents, or read or change your memory, notes, reminders and routines. Turn on 'Allow command-line control' in Settings ▸ Privacy."
 
     /// For a reply whose action tag was refused: the action was not run.
     static let blockedActionNote = "I didn't run that action. Command-line control is off. Turn on 'Allow command-line control' in Settings ▸ Privacy."
@@ -2727,6 +2741,8 @@ final class VoiceTurnController {
     }
 
     func remember(_ user: String, _ assistant: String) {
+        // A restricted command-line turn leaves no trace for a later turn to read.
+        guard !CLIAccess.turnRestricted else { return }
         history.append(Exchange(user: user, assistant: assistant))
         if history.count > 10 { history.removeFirst(history.count - 10) }
     }
@@ -2762,7 +2778,7 @@ final class VoiceTurnController {
 
     private func handleMemory(_ transcript: String, speak: Bool) -> TurnResult? {
         guard let cmd = UserMemoryCommands.parse(transcript) else { return nil }
-        let persistence = UserMemoryPersistence.shared
+        let persistence = memoryPersistence
         var reply: String
         var shown: MemoryKeptDraw?
         var pendingFact: String?
@@ -2907,7 +2923,7 @@ final class VoiceTurnController {
         return TurnResult(spoken: reply)
     }
 
-    private func runTurn(transcript: String, screenshots: [ScreenShot], activeTab: TabContext?, turn: UUID,
+    func runTurn(transcript: String, screenshots: [ScreenShot], activeTab: TabContext?, turn: UUID,
                          deep: Bool, speak: Bool, awaitActions: Bool,
                          replay: (id: String, events: AsyncThrowingStream<BrainEvent, Error>)? = nil,
                          pageText: Bool = false,
@@ -2915,9 +2931,11 @@ final class VoiceTurnController {
                          // were in hand, so its answer never draws (its coordinates would mean nothing).
                          replaySawScreen: Bool = false,
                          forceSeeScreen: Bool = false,
-                         allowLazyCapture: Bool = true) async -> TurnResult {
+                         allowLazyCapture: Bool = true,
+                         // What the person said, when `transcript` also carries text the app added.
+                         personWords: String? = nil) async -> TurnResult {
+        let said = personWords ?? transcript
         // Named agents: "ask Scout to ...", "Scribe, ...". Each has its own persona and memory.
-        let agentStore = AgentStore()
         let route = AgentRouter.route(transcript, agents: agentStore.profiles())
         if let route, let note = route.remember {
             if AgentNoteDraw.hides(note) {
@@ -2959,11 +2977,11 @@ final class VoiceTurnController {
         VoiceAnswerLatency.beginTurn()
         var system = ZeusPrompt.system
         let spokenTranscript = route?.request ?? transcript
-        let includeFront = BrainTurnPrep.usesFrontContext(transcript: spokenTranscript)
-        // A CLI turn without 'Allow command-line control': no screen, no window controls, no actions.
+        // A CLI turn without 'Allow command-line control': no screen, no window text, no actions.
         let restricted = CLIAccess.turnRestricted
+        let includeFront = !restricted && BrainTurnPrep.usesFrontContext(transcript: spokenTranscript)
         // Single AX walk per turn, keeping controls alongside Chrome activeTab and including Quartz bounds for grounding.
-        let axSummary = includeFront ? Self.context(controls: !restricted, includeFrames: true) : nil
+        let axSummary = includeFront ? Self.context(controls: true, includeFrames: true) : nil
         let awareness = ScreenAwareness.plan(transcript: spokenTranscript,
                                              axSummary: axSummary,
                                              tab: activeTab)
@@ -2973,7 +2991,8 @@ final class VoiceTurnController {
             system += "\n\n" + awareness.promptPrefix
             NSLog("[ZEUS] screen awareness: axTokens=%d preferPixels=%@", awareness.axTokenEstimate, awareness.preferPixels ? "yes" : "no")
         }
-        let memoryBlock = UserMemoryPersistence.shared.load().promptBlock(for: transcript)
+        // The owner's memory and earlier turns never enter a restricted prompt.
+        let memoryBlock = restricted ? "" : memoryPersistence.load().promptBlock(for: transcript)
         if !memoryBlock.isEmpty { system += "\n\n" + memoryBlock }
         var shots = restricted ? [] : screenshots
         var attemptedLiveCapture = false
@@ -3021,11 +3040,12 @@ final class VoiceTurnController {
             screenshots: requestShots,
             axSummary: axSummary,
             activeTab: activeTab,
-            history: history,
+            history: restricted ? [] : history,
             systemPrompt: system,
             deep: deep,
             carriesDrawImage: sight.sendsImages,
-            screenReason: screenReason
+            screenReason: screenReason,
+            isolated: restricted
         )
         turnObserver?(TurnObservation(request: request, preferAppClaude: sight.sendsImages, shots: shots))
 
@@ -3096,7 +3116,7 @@ final class VoiceTurnController {
                     task = Task { @MainActor in
                         let runner = BrowserAgentRunner.shared
                         guard !runner.isRunning else { return "I'm already working on a web task. Say stop or press Esc to end it first." }
-                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak, fromModel: true) }
+                        Task { @MainActor in _ = await runner.start(goal: goal, speak: speak, fromModel: true, personWords: said) }
                         return nil
                     }
                 case .terminalAgent, .terminalOpen, .terminalRun, .research:
@@ -3144,7 +3164,7 @@ final class VoiceTurnController {
                         return nil
                     }
                 default:
-                    task = Task { [chrome] in await chrome.perform(action) }
+                    task = Task { [chrome] in await chrome.perform(action, personWords: said) }
                 }
                 actionTasks.append(task)
                 if !awaitActions {
@@ -3224,7 +3244,7 @@ final class VoiceTurnController {
                         parser.feed(delta).forEach(handle)
                     }
                     replayed = true
-                } catch where spoken.isEmpty && !Task.isCancelled {
+                } catch where spoken.isEmpty && !Task.isCancelled && !(error is CancellationError) {
                     // The speculative run failed before saying anything: answer from a fresh race instead.
                     VoiceLog.logContent("route", error.localizedDescription, prefix: "speculative \(replay.id) failed; racing; detail ")
                 }
@@ -3250,7 +3270,7 @@ final class VoiceTurnController {
                 let extraFallback = ordered.filter { !racedIDs.contains($0.id) }
                 // `zeus --deep` keeps its long first-text allowance; a spoken turn gets 8 s.
                 let budget: TimeInterval = deep ? 45 : Double(FastTier.firstTextBudgetMs) / 1000
-                let deepReason = deep ? nil : DeepTrigger.reason(for: transcript, task: taskKind)
+                let deepReason = deep || restricted ? nil : DeepTrigger.reason(for: transcript, task: taskKind)
                 let deepTier = FastTier.deepEngine(order: engines).flatMap { engine in
                     ordered.first { $0.engine == engine }.map { FastRaceRun.Tier(id: $0.id, provider: $0.provider) }
                 }
@@ -3307,7 +3327,7 @@ final class VoiceTurnController {
                 VoiceLatency.shared.mark(.requestSent)
                 do {
                     try await race.run { delta in parser.feed(delta).forEach(handle) }
-                } catch where !fallback.isEmpty && !Task.isCancelled
+                } catch where !fallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                     && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                     // The image engine failed before saying anything: the text engines answer, and say they cannot see.
                     VoiceLog.log("route", "image engine failed; racing text engines \(fallback.map(\.id).joined(separator: " + "))")
@@ -3324,7 +3344,7 @@ final class VoiceTurnController {
                     fastRace = race
                     do {
                         try await race.run { delta in parser.feed(delta).forEach(handle) }
-                    } catch where !extraFallback.isEmpty && !Task.isCancelled
+                    } catch where !extraFallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                         && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                         VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
                         parser = ZeusTagStreamParser()
@@ -3332,7 +3352,7 @@ final class VoiceTurnController {
                         fastRace = race
                         try await race.run { delta in parser.feed(delta).forEach(handle) }
                     }
-                } catch where !extraFallback.isEmpty && !Task.isCancelled
+                } catch where !extraFallback.isEmpty && !Task.isCancelled && !(error is CancellationError)
                     && TalkSightPolicy.fallbackAllowed(spokeAnything: !spoken.isEmpty, actionStarted: actionStarted) {
                     // All fast-tier engines failed before saying anything: try remaining installed CLIs/local models.
                     VoiceLog.log("route", "fast engines failed; falling back to \(extraFallback.map(\.id).joined(separator: " + "))")
@@ -3401,12 +3421,9 @@ final class VoiceTurnController {
                 memory.remember("Asked: \(route.request.prefix(160)) / Answered: \(answer.prefix(200))")
                 try? agentStore.save(memory, for: route.agent)
             }
-            if !answer.isEmpty {
-                history.append(Exchange(user: transcript, assistant: answer))
-                if history.count > 10 { history.removeFirst(history.count - 10) }
-            }
+            if !answer.isEmpty { remember(transcript, answer) }
         } catch {
-            guard !Task.isCancelled else { return TurnResult(cancelled: true) }
+            guard !Task.isCancelled, !(error is CancellationError) else { return TurnResult(cancelled: true) }
             buddy.idle()
             let message = Self.spokenError(error)
             VoiceLog.logContent("error", error.localizedDescription, prefix: "brain: ")

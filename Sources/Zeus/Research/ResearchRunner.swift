@@ -135,7 +135,7 @@ final class ResearchRunner {
             + "then finish with a short answer of one or two sentences and the page addresses you used."
         usingBrowser = true
         defer { usingBrowser = false }
-        switch await runner.start(goal: goal, speak: false) {
+        switch await runner.start(goal: goal, speak: false, research: true) {
         case .done(let answer)? where !answer.isEmpty: return (answer, nil)
         case .failed(let why)?: return (nil, why)
         default: return (nil, nil)

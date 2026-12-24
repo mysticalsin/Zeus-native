@@ -300,6 +300,7 @@ final class LockScreenCoordinator: LockScreenControlling {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: created)
         created.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         created.isOpaque = false
         created.backgroundColor = .clear

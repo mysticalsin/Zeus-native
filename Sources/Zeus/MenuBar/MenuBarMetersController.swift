@@ -350,6 +350,7 @@ final class MenuBarMetersController {
     private func toggle(_ button: NSStatusBarButton) {
         if panel == nil {
             panel = MenuBarPanel(rootView: MenuBarMetersPanel(controller: self))
+            if let panel { ZeusWindowSharing.applyCurrent(to: panel) }
         }
         if panel?.isVisible == true {
             panel?.close()
