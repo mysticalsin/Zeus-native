@@ -75,7 +75,11 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
     /// "Let's look at how <topic> works." or nil for a blank topic. A topic that already starts
     /// with "how " ("how a fridge works") is used as it is.
     public static func introSentence(forTopic topic: String) -> String? {
-        let trimmedTopic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmedTopic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let last = trimmedTopic.last, last == "." || last == "?" || last == "!" {
+            trimmedTopic.removeLast()
+        }
+        trimmedTopic = trimmedTopic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTopic.isEmpty else { return nil }
         if trimmedTopic.lowercased().hasPrefix("how ") {
             return "Let's look at \(trimmedTopic.lowercased())."
@@ -122,12 +126,14 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
         case .beatsAppended(let count):
             guard count > 0, !hasBeatStreamEnded else { return [] }
             let beatCountBefore = knownBeatCount
-            knownBeatCount += count
+            let (sum, overflow) = knownBeatCount.addingReportingOverflow(count)
+            knownBeatCount = overflow ? Int.max : sum
             switch phase {
             case .introSpeaking:
                 return isStageReady && beatCountBefore == 0 ? [.prefetch(0)] : []
             case .playing(let playingBeat):
                 // Only the beat right after the one speaking is worth downloading early.
+                guard playingBeat < Int.max else { return [] }
                 let nextBeat = playingBeat + 1
                 return beatCountBefore <= nextBeat && nextBeat < knownBeatCount ? [.prefetch(nextBeat)] : []
             case .waitingForBeat(let waitingBeat):
@@ -154,11 +160,11 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
                 phase = .waitingForStage
                 return []
             case .playing(let beat):
-                if beat + 1 < knownBeatCount {
+                if beat < Int.max, beat + 1 < knownBeatCount {
                     return beginBeat(beat + 1)
                 }
                 currentToken = nil
-                if !hasBeatStreamEnded {
+                if !hasBeatStreamEnded, beat < Int.max {
                     // The model has not sent the next beat yet. Stop (this clears the beat's
                     // labels) and play it the moment it arrives.
                     phase = .waitingForBeat(beat: beat + 1)
@@ -233,7 +239,7 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
         }
         phase = .playing(beat: beat)
         var commands: [VisualizeLessonCommand] = [.seekBeat(beat)]
-        if beat + 1 < knownBeatCount {
+        if beat < Int.max, beat + 1 < knownBeatCount {
             commands.append(.prefetch(beat + 1))
         }
         commands.append(.speak(beat: beat, token: issueToken()))
@@ -242,7 +248,7 @@ public struct VisualizeLessonPlan: Equatable, Sendable {
 
     private mutating func issueToken() -> Int {
         let issuedToken = nextToken
-        nextToken += 1
+        nextToken = nextToken == Int.max ? 1 : nextToken + 1
         currentToken = issuedToken
         return issuedToken
     }

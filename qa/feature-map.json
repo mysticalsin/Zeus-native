@@ -6860,6 +6860,65 @@
           ]
         },
         {
+          "id": "F09.visualize-live-lessons-l3",
+          "check": "portable-visualize",
+          "acceptance": "Live Lessons L3 portable core and L1 hardening: introSentence strips trailing punctuation; VisualizeLessonPlan guards Int.max beat overflow and preserves token monotonicity, seekBeat-before-speak ordering, pause discipline, and terminal closure across a 500-seed SplitMix64 fuzz; VisualizeLessonTiming guards non-finite/non-positive speech durations and normalizes -ies/-shes/-ches/-xes/-zes plurals; VisualizeSceneMetrics transforms rotated/scaled parent chains safely and guards zero-distance cameras. VisualizeLessonCutaway clamps angles (110-175 deg), forces opaque housings, and validates interior bounds; VisualizeLessonKit builds contacting mechanical sub-assemblies with exact inverse gear ratios; VisualizeLessonLayoutSolver resolves chained/cyclic attachments within contact tolerance and solves framingFit >= 1.2; VisualizeLessonCompiler compiles specs to canonical zero-skipped NDJSON that round-trips identically through VisualizeStreamParser; VisualizeLessonQualityGate rejects every violation class; and both L3 built-in samples (piston_engine, electric_motor) pass the strict gate while keeping L1 VisualizeLessonSamples.all untouched.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+              "function": "introSentenceStripsTrailingPunctuationAndIgnoresWhitespace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+              "function": "lessonPlanHandlesIntMaxBeatsOverflowAndClosedStates"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+              "function": "lessonTimingGuardsNonFiniteDurationAndNormalizesExtendedPlurals"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+              "function": "sceneMetricsTransformsRotatedScaledChildrenAndGuardsZeroDistanceCamera"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+              "function": "cutawayPlannerClampsAnglesAndChecksInteriorBounds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+              "function": "kitsProduceContactingAssembliesWithExactGearRatios"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+              "function": "compilerProducesZeroSkippedNDJSONThatRoundTripsThroughStreamParser"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+              "function": "attachmentSolverResolvesChainedAndCyclicAttachmentsWithinContactTolerance"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+              "function": "cameraSolverGuaranteesFramingFitAboveTargetForArbitraryAssemblies"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+              "function": "qualityGateCatchesEveryClassOfLessonViolation"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+              "function": "l3BuiltInSamplesPassStrictQualityGateAndChunkedRoundTrip"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
+              "function": "splitMix64Fuzz500SeedsLessonPlanPreservesStateMachineInvariants"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
+              "function": "splitMix64Fuzz500SeedsTimingMetricsAndCompilerStayFiniteAndValid"
+            }
+          ]
+        },
+        {
           "id": "F09.visualize-stage-native",
           "check": "native-VisualizeStageAppTests",
           "acceptance": "All 32 Engine A procedural CAD and volumetric SceneKit primitives plus all PBR finishes and studio softbox IBL build valid SceneKit nodes. VisualizeSCNHostView mounts, reconciles themes/variants, and disposes cleanly; a left drag on empty stage space (volumetric air included) moves the window while a drag on a solid part orbits. VisualizePresenter opens instant flagship builtins in-process, streams NDJSON from a fake brain provider, applies screen-share policy, and stops cleanly.",
