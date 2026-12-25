@@ -495,6 +495,9 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
         needs = {}
     if set(needs) != set(REQUIRED):
         errors.append(f"Prerequisite set differs: missing={sorted(set(REQUIRED) - set(needs))}, unexpected={sorted(set(needs) - set(REQUIRED))}.")
+    ordered_jobs = list(REQUIRED)
+    if ordered_jobs.index("app") > ordered_jobs.index("feature-map"):
+        raise AssertionError("REQUIRED must evaluate 'app' before 'feature-map' for split-job full-mode verification")
     for job, required_checks in REQUIRED.items():
         state = needs.get(job)
         status = state.get("result") if isinstance(state, dict) else None
