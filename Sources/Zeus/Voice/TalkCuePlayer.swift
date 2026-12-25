@@ -85,6 +85,7 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     func stopAmbient() { ambient?.stop() }
 
     private func play(_ kind: TalkCueKind) {
+        guard !ZeusSound.isMutedForTesting else { return }
         let sound = cached[kind] ?? load(kind)
         cached[kind] = sound
         sound?.play()
@@ -95,12 +96,10 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
         for path in paths where Self.mayOpen(path, approved: paths) {
             let url = URL(fileURLWithPath: path)
             if let player = try? AVAudioPlayer(contentsOf: url) {
-                player.volume = 0
                 player.prepareToPlay()
                 return .file(player)
             }
             if let sound = NSSound(contentsOfFile: path, byReference: false) {
-                sound.volume = 0
                 return .system(sound)
             }
         }
@@ -108,7 +107,7 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
             logged.insert(kind)
             NSLog("[ZEUS] talk cue %@ unreadable; using %@", kind.rawValue, TalkCueFiles.fallbackSystemSound)
         }
-        return NSSound(named: NSSound.Name(TalkCueFiles.fallbackSystemSound)).map { $0.volume = 0; return .system($0) }
+        return NSSound(named: NSSound.Name(TalkCueFiles.fallbackSystemSound)).map { .system($0) }
     }
 
     private func loadAmbient() -> AVAudioPlayer? {
