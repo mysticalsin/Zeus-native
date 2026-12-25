@@ -4365,6 +4365,25 @@
           ]
         },
         {
+          "id": "F09.tiling-geometry-hardening",
+          "check": "portable-mac-utilities",
+          "acceptance": "TileRect, TileFrames, TileDisplays, TileOps, and WindowFillToggle guard edge-sum overflow, non-finite origins/sizes/tolerances, and poisoned ratios across 500 SplitMix64 fuzz seeds without NaN frames or overlapping tiles.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+              "function": "tileRectFramesAndDisplaysRejectOverflowedAndNonFiniteBounds"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+              "function": "windowFillToggleAndTileOpsGuardPoisonedFramesAndRatios"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+              "function": "tilingGeometryFuzzAcross500SeedsProducesFiniteNonOverlappingFrames"
+            }
+          ]
+        },
+        {
           "check": "portable-presentation",
           "acceptance": "Old tour callbacks and late word timings cannot revive cancelled/replaced work. A walkthrough step stays on the display it names, a click on another display does not advance it, and one accessibility activation of that step advances the live tour once. This is not a measured multi-display end-to-end pass.",
           "cases": [
@@ -8505,6 +8524,25 @@
           ]
         },
         {
+          "id": "F10.browser-use-security-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "BrowserUseAllowlist closes authority differentials, C1/bidi spoofing, and wildcard-only patterns; BrowserUseConfig.environment strips host cloud/VCS/DB/bare secret keys; BrowserUseState rejects fractional indices; BrowserUseMapping.tabID guards Int.min underflow and blank titles; and MCPCodec/MCPToolInfo reject blank methods and tool names.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+              "function": "allowlistAndEnvironmentCloseAuthorityDifferentialsAndSecretLeaks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+              "function": "stateParserTabIDAndMCPCodecRejectFractionalIndicesUnderflowAndBlankMethods"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+              "function": "browserUseSecurityFuzzAcross500SeedsPreservesAllowlistAndEnvIsolation"
+            }
+          ]
+        },
+        {
           "id": "F10.native-mcp-transport",
           "check": "native-MemoryMCPTransportTests",
           "acceptance": "The actual app transport and built CLI complete selected helper roundtrip and enforce cancellation, bounded line/queue/diagnostic handling, partial-EOF failure, slow-reader backpressure and closed-pipe signal safety. These isolated subprocess fixtures do not prove MCP selection UI or delivery to a private destination.",
@@ -11430,6 +11468,25 @@
             {
               "file": "Tests/ZeusCoreTests/AgentChoiceDismissTests.swift",
               "function": "anotherSessionsChoiceLeavesThisPopupUp"
+            }
+          ]
+        },
+        {
+          "id": "F12.web-address-hardening",
+          "check": "portable-agent-choice-dismiss",
+          "acceptance": "WebAddress.page and navigablePage reject C1 controls, line/paragraph separators, bidi overrides, backslash authority differentials, and empty-userinfo @ URLs while allowing legitimate @ handles in paths/queries across 500 SplitMix64 fuzz seeds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+              "function": "pageAndNavigablePageRejectBidiC1ControlsAndAuthorityDifferentials"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+              "function": "navigablePageAllowsAtSignsInPathWhileBlockingAuthorityCredentials"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+              "function": "webAddressFuzzAcross500SeedsNeverAcceptsHostileAuthorityOrControls"
             }
           ]
         },
