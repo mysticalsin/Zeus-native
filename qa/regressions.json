@@ -13841,6 +13841,366 @@
         "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
         "function": "tilingGeometryFuzzAcross500SeedsProducesFiniteNonOverlappingFrames"
       }
+    },
+    {
+      "id": "REG-2530",
+      "failure": "DesktopNumbers.show sorted candidates with a non-transitive |lhs.top - rhs.top| > 10 comparator that violated strict weak ordering and could trap or depend on input permutation.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "desktopNumbersSweepLineSortIsTotalOrderAndDeterministicAcross200Seeds"
+      }
+    },
+    {
+      "id": "REG-2531",
+      "failure": "DesktopNumbers.isShowing ignored 20 s expiration and pick accepted stale listings after the world revision advanced.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "desktopNumbersIsShowingRespectsExpiryAndWorldRevisionGuard"
+      }
+    },
+    {
+      "id": "REG-2532",
+      "failure": "A slow WorldModel walk could overwrite a newer committed walk or resurrect a window belonging to a PID that terminated while the walk was in flight.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldModelDiscardsStaleWalkAndTerminatedPidInFlight"
+      }
+    },
+    {
+      "id": "REG-2533",
+      "failure": "WorldModel stamped freshness at walk completion instead of walk start, extending stale Accessibility snapshots past maxAgeMs.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldModelUsesWalkStartTimestampForFreshness"
+      }
+    },
+    {
+      "id": "REG-2534",
+      "failure": "A slow WorldModel walk completing after a focus notification overwrote the fresher focus state.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldModelFocusGenerationPreventsStaleWalkOverwritingNewerFocus"
+      }
+    },
+    {
+      "id": "REG-2535",
+      "failure": "WorldModel.sanitizedElements minted element refs before checking duplicates and the per-window element cap, leaking monotonic refs and entries.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldModelSanitizedElementsChecksCapBeforeMintingRefs"
+      }
+    },
+    {
+      "id": "REG-2536",
+      "failure": "WorldModel.delta(since:) returned incomplete incremental deltas across frontmost/Space/display/termination shifts and dropped focusedRef when focus was unchanged.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldModelDeltaReturnsNilAcrossContextShiftsAndPreservesFocusedRef"
+      }
+    },
+    {
+      "id": "REG-2537",
+      "failure": "WorldPrompt.context accepted element refs belonging to background windows of another PID and suppressed frame capture.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldPromptChecksFocusedWindowOfFrontmostPidOnly"
+      }
+    },
+    {
+      "id": "REG-2538",
+      "failure": "A stale WorldFeed.observe call racing with stopObserving or termination could mark a stopped PID as observed or leak its observer.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-world-model",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift",
+        "function": "worldFeedGenerationGuardPreventsStaleObserveRevivingStoppedPid"
+      }
+    },
+    {
+      "id": "REG-2539",
+      "failure": "DesktopSettle misreported late timer wakes as .timedOut (sawChange == true) even when nothing changed or the screen had already settled quietly, and did not guard non-finite timestamps.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift",
+        "function": "desktopSettleFuzz200SeedsRespectsBoundsAndHonestOutcomes"
+      }
+    },
+    {
+      "id": "REG-2540",
+      "failure": "DesktopFrameStreamLifecycle restarted an idle-expired stream on reviewClosed if tick had not yet run, and DesktopFrameStream skipped onIdleStop when idle expired while paused.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift",
+        "function": "desktopFrameStreamLifecycleFuzz200SeedsPreservesReviewAndIdleInvariants"
+      }
+    },
+    {
+      "id": "REG-2541",
+      "failure": "DesktopPatchCompare and DesktopFrameCompare could overflow on large dimensions, returned .identical on zero/truncated planes, and missed low-luminance Dark Mode state swaps.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift",
+        "function": "desktopFrameCompareAndPatchCompareRejectOverflowZeroDimensionsAndCatchDarkModeSwaps"
+      }
+    },
+    {
+      "id": "REG-2542",
+      "failure": "DesktopFrameFreshness, DesktopDirtyRects, and DesktopChangeVerdict did not fail closed on non-finite timestamps/rects or mid-window display resolution changes.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-desktop-copilot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift",
+        "function": "desktopFrameFreshnessDirtyRectsAndCompareRegionRejectNonFiniteAndResolutionShift"
+      }
+    },
+    {
+      "id": "REG-2543",
+      "failure": "SpeechSeconds treated pure DC mic bias as speech, divided down invalid sample rates, and let a single 20 ms clap spike swallow real speech.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift",
+        "function": "speechSecondsRejectsDcOffsetAndBadSampleRateAndSurvivesClapSpike"
+      }
+    },
+    {
+      "id": "REG-2544",
+      "failure": "VoiceIDTrim did not symmetrically expand sub-second voiced stretches up to 1.0 s when surrounding audio existed or guard bad sample rates.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift",
+        "function": "voiceIDTrimExpandsShortVoicedStretchSymmetricallyAndRejectsBadSampleRate"
+      }
+    },
+    {
+      "id": "REG-2545",
+      "failure": "VoicePrint and VoiceIDPolicy accepted stored or passed thresholds outside VoiceIDPolicy.thresholdRange (0.4...0.5).",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift",
+        "function": "voicePrintAndPolicyEnforceThresholdRange"
+      }
+    },
+    {
+      "id": "REG-2546",
+      "failure": "VoiceEnrollmentPlan accepted identical replayed embeddings as a valid three-clip enrollment.",
+      "features": [
+        "F11"
+      ],
+      "check": "portable-voice-id",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift",
+        "function": "voiceEnrollmentPlanRejectsIdenticalReplayEmbeddings"
+      }
+    },
+    {
+      "id": "REG-2547",
+      "failure": "TimerRingController did not deduct time spent waiting on the notification authorization sheet or skip timers that expired during authorization.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "timerRingControllerDeductsAuthPromptDelayAndSkipsExpiredTimers"
+      }
+    },
+    {
+      "id": "REG-2548",
+      "failure": "Reordering top-level tasks in TodoMarkdown left indented child detail lines attached to the wrong parent task, and TodoSync mutated list.items before note write succeeded.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "todoMarkdownReorderCarriesIndentedChildrenWithParentTask"
+      }
+    },
+    {
+      "id": "REG-2549",
+      "failure": "TodoSync.reconcile mutated list.items before the note write succeeded, leaving in-memory tasks diverged on disk failure.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "todoSyncReconcileLeavesInMemoryListUntouchedWhenNoteWriteFails"
+      }
+    },
+    {
+      "id": "REG-2550",
+      "failure": "RecordlyCheckpointFlow recovery preserved broken micMediaPath references when the mic file did not play and omitted unplayable partial files from cutOffNotice.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "recordlyRecoveryClearsBrokenMicAndSurfacesUnplayablePartialFiles"
+      }
+    },
+    {
+      "id": "REG-2551",
+      "failure": "CleanerSafetyPolicy offered two-segment app extension containers as orphans and missed dot-delimited mid-name sibling bundle IDs in leftovers.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "cleanerProtectsTwoSegmentBundleExtensionsAndMidNameSiblings"
+      }
+    },
+    {
+      "id": "REG-2552",
+      "failure": "FinderCutPastePolicy allowed stale cut callbacks to affect a newer Cmd+X and treated any non-baseline pasteboard count (+2) as our cut before Finder's copy landed.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "finderCutPasteGenerationBlocksStaleCallbacksAndRequiresExactPreLandedIncrement"
+      }
+    },
+    {
+      "id": "REG-2553",
+      "failure": "Same-second WikiStore corrupt state resets overwrote earlier corrupt backups and copied them with a world-readable window instead of atomic 0600 writes.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift",
+        "function": "wikiStoreSameSecondCorruptResetsNeverOverwriteEarlierBackupAndKeep0600Mode"
+      }
+    },
+    {
+      "id": "REG-2554",
+      "failure": "AXObserverHub.startObserving reported true even when stopObserving won the attach race and did not emit invalidations on Space or display changes.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "axObserverHubReturnsFalseWhenSupersededBeforeAttachAndEmitsEnvironmentInvalidations"
+      }
+    },
+    {
+      "id": "REG-2555",
+      "failure": "DesktopFrameStore retained stale carriedNoise after a quiet session ended and allowed duplicate endSession calls to corrupt session boundaries.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "desktopFrameStoreClearsCarriedNoiseAfterQuietSessionAndIgnoresDuplicateEndSession"
+      }
+    },
+    {
+      "id": "REG-2556",
+      "failure": "VoiceIDGate did not invalidate wake verdicts on re-enrollment/forget or backward clock jumps, VoicePrintVault followed symlinks or unbounded files, and GSVoiceIDCard hid unreadable vault state.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "voiceIDGateInvalidatesWakeVerdictOnForgetAndRejectsClockBackjumpAndVaultSymlinks"
+      }
+    },
+    {
+      "id": "REG-2557",
+      "failure": "ScribeController.keepTranscriptForQuit discarded disk write failure instead of returning whether the quit checkpoint succeeded.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "scribeKeepTranscriptForQuitReportsDiskWriteFailure"
+      }
+    },
+    {
+      "id": "REG-2558",
+      "failure": "UpdateCoordinator let stale manual checks overwrite checkNote/manualOffer and kept stale manualOffer badges after a manual check with an empty URL.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "updateCoordinatorDropsStaleManualCheckAndClearsManualOfferOnFailure"
+      }
+    },
+    {
+      "id": "REG-2559",
+      "failure": "FanControlController C watchdog exited on EINTR during kevent, leaked /dev/null fd, left lock files on error, and accepted set-rpm when reparented to PID 1.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ReliabilityHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+        "function": "fanWatchdogSourceCompilesWithEintrRetryFdCloseAndOrphanSetRpmGuard"
+      }
     }
   ]
 }

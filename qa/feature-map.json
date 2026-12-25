@@ -1769,7 +1769,15 @@
       "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
       "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
     },
-    {"id": "native-AffordanceHardeningAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceHardeningAppTests", "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "scope": "Own-process affordance actuator, MenuIndexer generation/handle safety, ShortcutsBridge environment sanitization, SystemAffordanceFileOperator raw path validation, and GeminiTranscribeEngine sourceText secret withholding using synthetic fakes."}
+    {"id": "native-AffordanceHardeningAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceHardeningAppTests", "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "scope": "Own-process affordance actuator, MenuIndexer generation/handle safety, ShortcutsBridge environment sanitization, SystemAffordanceFileOperator raw path validation, and GeminiTranscribeEngine sourceText secret withholding using synthetic fakes."},
+    {
+      "id": "native-ReliabilityHardeningAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "ReliabilityHardeningAppTests",
+      "file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift",
+      "scope": "Own-process app hardening guards for AXObserverHub attach race and Space/display invalidation, DesktopFrameStore quiet carried-noise clear and idempotent endSession, VoiceIDGate vaultEpoch invalidation and VoicePrintVault symlink/size rejection, ScribeController keepTranscriptForQuit failure return, UpdateCoordinator stale manual check and manualOffer clearing, and FanControlController C watchdog EINTR retry."
+    }
   ],
   "features": [
     {
@@ -7301,6 +7309,17 @@
           ]
         },
         {
+          "id": "F09.desktop-frame-stream-hardening",
+          "check": "portable-desktop-copilot",
+          "acceptance": "DesktopSettle prioritizes honest settled outcomes over late-wake timeouts and guards non-finite inputs across 200 SplitMix64 seeds; DesktopFrameStreamLifecycle enforces review-open and overdue-idle invariants across 200 seeds; DesktopPatchCompare and DesktopFrameCompare prevent dimension overflow and catch Dark Mode state swaps; DesktopFrameFreshness, DesktopDirtyRects, and DesktopChangeVerdict fail closed on non-finite data and resolution shifts.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift", "function": "desktopSettleFuzz200SeedsRespectsBoundsAndHonestOutcomes"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift", "function": "desktopFrameStreamLifecycleFuzz200SeedsPreservesReviewAndIdleInvariants"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift", "function": "desktopFrameCompareAndPatchCompareRejectOverflowZeroDimensionsAndCatchDarkModeSwaps"},
+            {"file": "Tests/ZeusCoreTests/DesktopFrameStreamHardeningTests.swift", "function": "desktopFrameFreshnessDirtyRectsAndCompareRegionRejectNonFiniteAndResolutionShift"}
+          ]
+        },
+        {
           "id": "F09.desktop-frame-stream-native",
           "check": "native-DesktopFrameStreamAppTests",
           "acceptance": "The executor drives the frame stream through the DesktopHost seam: only a routed desktop run asks for it (a local command never does, and an observation outside a routed run uses a one-shot capture), a routed session holds it for the whole run (a model wait over 10 s keeps the stream and the observation) and the end of the session starts the 10 s stop clock whose stop also forgets the observed frame, a local-only step never touches it, and a review card stops it before the card is answered, so no frame is read or served while it is open. A stale or missing stream frame is replaced by one one-shot capture through the host, and the recheck after review goes straight to one when the stream could not come back. Before a reviewed input the target is rechecked: a patch that changed during review, a different target-owner app or a different focused element refuses the step, clears the observation so the agent looks again, and presses or clicks nothing, whatever the stream's dirty rectangles say. A raw click rechecks again right before it posts. Non-click and click patches compare at full resolution. Settle waits on frame events with no fixed sleep, counts from the input time, ends verification at the first decisive change (a change touching the click patch or covering a broad share of the frame), serves the quiet window before the next frame read or input, calls no change at the minimum, ends a screen that never stops changing at the timeout, and uses the shorter window for keyboard steps. A step reads at most one frame inside itself, and a JPEG is encoded once, only when a model upload asks, during the Accessibility walk.",
@@ -7916,6 +7935,22 @@
             {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showingAgainReplacesTheOldList"},
             {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "showHideAndPickCommandsParse"},
             {"file": "Tests/ZeusCoreTests/DesktopNumbersTests.swift", "function": "ordinaryClickPhrasesAreNotNumberCommands"}
+          ]
+        },
+        {
+          "id": "F09.world-model-hardening",
+          "check": "portable-world-model",
+          "acceptance": "DesktopNumbers uses a strict total order sweep-line sort verified across 200 SplitMix64 seeds and validates expiration and worldRevision; WorldModel discards stale or terminated in-flight walks, anchors freshness at walk start, guards focus updates by generation, checks element caps before minting refs, forces full state across context/Space/display shifts while preserving focusedRef, restricts WorldPrompt ref checks to the frontmost PID's focused window, and guards WorldFeed observe/stop races by generation.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "desktopNumbersSweepLineSortIsTotalOrderAndDeterministicAcross200Seeds"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "desktopNumbersIsShowingRespectsExpiryAndWorldRevisionGuard"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldModelDiscardsStaleWalkAndTerminatedPidInFlight"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldModelUsesWalkStartTimestampForFreshness"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldModelFocusGenerationPreventsStaleWalkOverwritingNewerFocus"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldModelSanitizedElementsChecksCapBeforeMintingRefs"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldModelDeltaReturnsNilAcrossContextShiftsAndPreservesFocusedRef"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldPromptChecksFocusedWindowOfFrontmostPidOnly"},
+            {"file": "Tests/ZeusCoreTests/WorldModelHardeningTests.swift", "function": "worldFeedGenerationGuardPreventsStaleObserveRevivingStoppedPid"}
           ]
         },
         {
@@ -11200,6 +11235,17 @@
           ]
         },
         {
+          "id": "F11.voice-id-hardening",
+          "check": "portable-voice-id",
+          "acceptance": "SpeechSeconds uses AC-RMS to reject DC offset, guards minimum sample rate, and uses a 95th-percentile active-frame reference against transient claps; VoiceIDTrim symmetrically expands short voiced stretches up to 1.0 s; VoicePrint and VoiceIDPolicy enforce thresholdRange (0.4...0.5); VoiceEnrollmentPlan rejects identical replayed embeddings.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift", "function": "speechSecondsRejectsDcOffsetAndBadSampleRateAndSurvivesClapSpike"},
+            {"file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift", "function": "voiceIDTrimExpandsShortVoicedStretchSymmetricallyAndRejectsBadSampleRate"},
+            {"file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift", "function": "voicePrintAndPolicyEnforceThresholdRange"},
+            {"file": "Tests/ZeusCoreTests/VoiceIDHardeningTests.swift", "function": "voiceEnrollmentPlanRejectsIdenticalReplayEmbeddings"}
+          ]
+        },
+        {
           "id": "F11.voice-id-gate",
           "check": "native-VoiceIDGateTests",
           "acceptance": "The gate the wake word calls: a broken embedder, a missing model, no audio and too little speech never block the wake word, an enrolled stranger is ignored and the listener is told, and with the switch off or nothing enrolled the wake word proceeds in the same call without asking the model. A mismatched, unjudged, short or failed spoken approval keeps the card, a match resolves it, and the audio tap collects nothing while Voice ID is off. Forget clears the gate, the file and the loaded model.",
@@ -13961,6 +14007,33 @@
               "function": "citedLinksAreLabelledAsNotChecked"
             },
             {"file": "Tests/ZeusCoreTests/MacToolsFixTests.swift", "function": "aFolderThatCannotBeReadIsNotOld"}
+          ]
+        },
+        {
+          "id": "F13.data-and-tools-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "TimerRingController deducts non-trivial notification authorization delays and skips expired timers; TodoMarkdown carries indented children with their parent on reorder and TodoSync preserves in-memory items when note writes fail; Recordly recovery strips broken mic paths and surfaces unplayable partial files; CleanerSafetyPolicy protects 2-segment app extension containers and mid-name sibling IDs; FinderCutPastePolicy guards cut callbacks by generation and exact +1 pre-landed count; WikiStore keeps collision-free atomic 0600 corrupt backups.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "timerRingControllerDeductsAuthPromptDelayAndSkipsExpiredTimers"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "todoMarkdownReorderCarriesIndentedChildrenWithParentTask"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "todoSyncReconcileLeavesInMemoryListUntouchedWhenNoteWriteFails"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "recordlyRecoveryClearsBrokenMicAndSurfacesUnplayablePartialFiles"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "cleanerProtectsTwoSegmentBundleExtensionsAndMidNameSiblings"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "finderCutPasteGenerationBlocksStaleCallbacksAndRequiresExactPreLandedIncrement"},
+            {"file": "Tests/ZeusCoreTests/DataAndToolsHardeningTests.swift", "function": "wikiStoreSameSecondCorruptResetsNeverOverwriteEarlierBackupAndKeep0600Mode"}
+          ]
+        },
+        {
+          "id": "F13.reliability-hardening-app",
+          "check": "native-ReliabilityHardeningAppTests",
+          "acceptance": "AXObserverHub returns false when superseded before attach and emits Space/display invalidations; DesktopFrameStore clears carriedNoise after quiet sessions and makes duplicate endSession idempotent; VoiceIDGate invalidates wake verdicts on vaultEpoch change and backward clock jumps while VoicePrintVault rejects symlinks/oversized files and GSVoiceIDCard surfaces unreadable state; ScribeController.keepTranscriptForQuit returns false on write failure; UpdateCoordinator drops stale manual checks and clears manualOffer on empty URL; FanControlController C watchdog retries kevent on EINTR, closes /dev/null fd, unlinks locks, and refuses orphaned set-rpm.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "axObserverHubReturnsFalseWhenSupersededBeforeAttachAndEmitsEnvironmentInvalidations"},
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "desktopFrameStoreClearsCarriedNoiseAfterQuietSessionAndIgnoresDuplicateEndSession"},
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "voiceIDGateInvalidatesWakeVerdictOnForgetAndRejectsClockBackjumpAndVaultSymlinks"},
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "scribeKeepTranscriptForQuitReportsDiskWriteFailure"},
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "updateCoordinatorDropsStaleManualCheckAndClearsManualOfferOnFailure"},
+            {"file": "Tests/ZeusAppTests/ReliabilityHardeningAppTests.swift", "function": "fanWatchdogSourceCompilesWithEintrRetryFdCloseAndOrphanSetRpmGuard"}
           ]
         },
         {

@@ -31,7 +31,9 @@ public struct DesktopSettleProfile: Equatable, Sendable {
 
     /// The same profile with a longer minimum (the "slower mouse movement" setting asks for a calmer pace).
     public func withMinimum(atLeast floorMs: Double) -> DesktopSettleProfile {
-        DesktopSettleProfile(minMs: max(minMs, floorMs), quietMs: quietMs, timeoutMs: max(timeoutMs, floorMs))
+        let floor = floorMs.isFinite ? floorMs : 0
+        let newMin = max(minMs, floor)
+        return DesktopSettleProfile(minMs: newMin, quietMs: quietMs, timeoutMs: max(timeoutMs, newMin))
     }
 }
 
@@ -68,19 +70,23 @@ public struct DesktopSettle: Equatable, Sendable {
 
     /// Records one frame change. A change stamped before the action started is ignored.
     public mutating func recordChange(atMs changeMs: Double) {
-        guard changeMs >= startMs else { return }
+        guard changeMs.isFinite, changeMs >= startMs else { return }
         if firstChangeMs == nil { firstChangeMs = changeMs }
         lastChangeMs = max(lastChangeMs ?? changeMs, changeMs)
     }
 
     public func decision(nowMs: Double) -> Decision {
+        guard nowMs.isFinite else { return .settled(.timedOut) }
         let timeoutAt = startMs + profile.timeoutMs
-        if nowMs >= timeoutAt { return .settled(.timedOut) }
         let minimumAt = startMs + profile.minMs
         guard let lastChangeMs else {
-            return nowMs >= minimumAt ? .settled(.noChange) : .waitUntil(minimumAt)
+            if nowMs >= minimumAt { return .settled(.noChange) }
+            if nowMs >= timeoutAt { return .settled(.timedOut) }
+            return .waitUntil(min(minimumAt, timeoutAt))
         }
         let quietAt = max(lastChangeMs + profile.quietMs, minimumAt)
-        return nowMs >= quietAt ? .settled(.changedThenQuiet) : .waitUntil(min(quietAt, timeoutAt))
+        if nowMs >= quietAt { return .settled(.changedThenQuiet) }
+        if nowMs >= timeoutAt { return .settled(.timedOut) }
+        return .waitUntil(min(quietAt, timeoutAt))
     }
 }
