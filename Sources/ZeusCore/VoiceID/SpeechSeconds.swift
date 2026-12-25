@@ -15,13 +15,17 @@ public enum SpeechSeconds {
     /// About -50 dBFS, RMS of a float sample.
     static let absoluteFloor = 0.003
 
+    public static let minimumSampleRate = 8_000
+
     public static func seconds(samples: [Float], sampleRate: Int = 16_000) -> Double {
+        guard sampleRate >= minimumSampleRate else { return 0 }
         let frameLength = max(1, Int((Double(sampleRate) * frameSeconds).rounded()))
         return Double(voicedFrames(samples: samples, frameLength: frameLength).filter { $0 }.count) * frameSeconds
     }
 
     /// The sample range from the first voiced frame to the end of the last one, or nil when nothing is voiced.
     public static func voicedRange(samples: [Float], sampleRate: Int = 16_000) -> Range<Int>? {
+        guard sampleRate >= minimumSampleRate else { return nil }
         let frameLength = max(1, Int((Double(sampleRate) * frameSeconds).rounded()))
         let voiced = voicedFrames(samples: samples, frameLength: frameLength)
         guard let first = voiced.firstIndex(of: true), let last = voiced.lastIndex(of: true) else { return nil }
@@ -32,20 +36,33 @@ public enum SpeechSeconds {
         let frames = samples.count / frameLength
         guard frames > 0 else { return [] }
         var loudness = [Double](repeating: 0, count: frames)
-        var loudest = 0.0
+        let invLength = 1.0 / Double(frameLength)
         for frame in 0..<frames {
-            var squares = 0.0
-            for index in (frame * frameLength)..<((frame + 1) * frameLength) {
+            let start = frame * frameLength
+            let end = start + frameLength
+            var sum = 0.0
+            var finite = true
+            for index in start..<end {
                 let value = Double(samples[index])
-                guard value.isFinite else { squares = .infinity; break }
-                squares += value * value
+                guard value.isFinite else { finite = false; break }
+                sum += value
             }
-            let rms = (squares / Double(frameLength)).squareRoot()
+            guard finite else { continue }
+            let mean = sum * invLength
+            var squares = 0.0
+            for index in start..<end {
+                let centered = Double(samples[index]) - mean
+                squares += centered * centered
+            }
+            let rms = (squares * invLength).squareRoot()
             loudness[frame] = rms.isFinite ? rms : 0
-            loudest = max(loudest, loudness[frame])
         }
-        guard loudest > absoluteFloor else { return [Bool](repeating: false, count: frames) }
-        let threshold = max(relativeFloor * loudest, absoluteFloor)
+        let active = loudness.filter { $0 > absoluteFloor }.sorted()
+        guard !active.isEmpty else { return [Bool](repeating: false, count: frames) }
+        // 95th percentile of active frames prevents a single 20 ms clap or mic bump from swallowing speech.
+        let refIndex = min(active.count - 1, Int(Double(active.count - 1) * 0.95))
+        let reference = active[refIndex]
+        let threshold = max(relativeFloor * reference, absoluteFloor)
         return loudness.map { $0 > threshold }
     }
 }

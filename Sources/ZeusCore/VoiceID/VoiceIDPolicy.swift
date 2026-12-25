@@ -45,9 +45,9 @@ public struct VoiceIDPolicy: Equatable, Sendable {
 
     public let threshold: Float
 
-    /// A threshold outside 0 to 1 (or not a number) falls back to the default rather than matching everyone or no one.
+    /// A threshold outside `thresholdRange` (or not finite) falls back to the default rather than matching everyone or no one.
     public init(threshold: Float = VoiceIDPolicy.defaultThreshold) {
-        self.threshold = (threshold.isFinite && threshold > 0 && threshold <= 1) ? threshold : Self.defaultThreshold
+        self.threshold = (threshold.isFinite && Self.thresholdRange.contains(threshold)) ? threshold : Self.defaultThreshold
     }
 
     /// At or above the threshold is a match. No score is no opinion.

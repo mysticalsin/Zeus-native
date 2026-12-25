@@ -247,8 +247,18 @@ public actor WorldModel {
     private var log: [WorldChange] = []
     /// The highest revision with a change already dropped from the log. A delta older than this has a gap.
     private var logFloor: UInt64 = 0
+    /// The highest revision where a structural context shift (frontmost/window switch, termination, eviction,
+    /// Space/display change) made incremental deltas incomplete; callers before this revision get full state.
+    private var fullStateRequiredFloor: UInt64 = 0
     /// Bumped on every invalidation. A walk that sees it move knows its result may already be out of date.
     private var invalidationCounter: UInt64 = 0
+    /// Monotonic generation assigned before each async walk so a slow older walk cannot overwrite a newer one.
+    private var walkGeneration: UInt64 = 0
+    private var appliedWalkGenerationByWindow: [String: UInt64] = [:]
+    /// Per-PID termination counter so a walk in flight when an app quits can never re-populate the dead PID.
+    private var terminatedGenerationByPID: [Int32: UInt64] = [:]
+    /// Bumped whenever focus changes so a slow walk cannot overwrite a fresher focus state.
+    private var focusGeneration: UInt64 = 0
 
     public init(limits: Limits = Limits(), nowMs: @escaping @Sendable () -> Double) {
         self.limits = limits
@@ -280,11 +290,21 @@ public actor WorldModel {
         return lookup(id: id)
     }
 
+    /// True only when `ref` resolves to an element currently inside the focused window of `pid`.
+    public func contains(ref: String, inFocusedWindowOfPID pid: Int32) -> Bool {
+        guard let id = idByRef[ref],
+              let focusedID = focusedWindowByPID[pid],
+              let window = windows[focusedID],
+              window.pid == pid else { return false }
+        return elementWindow[id] == focusedID && window.elements.contains(where: { $0.id == id })
+    }
+
     public func recentChanges() -> [WorldChange] { log }
 
-    /// What changed after `since`, or `nil` when that is older than the log keeps (send the full state instead).
+    /// What changed after `since`, or `nil` when that is older than the log keeps or crossed a frontmost/window/
+    /// eviction/termination boundary (send the full state instead).
     public func delta(since: UInt64) -> WorldDelta? {
-        guard since <= revision, since >= logFloor else { return nil }
+        guard since <= revision, since >= logFloor, since >= fullStateRequiredFloor else { return nil }
         let changes = log.filter { $0.revision > since }
         var added: [WorldElement] = []
         var changed: [WorldElement] = []
@@ -309,9 +329,15 @@ public actor WorldModel {
             }
         }
         let focusChanged = changes.contains { $0.kind == .focusChanged }
+        let deltaFocus = focusChanged ? focus : nil
+        let resolvedFocusedRef: String? = deltaFocus.flatMap { current in
+            guard !current.isSecure, let id = current.elementID else { return nil }
+            return refByID[id]
+        }
         return WorldDelta(
             fromRevision: since, toRevision: revision, changes: changes,
-            added: added, removedRefs: removed, changed: changed, focus: focusChanged ? focus : nil
+            added: added, removedRefs: removed, changed: changed, focus: deltaFocus,
+            focusedRef: resolvedFocusedRef
         )
     }
 
@@ -319,7 +345,7 @@ public actor WorldModel {
     public func staleReason(forPID pid: Int32?) -> WorldStaleReason? {
         guard let pid, frontmostPID == pid else { return .notFrontmost }
         guard observed.contains(pid) else { return .notObserved }
-        guard let windowID = focusedWindowByPID[pid], let window = windows[windowID] else { return .noWalk }
+        guard let windowID = focusedWindowByPID[pid], let window = windows[windowID], window.pid == pid else { return .noWalk }
         if window.isInvalidated { return .invalidated }
         if nowMs() - window.walkedAtMs > limits.maxAgeMs { return .aged }
         return nil
@@ -340,7 +366,12 @@ public actor WorldModel {
     public func setFrontmost(pid: Int32) {
         guard frontmostPID != pid else { return }
         frontmostPID = pid
+        focusGeneration &+= 1
+        if let wid = focusedWindowByPID[pid], windows[wid]?.pid != pid {
+            focusedWindowByPID[pid] = nil
+        }
         bump([WorldChange(revision: 0, kind: .frontmostChanged, ref: nil, windowID: nil)])
+        fullStateRequiredFloor = max(fullStateRequiredFloor, revision)
     }
 
     /// Marks the walked windows of `pid` (all apps for `nil`) as untrustworthy. The next read re-walks.
@@ -362,10 +393,12 @@ public actor WorldModel {
     public func ingest(notifications: [WorldNotification]) {
         guard !notifications.isEmpty else { return }
         var changes: [WorldChange] = []
+        var requiresFullState = false
         for notification in notifications {
             switch notification.kind {
             case .focusedElementChanged:
                 focus = nil
+                focusGeneration &+= 1
                 changes.append(WorldChange(revision: 0, kind: .focusChanged, ref: nil, windowID: nil))
             case .valueChanged:
                 // Structural: a scroll changes values and moves every rectangle under the pointer.
@@ -373,10 +406,20 @@ public actor WorldModel {
                 changes.append(WorldChange(revision: 0, kind: .valueChanged, ref: nil, windowID: nil))
             case .appActivated:
                 frontmostPID = notification.pid
+                focusGeneration &+= 1
+                if let wid = focusedWindowByPID[notification.pid], windows[wid]?.pid != notification.pid {
+                    focusedWindowByPID[notification.pid] = nil
+                }
                 markInvalidated(pid: notification.pid)
+                requiresFullState = true
                 changes.append(WorldChange(revision: 0, kind: .frontmostChanged, ref: nil, windowID: nil))
             case .appTerminated:
                 forget(pid: notification.pid)
+                requiresFullState = true
+                changes.append(WorldChange(revision: 0, kind: .invalidated, ref: nil, windowID: nil))
+            case .displayConfigurationChanged, .activeSpaceChanged:
+                markInvalidated(pid: nil)
+                requiresFullState = true
                 changes.append(WorldChange(revision: 0, kind: .invalidated, ref: nil, windowID: nil))
             default:
                 markInvalidated(pid: notification.pid)
@@ -384,13 +427,31 @@ public actor WorldModel {
             }
         }
         bump(changes)
+        if requiresFullState { fullStateRequiredFloor = max(fullStateRequiredFloor, revision) }
     }
 
     /// Stores one walk. A walk that finds nothing new changes no revision.
     @discardableResult
     public func ingest(walk: WorldWalk) -> WorldDelta? {
+        ingestWalk(walk, walkedAtMs: nowMs(), walkGen: nil, expectedFocusGen: nil)
+    }
+
+    @discardableResult
+    private func ingestWalk(
+        _ walk: WorldWalk,
+        walkedAtMs: Double,
+        walkGen: UInt64?,
+        expectedFocusGen: UInt64?
+    ) -> WorldDelta? {
+        if let walkGen, let applied = appliedWalkGenerationByWindow[walk.windowID], walkGen < applied {
+            return nil
+        }
+        if let walkGen {
+            appliedWalkGenerationByWindow[walk.windowID] = walkGen
+        }
         let previousRevision = revision
         let previous = windows[walk.windowID]
+        let previousFocusedWindow = focusedWindowByPID[walk.pid]
         let elements = sanitizedElements(from: walk)
         let secureDropped = walk.extraElements.filter(Self.isSecure).count
         let windowRef = windowRefByID[walk.windowID] ?? {
@@ -401,7 +462,7 @@ public actor WorldModel {
         }()
         let newWindow = WorldWindow(
             id: walk.windowID, ref: windowRef, pid: walk.pid, bounds: walk.windowBounds, elements: elements,
-            walkedAtMs: nowMs(), isInvalidated: false, secureElementsDropped: secureDropped
+            walkedAtMs: walkedAtMs, isInvalidated: false, secureElementsDropped: secureDropped
         )
 
         var changes: [WorldChange] = []
@@ -419,15 +480,25 @@ public actor WorldModel {
         focusedWindowByPID[walk.pid] = walk.windowID
         for element in elements { elementWindow[element.id] = walk.windowID }
 
-        if walk.pid == frontmostPID || frontmostPID == nil {
+        let canUpdateFocus = expectedFocusGen == nil || expectedFocusGen == focusGeneration
+        if canUpdateFocus, walk.pid == frontmostPID || frontmostPID == nil {
             if focus != walk.focus {
                 focus = walk.focus
                 changes.append(WorldChange(revision: 0, kind: .focusChanged, ref: nil, windowID: nil))
             }
         }
-        evictWindowsIfNeeded(keeping: walk.windowID)
+        let evicted = evictWindowsIfNeeded(keeping: walk.windowID)
+        let windowSwitched = previousFocusedWindow != nil && previousFocusedWindow != walk.windowID
+        if evicted || windowSwitched {
+            if changes.isEmpty {
+                changes.append(WorldChange(revision: 0, kind: .invalidated, ref: nil, windowID: walk.windowID))
+            }
+        }
         guard !changes.isEmpty else { return nil }
         bump(changes)
+        if evicted || windowSwitched {
+            fullStateRequiredFloor = max(fullStateRequiredFloor, revision)
+        }
         return delta(since: previousRevision)
     }
 
@@ -438,15 +509,29 @@ public actor WorldModel {
             return WorldRead(snapshot: window.controlSnapshot, source: .cache, revision: revision)
         }
         let counterBefore = invalidationCounter
+        let focusGenBefore = focusGeneration
+        walkGeneration &+= 1
+        let myWalkGen = walkGeneration
+        let walkStartedAt = nowMs()
+        let termGenSnapshot = terminatedGenerationByPID
         guard let result = await walk() else {
             return WorldRead(snapshot: nil, source: .walk, revision: revision)
         }
-        ingest(walk: result)
+        // If this process terminated while the walk was running, refuse to cache or return dead-process data.
+        if terminatedGenerationByPID[result.pid] != termGenSnapshot[result.pid] {
+            return WorldRead(snapshot: nil, source: .walk, revision: revision)
+        }
+        // If a newer walk already committed for this window, do not clobber it with an older slow walk.
+        if let applied = appliedWalkGenerationByWindow[result.windowID], myWalkGen < applied {
+            return WorldRead(snapshot: windows[result.windowID]?.controlSnapshot, source: .walk, revision: revision)
+        }
+        ingestWalk(result, walkedAtMs: walkStartedAt, walkGen: myWalkGen, expectedFocusGen: focusGenBefore)
         if invalidationCounter != counterBefore {
             // Something changed while the walk ran: hand the caller what it saw, but do not let anyone reuse it.
             markInvalidated(pid: result.pid)
         }
-        return WorldRead(snapshot: result.snapshot, source: .walk, revision: revision)
+        let sanitizedSnapshot = windows[result.windowID]?.controlSnapshot
+        return WorldRead(snapshot: sanitizedSnapshot, source: .walk, revision: revision)
     }
 
     // MARK: Dispatch
@@ -476,8 +561,14 @@ public actor WorldModel {
         var refusal = authorizeDispatch(elementID: elementID, windowID: windowID)
         if refusal != nil, let rewalk {
             let counterBefore = invalidationCounter
-            if let walk = await rewalk() {
-                ingest(walk: walk)
+            let focusGenBefore = focusGeneration
+            walkGeneration &+= 1
+            let myWalkGen = walkGeneration
+            let walkStartedAt = nowMs()
+            let termGenSnapshot = terminatedGenerationByPID
+            if let walk = await rewalk(),
+               terminatedGenerationByPID[walk.pid] == termGenSnapshot[walk.pid] {
+                ingestWalk(walk, walkedAtMs: walkStartedAt, walkGen: myWalkGen, expectedFocusGen: focusGenBefore)
                 // Something changed while the walk ran: the retry may still use what it saw, but nobody reuses it.
                 if invalidationCounter != counterBefore { markInvalidated(pid: walk.pid) }
             }
@@ -515,25 +606,25 @@ public actor WorldModel {
     private func sanitizedElements(from walk: WorldWalk) -> [WorldElement] {
         var result: [WorldElement] = []
         var seen = Set<String>()
-        func append(_ element: WorldElement) {
-            guard result.count < limits.maxElementsPerWindow, seen.insert(element.id).inserted else { return }
-            result.append(element)
-        }
         func usable(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Bool {
             x.isFinite && y.isFinite && w.isFinite && h.isFinite && w > 0 && h > 0
         }
         for control in walk.snapshot.controls + walk.snapshot.unnamedControls {
+            guard result.count < limits.maxElementsPerWindow else { break }
             guard !control.id.isEmpty, usable(control.x, control.y, control.width, control.height) else { continue }
-            append(WorldElement(
+            guard seen.insert(control.id).inserted else { continue }
+            result.append(WorldElement(
                 id: control.id, ref: ref(forElementID: control.id), role: control.role.rawValue,
                 name: DesktopControlNameFilter.clean(control.name), value: nil,
                 x: control.x, y: control.y, width: control.width, height: control.height, isActionable: true
             ))
         }
         for raw in walk.extraElements {
+            guard result.count < limits.maxElementsPerWindow else { break }
             guard !Self.isSecure(raw), !raw.id.isEmpty, usable(raw.x, raw.y, raw.width, raw.height) else { continue }
+            guard seen.insert(raw.id).inserted else { continue }
             let value = raw.value.map(DesktopControlNameFilter.clean).flatMap { $0.isEmpty ? nil : $0 }
-            append(WorldElement(
+            result.append(WorldElement(
                 id: raw.id, ref: ref(forElementID: raw.id), role: raw.role,
                 name: DesktopControlNameFilter.clean(raw.name), value: value,
                 x: raw.x, y: raw.y, width: raw.width, height: raw.height, isActionable: raw.isActionable
@@ -550,6 +641,7 @@ public actor WorldModel {
     }
 
     private func forget(pid: Int32) {
+        terminatedGenerationByPID[pid, default: 0] &+= 1
         for (id, window) in windows where window.pid == pid {
             for element in window.elements {
                 elementWindow[element.id] = nil
@@ -557,6 +649,8 @@ public actor WorldModel {
                 idByRef[element.ref] = nil
             }
             windows[id] = nil
+            windowRefByID[id] = nil
+            appliedWalkGenerationByWindow[id] = nil
         }
         focusedWindowByPID[pid] = nil
         observed.remove(pid)
@@ -564,17 +658,23 @@ public actor WorldModel {
         invalidationCounter &+= 1
     }
 
-    private func evictWindowsIfNeeded(keeping keptID: String) {
+    @discardableResult
+    private func evictWindowsIfNeeded(keeping keptID: String) -> Bool {
+        var evicted = false
         while windows.count > limits.maxWindows {
-            guard let oldest = windows.values.filter({ $0.id != keptID }).min(by: { $0.walkedAtMs < $1.walkedAtMs }) else { return }
+            guard let oldest = windows.values.filter({ $0.id != keptID }).min(by: { $0.walkedAtMs < $1.walkedAtMs }) else { return evicted }
             for element in oldest.elements {
                 elementWindow[element.id] = nil
                 refByID[element.id] = nil
                 idByRef[element.ref] = nil
             }
             windows[oldest.id] = nil
+            windowRefByID[oldest.id] = nil
+            appliedWalkGenerationByWindow[oldest.id] = nil
             if focusedWindowByPID[oldest.pid] == oldest.id { focusedWindowByPID[oldest.pid] = nil }
+            evicted = true
         }
+        return evicted
     }
 
     /// One revision for the whole batch of changes, appended to the log and trimmed to the last K.

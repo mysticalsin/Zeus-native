@@ -44,7 +44,7 @@ GROUPS = {
              "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
              "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
-              "DesktopFrameStreamPolicyTests"),
+              "DesktopFrameStreamPolicyTests", "DesktopFrameStreamHardeningTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -59,7 +59,7 @@ GROUPS = {
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
              "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
-        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
+        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests", "WorldModelHardeningTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
@@ -460,7 +460,7 @@ GROUPS = {
         core("VoiceID/VoicePrint.swift", "VoiceID/VoiceIDPolicy.swift", "VoiceID/SpeechSeconds.swift",
              "VoiceID/VoiceEnrollmentPlan.swift", "VoiceID/VoiceIDTrim.swift", "Approval/SpokenApprovalCapture.swift",
              "Approval/SpokenApprovalCaptureBox.swift"),
-        tests("VoiceIDTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
+        tests("VoiceIDTests", "VoiceIDHardeningTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
     ),
     # Foundation only. The approval gate for Touch ID, Optic ID, or Apple Watch. No LocalAuthentication sheet,
     # no camera, no password, and no stored biometric.

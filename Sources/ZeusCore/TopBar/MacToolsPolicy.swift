@@ -54,11 +54,11 @@ public enum CleanerSafetyPolicy {
                 guard let real = containerID(candidate.path) else { return false }
                 id = real
             }
-            // The app itself, or the app an extension ID (`com.vendor.app.share`) hangs from.
+            // The app itself, or the app an extension ID (`com.vendor.app.share` or `app.zeus.share`) hangs from.
             var parts = id.split(separator: ".")
             while !parts.isEmpty {
                 if isInstalled(parts.joined(separator: ".")) { return false }
-                if parts.count <= 3 { break }
+                if parts.count <= 2 { break }
                 parts.removeLast()
             }
             return true
@@ -139,7 +139,9 @@ public enum CleanerSafetyPolicy {
         guard !siblings.isEmpty else { return items }
         return items.filter { item in
             let name = stem(item.name)
-            return !siblings.contains { name == $0 || name.hasPrefix($0 + ".") || name.hasSuffix("." + $0) }
+            return !siblings.contains {
+                name == $0 || name.hasPrefix($0 + ".") || name.hasSuffix("." + $0) || name.contains("." + $0 + ".")
+            }
         }
     }
 }
