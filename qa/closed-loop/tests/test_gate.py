@@ -842,7 +842,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_workflow_covers_all_pushes_and_preserves_required_failures(self):
         workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/build.yml").read_text()
         events = workflow.split("on:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertIn("  push:\n  pull_request:\n", events)
+        self.assertIn("  push:\n    branches:\n      - main\n  pull_request:\n", events)
         for event in ("merge_group:", "schedule:", "workflow_dispatch:"):
             self.assertIn(event, events)
         for unsafe in ("pull_request_target", "continue-on-error:", "paths-ignore:", "branches-ignore:"):
@@ -854,8 +854,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual({value.strip() for value in needs[1].split(",")}, set(gate.REQUIRED))
         self.assertIn("ZEUS_NEEDS_JSON: ${{ toJSON(needs) }}", aggregate)
         self.assertIn("gate.py evaluate", aggregate)
-        self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
+        self.assertIn("format('{0}-{1}-{2}', github.event_name, github.ref, github.sha)", workflow)
         feature = workflow.split("  feature-map:\n", 1)[1].split("\n  required-checks:", 1)[0]
         self.assertIn('ZEUS_STEP_RESULTS: \'{"map":"${{ steps.map.outcome }}"}\'', feature)
         self.assertNotIn("continue-on-error", feature)
