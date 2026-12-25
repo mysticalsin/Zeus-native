@@ -8,6 +8,7 @@ The production Package.swift and source files are never changed.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -625,13 +626,29 @@ def prepare(output, group, *, platform_name=None):
     (root / TESTS).mkdir(parents=True)
     manifest = {"group": group, "repository": str(REPO), "platform": platform_name, "scope": "Synthetic portable subset; no native app validation",
                 "files": [], "excerpts": []}
+    max_mtime_ns = Path(__file__).stat().st_mtime_ns
     for source in sum(definition, []):
-        data = (REPO / source).read_bytes()
+        src_path = REPO / source
+        data = src_path.read_bytes()
+        src_mtime_ns = src_path.stat().st_mtime_ns
+        if src_mtime_ns > max_mtime_ns:
+            max_mtime_ns = src_mtime_ns
         target = root / source
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+        os.utime(target, ns=(src_mtime_ns, src_mtime_ns))
         manifest["files"].append({"source": source, "sha256": digest(data)})
     write_excerpts(root, group, manifest)
+    for excerpt in manifest["excerpts"]:
+        exc_path = REPO / excerpt["source"]
+        exc_mtime_ns = exc_path.stat().st_mtime_ns
+        if exc_mtime_ns > max_mtime_ns:
+            max_mtime_ns = exc_mtime_ns
+    generated_files = [
+        root / CORE / "PortableExcerpts.swift",
+        root / TESTS / "PortableMuteTests.swift",
+        root / "Sources/MCPTransportValidation/MemoryMCPConformance.swift",
+    ]
     compatibility = group in ("recordly-geometry", "buddy", "pointing", "scribe", "agent-choice-dismiss", "composer-outline", "assistant-guidance") and platform_name == "linux"
     extra_target = ''
     products = ''
@@ -645,6 +662,7 @@ def prepare(output, group, *, platform_name=None):
         wrapper = root / "Sources/zeus-memory-helper/main.swift"
         wrapper.parent.mkdir(parents=True)
         wrapper.write_text('import Foundation\nimport ZeusCore\nexit(WikiExportMCPCommand.run(Array(CommandLine.arguments.dropFirst())))\n')
+        generated_files.append(wrapper)
         extra_target = ('    .executableTarget(name: "zeus-memory-helper", dependencies: ["ZeusCore"]),\n'
                         '    .target(name: "MCPTransportValidation", dependencies: ["ZeusCore"]),\n')
         for source, target in [
@@ -652,10 +670,15 @@ def prepare(output, group, *, platform_name=None):
             ("Sources/Zeus/BrowserAgent/MCPPipeIO.swift", "Sources/MCPTransportValidation/MCPPipeIO.swift"),
             ("Tests/ZeusAppTests/MemoryMCPTransportTests.swift", TESTS + "MemoryMCPTransportTests.swift"),
         ]:
-            data = (REPO / source).read_bytes()
+            src_path = REPO / source
+            data = src_path.read_bytes()
+            src_mtime_ns = src_path.stat().st_mtime_ns
+            if src_mtime_ns > max_mtime_ns:
+                max_mtime_ns = src_mtime_ns
             destination = root / target
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
+            os.utime(destination, ns=(src_mtime_ns, src_mtime_ns))
             manifest["files"].append({"source": source, "sha256": digest(data), "target": target})
         test_dependencies = '["ZeusCore", "MCPTransportValidation"]'
         test_settings = ', swiftSettings: [.define("ZEUS_PORTABLE_MCP")]'
@@ -666,6 +689,7 @@ def prepare(output, group, *, platform_name=None):
         shim = root / "Sources/CoreGraphics/FoundationGeometry.swift"
         shim.parent.mkdir(parents=True)
         shim.write_text("@_exported import Foundation\n")
+        generated_files.append(shim)
         manifest["compatibility"] = "Linux-only CoreGraphics module reexports Foundation geometry value types. Not Apple CoreGraphics validation."
         extra_target = '    .target(name: "CoreGraphics"),\n'
         core_dependencies = '["CoreGraphics"]'
@@ -677,13 +701,18 @@ def prepare(output, group, *, platform_name=None):
             "omitted: SwiftPM has no Windows platform enum. A macOS-only platforms list does not build on Windows. "
             "This validation package is not the macOS app target."
         )
-    (root / "Package.swift").write_text(
+    package_swift = root / "Package.swift"
+    package_swift.write_text(
         '// swift-tools-version: 6.0\nimport PackageDescription\n'
         'let package = Package(name: "ZeusPortableValidation", '
         + platforms + products + 'targets: [\n'
         + extra_target + f'    .target(name: "ZeusCore", dependencies: {core_dependencies}),\n'
         +
         f'    .testTarget(name: "ZeusCoreTests", dependencies: {test_dependencies}{test_settings})\n])\n')
+    generated_files.append(package_swift)
+    for gen in generated_files:
+        if gen.is_file():
+            os.utime(gen, ns=(max_mtime_ns, max_mtime_ns))
     (root / "validation-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return root
 
