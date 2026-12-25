@@ -144,7 +144,8 @@ struct VisualizeLessonL3OpsTests {
         for chunk in VisualizeFixtureStream(ndjson: compiled.ndjson, charactersPerChunk: 11).chunks {
             _ = parser.feed(chunk.text)
         }
-        let parsedScene = try #require(parser.finish())
+        let finished = parser.finish()
+        let parsedScene = try #require(finished)
         #expect(parser.skippedObjectCount == 0)
         #expect(parsedScene.header.mode == .lesson)
         #expect(parsedScene.parts.count == 3)

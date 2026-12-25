@@ -211,7 +211,8 @@ struct VisualizeLessonL3FuzzTests {
 
             var parser = VisualizeStreamParser()
             _ = parser.feed(compiled.ndjson)
-            let parsed = try #require(parser.finish())
+            let finished = parser.finish()
+            let parsed = try #require(finished)
             #expect(parser.skippedObjectCount == 0, "seed \(seed): skipped=\(parser.skippedObjectCount)")
             #expect(parsed.parts.count == compiled.scene.parts.count)
             #expect(parsed.steps.count == 2)

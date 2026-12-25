@@ -152,13 +152,15 @@ struct VisualizeLessonL3LayoutAndRulesTests {
             // Verify chunked streaming replay matches one-shot parsing identically.
             var oneShot = VisualizeStreamParser()
             _ = oneShot.feed(sample.ndjson)
-            let whole = try #require(oneShot.finish())
+            let oneShotFinished = oneShot.finish()
+            let whole = try #require(oneShotFinished)
 
             var chunked = VisualizeStreamParser()
             for chunk in VisualizeFixtureStream(ndjson: sample.ndjson, charactersPerChunk: 13).chunks {
                 _ = chunked.feed(chunk.text)
             }
-            let replayed = try #require(chunked.finish())
+            let chunkedFinished = chunked.finish()
+            let replayed = try #require(chunkedFinished)
             #expect(chunked.skippedObjectCount == 0)
             #expect(replayed == whole)
             #expect(replayed.revealStepByPart.count == replayed.parts.count)
