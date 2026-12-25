@@ -26,7 +26,7 @@ class SwiftPMMtimeCacheTests(unittest.TestCase):
         (root / "Sources/ZeusCore/B.swift").write_text("public let b = 2\n")
         (root / "Tests/ZeusCoreTests/ATests.swift").write_text("let t = 1\n")
         subprocess.run(["git", "add", "."], cwd=root, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"], cwd=root, check=True)
 
     def test_restore_applies_cached_mtime_only_when_sha256_matches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

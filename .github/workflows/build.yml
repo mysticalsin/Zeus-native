@@ -362,15 +362,16 @@ jobs:
             zeus-spm-build-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
       - name: Restore portable Swift scratch layer
         id: fmap_portable_cache
+        if: env.ZEUS_FEATURE_MODE == 'development'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/zeus-portable-scratch
-          key: zeus-portable-v1-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**') }}
+          key: zeus-portable-v1-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**', 'Sources/zeus-bridge/main.swift', 'Sources/Zeus/Wiki/WikiMCPExport.swift', 'Sources/Zeus/BrowserAgent/MCPStdioClient.swift', 'Sources/Zeus/BrowserAgent/MCPPipeIO.swift', 'Sources/Zeus/Sounds/StartClassic.m4a', 'Sources/Zeus/Sounds/StopClassic.m4a', 'Tests/ZeusAppTests/MemoryMCPTransportTests.swift') }}
           restore-keys: |
             zeus-portable-v1-xcode26.3-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore source mtimes for incremental SwiftPM caches
         run: |
-          if [ "$ZEUS_FEATURE_MODE" = "full" ] && [ -f .build/.zeus-source-mtimes.json ]; then
+          if [ "$ZEUS_FEATURE_MODE" = "full" ]; then
             python3 scripts/ci-swiftpm-mtimes.py restore --manifest .build/.zeus-source-mtimes.json
           else
             python3 scripts/ci-swiftpm-mtimes.py restore --manifest "$RUNNER_TEMP/zeus-portable-scratch/.zeus-source-mtimes.json"
@@ -380,20 +381,20 @@ jobs:
         env:
           # Full mode uses the same explicit synthetic-fixture interpreter.
           ZEUS_TEST_PYTHON_EXECUTABLE: /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3
-          ZEUS_PORTABLE_SCRATCH_ROOT: ${{ runner.temp }}/zeus-portable-scratch
+          ZEUS_PORTABLE_SCRATCH_ROOT: ${{ env.ZEUS_FEATURE_MODE == 'development' && format('{0}/zeus-portable-scratch', runner.temp) || '' }}
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
           # The film suite applies the disposable hosted normal-motion profile inside run.py and restores it.
           python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
       - name: Record source mtimes for portable scratch cache
-        if: steps.fmap_portable_cache.outputs.cache-hit != 'true' && steps.map.outcome == 'success'
+        if: env.ZEUS_FEATURE_MODE == 'development' && steps.fmap_portable_cache.outputs.cache-hit != 'true' && steps.map.outcome == 'success'
         run: python3 scripts/ci-swiftpm-mtimes.py save --manifest "$RUNNER_TEMP/zeus-portable-scratch/.zeus-source-mtimes.json"
       - name: Save portable Swift scratch layer
-        if: steps.fmap_portable_cache.outputs.cache-hit != 'true' && steps.map.outcome == 'success'
+        if: env.ZEUS_FEATURE_MODE == 'development' && steps.fmap_portable_cache.outputs.cache-hit != 'true' && steps.map.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/zeus-portable-scratch
-          key: zeus-portable-v1-xcode26.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**') }}
+          key: ${{ steps.fmap_portable_cache.outputs.cache-primary-key }}
       - name: Preserve runner diagnostics
         if: always()
         run: |
