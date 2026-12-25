@@ -65,7 +65,8 @@ struct WorldModelHardeningTests {
         return DesktopMappedControl(
             name: "", role: .button,
             left: left, top: top, width: 20, height: 14,
-            x: Int((left + 10).rounded()), y: Int((top + 7).rounded()),
+            x: left.isFinite ? Int((left + 10).rounded()) : 0,
+            y: top.isFinite ? Int((top + 7).rounded()) : 0,
             target: DesktopControlTarget(windowID: "win-1", control: raw)
         )
     }
@@ -200,7 +201,7 @@ struct WorldModelHardeningTests {
             }
         }
         await termEntered.wait()
-        await model.apply([WorldNotification(kind: .appTerminated, pid: 20)])
+        await model.ingest(notifications: [WorldNotification(kind: .appTerminated, pid: 20)])
         releaseTerm.open()
         let termRead = await termTask.value
         #expect(termRead.snapshot == nil)
@@ -211,6 +212,7 @@ struct WorldModelHardeningTests {
     @Test func worldModelUsesWalkStartTimestampForFreshness() async {
         let clock = MutableClock(1_000)
         let model = WorldModel(limits: WorldModel.Limits(maxAgeMs: 3_000), nowMs: { clock.now })
+        await model.setFrontmost(pid: 10)
         await model.setObserving(pid: 10, true)
 
         let walk = makeWalk(pid: 10, windowID: "w1", controls: [
@@ -221,6 +223,9 @@ struct WorldModelHardeningTests {
             clock.now = 3_500
             return walk
         }
+        // At t=3_999, elapsed since walk START is 2_999 ms (<= 3_000 ms), so cache is still fresh.
+        clock.now = 3_999
+        #expect(await model.staleReason(forPID: 10) == nil)
         // At t=4_100, elapsed since walk START is 3_100 ms (> 3_000 ms), so the cache must be aged.
         clock.now = 4_100
         #expect(await model.staleReason(forPID: 10) == .aged)
@@ -229,6 +234,7 @@ struct WorldModelHardeningTests {
     @Test func worldModelFocusGenerationPreventsStaleWalkOverwritingNewerFocus() async {
         let clock = MutableClock(1_000)
         let model = WorldModel(nowMs: { clock.now })
+        await model.setFrontmost(pid: 10)
         await model.setObserving(pid: 10, true)
 
         let entered = AsyncGate()
@@ -247,7 +253,7 @@ struct WorldModelHardeningTests {
         }
         await entered.wait()
         // Focus moves while walk is in flight (clears focus to unknown/nil and bumps focusGeneration).
-        await model.apply([WorldNotification(kind: .focusedElementChanged, pid: 10)])
+        await model.ingest(notifications: [WorldNotification(kind: .focusedElementChanged, pid: 10)])
         release.open()
         _ = await task.value
 
@@ -265,13 +271,13 @@ struct WorldModelHardeningTests {
             DesktopRawControl(id: "c-overflow", role: .button, name: "C", x: 90, y: 10, width: 30, height: 20),
             DesktopRawControl(id: "d-overflow", role: .button, name: "D", x: 130, y: 10, width: 30, height: 20),
         ]
-        _ = await model.ingest(makeWalk(pid: 10, windowID: "w1", controls: controls))
+        _ = await model.ingest(walk: makeWalk(pid: 10, windowID: "w1", controls: controls))
 
         // Next window's first new element should mint e3, proving overflow/duplicate items never consumed refs.
         let second = makeWalk(pid: 10, windowID: "w2", controls: [
             DesktopRawControl(id: "z", role: .button, name: "Z", x: 10, y: 10, width: 30, height: 20),
         ])
-        _ = await model.ingest(second)
+        _ = await model.ingest(walk: second)
         let state = await model.state()
         let w2 = state.windows.first { $0.id == "w2" }
         #expect(w2?.elements.first?.ref == "e3")
@@ -280,6 +286,7 @@ struct WorldModelHardeningTests {
     @Test func worldModelDeltaReturnsNilAcrossContextShiftsAndPreservesFocusedRef() async {
         let clock = MutableClock(1_000)
         let model = WorldModel(nowMs: { clock.now })
+        await model.setFrontmost(pid: 10)
         await model.setObserving(pid: 10, true)
 
         let bounds = DesktopRect(x: 0, y: 0, width: 1000, height: 800)
@@ -291,9 +298,11 @@ struct WorldModelHardeningTests {
             ],
             focus: WorldFocus(role: "AXButton", name: "Save", isSecure: false, elementID: "btn1")
         )
-        let r1 = await model.ingest(walk1)
+        _ = await model.ingest(walk: walk1)
+        let r1 = await model.revision
 
-        // Adding a third button while focus stays on btn1 must populate focusedRef on the delta.
+        // Moving focus to an existing UNCHANGED element (btn2 / e2) while adding btn3 must populate
+        // focusedRef on the delta so the serializer emits "focus e2" instead of "focus moved".
         let walk2 = makeWalk(
             pid: 10, windowID: "w1",
             controls: [
@@ -301,49 +310,53 @@ struct WorldModelHardeningTests {
                 DesktopRawControl(id: "btn2", role: .button, name: "Cancel", x: 60, y: 10, width: 40, height: 20),
                 DesktopRawControl(id: "btn3", role: .button, name: "Help", x: 110, y: 10, width: 40, height: 20),
             ],
-            focus: WorldFocus(role: "AXButton", name: "Save", isSecure: false, elementID: "btn1")
+            focus: WorldFocus(role: "AXButton", name: "Cancel", isSecure: false, elementID: "btn2")
         )
-        let r2 = await model.ingest(walk2)
+        _ = await model.ingest(walk: walk2)
+        let r2 = await model.revision
         let delta = await model.delta(since: r1)
         #expect(delta != nil)
-        #expect(delta?.focusedRef == "e1")
+        #expect(delta?.focusedRef == "e2")
         if let delta {
             let text = WorldSerializer.serialize(delta, bounds: bounds)
-            #expect(text.contains("focus e1"))
+            #expect(text.contains("focus e2"))
         }
 
         // Active Space change forces full state (delta == nil).
-        await model.apply([WorldNotification(kind: .activeSpaceChanged, pid: 0)])
+        await model.ingest(notifications: [WorldNotification(kind: .activeSpaceChanged, pid: 0)])
         #expect(await model.delta(since: r2) == nil)
         #expect(await model.staleReason(forPID: 10) == .invalidated)
 
         // Display configuration change forces full state and invalidates all windows.
-        let r3 = await model.ingest(walk2)
-        await model.apply([WorldNotification(kind: .displayConfigurationChanged, pid: 0)])
+        _ = await model.ingest(walk: walk2)
+        let r3 = await model.revision
+        await model.ingest(notifications: [WorldNotification(kind: .displayConfigurationChanged, pid: 0)])
         #expect(await model.delta(since: r3) == nil)
         #expect(await model.staleReason(forPID: 10) == .invalidated)
 
         // Frontmost PID switch forces full state.
-        let r4 = await model.ingest(walk2)
-        await model.apply([WorldNotification(kind: .appActivated, pid: 99)])
+        _ = await model.ingest(walk: walk2)
+        let r4 = await model.revision
+        await model.ingest(notifications: [WorldNotification(kind: .appActivated, pid: 99)])
         #expect(await model.delta(since: r4) == nil)
     }
 
     @Test func worldPromptChecksFocusedWindowOfFrontmostPidOnly() async {
         let clock = MutableClock(1_000)
         let model = WorldModel(nowMs: { clock.now })
+        await model.setFrontmost(pid: 10)
         await model.setObserving(pid: 10, true)
         await model.setObserving(pid: 20, true)
 
         let bgWalk = makeWalk(pid: 20, windowID: "bg-win", controls: [
             DesktopRawControl(id: "bg-btn", role: .button, name: "Delete", x: 10, y: 10, width: 50, height: 20),
         ])
-        _ = await model.ingest(bgWalk)
+        _ = await model.ingest(walk: bgWalk)
 
         let fgWalk = makeWalk(pid: 10, windowID: "fg-win", controls: [
             DesktopRawControl(id: "fg-btn", role: .button, name: "Save", x: 10, y: 10, width: 50, height: 20),
         ])
-        _ = await model.ingest(fgWalk)
+        _ = await model.ingest(walk: fgWalk)
 
         // e1 belongs to background PID 20, NOT frontmost PID 10 -> prompt MUST still request a frame!
         let bounds = DesktopRect(x: 0, y: 0, width: 1000, height: 800)
@@ -371,6 +384,7 @@ struct WorldModelHardeningTests {
 
     @Test func worldFeedGenerationGuardPreventsStaleObserveRevivingStoppedPid() async {
         let model = WorldModel(nowMs: { 1_000 })
+        await model.setFrontmost(pid: 42)
         let source = RacyNotificationSource()
         let feed = WorldFeed(source: source, model: model, schedule: { $0() })
         source.onStart = { pid in
