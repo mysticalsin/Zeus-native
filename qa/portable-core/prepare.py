@@ -179,7 +179,7 @@ GROUPS = {
     "polyglot": (
         core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift",
              "Polyglot/PolyglotHeardBox.swift", "Polyglot/PolyglotAnswerBox.swift", "Polyglot/PolyglotSegmenter.swift"),
-        tests("PolyglotTests", "PolyglotPinPolicyTests", "PolyglotTargetChangeTests", "W7PolyglotTests"),
+        tests("PolyglotTests", "PolyglotPinPolicyTests", "PolyglotTargetChangeTests", "W7PolyglotTests", "PolyglotHardeningTests"),
     ),
     "regressions": (
         core("Dictation/DictationCore.swift", "Dictation/SpeechEngineCatalog.swift",
@@ -265,7 +265,8 @@ GROUPS = {
              "TopBar/TopBarHeaderChrome.swift", "TopBar/SettingsWindowPlacement.swift",
              "TopBar/SurfaceAffordance.swift"),
         tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests",
-              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests", "SurfaceAffordanceTests"),
+              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests", "SurfaceAffordanceTests",
+              "RecordlyHardeningTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
