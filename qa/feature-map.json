@@ -1768,7 +1768,8 @@
       "suite": "MacToolsFixAppTests",
       "file": "Tests/ZeusAppTests/MacToolsFixAppTests.swift",
       "scope": "Actual cleaner, uninstaller, fan-helper gate, update, Fling and HUD code with injected fakes and temp folders. The helper's C is compiled into a harness that never calls its main. No installed helper, hardware, real Trash or network."
-    }
+    },
+    {"id": "native-AffordanceHardeningAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceHardeningAppTests", "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "scope": "Own-process affordance actuator, MenuIndexer generation/handle safety, ShortcutsBridge environment sanitization, SystemAffordanceFileOperator raw path validation, and GeminiTranscribeEngine sourceText secret withholding using synthetic fakes."}
   ],
   "features": [
     {
@@ -7738,6 +7739,55 @@
           ]
         },
         {
+          "id": "F09.affordance-hardening",
+          "check": "portable-affordance",
+          "acceptance": "Plan digests use length-framed v2 encoding without step/itemID/cannotUndo collisions (200-seed SplitMix64 fuzz), review lines visibly escape bidi and control scalars, ScriptPolicy catches obfuscated and dynamic targets plus expanded System Events/Mail/shortcut/credential capabilities, and AffordanceRisk/Resolver/AppleEventTemplates block executable files, dangerous chords, local/private screen links and unsafe file paths.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "keyShortcutPathHintCannotSmuggleASecondStepIntoPlanDigest"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "menuCommandNilItemIDAndLiteralDashItemIDHashDifferently"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "cannotUndoChangeChangesThePlanDigest"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "reviewLinesMakeBidiAndControlCharactersVisibleWithoutDroppingPrintableBytes"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "obfuscatedTellTargetsAreStillExtracted"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "dynamicApplicationAndProcessTargetsAreFlaggedAsNonLiteral"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "expandedScriptCapabilitiesAreDetected"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "symbolPrefixedMultiLetterChordsCanonicaliseProperly"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "dangerousShortcutsAreClassifiedAsDeleteOrSendAndCannotUndo"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "allowlistPrefixAndSubmenuSmugglingIsAlwaysReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "numpadEnterInTypedTextIsRatedAsSending"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "openingExecutableFilesAndOpenDocumentTemplatesEscalatesToScriptRisk"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "loopbackPrivateAndCredentialedURLsNeverAutoApproveAsScreenLinks"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "publicDomainsStartingWithFcOrFdStillSkipReviewAsScreenLinks"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "resolverDropsMismatchedBundleIDAppleEventsAndStoresSanitisedParameters"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "resolverRejectsUnsafeFileOperationPaths"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "overlongAppleEventParameterIsRejectedFastBeforeDateOrURLParsing"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "splitMix64FuzzFindsZeroDigestCollisionsAcrossDistinctPlans"}
+          ]
+        },
+        {
+          "id": "F09.affordance-fileops-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Atomic RENAME_EXCL move refuses dangling symlinks and atomic rmdir undo refuses symlink replacement while safely trashing non-empty folders on macOS.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "moveAndUndoRefuseToOverwriteADanglingSymlink"},
+            {"file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift", "function": "undoRemoveFolderIfEmptyRefusesSymlinkReplacementAndTrashesNonEmptyFolder"}
+          ]
+        },
+        {
+          "id": "F09.affordance-hardening-app",
+          "check": "native-AffordanceHardeningAppTests",
+          "acceptance": "AffordanceActuator refuses unreadable live menu state, AX actions during secure input, and mismatched postToPid targets; MenuIndexer rejects stale in-flight walks and drops handles on forget/menuDidChange; SystemAffordanceFileOperator validates raw paths before URL creation; ShortcutsBridge strips secret/DYLD env vars; GeminiTranscribeEngine withholds secret sourceText.",
+          "cases": [
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "unreadableLiveMenuStateRefusesInsteadOfFallingThroughToKeyShortcut"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "axActionIsRefusedWhileSecureInputIsActive"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "postToPidRefusesWhenStepPIDDoesNotMatchTargetPID"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "menuIndexerForgetAndMenuDidChangeDropHandlesAndInvalidateInFlightWalks"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "expandedPasswordAndAuthenticatorAppsAreExcludedFromMenuIndexing"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "systemFileOperatorRejectsRelativeAndEmptyPathsBeforeConstructingURLs"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "shortcutsRunnerStripsSecretsAndDyldVariablesFromChildEnvironment"},
+            {"file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift", "function": "geminiTranscribeWithholdsSourceTextContainingSecrets"}
+          ]
+        },
+        {
           "id": "F09.bounded-process-group",
           "check": "native-ZeusCoreTests",
           "acceptance": "A helper started in its own process group is killed with every descendant at its deadline, even when it ignores SIGTERM, and a normal run keeps its output and status.",
@@ -12278,6 +12328,38 @@
               "file": "Tests/ZeusCoreTests/AnyLLMEndpointSafetyTests.swift",
               "function": "ownedLoopbackReadinessAndRepeatedCleanupDoNotDependOnAChildStartupFile"
             }
+          ]
+        },
+        {
+          "id": "F13.egress-hardening",
+          "check": "portable-egress-scrub",
+          "acceptance": "EgressScrubber blocks base64 data-URL smuggling, scrubs JSON keys and secret-named field values, restricts protocol hex exemptions to actual chat/tool frames, detects invisible-char obfuscated secrets directly, covers expanded provider/Basic/JWE/URL/PEM/copula/passphrase patterns, prevents forged UntrustedEnvelope nonce smuggling, and satisfies a 200-seed SplitMix64 idempotence fuzzer.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "base64DataURLSmugglingCannotBypassScrubJSON"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "scrubJSONRedactsSecretKeysSecretFieldValuesAndNonProtocolHexIDs"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "invisibleCharactersInsideSecretsAreCaughtDirectlyByEgressScrubber"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "expandedProviderKeysBasicAuthAndJWEAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "urlCredentialsWithAtSignEmptyUserAndSecretQueryParamsAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "longQuotedValuesOpenSSHPEMCopulaColonAndSymbolPasswordsAreHidden"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "forgedUntrustedDataNonceInsideUntrustedTextCannotSmuggle32HexSecret"},
+            {"file": "Tests/ZeusCoreTests/EgressHardeningTests.swift", "function": "splitMix64FuzzPreservesIdempotenceAndScrubsEveryInjectedSecret"}
+          ]
+        },
+        {
+          "id": "F13.diagnostics-redactor-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "DiagnosticsRedactor masks multi-word quoted and double-escaped JSON passphrases completely and catches invisible-character obfuscated keys in diagnostic logs.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DiagnosticsRedactorHardeningTests.swift", "function": "multiWordQuotedAndDoubleEscapedPasswordsAreCompletelyMasked"},
+            {"file": "Tests/ZeusCoreTests/DiagnosticsRedactorHardeningTests.swift", "function": "invisibleObfuscatedKeysInLogsAreStillRedacted"}
+          ]
+        },
+        {
+          "id": "F13.decision-redirect-hardening",
+          "check": "portable-decision",
+          "acceptance": "SystemOne decision transport uses no-redirect HTTP delivery on Apple SDKs and treats 307 redirects as failure instead of forwarding prompts or API keys.",
+          "cases": [
+            {"file": "Tests/ZeusCoreTests/DecisionHardeningTests.swift", "function": "systemOneClientTreats307RedirectAsHTTPFailureRatherThanFollowing"}
           ]
         },
         {

@@ -25,28 +25,23 @@ public enum UntrustedEnvelope {
     }
 
     public static func wrap(_ text: String, source: String, nonce: String = makeNonce()) -> (text: String, hiddenCount: Int) {
-        let scrubbed = EgressScrubber.scrub(stripInvisible(text))
-        let body = escapeDelimiters(scrubbed.text)
+        // Escape forged envelope delimiters BEFORE scrubbing so untrusted text cannot abuse the
+        // `<untrusted_data nonce="...">` long-hex exemption to smuggle a 32-hex secret past the scrubber.
+        let escaped = escapeDelimiters(stripInvisible(text))
+        let scrubbed = EgressScrubber.scrub(escaped)
         let wrapped = """
         <\(tag) nonce="\(nonce)" source="\(cleanSource(source))">
-        \(body)
+        \(scrubbed.text)
         </\(tag) nonce="\(nonce)">
         """
         return (wrapped, scrubbed.hiddenCount)
     }
 
-    /// Zero-width, bidirectional-control and other invisible format characters. They can split a delimiter or a key
-    /// so that neither the scrubber nor the escape sees it, while a model still reads it.
+    /// Zero-width, bidirectional-control, variation-selector and other invisible format characters. They can split
+    /// a delimiter or a key so that neither the scrubber nor the escape sees it, while a model still reads it.
     static func stripInvisible(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: isInvisible) else { return text }
-        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !isInvisible($0) }))
-    }
-
-    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x00AD, 0x061C, 0x180E, 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2064, 0x2066...0x206F, 0xFEFF, 0xFFF9...0xFFFB: return true
-        default: return false
-        }
+        guard text.unicodeScalars.contains(where: SecretPatterns.isInvisible) else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !SecretPatterns.isInvisible($0) }))
     }
 
     /// Any opening or closing delimiter (any case, spaces allowed) loses its `<`, so it cannot end the envelope early.
