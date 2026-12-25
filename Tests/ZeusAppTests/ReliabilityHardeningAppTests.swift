@@ -60,14 +60,6 @@ struct ReliabilityHardeningAppTests {
 
     // MARK: - VoiceID & Scribe & Update fakes
 
-    private final class MemoryKeychain: KeychainStore, @unchecked Sendable {
-        private let lock = NSLock()
-        private var values: [String: String] = [:]
-        func get(_ account: String) -> String? { lock.withLock { values[account] } }
-        func set(_ value: String, for account: String) -> Bool { lock.withLock { values[account] = value }; return true }
-        func remove(_ account: String) -> Bool { lock.withLock { values.removeValue(forKey: account) }; return true }
-    }
-
     private final class StaticEmbedder: VoiceEmbedder, @unchecked Sendable {
         let vector: [Float]
         init(_ vector: [Float]) { self.vector = vector }
@@ -198,7 +190,10 @@ struct ReliabilityHardeningAppTests {
         defer { try? fm.removeItem(at: dir) }
 
         // Vault refuses symlinks and oversized files cleanly, and forget() unlinks dangling symlinks.
-        let keychain = MemoryKeychain()
+        let kcSuite = NSTemporaryDirectory() + "zeus.rel.vid.\(UUID().uuidString)"
+        let kcDefaults = try #require(UserDefaults(suiteName: kcSuite))
+        defer { kcDefaults.removePersistentDomain(forName: kcSuite) }
+        let keychain = KeychainStore(backend: MemoryKeychain(), defaults: kcDefaults)
         let vault = VoicePrintVault(directory: dir, keychain: keychain)
         try fm.createSymbolicLink(atPath: vault.url.path, withDestinationPath: "/nonexistent/target")
         #expect(vault.load() == .unreadable)

@@ -83,9 +83,9 @@ struct DataAndToolsHardeningTests {
         let blockingDir = root.appendingPathComponent("todos.md", isDirectory: true)
         try fm.createDirectory(at: blockingDir, withIntermediateDirectories: true)
         let connection = BrainConnection(
-            source: BrainSource(kind: .folder, name: "Vault", path: root.path),
+            source: BrainSource(kind: .markdown, name: "Vault", path: root.path),
             access: .readWrite,
-            todo: .singleNote(path: "todos.md")
+            todo: .note("todos.md")
         )
         let storeFile = root.appendingPathComponent("todos.json")
         var sync = TodoSync(storeFile: storeFile, connection: connection)
