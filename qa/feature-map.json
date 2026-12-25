@@ -8340,6 +8340,25 @@
           ]
         },
         {
+          "id": "F10.assistant-ledger-hardening",
+          "check": "portable-assistant-guidance",
+          "acceptance": "AssistantJobLedger.ResultCard rejects path traversal, backslashes, C1 controls, line/paragraph separators, and bidi format characters; commitIrreversible rejects blank idempotency keys; save/load guard negative and Int.max generations; and a 500-seed SplitMix64 fuzz proves irreversible side effects fire at most once and terminal phases never revive.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+              "function": "resultCardBlocksTraversalBackslashesBidiAndControlCharacters"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+              "function": "jobLedgerRejectsEmptyIdempotencyKeyAndInvalidGenerations"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+              "function": "splitMix64Fuzz500SeedsAssistantJobLedgerPreservesSingleIrreversibleCommit"
+            }
+          ]
+        },
+        {
           "id": "F10.routine-schedule-bridge",
           "check": "native-ZeusCoreTests",
           "acceptance": "The routine bridge reads the existing RoutineSchedule for the next run and the single missed slot, including 09:00 local on both sides of the March 2026 US daylight-saving change. A disabled routine does not catch up.",
@@ -8492,6 +8511,25 @@
             {
               "file": "Tests/ZeusAppTests/MemoryMCPTransportTests.swift",
               "function": "concurrentHelpersDoNotKeepEachOthersOutputOpen"
+            }
+          ]
+        },
+        {
+          "id": "F10.wiki-privacy-hardening",
+          "check": "portable-wiki-export",
+          "acceptance": "SensitiveInfoScanner detects modern cloud API keys (Gemini, GitHub fine-grained, Stripe, GitLab, xAI, HuggingFace, Groq, Resend, SendGrid, DigitalOcean), Age keys, database credential URIs, validated US SSNs, and punctuated participant names, and WikiPromotion stays fail-closed across a 300-seed SplitMix64 fuzz.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+              "function": "sensitiveScannerCatchesModernCloudKeysDatabaseURIsAgeKeysAndSSNs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+              "function": "sensitiveScannerMatchesPunctuatedParticipantNamesWithoutFalsePositives"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+              "function": "splitMix64Fuzz300SeedsSensitiveScannerAndWikiPromotionStayFailClosed"
             }
           ]
         },
@@ -14785,6 +14823,37 @@
             {
               "file": "Tests/ZeusCoreTests/FlingSecurityCoreTests.swift",
               "function": "anAddressOnlyFailureDoesNotMuteTheClaimedId"
+            }
+          ]
+        },
+        {
+          "id": "F15.fling-security-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "FlingLinkPolicy blocks userinfo, authority differentials, IPv6 NAT64/6to4-private/Teredo/documentation/discard, reserved IPv4, and extra wildcard rebinding suffixes; FlingCrypto rejects short keys, empty nonces, and truncated MACs; FlingPairingMachine rejects short commitments, zero nonces, and expired confirms while FlingMuteLedger guards clock backjumps and bounds key cardinality; FlingNames rejects line/paragraph separators and bounds freeName to 255 UTF-8 bytes; FlingWire/FlingTransfer reject empty/oversized chunks and premature itemResults; and a 500-seed SplitMix64 fuzz proves pairing and filename invariants.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "linkPolicyBlocksUserinfoNAT646to4TeredoBenchmarkingAndWildcardSuffixes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "cryptoVerificationRejectsShortKeysEmptyNoncesAndBadMACLengths"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "pairingRejectsShortCommitmentsZeroNoncesExpiredConfirmsAndBoundsMuteLedger"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "namesRejectLineSeparatorsAndKeepLongExtensionsWithin255Bytes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "wireAndTransferRejectOversizedOrEmptyChunksAndPrematureItemResults"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+              "function": "splitMix64Fuzz500SeedsFlingPairingTransferAndNamesPreserveInvariants"
             }
           ]
         },

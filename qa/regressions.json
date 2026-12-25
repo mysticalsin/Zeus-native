@@ -13481,6 +13481,150 @@
         "file": "Tests/ZeusCoreTests/DecisionHardeningTests.swift",
         "function": "systemOneClientTreats307RedirectAsHTTPFailureRatherThanFollowing"
       }
+    },
+    {
+      "id": "REG-2590",
+      "failure": "FlingLinkPolicy allowed userinfo credentials, backslash authority differentials, IPv6 NAT64/6to4-private/Teredo/doc/discard ranges, reserved IPv4 ranges, and extra wildcard rebinding suffixes to auto-open.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "linkPolicyBlocksUserinfoNAT646to4TeredoBenchmarkingAndWildcardSuffixes"
+      }
+    },
+    {
+      "id": "REG-2591",
+      "failure": "FlingCrypto hello proof and confirm MAC verification accepted zero-length or short keys, empty nonces/ids, and truncated MACs.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "cryptoVerificationRejectsShortKeysEmptyNoncesAndBadMACLengths"
+      }
+    },
+    {
+      "id": "REG-2592",
+      "failure": "FlingPairingMachine accepted short commitments, zero-byte nonces, and post-deadline pairConfirms, while FlingMuteLedger retained future clock-backjump timestamps and grew unbounded under LAN flooding.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "pairingRejectsShortCommitmentsZeroNoncesExpiredConfirmsAndBoundsMuteLedger"
+      }
+    },
+    {
+      "id": "REG-2593",
+      "failure": "FlingNames accepted Unicode line/paragraph separators and freeName could exceed 255 UTF-8 bytes when given an oversized file extension.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "namesRejectLineSeparatorsAndKeepLongExtensionsWithin255Bytes"
+      }
+    },
+    {
+      "id": "REG-2594",
+      "failure": "FlingWire encoded empty or oversized chunks, FlingSendMachine acted on premature itemResult before sending, and FlingReceiveMachine accepted empty zero-progress chunks.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "wireAndTransferRejectOversizedOrEmptyChunksAndPrematureItemResults"
+      }
+    },
+    {
+      "id": "REG-2595",
+      "failure": "Fling pairing, transfer, and filename sanitization must preserve terminal/PSK/byte-cap invariants across 500 SplitMix64 fuzz seeds.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "splitMix64Fuzz500SeedsFlingPairingTransferAndNamesPreserveInvariants"
+      }
+    },
+    {
+      "id": "REG-2596",
+      "failure": "SensitiveInfoScanner missed modern cloud API keys (Gemini, GitHub fine-grained, Stripe, GitLab, xAI, HuggingFace, Groq, Resend, SendGrid, DigitalOcean), Age keys, database credential URIs, and US SSNs before global wiki promotion.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "sensitiveScannerCatchesModernCloudKeysDatabaseURIsAgeKeysAndSSNs"
+      }
+    },
+    {
+      "id": "REG-2597",
+      "failure": "SensitiveInfoScanner word boundaries missed punctuated participant names such as Dr. O'Connor and Jr. Patel.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "sensitiveScannerMatchesPunctuatedParticipantNamesWithoutFalsePositives"
+      }
+    },
+    {
+      "id": "REG-2598",
+      "failure": "WikiPromotion must stay fail-closed on unacknowledged secrets across 300 SplitMix64 fuzz seeds.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "splitMix64Fuzz300SeedsSensitiveScannerAndWikiPromotionStayFailClosed"
+      }
+    },
+    {
+      "id": "REG-2599",
+      "failure": "AssistantJobLedger.ResultCard allowed .. path traversal, backslashes, C1 controls, line/paragraph separators, and bidi format characters in local file destinations.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "resultCardBlocksTraversalBackslashesBidiAndControlCharacters"
+      }
+    },
+    {
+      "id": "REG-2600",
+      "failure": "AssistantJobLedger allowed irreversible commits with blank idempotency keys and negative/overflowing snapshot generations.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "jobLedgerRejectsEmptyIdempotencyKeyAndInvalidGenerations"
+      }
+    },
+    {
+      "id": "REG-2601",
+      "failure": "AssistantJobLedger must guarantee at-most-once irreversible side effects and terminal-phase finality across 500 SplitMix64 fuzz seeds.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "splitMix64Fuzz500SeedsAssistantJobLedgerPreservesSingleIrreversibleCommit"
+      }
     }
   ]
 }

@@ -169,7 +169,7 @@ GROUPS = {
              "Wiki/WikiExportJournal.swift", "Wiki/WikiExportTransaction.swift",
              "SecondBrain/SecondBrain.swift", "SecondBrain/VaultPathBoundary.swift", "JSONValue.swift",
              "BrowserAgent/BrowserUseProtocol.swift"),
-        tests("WikiExportTests"),
+        tests("WikiExportTests", "WikiPrivacyHardeningTests"),
     ),
     "dictation-insertion": (
         core("Dictation/TextInsertionReceipt.swift", "Dictation/WarmFieldInsert.swift", "Dictation/WarmFieldInsertBox.swift",
@@ -436,7 +436,7 @@ GROUPS = {
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
         tests("WalkthroughMachineTests", "WalkthroughAXVerifierTests", "WalkthroughAXVerifiedAdvanceTests", "WalkthroughPathTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
-              "AssistantRecordsTests"),
+              "AssistantRecordsTests", "AssistantLedgerHardeningTests"),
     ),
     # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
     # Pull 947's voice-visual package and pull 949's guidance package landed on main.
