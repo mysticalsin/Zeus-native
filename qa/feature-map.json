@@ -7436,7 +7436,14 @@
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "aTypingChordIsAnEditAndIsReviewed"},
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "menuKeyShortcutsReadFromAccessibilityBecomeCanonicalChords"},
             {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "fileOperationsAreClassifiedByWhatTheyDo"},
-            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "urlsSkipReviewOnlyWhenWebAndReadFromTheScreenAndEverythingElseIsReviewed"},
+            {"file": "Tests/ZeusCoreTests/AffordanceRiskTests.swift", "function": "urlsSkipReviewOnlyWhenWebAndReadFromTheScreenAndEverythingElseIsReviewed"}
+          ]
+        },
+        {
+          "id": "F09.affordance-file-ops-darwin",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "On macOS, FileManager.trashItem returns a restore URL and every reversible file operation has an inverse that refuses to overwrite.",
+          "cases": [
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"},
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "undoRefusesWhenTheOriginalPlaceIsTakenInsteadOfOverwriting"},
             {"file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift", "function": "moveHasAnInverseThatMovesBack"},
@@ -7448,7 +7455,7 @@
         {
           "id": "F09.affordance-apple-events",
           "check": "portable-affordance",
-          "acceptance": "Typed Apple Event templates exist only for the vetted apps and verbs, reject an unknown app, verb or parameter, take parameters as typed data with control and bidi characters dropped and quotes kept as data, refuse an overlong parameter instead of truncating it, require absolute dot-free file paths and web URLs, fix each verb's risk in code, and build the descriptor addressed by bundle id.",
+          "acceptance": "Typed Apple Event templates exist only for the vetted apps and verbs, reject an unknown app, verb or parameter, take parameters as typed data with control and bidi characters dropped and quotes kept as data, refuse an overlong parameter instead of truncating it, require absolute dot-free file paths and web URLs, and fix each verb's risk in code.",
           "cases": [
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "everyVettedAppHasTemplatesAndNoOtherAppDoes"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "everyAppCanBeActivated"},
@@ -7460,7 +7467,14 @@
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSingleLineParameterRefusesNewlines"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "anOverlongParameterIsRejectedNotTruncated"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "filePathsMustBeAbsoluteAndFreeOfDotDotAndURLsMustBeWeb"},
-            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "risksAreFixedInCodeAndOnlyRevealAndActivateSkipReview"},
+            {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "risksAreFixedInCodeAndOnlyRevealAndActivateSkipReview"}
+          ]
+        },
+        {
+          "id": "F09.affordance-apple-events-darwin",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "On macOS, typed Apple Event templates build NSAppleEventDescriptor payloads addressed by bundle id and throw for invalid requests.",
+          "cases": [
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aSimpleVerbBuildsATypedEventAddressedToTheAppByBundleID"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "aMakeVerbBuildsCreateWithAClassCodeAndAPropertiesRecordHoldingEscapedStrings"},
             {"file": "Tests/ZeusCoreTests/AppleEventTemplatesTests.swift", "function": "descriptorForAnInvalidRequestThrowsInsteadOfBuildingAnything"}
