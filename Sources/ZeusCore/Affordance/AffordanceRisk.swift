@@ -105,24 +105,46 @@ public enum AffordanceRiskPolicy {
         guard path.count >= 2, path.count <= 3, let top = path.first else { return nil }
         let folded = analyse(title).folded
         guard !folded.isEmpty, folded.count <= 40 else { return nil }
+        if path.count == 3 {
+            let middle = analyse(path[1]).folded
+            guard safeViewSubmenus.contains(middle) else { return nil }
+        }
+        let tokens = Set(folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
         let menu = analyse(top).folded
-        let viewPrefixes = [
-            "show ", "hide ", "zoom in", "zoom out", "actual size", "enter full screen", "exit full screen",
+        let viewExact: Set<String> = [
+            "zoom in", "zoom out", "actual size", "enter full screen", "exit full screen",
             "as icons", "as list", "as columns", "as gallery", "minimize", "zoom",
         ]
-        let navigationPrefixes = ["back", "forward", "go to ", "select next", "select previous", "next ", "previous "]
+        let viewPrefixes = ["show ", "hide "]
+        let navigationExact: Set<String> = ["back", "forward"]
+        let navigationPrefixes = ["go to ", "select next", "select previous", "next ", "previous "]
+        func isView() -> Bool {
+            if viewExact.contains(folded) { return true }
+            if viewPrefixes.contains(where: { folded.hasPrefix($0) }) {
+                return !tokens.contains("key") && !tokens.contains("keys")
+            }
+            return false
+        }
+        func isNavigation() -> Bool {
+            navigationExact.contains(folded) || navigationPrefixes.contains(where: { folded.hasPrefix($0) })
+        }
         switch menu {
         case "view":
-            return viewPrefixes.contains(where: { folded.hasPrefix($0) }) ? .view : nil
+            return isView() ? .view : nil
         case "window":
-            if navigationPrefixes.contains(where: { folded.hasPrefix($0) }) { return .navigation }
-            return viewPrefixes.contains(where: { folded.hasPrefix($0) }) ? .view : nil
+            if isNavigation() { return .navigation }
+            return isView() ? .view : nil
         case "go":
-            return navigationPrefixes.contains(where: { folded.hasPrefix($0) }) ? .navigation : nil
+            return isNavigation() ? .navigation : nil
         default:
             return nil
         }
     }
+
+    private static let safeViewSubmenus: Set<String> = [
+        "sidebar", "toolbar", "tab bar", "status bar", "path bar", "sort by", "arrange by", "group by",
+        "zoom", "text size", "layout", "appearance", "panes", "panels", "bars", "tabs", "view options",
+    ]
 
     // MARK: Text analysis
 
@@ -167,7 +189,10 @@ public enum AffordanceRiskPolicy {
         "genehmigen", "invia", "pubblica", "condividi", "conferma", "accetta", "autorizza", "invita", "approva",
     ]
     private static let sendTokens = ["teilen", "posten"]
-    private static let credentialWords = ["password", "passcode", "signin", "login", "logout", "signout", "credential", "keychain", "token", "secret"]
+    private static let credentialWords = [
+        "password", "passcode", "passphrase", "signin", "login", "logout", "signout", "credential", "keychain", "token", "secret",
+        "apikey", "privatekey", "sshkey", "recoverykey", "passkey", "secretkey", "accesskey", "authcode", "totp", "seedphrase", "mnemonic", "cookie",
+    ]
 
     static func analyse(_ raw: String) -> TextAnalysis {
         var suspicious = raw.unicodeScalars.count > 60
@@ -237,7 +262,7 @@ public enum AffordanceRiskPolicy {
 
     private static let order = ["ctrl", "opt", "shift", "cmd"]
 
-    /// `⌘⌫`, `Cmd+Backspace` and `command+delete` all become `cmd+delete`. `nil` when there is no key.
+    /// `⌘⌫`, `⌘Backspace`, `Cmd+Backspace` and `command+delete` all become `cmd+delete`. `nil` when there is no key.
     public static func canonicalChord(_ raw: String) -> String? {
         var text = raw.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
@@ -262,15 +287,15 @@ public enum AffordanceRiskPolicy {
                 }
             }
         } else if text.unicodeScalars.contains(where: { modifierNames[String($0)] != nil }) {
+            var rawKey = ""
             for scalar in text.unicodeScalars {
                 if let modifier = modifierNames[String(scalar)] {
                     modifiers.insert(modifier)
-                } else if key == nil {
-                    key = canonicalKey(String(scalar))
-                } else {
-                    key = (key ?? "") + String(scalar).lowercased()
+                } else if scalar != " " && scalar != "\t" {
+                    rawKey.unicodeScalars.append(scalar)
                 }
             }
+            key = rawKey.isEmpty ? nil : canonicalKey(rawKey)
         } else {
             text = text.trimmingCharacters(in: .whitespaces)
             key = canonicalKey(text)
@@ -300,8 +325,20 @@ public enum AffordanceRiskPolicy {
         if hasCommand, key == "delete" || key == "forwarddelete" {
             return AffordanceRisk(riskClass: .delete, reasons: ["command-delete deletes"], cannotUndo: true)
         }
+        if key == "delete" || key == "forwarddelete" {
+            return AffordanceRisk(riskClass: .delete, reasons: ["delete removes content"], cannotUndo: true)
+        }
+        if hasCommand, key == "q", modifiers == ["cmd"] || modifiers == ["shift", "cmd"] || modifiers == ["opt", "cmd"] {
+            return AffordanceRisk(riskClass: .delete, reasons: ["quits the app or logs out"], cannotUndo: true)
+        }
+        if key == "escape", modifiers == ["opt", "cmd"] || modifiers == ["opt", "shift", "cmd"] {
+            return AffordanceRisk(riskClass: .delete, reasons: ["force-quits an app"], cannotUndo: true)
+        }
         if hasCommand, key == "return" {
             return AffordanceRisk(riskClass: .send, reasons: ["command-return sends"], cannotUndo: true)
+        }
+        if key == "return", modifiers.isEmpty || modifiers == ["shift"] {
+            return AffordanceRisk(riskClass: .send, reasons: ["return submits forms or runs commands"], cannotUndo: true)
         }
         if key == "d", modifiers == ["shift", "cmd"] {
             return AffordanceRisk(riskClass: .send, reasons: ["shift-command-D sends in mail apps"], cannotUndo: true)
@@ -314,20 +351,37 @@ public enum AffordanceRiskPolicy {
 
     // MARK: Other tiers
 
-    /// Text typed into an app: at least an edit. A line break presses Return, which can submit a form or run a
-    /// line in a terminal, so text that carries one is rated as sending.
+    /// Text typed into an app: at least an edit. A line break or Numpad Enter (`\u{0003}`) presses Return,
+    /// which can submit a form or run a line in a terminal, so text that carries one is rated as sending.
     public static func classifyTypedText(_ text: String) -> AffordanceRisk {
-        if text.contains(where: { $0.isNewline }) {
+        if text.contains(where: { $0.isNewline }) || text.unicodeScalars.contains("\u{0003}") {
             return AffordanceRisk(riskClass: .send, reasons: ["typed text contains a line break, which presses Return"], cannotUndo: true)
         }
         return AffordanceRisk(riskClass: .edit, reasons: ["types text"], cannotUndo: false)
+    }
+
+    private static let executableExtensions: Set<String> = [
+        "command", "sh", "zsh", "bash", "csh", "ksh", "scpt", "scptd", "applescript", "app", "pkg", "mpkg", "dmg",
+        "webloc", "inetloc", "workflow", "terminal", "action", "jar", "py", "rb", "pl", "osa", "osax", "mobileconfig",
+    ]
+
+    /// True when opening this path through LaunchServices / Finder can execute a script, app bundle, installer
+    /// or internet location shortcut rather than simply viewing a document.
+    public static func isExecutableFilePath(_ path: String) -> Bool {
+        let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty else { return false }
+        let ext = (trimmed as NSString).pathExtension.lowercased()
+        return executableExtensions.contains(ext)
     }
 
     public static func classifyFileOperation(_ operation: AffordanceFileOperation) -> AffordanceRisk {
         switch operation {
         case .reveal:
             return AffordanceRisk(riskClass: .navigation, reasons: ["reveals in Finder"], cannotUndo: false)
-        case .open:
+        case .open(let path):
+            if isExecutableFilePath(path) {
+                return AffordanceRisk(riskClass: .script, reasons: ["opening this file can run a script or program"], cannotUndo: true)
+            }
             return AffordanceRisk(riskClass: .edit, reasons: ["opening a file can launch an app"], cannotUndo: false)
         case .trash:
             return AffordanceRisk(riskClass: .delete, reasons: ["moves to Trash"], cannotUndo: false)
@@ -336,10 +390,97 @@ public enum AffordanceRiskPolicy {
         }
     }
 
+    /// Parses POSIX/inet_aton IPv4 literals including shorthand (`127.1`), octal (`0177.0.0.1`), hex (`0x7f000001`),
+    /// and decimal integer forms (`2130706433`). Returns nil for hostnames with alphabetic TLDs.
+    private static func parsePOSIXIPv4(_ host: String) -> UInt32? {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
+        var values: [UInt64] = []
+        values.reserveCapacity(parts.count)
+        for part in parts {
+            guard !part.isEmpty else { return nil }
+            let parsed: UInt64?
+            if part.hasPrefix("0x") {
+                let digits = part.dropFirst(2)
+                parsed = !digits.isEmpty && digits.allSatisfy(\.isHexDigit) ? UInt64(digits, radix: 16) : nil
+            } else if part.count > 1, part.hasPrefix("0") {
+                parsed = part.allSatisfy({ ("0"..."7").contains($0) }) ? UInt64(part, radix: 8) : nil
+            } else {
+                parsed = part.allSatisfy(\.isNumber) ? UInt64(part, radix: 10) : nil
+            }
+            guard let value = parsed else { return nil }
+            values.append(value)
+        }
+        switch values.count {
+        case 1:
+            guard values[0] <= 0xFFFF_FFFF else { return nil }
+            return UInt32(values[0])
+        case 2:
+            guard values[0] <= 0xFF, values[1] <= 0xFF_FFFF else { return nil }
+            return UInt32((values[0] << 24) | values[1])
+        case 3:
+            guard values[0] <= 0xFF, values[1] <= 0xFF, values[2] <= 0xFFFF else { return nil }
+            return UInt32((values[0] << 24) | (values[1] << 16) | values[2])
+        case 4:
+            guard values.allSatisfy({ $0 <= 0xFF }) else { return nil }
+            return UInt32((values[0] << 24) | (values[1] << 16) | (values[2] << 8) | values[3])
+        default:
+            return nil
+        }
+    }
+
+    private static func isPrivateIPv4(_ ip: UInt32) -> Bool {
+        let a = (ip >> 24) & 0xFF
+        let b = (ip >> 16) & 0xFF
+        if a == 127 || a == 10 || a == 0 { return true }
+        if a == 169 && b == 254 { return true }
+        if a == 172 && (16...31).contains(b) { return true }
+        if a == 192 && b == 168 { return true }
+        if a == 100 && (64...127).contains(b) { return true }
+        return false
+    }
+
+    /// True when a host targets loopback, link-local, RFC 1918 private space, or `.local` mDNS.
+    static func isLocalOrPrivateHost(_ rawHost: String) -> Bool {
+        var host = rawHost.lowercased()
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if let zone = host.firstIndex(of: "%") { host = String(host[..<zone]) }
+        if host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty else { return true }
+        if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") || host == "::1" || host == "::" || host == "0.0.0.0" {
+            return true
+        }
+        if host.contains(":") {
+            if host.hasPrefix("::ffff:") || host.hasPrefix("0:0:0:0:0:ffff:") { return true }
+            let groups = host.split(separator: ":", omittingEmptySubsequences: true)
+            if let first = groups.first, let hextet = UInt16(first, radix: 16), !host.hasPrefix(":") {
+                // Link-local fe80::/10 and unique-local fc00::/7.
+                if (hextet & 0xFFC0) == 0xFE80 || (hextet & 0xFE00) == 0xFC00 { return true }
+            }
+            // Uncompressed or padded IPv6 loopback (`0:0:0:0:0:0:0:1`) and unspecified (`0:0:0:0:0:0:0:0`).
+            let parsedGroups = groups.compactMap { UInt16($0, radix: 16) }
+            if parsedGroups.count == groups.count, !parsedGroups.isEmpty {
+                let allZero = parsedGroups.allSatisfy { $0 == 0 }
+                let loopback = parsedGroups.dropLast().allSatisfy { $0 == 0 } && parsedGroups.last == 1
+                if allZero || loopback { return true }
+            }
+            return false
+        }
+        if let ipv4 = parsePOSIXIPv4(host) {
+            return isPrivateIPv4(ipv4)
+        }
+        return false
+    }
+
     /// A web address the model wrote is reviewed: opening it sends a request, and its query string is a channel
-    /// for data. Only a link read verbatim from the current screen's Accessibility tree skips the card.
+    /// for data. Only a public, non-credentialed link read verbatim from the current screen's Accessibility tree
+    /// skips the card.
     public static func classifyURL(_ string: String, source: AffordanceURLSource = .model) -> AffordanceRisk {
-        if let url = URL(string: string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil {
+        if let url = URL(string: string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+           let host = url.host, !host.isEmpty {
+            if url.user != nil || url.password != nil || isLocalOrPrivateHost(host) {
+                return AffordanceRisk(riskClass: .send, reasons: ["opens a local, private or credentialed address"], cannotUndo: true)
+            }
             if source == .screenLink {
                 return AffordanceRisk(riskClass: .navigation, reasons: ["opens a link that is on the screen"], cannotUndo: false)
             }

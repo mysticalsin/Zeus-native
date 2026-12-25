@@ -75,7 +75,8 @@ public enum FlingCrypto {
     }
 
     public static func isValidHelloProof(_ proof: String, psk: Data, nonce: String, id: String) -> Bool {
-        guard let mac = Data(base64Encoded: proof) else { return false }
+        guard psk.count >= 16, !nonce.isEmpty, !id.isEmpty,
+              let mac = Data(base64Encoded: proof), mac.count == 32 else { return false }
         return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: Data("zeus-fling-hello-v1".utf8) + lengthPrefixed(id) + Data(nonce.utf8), using: SymmetricKey(data: psk))
     }
 
@@ -85,6 +86,7 @@ public enum FlingCrypto {
     }
 
     public static func isValidConfirm(_ mac: Data, psk: Data, transcript: Data, label: String) -> Bool {
-        HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: Data("confirm-\(label)".utf8) + transcript, using: SymmetricKey(data: psk))
+        guard psk.count >= 16, !transcript.isEmpty, mac.count == 32 else { return false }
+        return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: Data("confirm-\(label)".utf8) + transcript, using: SymmetricKey(data: psk))
     }
 }

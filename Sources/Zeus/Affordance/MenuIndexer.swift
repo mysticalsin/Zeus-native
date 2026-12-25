@@ -287,12 +287,21 @@ final class MenuIndexer: @unchecked Sendable {
 
     static let shared = MenuIndexer()
 
+    private struct InFlightWalk {
+        let pid: pid_t
+        let generation: UInt64
+        let task: Task<MenuWalkOutcome?, Never>
+    }
+
     private let walker: Walker
     private let lock = NSLock()
     private var snapshots: [CacheKey: MenuIndexSnapshot] = [:]
     private var walkedPID: [CacheKey: pid_t] = [:]
     private var handlesByPID: [pid_t: [String: any MenuItemHandle]] = [:]
-    private var inFlight: [CacheKey: Task<MenuWalkOutcome?, Never>] = [:]
+    private var inFlight: [CacheKey: InFlightWalk] = [:]
+    private var generations: [CacheKey: UInt64] = [:]
+    private var pidGenerations: [pid_t: UInt64] = [:]
+    private var nextGeneration: UInt64 = 1
     private var activationObserver: NSObjectProtocol?
     private var terminationObserver: NSObjectProtocol?
 
@@ -306,33 +315,67 @@ final class MenuIndexer: @unchecked Sendable {
         self.isSecureInputActive = isSecureInputActive
     }
 
-    /// Apps whose menus are never walked: password managers and the keychain. Walking reads titles of live
-    /// elements in an app that holds secrets, and nothing here needs them.
+    /// Apps whose menus are never walked: password managers, authenticators and the keychain. Walking reads
+    /// titles of live elements in an app that holds secrets, and nothing here needs them.
     static func isExcludedFromIndexing(bundleID: String) -> Bool {
         let lowered = bundleID.lowercased()
         let exact: Set<String> = ["com.apple.keychainaccess", "com.apple.passwords"]
-        let fragments = ["1password", "onepassword", "bitwarden", "lastpass", "keepass", "dashlane", "enpass", "nordpass", "keeper"]
+        let fragments = [
+            "1password", "onepassword", "bitwarden", "vaultwarden", "lastpass", "keepass", "macpass",
+            "dashlane", "enpass", "nordpass", "keeper", "protonpass", "proton.pass", "strongbox",
+            "authy", "authenticator", "yubico", "roboform", "msecure", "buttercup", "pcloud.pass",
+        ]
         return exact.contains(lowered) || fragments.contains { lowered.contains($0) }
     }
 
-    /// Drops everything kept for a process that has gone: its handles point at dead elements.
+    private func bumpGenerationLocked(for key: CacheKey) -> UInt64 {
+        let gen = nextGeneration
+        nextGeneration &+= 1
+        generations[key] = gen
+        return gen
+    }
+
+    private func bumpPIDGenerationLocked(for pid: pid_t) -> UInt64 {
+        let gen = nextGeneration
+        nextGeneration &+= 1
+        pidGenerations[pid] = gen
+        return gen
+    }
+
+    /// Drops everything kept for a process that has gone: its handles point at dead elements, and any
+    /// in-flight walk for that process is invalidated so it cannot repopulate stale state.
     func forget(pid: pid_t) {
         lock.lock(); defer { lock.unlock() }
+        _ = bumpPIDGenerationLocked(for: pid)
         handlesByPID[pid] = nil
         for (key, walked) in walkedPID where walked == pid {
+            _ = bumpGenerationLocked(for: key)
             snapshots[key] = nil
             walkedPID[key] = nil
+        }
+        for (key, running) in inFlight where running.pid == pid {
+            _ = bumpGenerationLocked(for: key)
+            running.task.cancel()
+            inFlight[key] = nil
         }
     }
 
     /// Called when an app reports that its menus changed (R2's world model already receives
-    /// `kAXMenuOpenedNotification` from its observer hub). This lane does not edit R2's files, so the call is
-    /// left for the integrator to wire: `WorldModel` -> `MenuIndexer.shared.menuDidChange(pid:)`.
+    /// `kAXMenuOpenedNotification` from its observer hub). Drops cached snapshots, stale handles and any
+    /// in-flight walk for that process.
     func menuDidChange(pid: pid_t) {
         lock.lock(); defer { lock.unlock() }
+        _ = bumpPIDGenerationLocked(for: pid)
+        handlesByPID[pid] = nil
         for (key, walked) in walkedPID where walked == pid {
+            _ = bumpGenerationLocked(for: key)
             snapshots[key] = nil
             walkedPID[key] = nil
+        }
+        for (key, running) in inFlight where running.pid == pid {
+            _ = bumpGenerationLocked(for: key)
+            running.task.cancel()
+            inFlight[key] = nil
         }
     }
 
@@ -361,7 +404,7 @@ final class MenuIndexer: @unchecked Sendable {
 
     private enum Lookup {
         case cached(MenuIndexSnapshot)
-        case walking(Task<MenuWalkOutcome?, Never>)
+        case walking(task: Task<MenuWalkOutcome?, Never>, generation: UInt64, pidGeneration: UInt64)
     }
 
     /// Cache check and in-flight bookkeeping under the lock. Kept out of the async method so no lock is held
@@ -370,16 +413,26 @@ final class MenuIndexer: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         // A walk that stopped at its budget or deadline is returned to its caller but never served as complete.
         if !force, let cached = snapshots[key], !cached.truncated, walkedPID[key] == pid { return .cached(cached) }
-        if let running = inFlight[key] { return .walking(running) }
+        let currentPIDGen = pidGenerations[pid] ?? 0
+        if !force, let running = inFlight[key], running.pid == pid {
+            return .walking(task: running.task, generation: running.generation, pidGeneration: currentPIDGen)
+        }
+        if let stale = inFlight[key] {
+            stale.task.cancel()
+        }
+        let generation = bumpGenerationLocked(for: key)
         let walker = self.walker
         let task = Task.detached(priority: .userInitiated) { walker(pid) }
-        inFlight[key] = task
-        return .walking(task)
+        inFlight[key] = InFlightWalk(pid: pid, generation: generation, task: task)
+        return .walking(task: task, generation: generation, pidGeneration: currentPIDGen)
     }
 
-    private func store(_ outcome: MenuWalkOutcome?, key: CacheKey, pid: pid_t) -> MenuIndexSnapshot? {
+    private func store(_ outcome: MenuWalkOutcome?, key: CacheKey, pid: pid_t, generation: UInt64, pidGeneration: UInt64) -> MenuIndexSnapshot? {
+        let secureActive = isSecureInputActive()
         lock.lock(); defer { lock.unlock() }
-        inFlight[key] = nil
+        if inFlight[key]?.generation == generation { inFlight[key] = nil }
+        guard !secureActive else { return nil }
+        guard generations[key] == generation, (pidGenerations[pid] ?? 0) == pidGeneration else { return nil }
         guard let outcome else { return nil }
         snapshots[key] = outcome.snapshot
         walkedPID[key] = pid
@@ -397,9 +450,9 @@ final class MenuIndexer: @unchecked Sendable {
         switch lookupOrStartWalk(key: key, pid: pid, force: force) {
         case .cached(let snapshot):
             return snapshot
-        case .walking(let task):
+        case .walking(let task, let generation, let pidGeneration):
             let outcome = await task.value
-            return store(outcome, key: key, pid: pid)
+            return store(outcome, key: key, pid: pid, generation: generation, pidGeneration: pidGeneration)
         }
     }
 
@@ -410,9 +463,16 @@ final class MenuIndexer: @unchecked Sendable {
 
     func invalidate(bundleID: String) {
         lock.lock(); defer { lock.unlock() }
-        for key in snapshots.keys where key.bundleID == bundleID {
+        for key in Array(snapshots.keys) where key.bundleID == bundleID {
+            _ = bumpGenerationLocked(for: key)
+            if let pid = walkedPID[key] { handlesByPID[pid] = nil }
             snapshots[key] = nil
             walkedPID[key] = nil
+        }
+        for (key, running) in inFlight where key.bundleID == bundleID {
+            _ = bumpGenerationLocked(for: key)
+            running.task.cancel()
+            inFlight[key] = nil
         }
     }
 

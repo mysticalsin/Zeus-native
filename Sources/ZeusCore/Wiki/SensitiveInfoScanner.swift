@@ -93,6 +93,9 @@ public enum SensitiveInfoScanner {
         for expression in secretPatterns {
             for range in matches(expression, in: ns) { add(.secret, range) }
         }
+        for range in matches(ssnCandidate, in: ns) where isValidSSN(ns.substring(with: range)) {
+            add(.secret, range)
+        }
         for range in matches(base64Candidate, in: ns) where looksLikeBase64Secret(ns.substring(with: range)) {
             add(.secret, range)
         }
@@ -151,6 +154,14 @@ public enum SensitiveInfoScanner {
         return remainder == 1
     }
 
+    /// Validates a hyphenated US Social Security Number (`AAA-GG-SSSS`) using SSA area/group/serial rules.
+    public static func isValidSSN(_ text: String) -> Bool {
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 3, parts[1].count == 2, parts[2].count == 4,
+              let area = Int(parts[0]), let group = Int(parts[1]), let serial = Int(parts[2]) else { return false }
+        return area != 0 && area != 666 && area < 900 && group != 0 && serial != 0
+    }
+
     // MARK: Patterns (built per use: NSRegularExpression is not Sendable-annotated everywhere)
 
     private static func regex(_ pattern: String, caseInsensitive: Bool = false) -> NSRegularExpression {
@@ -184,14 +195,27 @@ public enum SensitiveInfoScanner {
         regex(#"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]{1,4}){3,8}(?![A-Za-z0-9])"#)
     }
 
+    private static var ssnCandidate: NSRegularExpression {
+        regex(#"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"#)
+    }
+
     private static var secretPatterns: [NSRegularExpression] {
         [
             regex(#"\bsk-[A-Za-z0-9_\-]{16,}"#),
             regex(#"\bgh[pousr]_[A-Za-z0-9]{20,}"#),
+            regex(#"\bgithub_pat_[A-Za-z0-9_]{20,}"#),
             regex(#"\bxox[abeprs]-[A-Za-z0-9\-]{10,}"#),
             regex(#"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#),
+            regex(#"\bAIza[0-9A-Za-z_\-]{35}\b"#),
+            regex(#"\b(?:pk_live|rk_live|whsec)_[A-Za-z0-9]{16,}\b"#),
+            regex(#"\b(?:glpat|xai)-[A-Za-z0-9_\-]{16,}\b"#),
+            regex(#"\b(?:hf|gsk|re)_[A-Za-z0-9_]{20,}\b"#),
+            regex(#"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\b"#),
+            regex(#"\bdop_v1_[0-9a-f]{32,}\b"#),
+            regex(#"\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{20,}\b"#),
+            regex(#"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?)://[^/\s:@]+:[^/\s@]+@[^\s]+"#, caseInsensitive: true),
             regex(#"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{4,}"#),
-            regex(#"-----BEGIN [A-Z ]*PRIVATE KEY-----"#),
+            regex(#"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"#),
             regex(#"\b[0-9a-fA-F]{32,}\b"#),
             regex(#"\bbearer\s+[A-Za-z0-9._\-]{20,}"#, caseInsensitive: true),
         ]
@@ -237,10 +261,10 @@ public enum SensitiveInfoScanner {
         var expressions: [NSRegularExpression] = []
         func addWord(_ pattern: String) {
             if seen.insert(pattern.lowercased()).inserted {
-                expressions.append(regex(#"\b"# + pattern + #"\b"#, caseInsensitive: true))
+                expressions.append(regex(#"(?<![A-Za-z0-9_])"# + pattern + #"(?![A-Za-z0-9_])"#, caseInsensitive: true))
             }
         }
-        for name in names {
+        for name in names.prefix(200) {
             let parts = name.split(whereSeparator: { $0.isWhitespace }).map(String.init)
             guard !parts.isEmpty, !generic.contains(parts.joined(separator: " ").lowercased()) else { continue }
             if parts.count > 1 {
