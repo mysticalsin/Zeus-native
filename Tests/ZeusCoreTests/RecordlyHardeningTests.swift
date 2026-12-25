@@ -36,7 +36,7 @@ struct RecordlyHardeningTests {
         let extremeFPS = try #require(RecordlyExportPlan.gifSchedule(range: .init(start: 0, end: 10), frameRate: 1e300))
         #expect(extremeFPS.times.count == RecordlyExportPlan.gifMaxFrames)
         #expect(extremeFPS.frameDelay.isFinite && extremeFPS.frameDelay > 0)
-        #expect(extremeFPS.times.allSatisfy(\.isFinite))
+        #expect(extremeFPS.times.allSatisfy { $0.isFinite })
 
         // Non-finite ranges, negative start, or vanishingly small frameRate whose step overflows to Infinity must return nil.
         #expect(RecordlyExportPlan.gifSchedule(range: .init(start: .nan, end: 5), frameRate: 10) == nil)
@@ -127,7 +127,7 @@ struct RecordlyHardeningTests {
             if let schedule = RecordlyExportPlan.gifSchedule(range: .init(start: start, end: end), frameRate: fps) {
                 #expect(schedule.times.count >= 1 && schedule.times.count <= RecordlyExportPlan.gifMaxFrames)
                 #expect(schedule.frameDelay.isFinite && schedule.frameDelay > 0)
-                #expect(schedule.times.allSatisfy(\.isFinite))
+                #expect(schedule.times.allSatisfy { $0.isFinite })
             }
 
             // Fuzz regions + cropRect invariants: finite, positive area, contained inside full.

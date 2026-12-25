@@ -76,7 +76,7 @@ struct PolyglotHardeningTests {
         #expect(finals.count == 1)
     }
 
-    @Test func pipelineBatchingTrackerAndRunIDsRejectOverflowAndNonFiniteInputs() {
+    @Test func pipelineBatchingTrackerAndRunIDsRejectOverflowAndNonFiniteInputs() async {
         // Batching with limit <= 0 previously hung forever.
         let items = [
             ("fr", PolyglotTranslationRequest(id: 1, text: "un")),
@@ -113,7 +113,8 @@ struct PolyglotHardeningTests {
             passLimit: 0,
             emit: { _ in }
         )
-        #expect(pipeline.passLimit >= 1)
+        let passLimit = await pipeline.passLimit
+        #expect(passLimit >= 1)
     }
 
     @Test func polyglotFuzzAcross500SeedsNeverLoopsOrDeafens() {

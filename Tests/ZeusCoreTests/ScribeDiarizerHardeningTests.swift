@@ -67,7 +67,7 @@ struct ScribeDiarizerHardeningTests {
         #expect(ScribeEmbeddingMath.centroid(of: [(unitA, Double.greatestFiniteMagnitude), (unitB, Double.greatestFiniteMagnitude)]) == nil)
 
         let validCentroid = try #require(ScribeEmbeddingMath.centroid(of: [(unitA, 1.0), (unitB, 1.0)]))
-        #expect(validCentroid.vector.allSatisfy(\.isFinite))
+        #expect(validCentroid.vector.allSatisfy { $0.isFinite })
         #expect(abs(validCentroid.vector[0] - 0.5) < 0.001)
         #expect(abs(validCentroid.vector[1] - 0.5) < 0.001)
     }
@@ -80,7 +80,7 @@ struct ScribeDiarizerHardeningTests {
         glitched[1_200] = -.infinity
         glitched[2_000] = 1e30
         let printFromGlitched = try #require(ScribeVoiceprint.make(samples: glitched))
-        #expect(printFromGlitched.vector.allSatisfy(\.isFinite))
+        #expect(printFromGlitched.vector.allSatisfy { $0.isFinite })
         #expect(printFromGlitched.distance(to: printFromGlitched) < 0.001)
 
         // All-non-finite audio must yield nil rather than a NaN voiceprint.
