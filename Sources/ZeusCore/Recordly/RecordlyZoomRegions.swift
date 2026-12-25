@@ -28,11 +28,16 @@ public enum RecordlyZoomPlanner {
     public static let minGap: Double = 0.35
 
     public static func regions(from clicks: [RecordlyCursorSample], scale: Double = defaultScale, duration: Double = defaultDuration) -> [RecordlyZoomRegion] {
+        guard scale.isFinite, scale > 0, duration.isFinite, duration > 0 else { return [] }
         var out: [RecordlyZoomRegion] = []
         var lastEnd = -Double.infinity
-        for click in clicks.sorted(by: { $0.time < $1.time }) {
+        let validClicks = clicks
+            .filter { $0.time.isFinite && $0.point.x.isFinite && $0.point.y.isFinite }
+            .sorted(by: { $0.time < $1.time })
+        for click in validClicks {
             guard click.time >= lastEnd + minGap else { continue }
             let end = click.time + duration
+            guard end.isFinite else { continue }
             out.append(RecordlyZoomRegion(start: click.time, end: end, center: click.point, scale: scale))
             lastEnd = end
         }
@@ -40,9 +45,15 @@ public enum RecordlyZoomPlanner {
     }
 
     public static func cropRect(full: CGRect, center: CGPoint, scale: Double) -> CGRect {
-        guard scale > 1.001, full.width > 0, full.height > 0 else { return full }
+        guard scale.isFinite, scale > 1.001,
+              center.x.isFinite, center.y.isFinite,
+              full.origin.x.isFinite, full.origin.y.isFinite,
+              full.width.isFinite, full.height.isFinite,
+              full.width > 0, full.height > 0
+        else { return full }
         let w = full.width / scale
         let h = full.height / scale
+        guard w.isFinite, h.isFinite, w > 0, h > 0 else { return full }
         var rect = CGRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h)
         rect.origin.x = min(max(rect.origin.x, full.minX), full.maxX - w)
         rect.origin.y = min(max(rect.origin.y, full.minY), full.maxY - h)
@@ -50,6 +61,7 @@ public enum RecordlyZoomPlanner {
     }
 
     public static func region(at time: Double, in regions: [RecordlyZoomRegion]) -> RecordlyZoomRegion? {
-        regions.first { time >= $0.start && time <= $0.end }
+        guard time.isFinite else { return nil }
+        return regions.first { $0.start.isFinite && $0.end.isFinite && time >= $0.start && time <= $0.end }
     }
 }
