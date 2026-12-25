@@ -388,6 +388,18 @@ class AXCrashReportTests(unittest.TestCase):
         self.assertIn("phase=provenance", console.getvalue())
         self.assertFalse(self.output.exists())
 
+    def test_disposable_third_party_runner_opt_in_requires_github_actions(self):
+        with patch.object(ax.platform, "system", return_value="Darwin"):
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted",
+                                         "ZEUS_CI_DISPOSABLE_MAC_RUNNER": "1"}, clear=True):
+                ax.require_hosted_mac()
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}, clear=True):
+                with self.assertRaises(Invalid):
+                    ax.require_hosted_mac()
+            with patch.dict(os.environ, {"ZEUS_CI_DISPOSABLE_MAC_RUNNER": "1"}, clear=True):
+                with self.assertRaises(Invalid):
+                    ax.require_hosted_mac()
+
 
 if __name__ == "__main__":
     unittest.main()

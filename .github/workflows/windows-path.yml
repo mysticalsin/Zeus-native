@@ -16,14 +16,17 @@ concurrency:
 
 jobs:
   mac-path:
-    runs-on: macos-15
+    runs-on: ${{ vars.ZEUS_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
-        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
+            sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          fi
       - name: Shared path end to end
         run: python3 qa/windows-build/run.py --output "$RUNNER_TEMP/zeus-windows-path"
       - uses: actions/upload-artifact@v4
@@ -35,7 +38,7 @@ jobs:
           retention-days: 14
 
   windows-path:
-    runs-on: windows-latest
+    runs-on: ${{ vars.ZEUS_WINDOWS_RUNNER || 'windows-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
