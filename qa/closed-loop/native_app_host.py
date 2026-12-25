@@ -3,10 +3,16 @@ import os
 import json
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 
 from contracts import ROOT, digest, require
+
+TESTING_HELPER_RE = re.compile(
+    r"^/(?:Applications/Xcode[^/\x00]*\.app/Contents/Developer|Library/Developer/CommandLineTools)"
+    r"/Toolchains/XcodeDefault\.xctoolchain/usr/(?:libexec/swift/pm|bin)/swiftpm-testing-helper$"
+)
 
 SUITES = {"OwnedWindowEventDriverTests", "ScribeComponentJourneyTests", "ScribeAccessibilityJourneyTests",
           "ScribeMeetingCardJourneyTests", "OnboardingComponentJourneyTests", "OnboardingFilmLifecycleTests",
@@ -56,6 +62,37 @@ def runtime_configuration():
     environment = {key: ":".join([*(str(path) for path in paths), *([os.environ[key]] if os.environ.get(key) else [])])
                    for key, paths in (("DYLD_FRAMEWORK_PATH", frameworks), ("DYLD_LIBRARY_PATH", libraries))}
     return {"platform": str(platform), "environment": environment}
+
+
+def swift_testing_helper():
+    """Resolve the active Xcode/CommandLineTools toolchain swiftpm-testing-helper binary."""
+    result = subprocess.run(["/usr/bin/xcrun", "--find", "swift"],
+                            capture_output=True, text=True, check=True, timeout=10)
+    swift_path = Path(result.stdout.strip())
+    require(swift_path.is_absolute() and swift_path.is_file(), "selected swift binary is unavailable")
+    for candidate in (
+        swift_path.parent.parent / "libexec/swift/pm/swiftpm-testing-helper",
+        swift_path.parent / "swiftpm-testing-helper",
+    ):
+        text = str(candidate)
+        if candidate.is_file() and os.access(candidate, os.X_OK) and TESTING_HELPER_RE.fullmatch(text):
+            return text
+    require(False, "swiftpm-testing-helper is unavailable in the selected Apple toolchain")
+
+
+def testing_helper_environment(repo, runtime):
+    """Build the dyld environment SwiftPM supplies to swiftpm-testing-helper."""
+    repo = Path(repo)
+    tests = bundle_binary(repo)
+    require(tests.is_file() and os.access(tests, os.X_OK)
+            and tests.resolve().is_relative_to((repo / ".build").resolve()),
+            "compiled native test bundle is missing or redirected")
+    build_dir = str(repo / ".build/debug")
+    environment = dict(runtime["environment"])
+    for key in ("DYLD_FRAMEWORK_PATH", "DYLD_LIBRARY_PATH"):
+        existing = environment.get(key, "")
+        environment[key] = f"{existing}:{build_dir}" if existing else build_dir
+    return environment
 
 
 def input_provenance(repo, runtime):

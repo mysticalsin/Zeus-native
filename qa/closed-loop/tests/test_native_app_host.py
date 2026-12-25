@@ -136,6 +136,73 @@ class NativeAppHostTests(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "host artifacts"):
             validate()
 
+    def test_swift_testing_helper_command_and_environment_fail_closed(self):
+        helper = "/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
+        clt_helper = "/Library/Developer/CommandLineTools/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
+        regular = self.definition("OtherTests")
+        for valid_helper in (helper, clt_helper):
+            cmd = evidence.run_command([regular], 4, "/evidence", "ordinary", "/compiled/source",
+                                       testing_helper=valid_helper)
+            bundle = "/compiled/source/.build/debug/ZeusPackageTests.xctest/Contents/MacOS/ZeusPackageTests"
+            self.assertEqual(cmd, [
+                valid_helper, "--test-bundle-path", bundle,
+                "--testing-library", "swift-testing", "--enable-swift-testing",
+                "--filter", "^ZeusAppTests\\.OtherTests/",
+                "--event-stream-output-path", "/evidence/ordinary/events.jsonl",
+                "--event-stream-version", "0", bundle, "--testing-library", "swift-testing",
+            ])
+            evidence.validate_run_command(cmd, [regular], 4, "/evidence", "ordinary", "/compiled/source")
+        # AppKit-hosted suites may never bypass their AppKit host with swiftpm-testing-helper.
+        hosted = self.definition("OwnedWindowEventDriverTests")
+        with self.assertRaisesRegex(Invalid, "AppKit journeys"):
+            evidence.run_command([hosted], 4, "/evidence", "hosted", "/compiled/source", testing_helper=helper)
+        forged_hosted = [helper, "--test-bundle-path", "/compiled/source/.build/debug/ZeusPackageTests.xctest/Contents/MacOS/ZeusPackageTests",
+                         "--testing-library", "swift-testing", "--enable-swift-testing",
+                         "--filter", "^ZeusAppTests\\.OwnedWindowEventDriverTests/",
+                         "--event-stream-output-path", "/evidence/hosted/events.jsonl",
+                         "--event-stream-version", "0",
+                         "/compiled/source/.build/debug/ZeusPackageTests.xctest/Contents/MacOS/ZeusPackageTests",
+                         "--testing-library", "swift-testing"]
+        with self.assertRaisesRegex(Invalid, "command changed"):
+            evidence.validate_run_command(forged_hosted, [hosted], 4, "/evidence", "hosted", "/compiled/source")
+        # Untrusted helper paths or mutated arguments fail closed.
+        for bad_helper in ("/tmp/swiftpm-testing-helper", "/usr/bin/swiftpm-testing-helper",
+                           "/Applications/Xcode.app/../../tmp/swiftpm-testing-helper"):
+            with self.assertRaises(Invalid):
+                evidence.run_command([regular], 4, "/evidence", "ordinary", "/compiled/source",
+                                     testing_helper=bad_helper)
+            forged = evidence.run_command([regular], 4, "/evidence", "ordinary", "/compiled/source",
+                                          testing_helper=helper)
+            forged[0] = bad_helper
+            with self.assertRaises(Invalid):
+                evidence.validate_run_command(forged, [regular], 4, "/evidence", "ordinary", "/compiled/source")
+        mutated = evidence.run_command([regular], 4, "/evidence", "ordinary", "/compiled/source",
+                                       testing_helper=helper)
+        mutated[2] = "/other/.build/debug/ZeusPackageTests.xctest/Contents/MacOS/ZeusPackageTests"
+        with self.assertRaises(Invalid):
+            evidence.validate_run_command(mutated, [regular], 4, "/evidence", "ordinary", "/compiled/source")
+        # testing_helper_environment appends .build/debug and rejects redirected bundles.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tests = host.bundle_binary(root)
+            tests.parent.mkdir(parents=True)
+            tests.write_bytes(b"synthetic bundle")
+            tests.chmod(0o700)
+            runtime = {"platform": "/platform",
+                       "environment": {"DYLD_FRAMEWORK_PATH": "/f", "DYLD_LIBRARY_PATH": "/l"}}
+            env = host.testing_helper_environment(root, runtime)
+            build_dir = str(root / ".build/debug")
+            self.assertEqual(env["DYLD_FRAMEWORK_PATH"], f"/f:{build_dir}")
+            self.assertEqual(env["DYLD_LIBRARY_PATH"], f"/l:{build_dir}")
+            foreign = root / "foreign"
+            foreign.write_bytes(b"x")
+            foreign.chmod(0o700)
+            tests.unlink()
+            tests.symlink_to(foreign)
+            with self.assertRaisesRegex(Invalid, "redirected"):
+                host.testing_helper_environment(root, runtime)
+
+
 
 class TrustedAXRunnerTests(unittest.TestCase):
     SUITE = "ScribeTrustedAccessibilityJourneyTests"

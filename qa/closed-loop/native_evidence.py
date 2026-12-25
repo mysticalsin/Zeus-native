@@ -323,16 +323,45 @@ def discovery_command(output_directory):
             str(Path(output_directory) / "native-discovery/events.jsonl"), "--event-stream-version", "0", "list"]
 
 
-def run_command(definitions, jobs, output_directory, ident, recorded_repo=ROOT):
+def run_command(definitions, jobs, output_directory, ident, recorded_repo=ROOT, *, testing_helper=None):
     if native_app_host.selected(definitions):
+        require(testing_helper is None, "AppKit journeys require their own host process")
         return [str(native_app_host.executable(output_directory, ident)),
                 "--test-bundle-path", str(native_app_host.bundle_binary(recorded_repo)),
                 "--filter", selector(definitions),
                 "--event-stream-output-path", str(Path(output_directory) / ident / "events.jsonl"),
                 "--event-stream-version", "0"]
+    if testing_helper is not None:
+        require(isinstance(testing_helper, str) and native_app_host.TESTING_HELPER_RE.fullmatch(testing_helper),
+                "native testing helper must come from an Apple Xcode or CommandLineTools toolchain")
+        bundle = str(native_app_host.bundle_binary(recorded_repo))
+        return [testing_helper,
+                "--test-bundle-path", bundle,
+                "--testing-library", "swift-testing",
+                "--enable-swift-testing",
+                "--filter", selector(definitions),
+                "--event-stream-output-path", str(Path(output_directory) / ident / "events.jsonl"),
+                "--event-stream-version", "0",
+                bundle,
+                "--testing-library", "swift-testing"]
     return ["swift", "test", "--skip-build", "--jobs", str(jobs), "--filter", selector(definitions),
             "--event-stream-output-path", str(Path(output_directory) / ident / "events.jsonl"),
             "--event-stream-version", "0"]
+
+
+def validate_run_command(command, definitions, jobs, recorded_output, ident, recorded_repo=ROOT):
+    expected = run_command(definitions, jobs, recorded_output, ident, recorded_repo)
+    if command == expected:
+        return
+    if (not native_app_host.selected(definitions)
+            and isinstance(command, list) and command
+            and isinstance(command[0], str)
+            and native_app_host.TESTING_HELPER_RE.fullmatch(command[0])):
+        helper_expected = run_command(definitions, jobs, recorded_output, ident, recorded_repo,
+                                      testing_helper=command[0])
+        if command == helper_expected:
+            return
+    require(False, "native execution selector, build jobs or event command changed")
 
 
 def validate_discovery_receipt(receipt, root, source_hash, definitions, recorded_repo, recorded_output, repo=ROOT, *, _file_cache=None):
@@ -353,7 +382,7 @@ def validate_run_receipt(row, root, compiled, definitions, jobs, recorded_repo, 
     require(row.get("status") == "passed" and type(row.get("exit_code")) is int and row["exit_code"] == 0,
             "native execution did not succeed")
     ident = row["id"]
-    require(row.get("command") == run_command(definitions, jobs, recorded_output, ident, recorded_repo), "native execution selector, build jobs or event command changed")
+    validate_run_command(row.get("command"), definitions, jobs, recorded_output, ident, recorded_repo)
     require(type(row.get("artifacts")) is list, "native run artifacts missing")
     files = {item.get("path"): artifact(root, item) for item in row["artifacts"]}
     require(len(files) == len(row["artifacts"]), "duplicate native artifact")

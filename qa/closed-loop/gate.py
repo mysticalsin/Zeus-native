@@ -267,9 +267,10 @@ def validate_native_command(command, definition: dict, native_jobs: str | None, 
     if native_jobs is None:
         raise ValueError("native fixture execution has no verified macOS compiler barrier")
     native = native_evidence_module()
-    expected = native.run_command([definition], native_jobs, recorded_output, ident, recorded_repo or native.ROOT)
-    if command != expected:
-        raise ValueError("native fixture command differs from its verified build, events and exact reviewed selection")
+    try:
+        native.validate_run_command(command, [definition], native_jobs, recorded_output, ident, recorded_repo or native.ROOT)
+    except ValueError as error:
+        raise ValueError("native fixture command differs from its verified build, events and exact reviewed selection") from error
 
 
 def validate_trusted_row(check: dict, ident: str, root: Path, expected_sha: str) -> int:

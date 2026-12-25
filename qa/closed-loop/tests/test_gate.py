@@ -836,6 +836,16 @@ class NativeBuildGateTests(unittest.TestCase):
                 mutate(command)
                 with self.assertRaises(ValueError):
                     gate.validate_native_command(command, self.definition, jobs, self.recorded_output, "native-selected")
+        helper = "/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
+        helper_cmd = gate.native_evidence_module().run_command(
+            [self.definition], jobs, self.recorded_output, "native-selected", testing_helper=helper
+        )
+        gate.validate_native_command(helper_cmd, self.definition, jobs, self.recorded_output, "native-selected")
+        bad_helper = helper_cmd.copy()
+        bad_helper[0] = "/tmp/swiftpm-testing-helper"
+        with self.assertRaises(ValueError):
+            gate.validate_native_command(bad_helper, self.definition, jobs, self.recorded_output, "native-selected")
+
 
 
 class WorkflowContractTests(unittest.TestCase):
