@@ -1,5 +1,5 @@
 import Foundation
-@testable import ZeusCore
+import ZeusCore
 
 // The search over every press order (docs/VOICE-KEY-MACHINE-PLAN.md, part 5).
 //
@@ -2351,7 +2351,7 @@ private actor WalkGate {
             warmupStarted = true
             Task.detached {
                 try? await Task.sleep(for: .seconds(8))
-                await WalkGate.shared.finishWarmup()
+                await self.finishWarmup()
             }
         }
         await withCheckedContinuation { continuation in

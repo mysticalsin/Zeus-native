@@ -332,14 +332,14 @@ public enum ShortcutEvent: Equatable, Sendable {
 }
 
 /// Stack-only lossless bitset for macOS keycodes 0..<128, with canonical nil-when-empty overflow for >= 128.
-struct KeyCodeBitSet: Equatable, Hashable, Sendable {
-    var lo: UInt64 = 0
-    var hi: UInt64 = 0
-    var extra: Set<UInt16>? = nil
+package struct KeyCodeBitSet: Equatable, Hashable, Sendable {
+    package var lo: UInt64 = 0
+    package var hi: UInt64 = 0
+    package var extra: Set<UInt16>? = nil
 
-    var isEmpty: Bool { lo == 0 && hi == 0 && extra == nil }
+    package var isEmpty: Bool { lo == 0 && hi == 0 && extra == nil }
 
-    func contains(_ code: UInt16) -> Bool {
+    package func contains(_ code: UInt16) -> Bool {
         if code < 64 { return lo & (UInt64(1) &<< code) != 0 }
         if code < 128 { return hi & (UInt64(1) &<< (code &- 64)) != 0 }
         return extra?.contains(code) ?? false
@@ -442,9 +442,9 @@ public struct ShortcutState: Sendable, Equatable, Hashable {
     /// and the Command of a pasted shortcut change nothing here; `modifiers` (which a key-down overwrites) stays as it
     /// is for `isHeld`. `KeyFacts` reads this one.
     public private(set) var flagModifiers: ShortcutModifiers = []
-    var deviceKeyBits = KeyCodeBitSet()
-    var keysDownBits = KeyCodeBitSet()
-    var spoilerBits = KeyCodeBitSet()
+    package var deviceKeyBits = KeyCodeBitSet()
+    package var keysDownBits = KeyCodeBitSet()
+    package var spoilerBits = KeyCodeBitSet()
     public var deviceKeys: Set<UInt16> { deviceKeyBits.asSet }
     public var keysDown: Set<UInt16> { keysDownBits.asSet }
     /// The codes of the normal keys pressed while modifiers were down; cleared when every modifier is up. The chord is
