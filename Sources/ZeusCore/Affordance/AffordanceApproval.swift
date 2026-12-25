@@ -33,15 +33,17 @@ public struct AffordanceApprovalToken: Equatable, Sendable {
 }
 
 extension AffordancePlan {
-    /// SHA-256 over every step of the plan, with each field length-prefixed so two different plans cannot
-    /// produce the same text. The target process is not in it: the token carries that separately.
+    /// SHA-256 over every step of the plan, with each field length-prefixed and every variable-length list
+    /// count-prefixed so two different plans cannot produce the same text. The target process is not in it:
+    /// the token carries that separately.
     public var digest: String {
-        var fields = ["plan.v1", target.bundleID]
+        var fields = ["plan.v2", target.bundleID, String(steps.count)]
         for step in steps {
             fields.append("step")
             fields.append(String(step.tier.rawValue))
             fields.append(contentsOf: step.action.canonicalFields)
             fields.append(step.risk.riskClass.rawValue)
+            fields.append(step.risk.cannotUndo ? "cannotUndo" : "undoable")
         }
         let canonical = fields.map { "\($0.utf8.count):\($0)" }.joined(separator: "|")
         #if canImport(CryptoKit)
@@ -52,7 +54,8 @@ extension AffordancePlan {
     }
 
     /// What the review card must show, one line per step, with every byte of every typed text, URL, name, path
-    /// and parameter. Nothing is shortened: the user approves exactly this.
+    /// and parameter. Nothing is shortened: the user approves exactly this, with hidden control or bidi scalars
+    /// made visible so untrusted titles cannot spoof what is displayed.
     public var reviewLines: [String] { steps.map { $0.action.reviewLine } }
 }
 
@@ -70,44 +73,68 @@ extension AffordanceAction {
         case .openURL(let url): return ["url", url]
         case .runShortcut(let name): return ["shortcut", name]
         case .appleEvent(let request):
-            var fields = ["appleEvent", request.bundleID, request.verb]
-            for key in request.parameters.keys.sorted() { fields += [key, request.parameters[key] ?? ""] }
+            let keys = request.parameters.keys.sorted()
+            var fields = ["appleEvent", request.bundleID, request.verb, String(keys.count)]
+            for key in keys { fields += [key, request.parameters[key] ?? ""] }
             return fields
         case .menuCommand(let path, let itemID, let lazy, let enabled):
-            return ["menu"] + path + ["id", itemID ?? "-", lazy ? "lazy" : "indexed", enabled ? "enabled" : "disabled"]
-        case .axAction(let elementID, let action, let value): return ["ax", elementID, action, value ?? "-", value == nil ? "novalue" : "value"]
-        case .keyShortcut(let chord, let hint): return ["key", chord] + hint
+            return ["menu", String(path.count)] + path
+                + [itemID == nil ? "noid" : "id", itemID ?? "-", lazy ? "lazy" : "indexed", enabled ? "enabled" : "disabled"]
+        case .axAction(let elementID, let action, let value):
+            return ["ax", elementID, action, value == nil ? "novalue" : "value", value ?? "-"]
+        case .keyShortcut(let chord, let hint):
+            return ["key", chord, String(hint.count)] + hint
         case .postToPid(let pid, let chord, let text):
-            return ["pid", String(pid), chord ?? "-", chord == nil ? "nochord" : "chord", text ?? "-", text == nil ? "notext" : "text"]
+            return ["pid", String(pid), chord == nil ? "nochord" : "chord", chord ?? "-", text == nil ? "notext" : "text", text ?? "-"]
         case .hid(let description): return ["hid", description]
         }
+    }
+
+    private static func displaySafe(_ raw: String) -> String {
+        var out = ""
+        out.reserveCapacity(raw.count)
+        for scalar in raw.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                out += String(format: "<U+%04X>", scalar.value)
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
     }
 
     var reviewLine: String {
         switch self {
         case .fileOperation(let operation):
             switch operation {
-            case .reveal(let path): return "Reveal \(path) in Finder"
-            case .open(let path): return "Open \(path)"
-            case .trash(let path): return "Move \(path) to the Trash"
-            case .move(let from, let to): return "Move \(from) to \(to)"
-            case .createFolder(let path): return "Create the folder \(path)"
+            case .reveal(let path): return "Reveal \(Self.displaySafe(path)) in Finder"
+            case .open(let path): return "Open \(Self.displaySafe(path))"
+            case .trash(let path): return "Move \(Self.displaySafe(path)) to the Trash"
+            case .move(let from, let to): return "Move \(Self.displaySafe(from)) to \(Self.displaySafe(to))"
+            case .createFolder(let path): return "Create the folder \(Self.displaySafe(path))"
             }
-        case .openURL(let url): return "Open the web address \(url)"
-        case .runShortcut(let name): return "Run your Shortcut \"\(name)\""
+        case .openURL(let url): return "Open the web address \(Self.displaySafe(url))"
+        case .runShortcut(let name): return "Run your Shortcut \"\(Self.displaySafe(name))\""
         case .appleEvent(let request):
-            let parameters = request.parameters.keys.sorted().map { "\($0)=\"\(request.parameters[$0] ?? "")\"" }.joined(separator: " ")
-            return "Ask \(request.bundleID) to \(request.verb) \(parameters)".trimmingCharacters(in: .whitespaces)
-        case .menuCommand(let path, _, _, _): return "Choose \(path.joined(separator: " > "))"
+            let parameters = request.parameters.keys.sorted()
+                .map { "\(Self.displaySafe($0))=\"\(Self.displaySafe(request.parameters[$0] ?? ""))\"" }
+                .joined(separator: " ")
+            return "Ask \(Self.displaySafe(request.bundleID)) to \(Self.displaySafe(request.verb)) \(parameters)"
+                .trimmingCharacters(in: .whitespaces)
+        case .menuCommand(let path, _, _, _):
+            return "Choose \(path.map(Self.displaySafe).joined(separator: " > "))"
         case .axAction(let elementID, let action, let value):
-            return value.map { "Set \(elementID) to \"\($0)\" (\(action))" } ?? "\(action) on \(elementID)"
-        case .keyShortcut(let chord, _): return "Press \(chord)"
+            let safeID = Self.displaySafe(elementID)
+            let safeAction = Self.displaySafe(action)
+            return value.map { "Set \(safeID) to \"\(Self.displaySafe($0))\" (\(safeAction))" } ?? "\(safeAction) on \(safeID)"
+        case .keyShortcut(let chord, _): return "Press \(Self.displaySafe(chord))"
         case .postToPid(let pid, let chord, let text):
             var parts: [String] = []
-            if let chord { parts.append("press \(chord)") }
-            if let text { parts.append("type \"\(text)\"") }
+            if let chord { parts.append("press \(Self.displaySafe(chord))") }
+            if let text { parts.append("type \"\(Self.displaySafe(text))\"") }
             return "In process \(pid): " + parts.joined(separator: ", then ")
-        case .hid(let description): return "Pointer or key event: \(description)"
+        case .hid(let description): return "Pointer or key event: \(Self.displaySafe(description))"
         }
     }
 }
