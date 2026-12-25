@@ -117,21 +117,55 @@ public enum VisualizeSceneMetrics {
         return boxes
     }
 
-    /// A part's position is local to its parent; parent rotation and scale are ignored (an estimate).
+    /// A part's position is local to its parent; applies parent scale and Euler Z * Y * X rotation along the
+    /// ancestor chain (cycle-safe).
     private static func worldCenter(of part: VisualizePartSpec, partsByID: [String: VisualizePartSpec]) -> VisualizeVec3 {
         var center = part.position
         var visitedIDs: Set<String> = [part.id]
         var nextParentID = part.parent
         while let parentID = nextParentID, !visitedIDs.contains(parentID), let parent = partsByID[parentID] {
             visitedIDs.insert(parentID)
-            center = VisualizeVec3(x: center.x + parent.position.x, y: center.y + parent.position.y, z: center.z + parent.position.z)
+            let sx = parent.scale.x.isFinite ? parent.scale.x : 1
+            let sy = parent.scale.y.isFinite ? parent.scale.y : 1
+            let sz = parent.scale.z.isFinite ? parent.scale.z : 1
+            let scaled = VisualizeVec3(x: center.x * sx, y: center.y * sy, z: center.z * sz)
+            let rotated = rotateEulerZYX(scaled, by: parent.rotation)
+            center = VisualizeVec3(
+                x: rotated.x + parent.position.x,
+                y: rotated.y + parent.position.y,
+                z: rotated.z + parent.position.z
+            )
             nextParentID = parent.parent
         }
         return center
     }
 
+    private static func rotateEulerZYX(_ v: VisualizeVec3, by rot: VisualizeVec3) -> VisualizeVec3 {
+        let rx = rot.x.isFinite ? rot.x : 0
+        let ry = rot.y.isFinite ? rot.y : 0
+        let rz = rot.z.isFinite ? rot.z : 0
+        if rx == 0 && ry == 0 && rz == 0 { return v }
+        let (sinX, cosX) = (sin(rx), cos(rx))
+        let (sinY, cosY) = (sin(ry), cos(ry))
+        let (sinZ, cosZ) = (sin(rz), cos(rz))
+        let r00 = cosZ * cosY
+        let r01 = cosZ * sinY * sinX - sinZ * cosX
+        let r02 = cosZ * sinY * cosX + sinZ * sinX
+        let r10 = sinZ * cosY
+        let r11 = sinZ * sinY * sinX + cosZ * cosX
+        let r12 = sinZ * sinY * cosX - cosZ * sinX
+        let r20 = -sinY
+        let r21 = cosY * sinX
+        let r22 = cosY * cosX
+        return VisualizeVec3(
+            x: r00 * v.x + r01 * v.y + r02 * v.z,
+            y: r10 * v.x + r11 * v.y + r12 * v.z,
+            z: r20 * v.x + r21 * v.y + r22 * v.z
+        )
+    }
+
     /// Half extents of the part's local box, before rotation. Round kinds are cylinders along local Y.
-    private static func localHalfExtents(of part: VisualizePartSpec) -> VisualizeVec3 {
+    static func localHalfExtents(of part: VisualizePartSpec) -> VisualizeVec3 {
         func cylinder(radius: Double, length: Double) -> VisualizeVec3 {
             VisualizeVec3(x: radius, y: length / 2, z: radius)
         }
@@ -169,15 +203,18 @@ public enum VisualizeSceneMetrics {
     }
 
     /// Half extents of the axis-aligned box around the rotated, scaled part (Euler Z * Y * X).
-    private static func rotatedHalfExtents(of part: VisualizePartSpec) -> VisualizeVec3 {
+    static func rotatedHalfExtents(of part: VisualizePartSpec) -> VisualizeVec3 {
         let local = localHalfExtents(of: part)
-        let halfX = local.x * abs(part.scale.x)
-        let halfY = local.y * abs(part.scale.y)
-        let halfZ = local.z * abs(part.scale.z)
+        let halfX = local.x * abs(part.scale.x.isFinite ? part.scale.x : 1)
+        let halfY = local.y * abs(part.scale.y.isFinite ? part.scale.y : 1)
+        let halfZ = local.z * abs(part.scale.z.isFinite ? part.scale.z : 1)
 
-        let (sinX, cosX) = (sin(part.rotation.x), cos(part.rotation.x))
-        let (sinY, cosY) = (sin(part.rotation.y), cos(part.rotation.y))
-        let (sinZ, cosZ) = (sin(part.rotation.z), cos(part.rotation.z))
+        let rx = part.rotation.x.isFinite ? part.rotation.x : 0
+        let ry = part.rotation.y.isFinite ? part.rotation.y : 0
+        let rz = part.rotation.z.isFinite ? part.rotation.z : 0
+        let (sinX, cosX) = (sin(rx), cos(rx))
+        let (sinY, cosY) = (sin(ry), cos(ry))
+        let (sinZ, cosZ) = (sin(rz), cos(rz))
         // Rows of R = Rz * Ry * Rx.
         let rows: [[Double]] = [
             [cosZ * cosY, cosZ * sinY * sinX - sinZ * cosX, cosZ * sinY * cosX + sinZ * sinX],
@@ -266,8 +303,13 @@ public enum VisualizeSceneMetrics {
             pow(camera.position.x - camera.target.x, 2) + pow(camera.position.y - camera.target.y, 2)
                 + pow(camera.position.z - camera.target.z, 2)
         ).squareRoot()
-        let visibleHalfHeight = distance * tan(min(max(camera.fov, 5), 120) * .pi / 360)
-        return visibleHalfHeight / (sceneRadius + offCentre)
+        guard distance.isFinite, distance > 1e-6 else { return 0 }
+        let safeFov = camera.fov.isFinite ? min(max(camera.fov, 5), 120) : 26
+        let visibleHalfHeight = distance * tan(safeFov * .pi / 360)
+        let denom = sceneRadius + offCentre
+        guard denom.isFinite, denom > 1e-6 else { return 1 }
+        let fit = visibleHalfHeight / denom
+        return fit.isFinite ? max(0, fit) : 0
     }
 
     // MARK: - Triangles

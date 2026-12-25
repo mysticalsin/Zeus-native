@@ -13205,6 +13205,162 @@
         "file": "Tests/ZeusAppTests/DesktopCopilotAppTests.swift",
         "function": "sendingAFailedQuestionAgainShowsItOnce"
       }
+    },
+    {
+      "id": "REG-2570",
+      "failure": "VisualizeLessonPlan.introSentence left trailing punctuation from spoken topics, producing double periods or stray question marks.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+        "function": "introSentenceStripsTrailingPunctuationAndIgnoresWhitespace"
+      }
+    },
+    {
+      "id": "REG-2571",
+      "failure": "Appending huge beat counts or advancing past Int.max could trap VisualizeLessonPlan on integer overflow.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+        "function": "lessonPlanHandlesIntMaxBeatsOverflowAndClosedStates"
+      }
+    },
+    {
+      "id": "REG-2572",
+      "failure": "Non-finite or non-positive speechDuration produced NaN/Infinity label reveal offsets and -ies/-shes/-ches/-xes/-zes plurals missed narration matches.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+        "function": "lessonTimingGuardsNonFiniteDurationAndNormalizesExtendedPlurals"
+      }
+    },
+    {
+      "id": "REG-2573",
+      "failure": "VisualizeSceneMetrics ignored parent rotation/scale on child positions and could produce NaN/Infinity framingFit on zero-distance cameras.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonHardeningTests.swift",
+        "function": "sceneMetricsTransformsRotatedScaledChildrenAndGuardsZeroDistanceCamera"
+      }
+    },
+    {
+      "id": "REG-2574",
+      "failure": "Cutaway housing angles could be out of range, glass finishes could bypass the zero-glass-enclosure rule, or interior parts could escape wall clearance.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+        "function": "cutawayPlannerClampsAnglesAndChecksInteriorBounds"
+      }
+    },
+    {
+      "id": "REG-2575",
+      "failure": "Parametric Live Lessons L3 mechanical kits must stay in physical contact with exact inverse gear tooth ratios and zero floating or escaping parts.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+        "function": "kitsProduceContactingAssembliesWithExactGearRatios"
+      }
+    },
+    {
+      "id": "REG-2576",
+      "failure": "Live Lessons L3 compiler output must strip dangling bindings, preserve beat reveal order, and round-trip through VisualizeStreamParser with zero skipped objects.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3OpsTests.swift",
+        "function": "compilerProducesZeroSkippedNDJSONThatRoundTripsThroughStreamParser"
+      }
+    },
+    {
+      "id": "REG-2577",
+      "failure": "Chained or cyclic 3D part attachments could leave parts floating or loop indefinitely without topological cycle-safe resolution.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+        "function": "attachmentSolverResolvesChainedAndCyclicAttachmentsWithinContactTolerance"
+      }
+    },
+    {
+      "id": "REG-2578",
+      "failure": "Auto-solved lesson cameras must keep arbitrary small, wide, or off-center assemblies framed with finite framingFit >= 1.2.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+        "function": "cameraSolverGuaranteesFramingFitAboveTargetForArbitraryAssemblies"
+      }
+    },
+    {
+      "id": "REG-2579",
+      "failure": "VisualizeLessonQualityGate must fail closed on wrong mode, floating/escaping parts, glass enclosures, dead motion, poor framing, skipped lines, broken callout targets, empty narration, and em-dashes.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+        "function": "qualityGateCatchesEveryClassOfLessonViolation"
+      }
+    },
+    {
+      "id": "REG-2580",
+      "failure": "Built-in Live Lessons L3 samples (piston_engine, electric_motor) must pass the strict quality gate and chunked parser round-trip without altering L1 VisualizeLessonSamples.all.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3LayoutAndRulesTests.swift",
+        "function": "l3BuiltInSamplesPassStrictQualityGateAndChunkedRoundTrip"
+      }
+    },
+    {
+      "id": "REG-2581",
+      "failure": "VisualizeLessonPlan must preserve monotonic tokens, seekBeat-before-speak ordering, pause silence, and terminal closure across 500 SplitMix64 fuzz sequences.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
+        "function": "splitMix64Fuzz500SeedsLessonPlanPreservesStateMachineInvariants"
+      }
+    },
+    {
+      "id": "REG-2582",
+      "failure": "VisualizeLessonTiming, VisualizeSceneMetrics, VisualizeLessonLayoutSolver, and VisualizeLessonCompiler must stay finite, non-floating, non-escaping, and zero-skip across 500 SplitMix64 fuzz seeds.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-visualize",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
+        "function": "splitMix64Fuzz500SeedsTimingMetricsAndCompilerStayFiniteAndValid"
+      }
     }
   ]
 }
