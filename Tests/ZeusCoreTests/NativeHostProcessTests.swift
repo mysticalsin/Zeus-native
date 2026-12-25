@@ -21,9 +21,15 @@ struct NativeHostProcessTests {
             // The helper is built beside the test bundle, wherever the scratch path points. The default package
             // `.build` folder is only the fallback for a plain `swift test` run.
             let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            let products = Bundle(for: Fixture.self).bundleURL.deletingLastPathComponent()
-            let candidates = [products.appendingPathComponent("zeus-bridge"),
-                              package.appendingPathComponent(".build/debug/zeus-bridge")]
+            let bundleURL = Bundle(for: Fixture.self).bundleURL
+            let candidateDirs: [URL] = [
+                bundleURL.deletingLastPathComponent(),
+                bundleURL,
+                Bundle.main.executableURL?.deletingLastPathComponent(),
+                URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent(),
+                package.appendingPathComponent(".build/debug"),
+            ].compactMap { $0 }
+            let candidates = candidateDirs.map { $0.appendingPathComponent("zeus-bridge") }
             guard let executable = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
                 throw CocoaError(.fileNoSuchFile)
             }

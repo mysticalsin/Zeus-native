@@ -11207,7 +11207,7 @@
       "features": [
         "F09"
       ],
-      "check": "portable-affordance",
+      "check": "native-ZeusCoreTests",
       "guard": {
         "file": "Tests/ZeusCoreTests/AffordanceFileOpsTests.swift",
         "function": "trashReturnsARestoreURLAndTheInverseRestoresTheFile"

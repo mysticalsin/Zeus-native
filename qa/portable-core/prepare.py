@@ -340,14 +340,14 @@ GROUPS = {
              "Security/EgressLedger.swift"),
         tests("EgressScrubberTests", "UntrustedEnvelopeTests", "EgressHardeningTests"),
     ),
-    # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
+    # Pure filter maths, app policy, lifecycle reducer and card rules. Uses os_unfair_lock on Apple and pthread_mutex_t on Linux.
     "equaliser": (
         core("Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "Audio/EqualiserDSP.swift",
              "Audio/EqualiserCardRules.swift", "Audio/EqualiserPolicy.swift", "Audio/EqualiserLifecycle.swift", "Audio/Spectrum.swift",
              "MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
              "Scribe/ScribeTranscript.swift", "Scribe/ScribeSourceLabelBox.swift", "Scribe/ScribeSpeakerBookModel.swift",
              "Scribe/ScribeBindNameBox.swift", "Scribe/ScribeConfirmedNameBox.swift", "Scribe/ScribeSession.swift",
-             "Scribe/ScribeLiveLogic.swift", "Intent/WakePhrase.swift",
+             "Intent/WakePhrase.swift",
              "Intent/Utterance.swift", "Dictation/TranscriptionEngine.swift", "ZeusPaths.swift"),
         tests("EqualiserTypesTests", "EqualiserModelTests", "EqualiserDSPTests", "EqualiserCardRulesTests",
               "EqualiserPolicyTests", "EqualiserLifecycleTests", "EqualiserConsentTests"),
@@ -585,6 +585,12 @@ def write_excerpts(root, group, manifest):
         manifest["excerpts"].append(evidence)
         text, evidence = section(CORE + "Present/CompanionMotion.swift", "private extension CGPoint {",
                                  "private extension CompanionFlight {")
+        pieces.append(text)
+        manifest["excerpts"].append(evidence)
+    elif group == "equaliser":
+        # EqualiserPolicy and WakePhrase read ScribeCallDetection; the rest of ScribeLiveLogic uses Accelerate and os_unfair_lock.
+        text, evidence = section(CORE + "Scribe/ScribeLiveLogic.swift", "// MARK: - Call-app identification",
+                                 "// MARK: - Microphone shared-with-a-call wording")
         pieces.append(text)
         manifest["excerpts"].append(evidence)
     elif group == "assistant-guidance":
