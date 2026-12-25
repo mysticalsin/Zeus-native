@@ -56,6 +56,7 @@ final class EdgeWaveController {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

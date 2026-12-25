@@ -205,7 +205,7 @@ public enum VocabularyCapture {
 // MARK: Deep links
 
 /// `zeus://` links, so Shortcuts, Raycast, Stream Deck or a script can drive ZEUS:
-/// `zeus://dictation/start`, `/stop`, `/toggle`, `/cancel`, `zeus://dictation/mode?key=email`,
+/// `zeus://dictation/start`, `/toggle`, `zeus://dictation/mode?key=email` (a link cannot end a recording),
 /// `zeus://chat/open?text=…`, `zeus://chat/new`, `zeus://settings`, `zeus://settings/<section>`.
 public enum ZeusDeepLink: Equatable, Sendable {
     case dictationStart

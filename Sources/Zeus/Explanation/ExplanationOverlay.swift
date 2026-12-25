@@ -148,6 +148,7 @@ final class ExplanationOverlay {
         hide()
         let panel = ExplanationDrawingPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

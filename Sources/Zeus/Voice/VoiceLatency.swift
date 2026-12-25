@@ -6,7 +6,15 @@ import ZeusCore
 /// engine names only: no transcript, no answer text, no key.
 @MainActor
 final class VoiceLatency {
+    #if DEBUG
+    /// A test that measures a turn gives itself a recorder of its own. Other suites run voice turns in the same
+    /// process, and a turn that ends closes whatever trace is open in the one they share.
+    @TaskLocal static var isolated: VoiceLatency?
+    private static let process = VoiceLatency()
+    static var shared: VoiceLatency { isolated ?? process }
+    #else
     static let shared = VoiceLatency()
+    #endif
 
     private var trace: VoiceLatencyTrace?
     private var origin: ContinuousClock.Instant?

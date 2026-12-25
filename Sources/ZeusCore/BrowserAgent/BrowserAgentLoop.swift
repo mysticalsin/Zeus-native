@@ -292,6 +292,13 @@ public struct BrowserAgentApproval: Equatable, Sendable {
     public let summary: String
     public let reason: String
     public let host: String
+
+    /// Public so the app can ask with the same card for steps the loop never sees, such as reading another tab.
+    public init(summary: String, reason: String, host: String) {
+        self.summary = summary
+        self.reason = reason
+        self.host = host
+    }
 }
 
 public struct BrowserAgentProgress: Equatable, Sendable {
@@ -401,17 +408,28 @@ public enum BrowserAgentSafety {
 
     /// Checked in order; the first match names the reason on the card.
     static let riskyWords: [(String, [String])] = [
-        ("it touches payment", ["pay", "pay now", "payment", "card", "billing", "wallet", "apple pay", "google pay", "paypal"]),
+        ("it touches payment", ["pay", "pay now", "payment", "card", "billing", "wallet", "apple pay", "google pay", "paypal",
+                                "payer", "payez", "paiement", "carte bancaire", "regler", "reglement"]),
         ("it may buy something", ["buy", "buy now", "purchase", "checkout", "check out", "place order", "order now",
                                   "complete order", "confirm order", "proceed to checkout", "subscribe", "upgrade", "donate",
-                                  "rent", "bid"]),
-        ("it may book something", ["book", "book now", "reserve", "confirm booking", "complete booking", "confirm reservation"]),
-        ("it sends something", ["send", "reply", "reply all", "forward", "invite", "share", "email"]),
-        ("it posts something", ["post", "publish", "tweet", "comment", "submit review", "upload"]),
+                                  "rent", "bid", "place your order", "place my order", "submit order",
+                                  "acheter", "achetez", "achat", "commander", "commandez", "passer la commande", "passer commande",
+                                  "valider la commande", "confirmer la commande", "finaliser la commande", "s abonner",
+                                  "abonnez vous", "faire un don", "encherir"]),
+        ("it may book something", ["book", "book now", "reserve", "reserve now", "confirm booking", "complete booking",
+                                   "confirm reservation", "reserver", "reservez", "confirmer la reservation", "prendre rendez vous"]),
+        ("it sends something", ["send", "reply", "reply all", "forward", "invite", "share", "email",
+                                "envoyer", "envoyez", "repondre", "repondez", "transferer", "inviter", "partager", "partagez"]),
+        ("it posts something", ["post", "publish", "tweet", "comment", "submit review", "upload",
+                                "publier", "publiez", "poster", "commenter", "televerser"]),
         ("it deletes something", ["delete", "remove", "discard", "trash", "erase", "unsubscribe", "cancel subscription",
-                                  "close account", "deactivate"]),
-        ("it submits a form", ["submit", "confirm", "sign up", "register", "apply", "transfer", "accept", "agree", "finish"]),
-        ("it touches your sign-in", ["password", "sign out", "log out", "logout"]),
+                                  "close account", "deactivate", "supprimer", "supprimez", "effacer", "retirer", "vider",
+                                  "resilier", "se desabonner", "desabonner", "annuler l abonnement", "fermer le compte",
+                                  "desactiver", "corbeille"]),
+        ("it submits a form", ["submit", "confirm", "sign up", "register", "apply", "transfer", "accept", "agree", "finish",
+                               "soumettre", "valider", "validez", "confirmer", "confirmez", "acceptez", "s inscrire", "inscrivez vous", "postuler", "accepter",
+                               "j accepte", "terminer", "virer", "virement"]),
+        ("it touches your sign-in", ["password", "sign out", "log out", "logout", "se deconnecter", "deconnexion", "mot de passe"]),
     ]
 
     static func normalized(_ text: String) -> String {
@@ -425,7 +443,8 @@ public enum BrowserAgentSafety {
             }
             return true
         }))
-        let lowered = stripped.lowercased()
+        // Accents folded, so "Régler" and "regler" are one word.
+        let lowered = stripped.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX")).lowercased()
         let cleaned = String(lowered.map { $0.isLetter || $0.isNumber ? $0 : " " })
         return " " + cleaned.split(separator: " ").joined(separator: " ") + " "
     }
@@ -552,6 +571,10 @@ public struct BrowserAgentPorts: Sendable {
     public var approve: @Sendable (BrowserAgentApproval) async -> Bool
     public var shouldStop: @Sendable () -> Bool
     public var progress: @Sendable (BrowserAgentProgress) async -> Void
+    /// Sites allowed since the run started, read at each open so one site is not asked twice.
+    public var allowedNow: @Sendable () async -> Set<String> = { [] }
+    /// Whether the tab just switched to is one the run does not own. Assumed so unless the app says.
+    public var readOtherTab: @Sendable () async -> Bool = { true }
 
     public init(think: @escaping @Sendable (BrowserAgentPrompt) async throws -> String,
                 observe: @escaping @Sendable () async throws -> BrowserAgentPage,
@@ -594,7 +617,13 @@ public struct BrowserAgentLoop: Sendable {
     public private(set) var history: [BrowserAgentRecord] = []
     public private(set) var lastState: String?
     public private(set) var lastURL: String?
+    public var guards = BrowserAgentGuardState()
     private var notes: [String] = []
+    public static let pausedQuestion = "You switched tabs, so I paused. Go back to it and say continue."
+    /// Hosts that open without a card: allowed sites and the browser agent's allowed domains.
+    public var allowedHosts: Set<String> = []
+    /// A research run reads public pages without a card per site, until it looks at another tab.
+    public var readsPublicPagesFreely = false
     private var staleInARow = 0
     private var rejectsInARow = 0
 
@@ -617,7 +646,7 @@ public struct BrowserAgentLoop: Sendable {
                               additionalSteps: Int = BrowserAgentLoop.defaultMaxSteps) -> BrowserAgentLoop? {
         guard continuation.canContinue else { return nil }
         let extra = min(max(1, additionalSteps), continuation.remainingAllowedSteps)
-        return BrowserAgentLoop(
+        var loop = BrowserAgentLoop(
             goal: continuation.goal,
             maxSteps: continuation.stepsTaken + extra,
             mode: continuation.mode,
@@ -626,11 +655,14 @@ public struct BrowserAgentLoop: Sendable {
             priorHistory: continuation.history,
             stepsOffset: continuation.stepsTaken
         )
+        loop.guards = continuation.guards
+        if loop.guards.startHost == nil { loop.guards.startHost = continuation.history.first.map { BrowserAgentHosts.host($0.url) } }
+        return loop
     }
 
     /// Snapshot of this loop's progress for resuming after `.stepLimit` or saving as a workflow.
     public func continuation() -> BrowserAgentContinuation {
-        BrowserAgentContinuation(
+        var snapshot = BrowserAgentContinuation(
             goal: goal,
             mode: mode,
             approvedPlan: approvedPlan,
@@ -638,6 +670,8 @@ public struct BrowserAgentLoop: Sendable {
             stepsTaken: step,
             lastURL: lastURL
         )
+        snapshot.guards = guards
+        return snapshot
     }
 
     /// Validates a parsed op against the page it was chosen on and turns it into a browser action.
@@ -714,10 +748,12 @@ public struct BrowserAgentLoop: Sendable {
 
             let page: BrowserAgentPage
             do { page = try await ports.observe() } catch {
+                if Self.isTabSwitch(error) { return .askUser(Self.pausedQuestion) }
                 return .failed(Self.describe(error))
             }
             lastState = page.state
             lastURL = page.url
+            if guards.startHost == nil { guards.startHost = BrowserAgentHosts.host(page.url) }
             step += 1
             await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: "Looking at the page"))
 
@@ -797,11 +833,35 @@ public struct BrowserAgentLoop: Sendable {
                 if ports.shouldStop() || Task.isCancelled { return .stopped }
             }
 
+            // An address the model wrote, or (after another tab was read) a link that leaves the site.
+            var destination: String?
+            if case .open(let url) = op { destination = url }
+            if case .click = op, guards.readAnotherTab, let href = element?.href, !href.hasPrefix("/") {
+                destination = "https://" + href
+            }
+            if let url = destination {
+                let host = BrowserAgentHosts.host(url)
+                let leaves = if case .open = op { true } else { host != BrowserAgentHosts.host(page.url) }
+                let allowedSince = await ports.allowedNow()
+                if leaves, needsOpenApproval(host, allowedSince: allowedSince) {
+                    await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: "Waiting for your OK: \(words)"))
+                    let approval = BrowserAgentApproval(summary: "open \(url.prefix(200))",
+                                                        reason: "it goes to a site you didn't name", host: host)
+                    guard await ports.approve(approval) else {
+                        record(op, "declined by Tony", page)
+                        return .declined("open \(host)")
+                    }
+                    if ports.shouldStop() || Task.isCancelled { return .stopped }
+                    guards.approvedHosts.insert(host)
+                }
+            }
+
             // …then execution is deterministic.
             await ports.progress(BrowserAgentProgress(step: step, maxSteps: maxSteps, action: words))
             do {
                 let text = try await ports.execute(action)
                 staleInARow = 0
+                if case .switchTab = op, await ports.readOtherTab() { guards.readAnotherTab = true }
                 if case .extract(let question) = op, let text, !text.isEmpty {
                     let cut = PageText.truncate(text, to: Self.extractLimit)
                     notes.append("Page text you asked for" + (question.isEmpty ? "" : " (\(question))") + ": \(cut)")
@@ -822,6 +882,9 @@ public struct BrowserAgentLoop: Sendable {
                 case BridgeError.consentRequired, "declined":
                     record(op, "declined by Tony", page)
                     return .declined(words)
+                case BrowserAgentTabPin.switchedCode:
+                    record(op, "paused: the tab changed", page)
+                    return .askUser(Self.pausedQuestion)
                 case BridgeError.notConnected:
                     return .failed(error.spokenMessage)
                 default:
@@ -833,6 +896,18 @@ public struct BrowserAgentLoop: Sendable {
                 return .failed(Self.describe(error))
             }
         }
+    }
+
+    private func needsOpenApproval(_ host: String, allowedSince: Set<String>) -> Bool {
+        // What it read on another tab could ride along in the address, so the card shows it.
+        if guards.readAnotherTab { return true }
+        if host == guards.startHost || BrowserAgentHosts.named(host, in: guards.personWords ?? goal) { return false }
+        if BrowserAgentHosts.within(host, allowedHosts.union(allowedSince)) || guards.approvedHosts.contains(host) { return false }
+        return !(readsPublicPagesFreely && BrowserAgentHosts.isPublic(host))
+    }
+
+    private static func isTabSwitch(_ error: Error) -> Bool {
+        (error as? BridgeError)?.code == BrowserAgentTabPin.switchedCode
     }
 
     private static func key(_ op: BrowserAgentOp, _ page: BrowserAgentPage) -> String {
@@ -853,7 +928,7 @@ public struct BrowserAgentLoop: Sendable {
         return rejectsInARow >= Self.rejectLimit ? .failed("the AI kept giving steps I couldn't use.") : nil
     }
 
-    static func describe(_ error: Error) -> String {
+    public static func describe(_ error: Error) -> String {
         if let bridge = error as? BridgeError { return bridge.spokenMessage }
         let text = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
         return String(text.prefix(200))

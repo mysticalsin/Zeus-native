@@ -5,7 +5,7 @@ import ZeusCore
 @testable import Zeus
 
 @MainActor
-@Suite("Explanation native audio adapters without sound")
+@Suite("Explanation native audio adapters without sound", .timeLimit(.minutes(1)))
 struct ExplanationAudioTests {
     private func request(_ text: String = "A synthetic beat.") -> ExplanationSpeechRequest {
         .init(event: .init(sessionID: UUID(), turnID: UUID(), sceneID: UUID(), sequence: 0,
@@ -37,7 +37,6 @@ struct ExplanationAudioTests {
         var systemDefaultID: String?
         var resolvedVoices: [String] = []
         var onWrite: (() -> Void)?
-        private var releases: [Task<Void, Never>] = []
         func write(text: String, voiceIdentifier: String?, language: String,
                    receive: @escaping @Sendable (AVAudioBuffer) -> Void) throws {
             requestedVoices.append(voiceIdentifier)
@@ -50,18 +49,10 @@ struct ExplanationAudioTests {
             if immediate {
                 receive(ExplanationAudioTests.pcm())
                 receive(ExplanationAudioTests.pcm(frames: 0))
-            } else {
-                // A failed assertion cannot leave a synthetic callback/continuation alive
-                // until the production 60-second synthesis deadline.
-                releases.append(Task { @MainActor in
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                    receive(ExplanationAudioTests.pcm(frames: 0))
-                })
             }
             if errorAfterPCM { throw ExplanationAudioError.invalidPCM }
         }
-        func stop() { stops += 1; releases.forEach { $0.cancel() }; releases.removeAll() }
-        isolated deinit { releases.forEach { $0.cancel() } }
+        func stop() { stops += 1 }
     }
 
     @MainActor
@@ -83,9 +74,9 @@ struct ExplanationAudioTests {
     }
 
     private func wait(_ predicate: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !predicate(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        try #require(predicate(), "Expected synthetic adapter phase did not arrive")
+        // No wall-clock deadline: other suites can hold the main actor for seconds. The suite
+        // time limit cancels a phase that never arrives, and the sleep then throws.
+        while !predicate() { try await Task.sleep(for: .milliseconds(1)) }
     }
 
     @Test func selectedInstalledVoiceIsSnapshottedAndChangesApplyToNextRender() async throws {

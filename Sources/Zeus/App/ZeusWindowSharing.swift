@@ -14,12 +14,43 @@ enum ZeusWindowSharing {
         case prompterOwnHide(Bool)
     }
 
+    /// The teleprompter asked for a private session. Kept here so that no refresh path can forget it.
+    private(set) static var teleprompterPrivate = false
+
+    static func setTeleprompterPrivate(_ hidden: Bool) {
+        teleprompterPrivate = hidden
+    }
+
     static func policy(showInScreenSharing: Bool, meetingActive: Bool, teleprompterSessionHidden: Bool) -> Bool {
         ZeusScreenSharePolicy.zeusSurfacesVisible(
             showInScreenSharing: showInScreenSharing,
             meetingActive: meetingActive,
-            teleprompterSessionHidden: teleprompterSessionHidden
+            teleprompterSessionHidden: teleprompterSessionHidden || teleprompterPrivate
         )
+    }
+
+    static func visibleInShare(showInScreenSharing: Bool, meetingActive: Bool) -> Bool {
+        policy(showInScreenSharing: showInScreenSharing, meetingActive: meetingActive, teleprompterSessionHidden: false)
+    }
+
+    /// Call right after creating a window or panel: AppKit makes every new one readable by screen shares.
+    /// `qa/closed-loop/tests/test_window_sharing_lint.py` fails on a creation site that does not.
+    static func applyCurrent(to window: NSWindow) {
+        let visible = visibleInShare(
+            showInScreenSharing: SettingsStore.shared.bool(ZeusScreenSharePolicy.showInSharingKey),
+            meetingActive: MeetingState.active
+        )
+        applyPolicy(to: window, visible: visible, force: false)
+    }
+
+    private static func applyPolicy(to window: NSWindow, visible: Bool, force: Bool) {
+        if let prompter = window as? PrompterPanel {
+            apply(to: window, visibleInShare: visible, surface: .prompterOwnHide(prompter.hiddenFromCapture), force: force)
+        } else if window is GuidancePanel || window is any CaptureAlwaysExcludedPanel {
+            apply(to: window, visibleInShare: false, surface: .zeusStandard, force: force)
+        } else {
+            apply(to: window, visibleInShare: visible, surface: .zeusStandard, force: force)
+        }
     }
 
     static func sharingType(visibleInShare: Bool, surface: Surface) -> NSWindow.SharingType {
@@ -74,13 +105,7 @@ enum ZeusWindowSharing {
             teleprompterSessionHidden: teleprompterSessionHidden
         )
         for window in NSApp.windows + extraWindows {
-            if let prompter = window as? PrompterPanel {
-                apply(to: window, visibleInShare: visible, surface: .prompterOwnHide(prompter.hiddenFromCapture), force: force)
-            } else if window is GuidancePanel || window is any CaptureAlwaysExcludedPanel {
-                apply(to: window, visibleInShare: false, surface: .zeusStandard, force: force)
-            } else {
-                apply(to: window, visibleInShare: visible, surface: .zeusStandard, force: force)
-            }
+            applyPolicy(to: window, visible: visible, force: force)
         }
         NotchControllerBridge.controller?.applyScreenSharePolicy(visibleInShare: visible)
         BuddyControllerBridge.shared?.applyScreenSharePolicy(visibleInShare: visible)
@@ -99,13 +124,13 @@ enum ZeusWindowSharing {
         VisualizePresenter.shared.applyScreenSharePolicy(visibleInShare: visible)
     }
 
-    static func refreshFromAppState(teleprompterSessionHidden: Bool = false, force: Bool = false) {
+    static func refreshFromAppState(force: Bool = false) {
         let store = SettingsStore.shared
         let show = store.bool(ZeusScreenSharePolicy.showInSharingKey)
         refresh(
             showInScreenSharing: show,
             meetingActive: MeetingState.active,
-            teleprompterSessionHidden: teleprompterSessionHidden,
+            teleprompterSessionHidden: false,
             force: force
         )
     }

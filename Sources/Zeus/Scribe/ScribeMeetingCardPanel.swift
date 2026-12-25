@@ -200,6 +200,7 @@ final class ScribeMeetingCardPanel: ScribeMeetingCardRendering {
             backing: .buffered,
             defer: true
         )
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.contentView = host
         panel.isFloatingPanel = true
         panel.level = .statusBar

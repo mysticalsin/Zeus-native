@@ -207,6 +207,7 @@ final class FlingPromptPanelController {
     private func show(_ model: FlingPromptModel) {
         let host = FlingPromptHostingView(rootView: FlingPromptCard(model: model))
         let panel = window ?? FlingPromptWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear

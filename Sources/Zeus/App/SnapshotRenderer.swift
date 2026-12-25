@@ -711,6 +711,7 @@ enum SnapshotRenderer {
         let hosting = NSHostingView(rootView: content)
         hosting.frame = frame
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.isReleasedWhenClosed = false
         window.contentView = hosting
         defer { window.contentView = nil; window.close() }

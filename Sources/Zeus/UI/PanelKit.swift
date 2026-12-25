@@ -29,6 +29,7 @@ final class BorderlessKeyPanel: NSPanel {
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isReleasedWhenClosed = false
+        ZeusWindowSharing.applyCurrent(to: self)
     }
 
     override var canBecomeKey: Bool { true }

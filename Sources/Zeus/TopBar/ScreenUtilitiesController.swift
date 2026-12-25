@@ -477,6 +477,7 @@ final class OCRRegionOverlay {
                 backing: .buffered,
                 defer: false
             )
+            ZeusWindowSharing.applyCurrent(to: panel)
             panel.animationBehavior = .none
             panel.isOpaque = false
             panel.backgroundColor = NSColor.black.withAlphaComponent(0.08)
