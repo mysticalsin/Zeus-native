@@ -941,15 +941,19 @@ class NativeBuildBarrierTests(unittest.TestCase):
         self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10), native=True), 10)
         self.assertEqual(runner.command_timeout(SimpleNamespace(timeout=10, native_timeout=3600), native=True), 3600)
         workflow = (c.ROOT / ".github/workflows/build.yml").read_text()
+        app = workflow.split("\n  app:\n", 1)[1].split("\n  extension:", 1)[0]
         feature = workflow.split("\n  feature-map:\n", 1)[1].split("\n  required-checks:\n", 1)[0]
-        self.assertIn("\n    timeout-minutes: 180\n", feature)
+        aggregate = workflow.split("\n  required-checks:\n", 1)[1]
+        self.assertIn("\n    timeout-minutes: 120\n", app)
+        self.assertIn("--timeout 3600", app)
+        self.assertLess(app.index("path: .build"), app.index("swift build --build-tests"))
+        self.assertIn("~/Library/Caches/org.swift.swiftpm", app)
         self.assertIn(
-            'python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 '
+            'python3 qa/closed-loop/run.py --mode development --jobs 4 '
             '--output "$RUNNER_TEMP/zeus-results/feature-map"',
             feature,
         )
-        self.assertLess(feature.index("path: .build"), feature.index("qa/closed-loop/run.py"))
-        self.assertIn("~/Library/Caches/org.swift.swiftpm", feature)
+        self.assertIn('gate.py evaluate --mode "$ZEUS_FEATURE_MODE"', aggregate)
         seen = []
 
         def execute(command, log, timeout, environment=None):

@@ -589,6 +589,60 @@ class RequiredGateTests(unittest.TestCase):
         self.update_map(lambda r: r.update(release_ready=True))
         self.assertEqual(self.evaluate("full")["status"], "failed")  # Unimplemented obligations cannot be overridden.
 
+    def test_split_job_full_mode_combines_app_native_and_portable_map_and_fails_closed(self):
+        # With the real feature map (which still carries unimplemented/trusted-Mac obligations),
+        # split-job full mode MUST still fail closed rather than silently passing.
+        blocked = self.evaluate("full")
+        self.assertEqual(blocked["status"], "failed")
+        self.assertTrue(any("unimplemented" in e or "trusted Mac" in e for e in blocked["errors"]), blocked)
+
+        # Direct validate_feature_map(..., mode="full") without verified app_native_metrics must reject a development receipt.
+        with self.assertRaisesRegex(ValueError, "did not pass full mode"):
+            gate.validate_feature_map(self.root("feature-map"), self.sha, self.head, "full", policy=self.frozen_policy)
+
+        # When every obligation is either portable/selftest/release-mock or native (no unimplemented/trusted gaps),
+        # split-job full mode passes ONLY when app native evidence proves every native obligation and regression guard.
+        repo, contracts, portable, feature_map, definitions, registry = self.frozen_policy
+        native_validator = gate.native_evidence_module()
+        kept_defs = {k: v for k, v in definitions.items() if v["kind"] not in {"unimplemented", "trusted-native-fixture"}}
+        kept_features = []
+        for feature in feature_map["features"]:
+            obs = [o for o in feature["obligations"] if o["check"] in kept_defs]
+            if obs:
+                kept_features.append({**feature, "obligations": obs})
+        kept_registry = [r for r in registry if r["check"] in kept_defs]
+        kept_map = {**feature_map, "features": kept_features}
+        synthetic_policy = (repo, contracts, portable, kept_map, kept_defs, kept_registry)
+
+        # Update result.json to match kept_defs so development validation succeeds cleanly against synthetic_policy.
+        fm_root = self.root("feature-map")
+        fm_result = json.loads((fm_root / "result.json").read_text())
+        fm_result["checks"] = [c for c in fm_result["checks"] if c["id"] == "closed-loop-selftests" or c["id"] in kept_defs]
+        by_id = {c["id"]: c for c in fm_result["checks"]}
+        fm_result["features"] = contracts.evaluate_features(kept_map, by_id, fm_root)
+        self.write(fm_root / "result.json", fm_result)
+        self.refresh_file("feature-map", "result.json")
+
+        app_metrics = gate.validate_native_details(self.root("app"), self.sha, self.head, policy=synthetic_policy)
+        combined_count = gate.validate_feature_map(
+            fm_root, self.sha, self.head, "full", policy=synthetic_policy, app_native_metrics=app_metrics
+        )
+        self.assertGreater(combined_count, app_metrics["tests"])
+
+        # Missing even one native guard in app_native_metrics must fail closed in split-job full mode.
+        missing_case = next(
+            case for f in kept_features for o in f["obligations"]
+            if kept_defs[o["check"]]["kind"] in native_validator.NATIVE_KINDS for case in o["cases"]
+        )
+        incomplete_metrics = {
+            **app_metrics,
+            "passed_cases": [c for c in app_metrics["passed_cases"] if c != missing_case],
+        }
+        with self.assertRaises(ValueError):
+            gate.validate_feature_map(
+                fm_root, self.sha, self.head, "full", policy=synthetic_policy, app_native_metrics=incomplete_metrics
+            )
+
     def test_artifacts_cannot_escape_or_follow_symlinks(self):
         path = self.root("feature-map") / "closed-loop-selftests/test.log"
         outside = self.inputs / "outside.log"
@@ -885,11 +939,15 @@ class WorkflowContractTests(unittest.TestCase):
 
     def test_feature_map_builds_the_visual_library_before_the_closed_loop(self):
         workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/build.yml").read_text()
+        app = workflow.split("  app:\n", 1)[1].split("\n  extension:", 1)[0]
+        visual = app.index("bash scripts/build-visual-lib.sh")
+        native_build = app.index("swift build --build-tests --jobs 4")
+        self.assertLess(visual, native_build)
+        self.assertIn("Sources/CZeusVisual/lib", app)
         feature = workflow.split("  feature-map:\n", 1)[1].split("\n  required-checks:", 1)[0]
-        visual = feature.index("bash scripts/build-visual-lib.sh")
-        closed_loop = feature.index("qa/closed-loop/run.py")
-        self.assertLess(visual, closed_loop)
-        self.assertIn("Sources/CZeusVisual/lib", feature)
+        self.assertIn('python3 qa/closed-loop/run.py --mode development --jobs 4 --output "$RUNNER_TEMP/zeus-results/feature-map"', feature)
+        aggregate = workflow.split("  required-checks:\n", 1)[1]
+        self.assertIn('gate.py evaluate --mode "$ZEUS_FEATURE_MODE"', aggregate)
 
     def test_native_filter_is_anchored_to_only_reviewed_map_suites(self):
         _, _, _, _, definitions, _ = gate.load_policy()

@@ -230,8 +230,8 @@ def native_filter() -> str:
     return native.selector([row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS])
 
 
-def validate_native(root: Path, expected_sha: str, head_sha: str, policy=None) -> int:
-    """Require every mapped process receipt before using the verified case union."""
+def validate_native_details(root: Path, expected_sha: str, head_sha: str, policy=None) -> dict:
+    """Require every mapped process receipt before returning the verified case union."""
     repo, _, _, feature_map, definitions, registry = load_policy() if policy is None else policy
     native = native_evidence_module()
     selected = [row for row in definitions.values() if row["kind"] in native.NATIVE_KINDS]
@@ -248,7 +248,12 @@ def validate_native(root: Path, expected_sha: str, head_sha: str, policy=None) -
     index = native.case_index(metrics["passed_cases"])
     for case in cases:
         native.case_passed(case, metrics["passed_cases"], _index=index)
-    return metrics["tests"]
+    return metrics
+
+
+def validate_native(root: Path, expected_sha: str, head_sha: str, policy=None) -> int:
+    """Require every mapped process receipt before using the verified case union."""
+    return validate_native_details(root, expected_sha, head_sha, policy=policy)["tests"]
 
 
 def validate_native_compilation(result: dict, root: Path, mode: str, contracts) -> str | None:
@@ -293,7 +298,8 @@ def validate_trusted_row(check: dict, ident: str, root: Path, expected_sha: str)
     return len(ids)
 
 
-def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str, policy=None) -> int:
+def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str, policy=None, *,
+                         app_native_metrics: dict | None = None) -> int:
     result_path = artifact(root, "result.json")
     # artifact() validates the boundary and rejects links below it. Normalize the
     # trusted ancestry once (macOS /var aliases /private/var) before package checks.
@@ -302,6 +308,31 @@ def validate_feature_map(root: Path, expected_sha: str, head_sha: str, mode: str
     repo, contracts, portable, feature_map, definitions, registry = load_policy() if policy is None else policy
     if type(result.get("schema_version")) is not int or result["schema_version"] != 1:
         raise ValueError("feature map schema is unsupported")
+    # Split-job CI full mode: feature-map verifies all portable, selftest and release-mock
+    # checks while the sibling app job verifies all native Core + App partitions for the
+    # exact same tested_sha, head_sha, run_id, run_attempt, and source snapshot.
+    if mode == "full" and result.get("mode") == "development" and app_native_metrics is not None:
+        dev_count = validate_feature_map(root, expected_sha, head_sha, "development",
+                                         policy=(repo, contracts, portable, feature_map, definitions, registry))
+        native = native_evidence_module()
+        if (type(app_native_metrics.get("tests")) is not int or app_native_metrics["tests"] <= 0
+                or not isinstance(app_native_metrics.get("passed_cases"), list)):
+            raise ValueError("split-job full mode has no verified app native evidence")
+        for ident, definition in definitions.items():
+            if definition["kind"] == "unimplemented":
+                raise ValueError(f"full mode still has an unimplemented obligation: {ident}")
+            if definition["kind"] == "trusted-native-fixture":
+                raise ValueError(f"trusted Mac evidence is required: {ident}")
+        native_index = native.case_index(app_native_metrics["passed_cases"])
+        for feature in feature_map["features"]:
+            for obligation in feature["obligations"]:
+                if definitions[obligation["check"]]["kind"] in native.NATIVE_KINDS:
+                    for case in obligation["cases"]:
+                        native.case_passed(case, app_native_metrics["passed_cases"], _index=native_index)
+        for entry in registry:
+            if entry["check"] in definitions and definitions[entry["check"]]["kind"] in native.NATIVE_KINDS:
+                native.case_passed(entry["guard"], app_native_metrics["passed_cases"], _index=native_index)
+        return dev_count + app_native_metrics["tests"]
     if result.get("status") != "passed" or result.get("mode") != mode:
         raise ValueError(f"feature map did not pass {mode} mode")
     if result.get("errors") != []:
@@ -454,6 +485,7 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
     errors = []
     jobs = {}
     shared_policy = None
+    app_native_metrics = None
     if not HEX_SHA.fullmatch(expected_sha) or not HEX_SHA.fullmatch(head_sha):
         errors.append("Expected tested/head SHAs must be full commit hashes.")
     if not run_id.isdigit() or not attempt.isdigit() or int(attempt or "0") < 1:
@@ -498,10 +530,20 @@ def evaluate(needs, inputs: Path, expected_sha: str, head_sha: str, run_id: str,
                 for relative in ("build.log", "bundle.log"):
                     contracts.validate_compiler_log(artifact(root, relative).read_text())
             if job == "feature-map":
-                jobs[job]["tests"] = validate_feature_map(root, expected_sha, head_sha, mode, policy=shared_policy)
+                jobs[job]["tests"] = validate_feature_map(
+                    root, expected_sha, head_sha, mode, policy=shared_policy,
+                    app_native_metrics=app_native_metrics,
+                )
+            elif job == "app":
+                metrics = validate_native_details(root, expected_sha, head_sha, policy=shared_policy)
+                count = metrics["tests"]
+                if count <= 0:
+                    raise ValueError("test command produced no positive passing test count")
+                jobs[job]["tests"] = count
+                if status == "success":
+                    app_native_metrics = metrics
             else:
-                count = (validate_native(root, expected_sha, head_sha, policy=shared_policy) if job == "app"
-                         else validate_extension(root) if job == "extension"
+                count = (validate_extension(root) if job == "extension"
                          else positive_test_count(job, artifact(root, "test.log")))
                 if count <= 0:
                     raise ValueError("test command produced no positive passing test count")
