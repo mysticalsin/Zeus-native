@@ -1,4 +1,6 @@
+#if canImport(Accelerate)
 import Accelerate
+#endif
 import Foundation
 
 /// The maths behind the live audio visualizer: samples in, log-spaced band levels out.
@@ -34,6 +36,7 @@ public enum SpectrumMath {
     public static func gain(sensitivityPercent: Double) -> Float { Float(min(max(sensitivityPercent, 25), 300) / 100) }
 }
 
+#if canImport(Accelerate)
 /// Windowed FFT into log-spaced bands. One instance per capture; not thread safe.
 public final class SpectrumAnalyzer {
     public let sampleRate: Double
@@ -104,6 +107,7 @@ public final class SpectrumAnalyzer {
         return out
     }
 }
+#endif
 
 /// A short rolling window of mono samples. The audio thread writes, the analysis timer reads.
 public final class SampleRing: @unchecked Sendable {

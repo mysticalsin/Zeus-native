@@ -271,7 +271,10 @@ jobs:
           retention-days: 30
 
   feature-map:
-    runs-on: macos-15
+    # PR development runs execute only portable Swift 6.2 packages, Python selftests, and release mocks,
+    # so running them on 4-core ubuntu-latest avoids the 5-runner macOS queue and cuts cost ~10x.
+    # Full mode (main, merge_group, schedule, workflow_dispatch) stays on macos-15 for native targets.
+    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-15' || 'ubuntu-latest' }}
     # Full mode compiles Zeus and then runs every native suite. Those suites
     # need the same visual archive as the app job. Portable checks keep the
     # 1800s default while native compile/suites use --native-timeout 3600.
@@ -281,7 +284,22 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
+        if: runner.os == 'macOS'
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Install Swift 6.2 on Linux
+        if: runner.os == 'Linux'
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.2"
+      - name: Restore portable Swift scratch cache
+        id: portable-cache
+        if: env.ZEUS_FEATURE_MODE == 'development'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/zeus-portable-scratch
+          key: zeus-portable-scratch-swift6.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**') }}
+          restore-keys: |
+            zeus-portable-scratch-swift6.2-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache Rust visual staticlib layer
         if: env.ZEUS_FEATURE_MODE == 'full'
         uses: actions/cache@v4
@@ -324,12 +342,19 @@ jobs:
       - name: Run current-source feature map
         id: map
         env:
-          # Full mode uses the same explicit synthetic-fixture interpreter.
-          ZEUS_TEST_PYTHON_EXECUTABLE: /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3
+          # Full mode uses the same explicit synthetic-fixture interpreter on macOS.
+          ZEUS_TEST_PYTHON_EXECUTABLE: ${{ runner.os == 'macOS' && '/Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3' || '' }}
+          ZEUS_PORTABLE_SCRATCH_ROOT: ${{ env.ZEUS_FEATURE_MODE == 'development' && format('{0}/zeus-portable-scratch', runner.temp) || '' }}
         run: |
-          printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
+          printf 'Synthetic voice fixture interpreter: %s\n' "${ZEUS_TEST_PYTHON_EXECUTABLE:-default}" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
           # The film suite applies the disposable hosted normal-motion profile inside run.py and restores it.
           python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
+      - name: Save portable Swift scratch cache
+        if: env.ZEUS_FEATURE_MODE == 'development' && steps.map.outcome == 'success' && steps.portable-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/zeus-portable-scratch
+          key: ${{ steps.portable-cache.outputs.cache-primary-key }}
       - name: Preserve runner diagnostics
         if: always()
         run: |
