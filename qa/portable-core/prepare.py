@@ -318,7 +318,7 @@ GROUPS = {
              "FacePresence/EnrollmentPlan.swift", "FacePresence/EnrollmentCoach.swift"),
         tests("AgentChoiceDismissTests", "FaceTemplateProofTests", "EarbudsCuePolicyTests", "EarbudsCuePolicyBoxTests",
               "EarbudsModeSpeechTests", "BrowserWebURLTests", "BrowserAgentStepBeatTests", "EarbudsNotchCueTests", "FaceMatchCeilingTests",
-              "EnrollmentCoachTests"),
+              "EnrollmentCoachTests", "WebAddressHardeningTests"),
     ),
     "wiki-relationships": (
         core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
@@ -392,7 +392,8 @@ GROUPS = {
         core("Shortcut.swift",
              "Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "TopBar/SoundDesk.swift",
              "Tiling/TileAction.swift", "Tiling/TileKeybind.swift", "Tiling/TileConfig.swift",
-             "Tiling/TileTree.swift", "Tiling/TileFrames.swift", "Tiling/WindowFillPolicy.swift",
+             "Tiling/TileTree.swift", "Tiling/TileFrames.swift", "Tiling/TileDisplay.swift",
+             "Tiling/TileOps.swift", "Tiling/WindowFillPolicy.swift",
              "TopBar/DisplayDesk.swift", "TopBar/DisplayDeskShadePolicy.swift", "TopBar/LinkClean.swift",
              "TopBar/ClipboardAutoClear.swift", "TopBar/MusicLaunchBlocker.swift",
              "Insomnia/SleepBluetoothPolicy.swift", "TopBar/FanControlPolicy.swift",
@@ -407,7 +408,7 @@ GROUPS = {
              "TopBar/NotchWaveBPolicies.swift", "TopBar/UtilityHubPolicy.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
              "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
-        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests", "WaveBUtilitiesTests"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests", "WaveBUtilitiesTests", "TilingGeometryHardeningTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.
