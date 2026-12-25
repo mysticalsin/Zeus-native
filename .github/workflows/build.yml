@@ -297,7 +297,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/zeus-portable-scratch
-          key: zeus-portable-scratch-swift6.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**') }}
+          key: zeus-portable-scratch-swift6.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa/portable-core/prepare.py', 'Sources/ZeusCore/**', 'Tests/ZeusCoreTests/**', 'Sources/zeus-bridge/main.swift', 'Sources/Zeus/Wiki/WikiMCPExport.swift', 'Sources/Zeus/BrowserAgent/MCPStdioClient.swift', 'Sources/Zeus/BrowserAgent/MCPPipeIO.swift', 'Sources/Zeus/Sounds/StartClassic.m4a', 'Sources/Zeus/Sounds/StopClassic.m4a', 'Tests/ZeusAppTests/MemoryMCPTransportTests.swift') }}
           restore-keys: |
             zeus-portable-scratch-swift6.2-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache Rust visual staticlib layer

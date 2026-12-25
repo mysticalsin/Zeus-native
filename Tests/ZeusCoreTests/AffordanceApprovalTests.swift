@@ -1,5 +1,3 @@
-#if canImport(CryptoKit)
-import CryptoKit
 import Foundation
 import Testing
 import ZeusCore
@@ -118,4 +116,3 @@ struct AffordanceApprovalTests {
         #expect(url.reviewLines.joined(separator: "\n").contains("https://example.com/?q=secret-data"))
     }
 }
-#endif

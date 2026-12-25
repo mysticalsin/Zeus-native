@@ -440,7 +440,7 @@
       "kind": "portable",
       "tier": "contract",
       "group": "equaliser",
-      "scope": "Actual equaliser types, band table, filter maths, policy, lifecycle reducer and card rules; Apple platform only, no tap, device or audio."
+      "scope": "Actual equaliser types, band table, filter maths, policy, lifecycle reducer and card rules; portable across macOS and Linux, no tap, device or audio."
     },
     {
       "id": "portable-sound-desk",
