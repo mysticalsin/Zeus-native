@@ -255,9 +255,10 @@ final class LadderAffordanceActuator: AffordanceActuator {
         case .menuCommand(let path, let itemID, _, _):
             guard let menu = backends.menu, let pid = target.pid else { return .unavailable("no menu backend") }
             // Titles and enabled state were read at index time. The app may have changed them since, so read the
-            // item again now. An item that cannot be read is not pressed blind.
+            // item again now. An item whose live state cannot be read is refused so no lower tier posts its
+            // shortcut blind.
             guard let live = await menu.liveState(pid: pid, itemID: itemID, path: path) else {
-                return .unavailable("the menu item could not be read")
+                return .refused(.menuItemChanged(path: path))
             }
             // What the user approved is the item as it was indexed. If it now has another title, is a hidden
             // alternate (Option held), or would rate higher with the title and key equivalent it has now, it is
@@ -272,6 +273,7 @@ final class LadderAffordanceActuator: AffordanceActuator {
 
         case .axAction(let elementID, let action, let value):
             guard let ax = backends.ax else { return .unavailable("no Accessibility backend") }
+            if backends.isSecureInputActive() { return .refused(.secureInput) }
             return await ax.perform(elementID: elementID, action: action, value: value) ? .done : .unavailable("the AX action failed")
 
         case .keyShortcut(let chord, _):
@@ -284,6 +286,7 @@ final class LadderAffordanceActuator: AffordanceActuator {
         case .postToPid(let pid, let chord, let text):
             guard let poster = backends.pid else { return .unavailable("no pid backend") }
             if backends.isSecureInputActive() { return .refused(.secureInput) }
+            guard let targetPID = target.pid, pid == targetPID else { return .refused(.invalid("target process mismatch")) }
             do { try poster.postToPid(pid: pid, chord: chord, text: text); return .done } catch { return .unavailable("the event could not be posted") }
 
         case .hid:

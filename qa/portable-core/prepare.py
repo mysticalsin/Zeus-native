@@ -53,7 +53,8 @@ GROUPS = {
              "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
         tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
               "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
-              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests"),
+              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests",
+              "AffordanceHardeningTests"),
     ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
@@ -330,7 +331,7 @@ GROUPS = {
     "egress-scrub": (
         core("Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/UntrustedEnvelope.swift",
              "Security/EgressLedger.swift"),
-        tests("EgressScrubberTests", "UntrustedEnvelopeTests"),
+        tests("EgressScrubberTests", "UntrustedEnvelopeTests", "EgressHardeningTests"),
     ),
     # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
     "equaliser": (
@@ -475,7 +476,7 @@ GROUPS = {
              "Decision/OllamaDecision.swift", "Decision/KevDecision.swift",
              "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift",
              "Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/EgressLedger.swift"),
-        tests("DecisionTests", "KevDecisionTests"),
+        tests("DecisionTests", "KevDecisionTests", "DecisionHardeningTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (
