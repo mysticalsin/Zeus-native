@@ -13207,6 +13207,642 @@
       }
     },
     {
+      "id": "REG-2500",
+      "failure": "A single keyShortcut step could smuggle a second step into AffordancePlan.digest because variable-length lists lacked count prefixes.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "keyShortcutPathHintCannotSmuggleASecondStepIntoPlanDigest"
+      }
+    },
+    {
+      "id": "REG-2501",
+      "failure": "Menu commands with nil itemID and literal '-' itemID collided in AffordancePlan.digest.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "menuCommandNilItemIDAndLiteralDashItemIDHashDifferently"
+      }
+    },
+    {
+      "id": "REG-2502",
+      "failure": "Bidi override and control characters in untrusted affordance strings could spoof review card text.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "reviewLinesMakeBidiAndControlCharactersVisibleWithoutDroppingPrintableBytes"
+      }
+    },
+    {
+      "id": "REG-2503",
+      "failure": "ScriptPolicy.targetAnalysis missed tell targets split by line continuation marks, homoglyphs or zero-width characters.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "obfuscatedTellTargetsAreStillExtracted"
+      }
+    },
+    {
+      "id": "REG-2504",
+      "failure": "ScriptPolicy.targetAnalysis failed to flag application file/bundle/whose, frontmost application and ordinal process selectors as non-literal.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "dynamicApplicationAndProcessTargetsAreFlaggedAsNonLiteral"
+      }
+    },
+    {
+      "id": "REG-2505",
+      "failure": "ScriptPolicy.detect missed possessive URL access, Mail/Messages send, System Events mutations, open for access write, use script, run shortcut and credential files.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "expandedScriptCapabilitiesAreDetected"
+      }
+    },
+    {
+      "id": "REG-2506",
+      "failure": "Symbol-prefixed multi-letter chords like Cmd+Backspace or Cmd+Enter were not canonicalized through canonicalKey.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "symbolPrefixedMultiLetterChordsCanonicaliseProperly"
+      }
+    },
+    {
+      "id": "REG-2507",
+      "failure": "Quit, Force Quit, bare Delete and bare Return chords were classified as reversible edits instead of delete or send.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "dangerousShortcutsAreClassifiedAsDeleteOrSendAndCannotUndo"
+      }
+    },
+    {
+      "id": "REG-2508",
+      "failure": "Allowlisted menu prefixes let Go > Forward Message, View > Show API Keys and arbitrary 3-level submenus skip review.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "allowlistPrefixAndSubmenuSmugglingIsAlwaysReviewed"
+      }
+    },
+    {
+      "id": "REG-2509",
+      "failure": "Numpad Enter (U+0003) in typed text bypassed classifyTypedText newline detection.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "numpadEnterInTypedTextIsRatedAsSending"
+      }
+    },
+    {
+      "id": "REG-2510",
+      "failure": "Opening executable scripts, apps, installers or webloc files via fileOperation or open_document stayed at .edit risk instead of .script.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "openingExecutableFilesAndOpenDocumentTemplatesEscalatesToScriptRisk"
+      }
+    },
+    {
+      "id": "REG-2511",
+      "failure": "Loopback, private IP and credentialed URLs could skip review when presented as screen links.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "loopbackPrivateAndCredentialedURLsNeverAutoApproveAsScreenLinks"
+      }
+    },
+    {
+      "id": "REG-2512",
+      "failure": "AffordanceResolver accepted cross-app Apple Events and stored raw unsanitized parameters instead of validated ones.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-affordance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "resolverDropsMismatchedBundleIDAppleEventsAndStoresSanitisedParameters"
+      }
+    },
+    {
+      "id": "REG-2513",
+      "failure": "AffordanceFileOps move/undo could overwrite dangling symlinks and removeFolderIfEmpty undo could follow a swapped symlink or delete a newly populated folder.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AffordanceHardeningTests.swift",
+        "function": "undoRemoveFolderIfEmptyRefusesSymlinkReplacementAndTrashesNonEmptyFolder"
+      }
+    },
+    {
+      "id": "REG-2514",
+      "failure": "Unreadable live menu state returned unavailable and fell through to blind keyShortcut posting; AX actions skipped secure input checks; postToPid ignored target PID mismatch.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AffordanceHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift",
+        "function": "unreadableLiveMenuStateRefusesInsteadOfFallingThroughToKeyShortcut"
+      }
+    },
+    {
+      "id": "REG-2515",
+      "failure": "MenuIndexer in-flight walks could repopulate forgotten/changed PIDs and ShortcutsBridge inherited full parent environment variables.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-AffordanceHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift",
+        "function": "menuIndexerForgetAndMenuDidChangeDropHandlesAndInvalidateInFlightWalks"
+      }
+    },
+    {
+      "id": "REG-2516",
+      "failure": "Base64 data URLs could smuggle raw AWS keys or base64-encoded secrets past EgressScrubber.scrubJSON.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-egress-scrub",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressHardeningTests.swift",
+        "function": "base64DataURLSmugglingCannotBypassScrubJSON"
+      }
+    },
+    {
+      "id": "REG-2517",
+      "failure": "EgressScrubber.scrubJSON did not scrub dictionary keys, left plain-word values under secret-named keys unredacted, and exempted long-hex ids outside protocol frames.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-egress-scrub",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressHardeningTests.swift",
+        "function": "scrubJSONRedactsSecretKeysSecretFieldValuesAndNonProtocolHexIDs"
+      }
+    },
+    {
+      "id": "REG-2518",
+      "failure": "Invisible characters embedded inside secrets bypassed EgressScrubber.scrub when called outside UntrustedEnvelope.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-egress-scrub",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressHardeningTests.swift",
+        "function": "invisibleCharactersInsideSecretsAreCaughtDirectlyByEgressScrubber"
+      }
+    },
+    {
+      "id": "REG-2519",
+      "failure": "UntrustedEnvelope.wrap scrubbed before escaping delimiters, letting forged untrusted_data nonces smuggle 32-hex secrets past longHex.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-egress-scrub",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/EgressHardeningTests.swift",
+        "function": "forgedUntrustedDataNonceInsideUntrustedTextCannotSmuggle32HexSecret"
+      }
+    },
+    {
+      "id": "REG-2520",
+      "failure": "DiagnosticsRedactor masked only the first word of a multi-word quoted password and leaked the trailing words.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DiagnosticsRedactorHardeningTests.swift",
+        "function": "multiWordQuotedAndDoubleEscapedPasswordsAreCompletelyMasked"
+      }
+    },
+    {
+      "id": "REG-2521",
+      "failure": "GeminiTranscribeEngine forwarded selected sourceText without checking for secrets and DecisionProvider followed HTTP redirects via URLSession.shared.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-AffordanceHardeningAppTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/AffordanceHardeningAppTests.swift",
+        "function": "geminiTranscribeWithholdsSourceTextContainingSecrets"
+      }
+    },
+    {
+      "id": "REG-2522",
+      "failure": "DecisionProvider SystemOneClient followed HTTP redirects via URLSession.shared on Apple SDKs instead of no-redirect AnyLLMHTTPTransport.",
+      "features": [
+        "F13"
+      ],
+      "check": "portable-decision",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DecisionHardeningTests.swift",
+        "function": "systemOneClientTreats307RedirectAsHTTPFailureRatherThanFollowing"
+      }
+    },
+    {
+      "id": "REG-2590",
+      "failure": "FlingLinkPolicy allowed userinfo credentials, backslash authority differentials, IPv6 NAT64/6to4-private/Teredo/doc/discard ranges, reserved IPv4 ranges, and extra wildcard rebinding suffixes to auto-open.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "linkPolicyBlocksUserinfoNAT646to4TeredoBenchmarkingAndWildcardSuffixes"
+      }
+    },
+    {
+      "id": "REG-2591",
+      "failure": "FlingCrypto hello proof and confirm MAC verification accepted zero-length or short keys, empty nonces/ids, and truncated MACs.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "cryptoVerificationRejectsShortKeysEmptyNoncesAndBadMACLengths"
+      }
+    },
+    {
+      "id": "REG-2592",
+      "failure": "FlingPairingMachine accepted short commitments, zero-byte nonces, and post-deadline pairConfirms, while FlingMuteLedger retained future clock-backjump timestamps and grew unbounded under LAN flooding.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "pairingRejectsShortCommitmentsZeroNoncesExpiredConfirmsAndBoundsMuteLedger"
+      }
+    },
+    {
+      "id": "REG-2593",
+      "failure": "FlingNames accepted Unicode line/paragraph separators and freeName could exceed 255 UTF-8 bytes when given an oversized file extension.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "namesRejectLineSeparatorsAndKeepLongExtensionsWithin255Bytes"
+      }
+    },
+    {
+      "id": "REG-2594",
+      "failure": "FlingWire encoded empty or oversized chunks, FlingSendMachine acted on premature itemResult before sending, and FlingReceiveMachine accepted empty zero-progress chunks.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "wireAndTransferRejectOversizedOrEmptyChunksAndPrematureItemResults"
+      }
+    },
+    {
+      "id": "REG-2595",
+      "failure": "Fling pairing, transfer, and filename sanitization must preserve terminal/PSK/byte-cap invariants across 500 SplitMix64 fuzz seeds.",
+      "features": [
+        "F15"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/FlingSecurityHardeningTests.swift",
+        "function": "splitMix64Fuzz500SeedsFlingPairingTransferAndNamesPreserveInvariants"
+      }
+    },
+    {
+      "id": "REG-2596",
+      "failure": "SensitiveInfoScanner missed modern cloud API keys (Gemini, GitHub fine-grained, Stripe, GitLab, xAI, HuggingFace, Groq, Resend, SendGrid, DigitalOcean), Age keys, database credential URIs, and US SSNs before global wiki promotion.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "sensitiveScannerCatchesModernCloudKeysDatabaseURIsAgeKeysAndSSNs"
+      }
+    },
+    {
+      "id": "REG-2597",
+      "failure": "SensitiveInfoScanner word boundaries missed punctuated participant names such as Dr. O'Connor and Jr. Patel.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "sensitiveScannerMatchesPunctuatedParticipantNamesWithoutFalsePositives"
+      }
+    },
+    {
+      "id": "REG-2598",
+      "failure": "WikiPromotion must stay fail-closed on unacknowledged secrets across 300 SplitMix64 fuzz seeds.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-wiki-export",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WikiPrivacyHardeningTests.swift",
+        "function": "splitMix64Fuzz300SeedsSensitiveScannerAndWikiPromotionStayFailClosed"
+      }
+    },
+    {
+      "id": "REG-2599",
+      "failure": "AssistantJobLedger.ResultCard allowed .. path traversal, backslashes, C1 controls, line/paragraph separators, and bidi format characters in local file destinations.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "resultCardBlocksTraversalBackslashesBidiAndControlCharacters"
+      }
+    },
+    {
+      "id": "REG-2600",
+      "failure": "AssistantJobLedger allowed irreversible commits with blank idempotency keys and negative/overflowing snapshot generations.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "jobLedgerRejectsEmptyIdempotencyKeyAndInvalidGenerations"
+      }
+    },
+    {
+      "id": "REG-2601",
+      "failure": "AssistantJobLedger must guarantee at-most-once irreversible side effects and terminal-phase finality across 500 SplitMix64 fuzz seeds.",
+      "features": [
+        "F10"
+      ],
+      "check": "portable-assistant-guidance",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
+        "function": "splitMix64Fuzz500SeedsAssistantJobLedgerPreservesSingleIrreversibleCommit"
+      }
+    },
+    {
+      "id": "REG-2610",
+      "failure": "Large finite WeSpeaker embeddings overflowed Float norm/dot to NaN and falsely reported 0 distance, and non-finite weights or elements poisoned ScribeEmbeddingMath.centroid.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "embeddingDistanceAndCentroidRejectNonFiniteAndLargeScaleOverflow"
+      }
+    },
+    {
+      "id": "REG-2611",
+      "failure": "NaN, Inf, or extreme spike audio samples poisoned ScribeVoiceprint.make and blinded the voicing gate, and non-finite thresholds or malformed embeddings corrupted ScribeDiarizer clusters.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "voiceprintAndDiarizerSurviveGlitchAudioAndPoisonedEmbeddings"
+      }
+    },
+    {
+      "id": "REG-2612",
+      "failure": "Adversarial mixed-scale and poisoned embedding streams across 500 SplitMix64 seeds must never crash, produce NaN distances, or bypass maxSpeakers bounds.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "diarizerFuzzAcross500SeedsPreservesFiniteBoundedClusters"
+      }
+    },
+    {
+      "id": "REG-2613",
+      "failure": "Non-positive PolyglotSegmenter config fields caused infinite loops or division-by-zero traps, and a single CoreAudio NaN/Inf sample permanently poisoned the noise floor and deafened Polyglot.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "segmenterRejectsBadConfigAndRecoversAfterNonFiniteAudioGlitches"
+      }
+    },
+    {
+      "id": "REG-2614",
+      "failure": "Non-positive batch/pass limits spun forever, huge PolyglotRunIDs runs trapped on Int overflow, and blank or NaN-confidence language detections poisoned PolyglotLanguageTracker.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "pipelineBatchingTrackerAndRunIDsRejectOverflowAndNonFiniteInputs"
+      }
+    },
+    {
+      "id": "REG-2615",
+      "failure": "500-seed SplitMix64 fuzzing of PolyglotSegmenter, PolyglotLanguageTracker, and PolyglotBatching with hostile configs and NaN/Inf audio must always terminate and preserve valid language state.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "polyglotFuzzAcross500SeedsNeverLoopsOrDeafens"
+      }
+    },
+    {
+      "id": "REG-2616",
+      "failure": "Huge longSide in RecordlyExportPlan.outputSize and extreme frameRate in gifSchedule trapped on Int overflow or yielded non-finite frame schedules.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "exportPlanGuardsOutputSizeOverflowAndExtremeGIFSchedules"
+      }
+    },
+    {
+      "id": "REG-2617",
+      "failure": "Non-finite zoom scale, cursor coordinates, or click samples produced NaN/zero-area crop rects or poisoned RecordlyZoomPlanner and RecordlyCursorSmoother.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "zoomPlannerAndSmootherRejectNonFiniteGeometryAndClicks"
+      }
+    },
+    {
+      "id": "REG-2618",
+      "failure": "500-seed SplitMix64 fuzzing of RecordlyExportPlan and RecordlyZoomPlanner across hostile dimensions, frame rates, and regions must always yield finite, positive, in-bounds geometry.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "recordlyGeometryFuzzAcross500SeedsProducesFiniteBoundedOutputs"
+      }
+    },
+    {
+      "id": "REG-2630",
+      "failure": "WebAddress allowed C1 control characters, bidi spoofing overrides, backslash authority differentials, and empty-userinfo @ URLs through page or navigablePage.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-agent-choice-dismiss",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+        "function": "pageAndNavigablePageRejectBidiC1ControlsAndAuthorityDifferentials"
+      }
+    },
+    {
+      "id": "REG-2631",
+      "failure": "Tightening authority credential checks on WebAddress.navigablePage must not break legitimate @ handles in URL paths, queries, or fragments.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-agent-choice-dismiss",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+        "function": "navigablePageAllowsAtSignsInPathWhileBlockingAuthorityCredentials"
+      }
+    },
+    {
+      "id": "REG-2632",
+      "failure": "500-seed SplitMix64 fuzzing of WebAddress.navigablePage must never accept authority @, authority backslashes, or unsafe control/bidi scalars.",
+      "features": [
+        "F12"
+      ],
+      "check": "portable-agent-choice-dismiss",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/WebAddressHardeningTests.swift",
+        "function": "webAddressFuzzAcross500SeedsNeverAcceptsHostileAuthorityOrControls"
+      }
+    },
+    {
+      "id": "REG-2633",
+      "failure": "BrowserUseAllowlist allowed wildcard-only entries and authority differentials, and BrowserUseConfig.environment leaked AWS, GitHub, DB, and bare secret env vars into the uvx browser-use subprocess.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+        "function": "allowlistAndEnvironmentCloseAuthorityDifferentialsAndSecretLeaks"
+      }
+    },
+    {
+      "id": "REG-2634",
+      "failure": "BrowserUseState truncated fractional indices, BrowserUseMapping.tabID trapped on Int.min - 1 underflow and matched blank titles, and MCPCodec/MCPToolInfo accepted blank methods and names.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+        "function": "stateParserTabIDAndMCPCodecRejectFractionalIndicesUnderflowAndBlankMethods"
+      }
+    },
+    {
+      "id": "REG-2635",
+      "failure": "500-seed SplitMix64 fuzzing of BrowserUseAllowlist must consistently reject authority differentials and C1/bidi spoofing while matching canonical allowed hosts.",
+      "features": [
+        "F10"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/BrowserUseSecurityHardeningTests.swift",
+        "function": "browserUseSecurityFuzzAcross500SeedsPreservesAllowlistAndEnvIsolation"
+      }
+    },
+    {
+      "id": "REG-2636",
+      "failure": "Overflowed TileRect edge sums (x + width == Infinity) bypassed TileRect.sanitized, producing NaN widths in TileFrames and invalid overlap in TileDisplays.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+        "function": "tileRectFramesAndDisplaysRejectOverflowedAndNonFiniteBounds"
+      }
+    },
+    {
+      "id": "REG-2637",
+      "failure": "WindowFillToggle saved or restored non-finite origins and accepted NaN/negative/infinite tolerances, while TileOps.neighbour and nudgeRatio failed on poisoned frames or NaN ratios.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+        "function": "windowFillToggleAndTileOpsGuardPoisonedFramesAndRatios"
+      }
+    },
+    {
+      "id": "REG-2638",
+      "failure": "500-seed SplitMix64 fuzzing of TileOps, TileFrames, and WindowFillToggle across hostile/overflowing rects must always yield finite non-overlapping frames and valid fill decisions.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-mac-utilities",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/TilingGeometryHardeningTests.swift",
+        "function": "tilingGeometryFuzzAcross500SeedsProducesFiniteNonOverlappingFrames"
+      }
+    },
+    {
       "id": "REG-2530",
       "failure": "DesktopNumbers.show sorted candidates with a non-transitive |lhs.top - rhs.top| > 10 comparator that violated strict weak ordering and could trap or depend on input permutation.",
       "features": [
