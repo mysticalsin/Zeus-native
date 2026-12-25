@@ -272,9 +272,9 @@ jobs:
 
   feature-map:
     # PR development runs execute only portable Swift 6.2 packages, Python selftests, and release mocks,
-    # so running them on 4-core ubuntu-latest avoids the 5-runner macOS queue and cuts cost ~10x.
+    # so running them on 4-core ubuntu-24.04 avoids the 5-runner macOS queue and cuts cost ~10x.
     # Full mode (main, merge_group, schedule, workflow_dispatch) stays on macos-15 for native targets.
-    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'macos-15' || 'ubuntu-24.04' }}
     # Full mode compiles Zeus and then runs every native suite. Those suites
     # need the same visual archive as the app job. Portable checks keep the
     # 1800s default while native compile/suites use --native-timeout 3600.
