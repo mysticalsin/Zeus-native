@@ -13625,6 +13625,114 @@
         "file": "Tests/ZeusCoreTests/AssistantLedgerHardeningTests.swift",
         "function": "splitMix64Fuzz500SeedsAssistantJobLedgerPreservesSingleIrreversibleCommit"
       }
+    },
+    {
+      "id": "REG-2610",
+      "failure": "Large finite WeSpeaker embeddings overflowed Float norm/dot to NaN and falsely reported 0 distance, and non-finite weights or elements poisoned ScribeEmbeddingMath.centroid.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "embeddingDistanceAndCentroidRejectNonFiniteAndLargeScaleOverflow"
+      }
+    },
+    {
+      "id": "REG-2611",
+      "failure": "NaN, Inf, or extreme spike audio samples poisoned ScribeVoiceprint.make and blinded the voicing gate, and non-finite thresholds or malformed embeddings corrupted ScribeDiarizer clusters.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "voiceprintAndDiarizerSurviveGlitchAudioAndPoisonedEmbeddings"
+      }
+    },
+    {
+      "id": "REG-2612",
+      "failure": "Adversarial mixed-scale and poisoned embedding streams across 500 SplitMix64 seeds must never crash, produce NaN distances, or bypass maxSpeakers bounds.",
+      "features": [
+        "F02"
+      ],
+      "check": "native-ZeusCoreTests",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+        "function": "diarizerFuzzAcross500SeedsPreservesFiniteBoundedClusters"
+      }
+    },
+    {
+      "id": "REG-2613",
+      "failure": "Non-positive PolyglotSegmenter config fields caused infinite loops or division-by-zero traps, and a single CoreAudio NaN/Inf sample permanently poisoned the noise floor and deafened Polyglot.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "segmenterRejectsBadConfigAndRecoversAfterNonFiniteAudioGlitches"
+      }
+    },
+    {
+      "id": "REG-2614",
+      "failure": "Non-positive batch/pass limits spun forever, huge PolyglotRunIDs runs trapped on Int overflow, and blank or NaN-confidence language detections poisoned PolyglotLanguageTracker.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "pipelineBatchingTrackerAndRunIDsRejectOverflowAndNonFiniteInputs"
+      }
+    },
+    {
+      "id": "REG-2615",
+      "failure": "500-seed SplitMix64 fuzzing of PolyglotSegmenter, PolyglotLanguageTracker, and PolyglotBatching with hostile configs and NaN/Inf audio must always terminate and preserve valid language state.",
+      "features": [
+        "S02"
+      ],
+      "check": "portable-polyglot",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+        "function": "polyglotFuzzAcross500SeedsNeverLoopsOrDeafens"
+      }
+    },
+    {
+      "id": "REG-2616",
+      "failure": "Huge longSide in RecordlyExportPlan.outputSize and extreme frameRate in gifSchedule trapped on Int overflow or yielded non-finite frame schedules.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "exportPlanGuardsOutputSizeOverflowAndExtremeGIFSchedules"
+      }
+    },
+    {
+      "id": "REG-2617",
+      "failure": "Non-finite zoom scale, cursor coordinates, or click samples produced NaN/zero-area crop rects or poisoned RecordlyZoomPlanner and RecordlyCursorSmoother.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "zoomPlannerAndSmootherRejectNonFiniteGeometryAndClicks"
+      }
+    },
+    {
+      "id": "REG-2618",
+      "failure": "500-seed SplitMix64 fuzzing of RecordlyExportPlan and RecordlyZoomPlanner across hostile dimensions, frame rates, and regions must always yield finite, positive, in-bounds geometry.",
+      "features": [
+        "S04"
+      ],
+      "check": "portable-recordly-geometry",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+        "function": "recordlyGeometryFuzzAcross500SeedsProducesFiniteBoundedOutputs"
+      }
     }
   ]
 }

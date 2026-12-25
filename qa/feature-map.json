@@ -2263,6 +2263,25 @@
           ]
         },
         {
+          "id": "F02.diarizer-hardening",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Scribe voice embeddings, centroids, hand-built voiceprints, and diarizer clusters survive NaN/Inf/extreme audio spikes, large-scale Float overflow, malformed embeddings, and 500-seed SplitMix64 fuzzing without NaN distances, crashes, or unbounded clusters.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+              "function": "embeddingDistanceAndCentroidRejectNonFiniteAndLargeScaleOverflow"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+              "function": "voiceprintAndDiarizerSurviveGlitchAudioAndPoisonedEmbeddings"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/ScribeDiarizerHardeningTests.swift",
+              "function": "diarizerFuzzAcross500SeedsPreservesFiniteBoundedClusters"
+            }
+          ]
+        },
+        {
           "id": "F02.speaker-parity",
           "check": "native-ZeusCoreTests",
           "acceptance": "Call-window labels (English and French), participant tiles and active-speaker spans fold into votes and a per-voice timeline winner; a name binds only when audio and tile agree (enough overlap, clear majority and lead, mutual best, unambiguous window, muted tiles never win); typed names always win, declined names are not offered again, later evidence corrects only automatic names; live names relabel earlier lines; block and word reassignment, undoable edits, pruning of tiny voices and the voice sample clip are pure and tested. Synthetic timelines only: this does not prove what Zoom, Teams, Meet or Slack actually expose through Accessibility, nor the Nemotron streaming path on real audio.",
@@ -14012,6 +14031,25 @@
           "id": "S02.1"
         },
         {
+          "check": "portable-polyglot",
+          "acceptance": "Polyglot segmenter, batching, run IDs, and language tracker reject non-positive limits, overflow, non-finite audio glitches, and blank/NaN language detections without hanging or deafening across 500 SplitMix64 fuzz seeds.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+              "function": "segmenterRejectsBadConfigAndRecoversAfterNonFiniteAudioGlitches"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+              "function": "pipelineBatchingTrackerAndRunIDsRejectOverflowAndNonFiniteInputs"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/PolyglotHardeningTests.swift",
+              "function": "polyglotFuzzAcross500SeedsNeverLoopsOrDeafens"
+            }
+          ],
+          "id": "S02.hardening"
+        },
+        {
           "check": "missing-S02-native",
           "acceptance": "Feed prerecorded fixtures through real native recognizer/translation adapter and actual controller; pack-needed/unsupported errors remain honest.",
           "cases": [],
@@ -14120,6 +14158,25 @@
             }
           ],
           "id": "S04.2"
+        },
+        {
+          "check": "portable-recordly-geometry",
+          "acceptance": "Recordly export sizing, GIF schedules, zoom regions, crop rects, and cursor smoothing guard Int overflow and non-finite inputs across 500 SplitMix64 fuzz seeds without traps or invalid geometry.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+              "function": "exportPlanGuardsOutputSizeOverflowAndExtremeGIFSchedules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+              "function": "zoomPlannerAndSmootherRejectNonFiniteGeometryAndClicks"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/RecordlyHardeningTests.swift",
+              "function": "recordlyGeometryFuzzAcross500SeedsProducesFiniteBoundedOutputs"
+            }
+          ],
+          "id": "S04.geometry-hardening"
         },
         {
           "check": "native-RecordlyDebugWiringTests",
