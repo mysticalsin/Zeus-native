@@ -59,7 +59,14 @@ let package = Package(
         .executableTarget(name: "zeus-native-test-host", path: "qa/native-app-host"),
         .executableTarget(name: "zeus-fling-peer", dependencies: ["ZeusFling", "ZeusCore"], path: "qa/fling-peer",
                           swiftSettings: [.swiftLanguageMode(.v5)]),
-        .testTarget(name: "ZeusCoreTests", dependencies: ["ZeusCore"], resources: [
+        // Test-only harness for VoiceKeyWalkTests' exhaustive 8M-state/106M-move search, compiled with -O so debug test runs stay fast.
+        .target(
+            name: "VoiceKeyWalkSupport",
+            dependencies: ["ZeusCore"],
+            path: "Tests/VoiceKeyWalkSupport",
+            swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]
+        ),
+        .testTarget(name: "ZeusCoreTests", dependencies: ["ZeusCore", "VoiceKeyWalkSupport"], resources: [
             .copy("Fixtures"),
         ]),
         .testTarget(name: "ZeusAppTests", dependencies: ["Zeus", "ZeusCore", "ZeusFling", "ZeusWhisperKit", "CZeusVisual"],
