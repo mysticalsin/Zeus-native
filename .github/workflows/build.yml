@@ -136,7 +136,7 @@ jobs:
         # The app suite allowlist stays explicit; all audited ZeusCoreTests are required.
         run: |
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-results/app/fixture-python.log"
-          python3 qa/closed-loop/ci_motion_profile.py --output "$RUNNER_TEMP/zeus-results/app/native-evidence" --jobs 4 --timeout 3600 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/test.log"
+          python3 qa/closed-loop/ci_motion_profile.py --output "$RUNNER_TEMP/zeus-results/app/native-evidence" --jobs 4 --timeout 3600 --partition-workers 4 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/test.log"
       - name: Record Python launcher metadata after cold fixtures
         if: always() && steps.test.outcome != 'skipped'
         timeout-minutes: 1

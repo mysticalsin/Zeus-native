@@ -73,6 +73,75 @@ class NativeProcessRunnerTests(unittest.TestCase):
             with self.assertRaises(Invalid):
                 evidence.partitions(invalid)
 
+    def test_parallel_workers_run_pure_suites_concurrently_and_keep_core_and_shared_os_serial(self):
+        import threading
+        import time
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "Tests/ZeusAppTests").mkdir(parents=True)
+            (repo / "Tests/ZeusAppTests/PureOneTests.swift").write_text("import Testing\nstruct PureOneTests { @Test func a() {} }\n")
+            (repo / "Tests/ZeusAppTests/PureTwoTests.swift").write_text("import Testing\nstruct PureTwoTests { @Test func b() {} }\n")
+            (repo / "Tests/ZeusAppTests/SharedPrefsTests.swift").write_text(
+                "import Foundation\nimport Testing\nstruct SharedPrefsTests { @Test func c() { _ = UserDefaults.standard } }\n"
+            )
+            (repo / "Tests/ZeusAppTests/OwnedWindowEventDriver.swift").write_text("import Testing\nstruct OwnedWindowEventDriverTests {}\n")
+            definitions = [
+                {"id": "native-SharedPrefsTests", "kind": "native-fixture", "tier": "native-integration",
+                 "scope": "s", "suite": "SharedPrefsTests", "file": "Tests/ZeusAppTests/SharedPrefsTests.swift"},
+                {"id": "native-PureOneTests", "kind": "native-fixture", "tier": "native-integration",
+                 "scope": "s", "suite": "PureOneTests", "file": "Tests/ZeusAppTests/PureOneTests.swift"},
+                {"id": "native-ZeusCoreTests", "kind": "native-module", "module": "ZeusCoreTests",
+                 "tier": "native-integration", "scope": "c"},
+                {"id": "native-OwnedWindowEventDriverTests", "kind": "native-fixture", "tier": "native-integration",
+                 "scope": "h", "suite": "OwnedWindowEventDriverTests", "file": "Tests/ZeusAppTests/OwnedWindowEventDriver.swift"},
+                {"id": "native-PureTwoTests", "kind": "native-fixture", "tier": "native-integration",
+                 "scope": "s", "suite": "PureTwoTests", "file": "Tests/ZeusAppTests/PureTwoTests.swift"},
+            ]
+            self.assertTrue(driver.is_parallel_safe(definitions[1], repo=repo))
+            self.assertTrue(driver.is_parallel_safe(definitions[4], repo=repo))
+            self.assertFalse(driver.is_parallel_safe(definitions[0], repo=repo))
+            self.assertFalse(driver.is_parallel_safe(definitions[2], repo=repo))
+            self.assertFalse(driver.is_parallel_safe(definitions[3], repo=repo))
+            result = {"native_build": {"status": "passed"}, "native_discovery": {"status": "passed"}}
+            lock = threading.Lock()
+            active = set()
+            order = []
+            max_parallel = 0
+            barrier = threading.Barrier(2, timeout=2.0)
+
+            def run(definition, args, output, build, discovery, all_definitions, **kwargs):
+                nonlocal max_parallel
+                ident = definition["id"]
+                with lock:
+                    if ident in ("native-ZeusCoreTests", "native-SharedPrefsTests", "native-OwnedWindowEventDriverTests"):
+                        self.assertEqual(active, set(), f"{ident} overlapped with {active}")
+                    active.add(ident)
+                    max_parallel = max(max_parallel, len(active))
+                    order.append(ident)
+                if ident in ("native-PureOneTests", "native-PureTwoTests"):
+                    barrier.wait()
+                else:
+                    time.sleep(0.01)
+                with lock:
+                    active.remove(ident)
+                if ident == "native-PureTwoTests":
+                    raise Invalid("synthetic worker failure")
+                return {"id": ident, "kind": definition["kind"], "status": "passed", "tests": 1}
+
+            with patch.object(driver.runner, "run_native_check", side_effect=run):
+                driver.run_partitions(SimpleNamespace(jobs=2, partition_workers=2),
+                                      Path("/owned-evidence"), result, definitions, repo=repo)
+            self.assertEqual(order[0], "native-ZeusCoreTests")
+            self.assertEqual(max_parallel, 2)
+            # Exact map order (Core first, then app fixtures in original order) is preserved.
+            self.assertEqual([row["id"] for row in result["native_runs"]], [
+                "native-ZeusCoreTests", "native-SharedPrefsTests", "native-PureOneTests",
+                "native-OwnedWindowEventDriverTests", "native-PureTwoTests",
+            ])
+            self.assertEqual([row["status"] for row in result["native_runs"]],
+                             ["passed", "passed", "passed", "passed", "failed"])
+
+
 
 class NativePartitionReceiptTests(unittest.TestCase):
     def setUp(self):
