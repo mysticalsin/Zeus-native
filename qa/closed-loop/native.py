@@ -24,7 +24,7 @@ SHARED_OS_STATE_RE = re.compile(
     r"NSApplication|orderFront|makeKeyAndOrderFront|SecItem|Keychain|"
     r"CGEvent|AXUIElement|reduceMotion|accessibilityDisplayShouldReduceMotion|"
     r"127\.0\.0\.1|localhost|DistributedNotificationCenter|CFPreferences|"
-    r"homeDirectoryForCurrentUser"
+    r"homeDirectoryForCurrentUser|Process\("
 )
 
 

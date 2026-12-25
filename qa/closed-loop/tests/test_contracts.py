@@ -1012,7 +1012,12 @@ class NativeBuildBarrierTests(unittest.TestCase):
             self.assertEqual(result["native_build"]["status"], "passed")
             self.assertEqual(result["native_build"]["command"], ["swift", "build", "--build-tests", "--jobs", "2"])
             self.assertEqual([c["status"] for c in result["checks"]], ["passed", "failed", "passed"])
-            self.assertEqual(["--skip-build" in command for command in commands], [False, False, True, True, True])
+            is_test_only = [
+                "--skip-build" in command
+                or (bool(command) and runner.native.native_app_host.TESTING_HELPER_RE.fullmatch(command[0]) is not None)
+                for command in commands
+            ]
+            self.assertEqual(is_test_only, [False, False, True, True, True])
             self.assertNotIn("blocker", result["checks"][1])
 
     def test_native_artifacts_allow_an_aliased_output_root_but_reject_redirected_children(self):

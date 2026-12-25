@@ -10,8 +10,9 @@ import subprocess
 from contracts import ROOT, digest, require
 
 TESTING_HELPER_RE = re.compile(
-    r"^/(?:Applications/Xcode[^/\x00]*\.app/Contents/Developer|Library/Developer/CommandLineTools)"
-    r"/Toolchains/XcodeDefault\.xctoolchain/usr/(?:libexec/swift/pm|bin)/swiftpm-testing-helper$"
+    r"^/(?:Applications/Xcode[^/\x00]*\.app/Contents/Developer/Toolchains/XcodeDefault\.xctoolchain"
+    r"|Library/Developer/CommandLineTools)"
+    r"/usr/(?:libexec/swift/pm|bin)/swiftpm-testing-helper$"
 )
 
 SUITES = {"OwnedWindowEventDriverTests", "ScribeComponentJourneyTests", "ScribeAccessibilityJourneyTests",
@@ -75,7 +76,9 @@ def swift_testing_helper():
         swift_path.parent / "swiftpm-testing-helper",
     ):
         text = str(candidate)
-        if candidate.is_file() and os.access(candidate, os.X_OK) and TESTING_HELPER_RE.fullmatch(text):
+        if (candidate.is_file() and not candidate.is_symlink() and os.access(candidate, os.X_OK)
+                and TESTING_HELPER_RE.fullmatch(text)
+                and TESTING_HELPER_RE.fullmatch(str(candidate.resolve()))):
             return text
     require(False, "swiftpm-testing-helper is unavailable in the selected Apple toolchain")
 

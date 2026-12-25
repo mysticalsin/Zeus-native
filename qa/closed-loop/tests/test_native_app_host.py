@@ -138,7 +138,7 @@ class NativeAppHostTests(unittest.TestCase):
 
     def test_swift_testing_helper_command_and_environment_fail_closed(self):
         helper = "/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
-        clt_helper = "/Library/Developer/CommandLineTools/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper"
+        clt_helper = "/Library/Developer/CommandLineTools/usr/libexec/swift/pm/swiftpm-testing-helper"
         regular = self.definition("OtherTests")
         for valid_helper in (helper, clt_helper):
             cmd = evidence.run_command([regular], 4, "/evidence", "ordinary", "/compiled/source",
