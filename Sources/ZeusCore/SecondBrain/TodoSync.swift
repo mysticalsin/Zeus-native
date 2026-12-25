@@ -180,7 +180,6 @@ public struct TodoSync: Sendable {
             var written = false
             if output.text != (text ?? ""), !(text == nil && merged.isEmpty) {
                 guard try Self.read(url) == text else { continue }
-                list.items = merged
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try output.text.write(to: url, atomically: true, encoding: .utf8)
                 written = true

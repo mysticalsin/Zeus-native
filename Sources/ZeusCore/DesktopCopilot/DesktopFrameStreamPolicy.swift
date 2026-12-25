@@ -46,8 +46,9 @@ public enum DesktopFrameFreshness {
     public static let defaultMaxAgeMs: Double = 250
 
     public static func isFresh(confirmedAtMs: Double, nowMs: Double, maxAgeMs: Double = defaultMaxAgeMs) -> Bool {
+        guard confirmedAtMs.isFinite, nowMs.isFinite, maxAgeMs.isFinite, maxAgeMs >= 0 else { return false }
         let age = nowMs - confirmedAtMs
-        return age >= 0 ? age <= maxAgeMs : true
+        return age >= 0 ? age <= maxAgeMs : age >= -1_000
     }
 }
 
@@ -58,21 +59,29 @@ public enum DesktopDirtyRects {
     }
 
     public static func overlaps(_ a: DesktopRect, _ b: DesktopRect) -> Bool {
-        a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0
+        a.x.isFinite && a.y.isFinite && a.width.isFinite && a.height.isFinite
+            && b.x.isFinite && b.y.isFinite && b.width.isFinite && b.height.isFinite
+            && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0
             && a.x < b.x + b.width && b.x < a.x + a.width
             && a.y < b.y + b.height && b.y < a.y + a.height
     }
 
     /// The smallest rectangle holding every input, clamped to the frame. `nil` for no rectangles.
     public static func bounds(_ rects: [DesktopRect], pixelWidth: Int, pixelHeight: Int) -> DesktopRect? {
-        guard let first = rects.first else { return nil }
-        var minX = first.x, minY = first.y, maxX = first.x + first.width, maxY = first.y + first.height
-        for rect in rects.dropFirst() {
+        guard pixelWidth > 0, pixelHeight > 0 else { return nil }
+        var minX = Double.infinity, minY = Double.infinity
+        var maxX = -Double.infinity, maxY = -Double.infinity
+        var foundValid = false
+        for rect in rects {
+            guard rect.x.isFinite, rect.y.isFinite, rect.width.isFinite, rect.height.isFinite,
+                  rect.width > 0, rect.height > 0 else { continue }
             minX = min(minX, rect.x)
             minY = min(minY, rect.y)
             maxX = max(maxX, rect.x + rect.width)
             maxY = max(maxY, rect.y + rect.height)
+            foundValid = true
         }
+        guard foundValid else { return nil }
         minX = max(0, minX); minY = max(0, minY)
         maxX = min(Double(pixelWidth), maxX); maxY = min(Double(pixelHeight), maxY)
         guard maxX > minX, maxY > minY else { return nil }
@@ -111,7 +120,7 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
     public private(set) var isSessionActive = false
     /// When the stream stops if nothing else happens, or `nil` while a session or step is active (or nothing is wanted).
     public private(set) var stopAtMs: Double?
-    private var isWanted = false
+    public private(set) var isWanted = false
 
     public init() {}
 
@@ -137,11 +146,13 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
             return stopNow()
         case .reviewClosed:
             isReviewOpen = false
+            if expireOverdueIdle(nowMs: nowMs) { return .none }
             return isWanted ? startIfAllowed() : .none
         case .systemStopped:
             isRunning = false
             return .none
         case .frameNeeded:
+            if expireOverdueIdle(nowMs: nowMs) { return .none }
             return isWanted ? startIfAllowed() : .none
         case .sessionEnd:
             isSessionActive = false
@@ -150,12 +161,25 @@ public struct DesktopFrameStreamLifecycle: Equatable, Sendable {
         }
     }
 
-    /// Call when the clock reaches `stopAtMs`, or any time. Stops an idle stream.
-    public mutating func tick(nowMs: Double) -> Command {
-        guard let stopAtMs, nowMs >= stopAtMs, !isRunActive, !isSessionActive else { return .none }
+    /// Expires an idle stream once the clock reaches `stopAtMs`, reporting both the stream command and whether
+    /// an idle deadline actually expired (even if the stream was already paused by a review card or system stop).
+    public mutating func expireIdle(nowMs: Double) -> (command: Command, expired: Bool) {
+        guard let stopAtMs, nowMs >= stopAtMs, !isRunActive, !isSessionActive else { return (.none, false) }
         isWanted = false
         self.stopAtMs = nil
-        return stopNow()
+        return (stopNow(), true)
+    }
+
+    /// Call when the clock reaches `stopAtMs`, or any time. Stops an idle stream.
+    public mutating func tick(nowMs: Double) -> Command {
+        expireIdle(nowMs: nowMs).command
+    }
+
+    private mutating func expireOverdueIdle(nowMs: Double) -> Bool {
+        guard let stopAtMs, nowMs >= stopAtMs, !isRunActive, !isSessionActive else { return false }
+        isWanted = false
+        self.stopAtMs = nil
+        return true
     }
 
     /// The idle clock runs only once nothing holds the stream: no routed session and no step in flight.
@@ -258,11 +282,19 @@ public enum DesktopFrameCompare {
                 offset += 1
             }
         }
-        return hash ^ UInt64(plane.width) << 32 ^ UInt64(plane.height)
+        let wBits = UInt64(bitPattern: Int64(plane.width))
+        let hBits = UInt64(bitPattern: Int64(plane.height))
+        return hash ^ (wBits &<< 32) ^ hBits
     }
 
     public static func compare(old: DesktopPixelPlane, new: DesktopPixelPlane) -> Result {
-        guard old.width == new.width, old.height == new.height else { return .different }
+        guard old.width > 0, old.height > 0,
+              old.width == new.width, old.height == new.height else { return .different }
+        let (pixels, pixelOverflow) = old.width.multipliedReportingOverflow(by: old.height)
+        let (expectedBytes, byteOverflow) = pixels.multipliedReportingOverflow(by: 4)
+        guard !pixelOverflow, !byteOverflow,
+              old.rgba.count == expectedBytes,
+              new.rgba.count == expectedBytes else { return .different }
         if regionHash(old) == regionHash(new) { return .identical }
         let similar = DesktopPatchCompare.matches(oldRGBA: old.rgba, newRGBA: new.rgba, width: old.width, height: old.height)
         return similar ? .similar : .different
@@ -350,11 +382,17 @@ public enum DesktopChangeVerdict {
     }
 
     /// The part of the frame to compare: everything the stream reported changed. `nil` means the whole frame:
-    /// a frame with no rectangles (unknown), or one from another session (a restart's first frame covers the
-    /// screen whether or not anything changed), proves nothing about where.
+    /// a frame with no rectangles (unknown), a resolution change mid-window, or one from another session (a
+    /// restart's first frame covers the screen whether or not anything changed), proves nothing about where.
     public static func compareRegion(events: [DesktopFrameEvent], inputSession: Int) -> DesktopRect? {
         guard let last = events.last,
-              events.allSatisfy({ $0.mark.session == inputSession && !$0.dirtyRects.isEmpty }) else { return nil }
+              last.pixelWidth > 0, last.pixelHeight > 0,
+              events.allSatisfy({
+                  $0.mark.session == inputSession
+                      && !$0.dirtyRects.isEmpty
+                      && $0.pixelWidth == last.pixelWidth
+                      && $0.pixelHeight == last.pixelHeight
+              }) else { return nil }
         return DesktopDirtyRects.bounds(events.flatMap(\.dirtyRects), pixelWidth: last.pixelWidth, pixelHeight: last.pixelHeight)
     }
 }

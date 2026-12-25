@@ -30,24 +30,32 @@ public struct ScribeVoiceEmbedding: Equatable, Sendable {
     /// A WeSpeaker vector, or nil when it is the wrong size, holds a non-finite value or is all zeros (the
     /// model's answer for audio with no speech in it).
     public static func wespeaker(_ vector: [Float]) -> ScribeVoiceEmbedding? {
-        guard vector.count == wespeakerDimension, vector.allSatisfy(\.isFinite), Self.norm(vector) > 1e-6 else { return nil }
+        guard vector.count == wespeakerDimension, vector.allSatisfy(\.isFinite) else { return nil }
+        let length = Self.norm(vector)
+        guard length.isFinite, length > 1e-6 else { return nil }
         return ScribeVoiceEmbedding(kind: .wespeaker, vector: vector)
     }
 
     /// Cosine distance for a trained embedding, the voiceprint's own blend for a hand-built one. 0 is the same
     /// voice; 1 or more is unrelated. Vectors of different kinds or sizes are never close (1).
     public func distance(to other: ScribeVoiceEmbedding) -> Float {
-        guard kind == other.kind, vector.count == other.vector.count else { return 1 }
+        guard kind == other.kind, !vector.isEmpty, vector.count == other.vector.count,
+              vector.allSatisfy(\.isFinite), other.vector.allSatisfy(\.isFinite)
+        else { return 1 }
         switch kind {
         case .handBuilt:
             return ScribeVoiceprint(vector: vector).distance(to: ScribeVoiceprint(vector: other.vector))
         case .wespeaker:
             let lengthA = Self.norm(vector)
             let lengthB = Self.norm(other.vector)
-            guard lengthA > 1e-9, lengthB > 1e-9 else { return 1 }
-            var dot: Float = 0
-            for index in vector.indices { dot += vector[index] * other.vector[index] }
-            return max(0, 1 - dot / (lengthA * lengthB))
+            guard lengthA.isFinite, lengthB.isFinite, lengthA > 1e-9, lengthB > 1e-9 else { return 1 }
+            var dot = 0.0
+            for index in vector.indices { dot += Double(vector[index]) * Double(other.vector[index]) }
+            let denom = lengthA * lengthB
+            guard denom.isFinite, denom > 0 else { return 1 }
+            let cosine = dot / denom
+            guard cosine.isFinite else { return 1 }
+            return Float(max(0.0, 1.0 - min(1.0, max(-1.0, cosine))))
         }
     }
 
@@ -70,9 +78,13 @@ public struct ScribeVoiceEmbedding: Equatable, Sendable {
         }
     }
 
-    private static func norm(_ values: [Float]) -> Float {
-        var sum: Float = 0
-        for value in values { sum += value * value }
+    private static func norm(_ values: [Float]) -> Double {
+        var sum = 0.0
+        for value in values {
+            guard value.isFinite else { return .nan }
+            let scaled = Double(value)
+            sum += scaled * scaled
+        }
         return sum.squareRoot()
     }
 }
@@ -110,10 +122,15 @@ public struct ScribeTurnEmbedding: Equatable, Sendable {
 }
 
 public enum ScribeEmbeddingMath {
-    /// Duration-weighted mean of same-kind embeddings. Nil for an empty list or mixed kinds.
+    /// Duration-weighted mean of same-kind embeddings. Nil for an empty list, mixed kinds, or non-finite inputs.
     public static func centroid(of items: [(embedding: ScribeVoiceEmbedding, weight: Double)]) -> ScribeVoiceEmbedding? {
         guard let first = items.first?.embedding, !first.vector.isEmpty,
-              items.allSatisfy({ $0.embedding.kind == first.kind && $0.embedding.vector.count == first.vector.count })
+              items.allSatisfy({
+                  $0.embedding.kind == first.kind
+                      && $0.embedding.vector.count == first.vector.count
+                      && $0.embedding.vector.allSatisfy(\.isFinite)
+                      && $0.weight.isFinite
+              })
         else { return nil }
         var sum = [Double](repeating: 0, count: first.vector.count)
         var total = 0.0
@@ -122,7 +139,9 @@ public enum ScribeEmbeddingMath {
             total += weight
             for index in sum.indices { sum[index] += Double(item.embedding.vector[index]) * weight }
         }
-        guard total > 0 else { return nil }
-        return ScribeVoiceEmbedding(kind: first.kind, vector: sum.map { Float($0 / total) })
+        guard total.isFinite, total > 0 else { return nil }
+        let mean = sum.map { Float($0 / total) }
+        guard mean.allSatisfy(\.isFinite) else { return nil }
+        return ScribeVoiceEmbedding(kind: first.kind, vector: mean)
     }
 }

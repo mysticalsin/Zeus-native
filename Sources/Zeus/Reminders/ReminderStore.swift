@@ -27,7 +27,10 @@ final class EventKitReminderStore: ReminderStoring, @unchecked Sendable {
         if status == .restricted { return .restricted }
         // Not decided yet: this is the one place the system consent sheet can appear.
         let granted = (try? await store.requestFullAccessToReminders()) ?? false
-        if granted { return .granted }
+        if granted {
+            store.reset()
+            return .granted
+        }
         return EKEventStore.authorizationStatus(for: .reminder) == .restricted ? .restricted : .denied
     }
 
@@ -40,7 +43,7 @@ final class EventKitReminderStore: ReminderStoring, @unchecked Sendable {
         // Gregorian with only the fields a due date needs: the machine's calendar (Buddhist, Japanese) would store a wrong year.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
-        var due = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.due)
+        var due = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.due)
         due.calendar = calendar
         due.timeZone = calendar.timeZone
         item.dueDateComponents = due

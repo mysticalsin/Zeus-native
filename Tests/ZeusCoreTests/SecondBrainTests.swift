@@ -34,8 +34,8 @@ struct TodoTests {
         # Monday
         Some thoughts.
         - [x] Two
-          - [ ] nested stays
         - [x] One
+          - [ ] nested stays
         - [ ] Three 📅 2026-11-03
         Footer line
 

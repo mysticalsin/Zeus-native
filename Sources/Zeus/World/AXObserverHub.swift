@@ -112,9 +112,37 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
     /// Guarded by `lock`.
     private var entries: [pid_t: AXObserverSession] = [:]
     private var workspaceTokens: [NSObjectProtocol] = []
+    private var defaultCenterTokens: [NSObjectProtocol] = []
 
     init(backend: AXObserverBackend = LiveAXObserverBackend()) {
         self.backend = backend
+    }
+
+    private struct TokenTransfer: @unchecked Sendable {
+        let workspace: [NSObjectProtocol]
+        let defaultCenter: [NSObjectProtocol]
+    }
+
+    deinit {
+        let remaining = lock.withLock { () -> [AXObserverSession] in
+            let all = Array(entries.values)
+            entries.removeAll()
+            handler = nil
+            return all
+        }
+        let tokens = TokenTransfer(workspace: workspaceTokens, defaultCenter: defaultCenterTokens)
+        let teardown: @Sendable () -> Void = {
+            let wsCenter = NSWorkspace.shared.notificationCenter
+            for token in tokens.workspace { wsCenter.removeObserver(token) }
+            let defCenter = NotificationCenter.default
+            for token in tokens.defaultCenter { defCenter.removeObserver(token) }
+            for session in remaining {
+                session.detach()
+                session.unregisterAll()
+                session.releaseContext()
+            }
+        }
+        if Thread.isMainThread { teardown() } else { DispatchQueue.main.async(execute: teardown) }
     }
 
     /// The pids with a live observer, for tests and diagnostics.
@@ -181,10 +209,11 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
         }
         // Attached under the table lock, only if the entry is still this session. A termination on main removes the
         // entry under the same lock and then tears the session down, so the source is never added after teardown.
-        lock.withLock {
-            if entries[pid] === session { session.attach() }
+        return lock.withLock {
+            guard entries[pid] === session else { return false }
+            session.attach()
+            return true
         }
-        return true
     }
 
     /// Callable from any thread. The entry leaves the table now, so a late callback is dropped; the teardown runs
@@ -202,6 +231,11 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
     func handleTermination(pid: Int32) {
         stopObserving(pid: pid)
         receive(kind: .appTerminated, pid: pid)
+    }
+
+    /// Display configuration or active Space changed: tell the model to invalidate every cached app.
+    func handleEnvironmentChange(_ kind: WorldNotification.Kind) {
+        receive(kind: kind, pid: 0)
     }
 
     // MARK: Delivery
@@ -231,12 +265,23 @@ final class AXObserverHub: WorldNotificationSource, @unchecked Sendable {
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             self?.handleTermination(pid: app.processIdentifier)
         })
+        workspaceTokens.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.handleEnvironmentChange(.activeSpaceChanged)
+        })
+        if defaultCenterTokens.isEmpty {
+            defaultCenterTokens.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.handleEnvironmentChange(.displayConfigurationChanged)
+            })
+        }
     }
 
     private func removeWorkspaceObservers() {
         let center = NSWorkspace.shared.notificationCenter
         for token in workspaceTokens { center.removeObserver(token) }
         workspaceTokens.removeAll()
+        let defCenter = NotificationCenter.default
+        for token in defaultCenterTokens { defCenter.removeObserver(token) }
+        defaultCenterTokens.removeAll()
     }
 
     // MARK: Main-thread helpers

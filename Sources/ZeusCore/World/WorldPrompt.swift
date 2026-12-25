@@ -53,7 +53,9 @@ public enum WorldPrompt {
         }
         var withoutIdentity: [Int] = []
         for (index, target) in targets.enumerated() {
-            guard let ref = target.elementRef, await model.lookup(ref: ref) != nil else {
+            guard let ref = target.elementRef,
+                  let pid = frontmostPID,
+                  await model.contains(ref: ref, inFocusedWindowOfPID: pid) else {
                 withoutIdentity.append(index)
                 continue
             }

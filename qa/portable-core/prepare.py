@@ -44,7 +44,7 @@ GROUPS = {
              "DesktopCopilot/DesktopRunCounters.swift", "DesktopCopilot/DesktopSettle.swift",
              "DesktopCopilot/DesktopFrameStreamPolicy.swift"),
         tests("DesktopCopilotTests", "DesktopLatencyBudgetTests", "DesktopSettleTests",
-              "DesktopFrameStreamPolicyTests"),
+              "DesktopFrameStreamPolicyTests", "DesktopFrameStreamHardeningTests"),
     ),
     "affordance": (
         core("Affordance/AffordanceGraph.swift", "Affordance/AffordanceResolver.swift",
@@ -53,13 +53,14 @@ GROUPS = {
              "Affordance/ScriptApproval.swift", "Affordance/AffordanceApproval.swift"),
         tests("AffordanceResolverTests", "AffordanceRiskTests", "AffordanceFileOpsTests",
               "AppleEventTemplatesTests", "ScriptPolicyTests", "ScriptPolicyReviewFindingsTests",
-              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests"),
+              "AffordanceResolverReviewFindingsTests", "AffordanceRiskLanguageTests", "AffordanceReReviewFindingsTests",
+              "AffordanceHardeningTests"),
     ),
     "world-model": (
         core("DesktopCopilot/DesktopAction.swift", "DesktopCopilot/DesktopControlMap.swift",
              "DesktopCopilot/DesktopNumbers.swift", "World/WorldModel.swift", "World/WorldDelta.swift",
              "World/WorldSerializer.swift", "World/WorldNotifications.swift", "World/WorldPrompt.swift"),
-        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests"),
+        tests("WorldModelTests", "WorldSerializerTests", "DesktopNumbersTests", "WorldModelHardeningTests"),
     ),
     "visualize": (
         core("Visualize/VisualizeRouter.swift", "Visualize/VisualizeTokens.swift",
@@ -174,7 +175,7 @@ GROUPS = {
              "Wiki/WikiExportJournal.swift", "Wiki/WikiExportTransaction.swift",
              "SecondBrain/SecondBrain.swift", "SecondBrain/VaultPathBoundary.swift", "JSONValue.swift",
              "BrowserAgent/BrowserUseProtocol.swift"),
-        tests("WikiExportTests"),
+        tests("WikiExportTests", "WikiPrivacyHardeningTests"),
     ),
     "dictation-insertion": (
         core("Dictation/TextInsertionReceipt.swift", "Dictation/WarmFieldInsert.swift", "Dictation/WarmFieldInsertBox.swift",
@@ -185,7 +186,7 @@ GROUPS = {
     "polyglot": (
         core("Polyglot/PolyglotModels.swift", "Polyglot/PolyglotPinPolicy.swift", "Polyglot/PolyglotPipeline.swift",
              "Polyglot/PolyglotHeardBox.swift", "Polyglot/PolyglotAnswerBox.swift", "Polyglot/PolyglotSegmenter.swift"),
-        tests("PolyglotTests", "PolyglotPinPolicyTests", "PolyglotTargetChangeTests", "W7PolyglotTests"),
+        tests("PolyglotTests", "PolyglotPinPolicyTests", "PolyglotTargetChangeTests", "W7PolyglotTests", "PolyglotHardeningTests"),
     ),
     "regressions": (
         core("Dictation/DictationCore.swift", "Dictation/SpeechEngineCatalog.swift",
@@ -271,7 +272,8 @@ GROUPS = {
              "TopBar/TopBarHeaderChrome.swift", "TopBar/SettingsWindowPlacement.swift",
              "TopBar/SurfaceAffordance.swift"),
         tests("RecordlyCursorFollowTests", "RecordlyExportPlanTests", "Wave4RecordlyEditTests",
-              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests", "SurfaceAffordanceTests"),
+              "RecordlyMonitorPreviewTests", "TopBarHeaderChromeTests", "SurfaceAffordanceTests",
+              "RecordlyHardeningTests"),
     ),
     "pointing": (
         core("Explanation/ExplanationProtocol.swift", "Explanation/ExplanationReducer.swift",
@@ -322,7 +324,7 @@ GROUPS = {
              "FacePresence/EnrollmentPlan.swift", "FacePresence/EnrollmentCoach.swift"),
         tests("AgentChoiceDismissTests", "FaceTemplateProofTests", "EarbudsCuePolicyTests", "EarbudsCuePolicyBoxTests",
               "EarbudsModeSpeechTests", "BrowserWebURLTests", "BrowserAgentStepBeatTests", "EarbudsNotchCueTests", "FaceMatchCeilingTests",
-              "EnrollmentCoachTests"),
+              "EnrollmentCoachTests", "WebAddressHardeningTests"),
     ),
     "wiki-relationships": (
         core("MeetingCopilot.swift", "Scribe/ScribeCapture.swift", "Scribe/ScribeNotes.swift", "Scribe/ScribeNotesLineBox.swift",
@@ -336,7 +338,7 @@ GROUPS = {
     "egress-scrub": (
         core("Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/UntrustedEnvelope.swift",
              "Security/EgressLedger.swift"),
-        tests("EgressScrubberTests", "UntrustedEnvelopeTests"),
+        tests("EgressScrubberTests", "UntrustedEnvelopeTests", "EgressHardeningTests"),
     ),
     # The filter maths takes its lock from the Apple SDK, so this group runs on an Apple platform only.
     "equaliser": (
@@ -396,7 +398,8 @@ GROUPS = {
         core("Shortcut.swift",
              "Audio/EqualiserTypes.swift", "Audio/EqualiserModel.swift", "TopBar/SoundDesk.swift",
              "Tiling/TileAction.swift", "Tiling/TileKeybind.swift", "Tiling/TileConfig.swift",
-             "Tiling/TileTree.swift", "Tiling/TileFrames.swift", "Tiling/WindowFillPolicy.swift",
+             "Tiling/TileTree.swift", "Tiling/TileFrames.swift", "Tiling/TileDisplay.swift",
+             "Tiling/TileOps.swift", "Tiling/WindowFillPolicy.swift",
              "TopBar/DisplayDesk.swift", "TopBar/DisplayDeskShadePolicy.swift", "TopBar/LinkClean.swift",
              "TopBar/ClipboardAutoClear.swift", "TopBar/MusicLaunchBlocker.swift",
              "Insomnia/SleepBluetoothPolicy.swift", "TopBar/FanControlPolicy.swift",
@@ -411,7 +414,7 @@ GROUPS = {
              "TopBar/NotchWaveBPolicies.swift", "TopBar/UtilityHubPolicy.swift",
              "TopBar/Wave3UtilitiesPolicies.swift", "UsageLimits.swift",
              "TopBar/ColorWords.swift", "TopBar/CaptureEditorPolicy.swift", "TopBar/MediaToolsPolicy.swift"),
-        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests", "WaveBUtilitiesTests"),
+        tests("Wave4UtilitiesTests", "Wave5UtilitiesTests", "Wave1RustUtilitiesTests", "Wave2UtilitiesTests", "Wave3UtilitiesTests", "Wave4CaptureMediaTests", "Wave5AppManagementTests", "WaveBUtilitiesTests", "TilingGeometryHardeningTests"),
     ),
     # Foundation + POSIX socket/MCP framing. Pure CLI parsing, CLIGate rules, MCP JSON-RPC 2.0 server,
     # Gemini CLI settings.json MCP registration, and ~/.gemini/.env key parsing.
@@ -441,7 +444,7 @@ GROUPS = {
              "Persistence/GuidancePrivacyLog.swift",
              "UserMemory.swift", "Intent/Utterance.swift", "Intent/WakePhrase.swift", "ZeusPaths.swift"),
         tests("WalkthroughMachineTests", "WalkthroughAXVerifierTests", "WalkthroughAXVerifiedAdvanceTests", "WalkthroughPathTests", "PolicyEngineTests", "SceneSnapshotStoreTests",
-              "AssistantRecordsTests"),
+              "AssistantRecordsTests", "AssistantLedgerHardeningTests"),
     ),
     # HeyClicky-like delivery record: matrix, budgets, parity refusal, and the clock seam.
     # Pull 947's voice-visual package and pull 949's guidance package landed on main.
@@ -466,7 +469,7 @@ GROUPS = {
         core("VoiceID/VoicePrint.swift", "VoiceID/VoiceIDPolicy.swift", "VoiceID/SpeechSeconds.swift",
              "VoiceID/VoiceEnrollmentPlan.swift", "VoiceID/VoiceIDTrim.swift", "Approval/SpokenApprovalCapture.swift",
              "Approval/SpokenApprovalCaptureBox.swift"),
-        tests("VoiceIDTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
+        tests("VoiceIDTests", "VoiceIDHardeningTests", "SpokenApprovalCaptureTests", "SpokenApprovalCaptureBoxTests"),
     ),
     # Foundation only. The approval gate for Touch ID, Optic ID, or Apple Watch. No LocalAuthentication sheet,
     # no camera, no password, and no stored biometric.
@@ -481,7 +484,7 @@ GROUPS = {
              "Decision/OllamaDecision.swift", "Decision/KevDecision.swift",
              "Connections/AnyLLMEndpointPolicy.swift", "Keychain/KeychainStore.swift", "ZeusPaths.swift",
              "Security/SecretPatterns.swift", "Security/EgressScrubber.swift", "Security/EgressLedger.swift"),
-        tests("DecisionTests", "KevDecisionTests"),
+        tests("DecisionTests", "KevDecisionTests", "DecisionHardeningTests"),
     ),
     # Optional: the Linux Foundation replaceItemAt limitation affects persistence tests here.
     "wiki": (

@@ -371,26 +371,33 @@ public enum DesktopPointingOCRMatcher {
 /// Visual patch comparison (tolerates JPEG noise and blinking caret; catches moved/swapped controls).
 public enum DesktopPatchCompare {
     public static let pixelDiffThreshold = 84
+    public static let darkModeMaxChannel = 48
+    public static let darkModePixelDiffThreshold = 42
     public static let maxChangedPixelsCap = 320
     public static let maxChangedPixelRatio = 0.003
 
     /// Compares two equal-sized RGBA8 pixel buffers (`bytes.count == width * height * 4`).
     public static func matches(oldRGBA: [UInt8], newRGBA: [UInt8], width: Int, height: Int) -> Bool {
-        let expectedBytes = width * height * 4
-        guard width > 0, height > 0,
+        guard width > 0, height > 0 else { return false }
+        let (pixelCount, pixelOverflow) = width.multipliedReportingOverflow(by: height)
+        let (expectedBytes, byteOverflow) = pixelCount.multipliedReportingOverflow(by: 4)
+        guard !pixelOverflow, !byteOverflow,
               oldRGBA.count == expectedBytes,
               newRGBA.count == expectedBytes else {
             return false
         }
-        let pixelCount = width * height
         let limit = min(maxChangedPixelsCap, Int(ceil(Double(pixelCount) * maxChangedPixelRatio)))
         var different = 0
         var i = 0
         while i < expectedBytes {
-            let dr = abs(Int(oldRGBA[i]) - Int(newRGBA[i]))
-            let dg = abs(Int(oldRGBA[i + 1]) - Int(newRGBA[i + 1]))
-            let db = abs(Int(oldRGBA[i + 2]) - Int(newRGBA[i + 2]))
-            if dr + dg + db > pixelDiffThreshold {
+            let r0 = Int(oldRGBA[i]), g0 = Int(oldRGBA[i + 1]), b0 = Int(oldRGBA[i + 2])
+            let r1 = Int(newRGBA[i]), g1 = Int(newRGBA[i + 1]), b1 = Int(newRGBA[i + 2])
+            let dr = abs(r0 - r1)
+            let dg = abs(g0 - g1)
+            let db = abs(b0 - b1)
+            let peak = max(max(r0, g0, b0), max(r1, g1, b1))
+            let threshold = peak < darkModeMaxChannel ? darkModePixelDiffThreshold : pixelDiffThreshold
+            if dr + dg + db > threshold {
                 different += 1
                 if different > limit { return false }
             }

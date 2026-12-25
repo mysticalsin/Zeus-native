@@ -19,7 +19,13 @@ struct VoiceIDCardModel: Equatable {
         + "When Zeus is not sure, a spoken yes waits for a click, and Hey Zeus still works. "
         + "While Voice ID is on, short spoken approvals need a click: a bare yes is too brief to judge. The voiceprint never leaves this Mac."
 
-    static func make(isOn: Bool, enrolled: Bool, phase: VoiceEnrollmentController.Phase, modelReady: Bool) -> VoiceIDCardModel {
+    static func make(
+        isOn: Bool,
+        enrolled: Bool,
+        phase: VoiceEnrollmentController.Phase,
+        modelReady: Bool,
+        vaultUnreadable: Bool = false
+    ) -> VoiceIDCardModel {
         let word: String
         let symbol: String
         var ok = false
@@ -30,13 +36,14 @@ struct VoiceIDCardModel: Equatable {
         case .idle, .done:
             if !isOn { (word, symbol) = ("Off", "person.wave.2") }
             else if enrolled { (word, symbol, ok) = ("Only your voice", "person.wave.2.fill", true) }
+            else if vaultUnreadable { (word, symbol) = ("Voiceprint unreadable", "exclamationmark.triangle") }
             else { (word, symbol) = ("Not enrolled", "person.wave.2") }
         }
         return VoiceIDCardModel(
             statusWord: word, statusSymbol: symbol, statusOK: ok,
-            enrollTitle: enrolled ? "Enroll again" : "Enroll",
+            enrollTitle: (enrolled || vaultUnreadable) ? "Enroll again" : "Enroll",
             enrollEnabled: isOn && !phase.isActive,
-            canForget: enrolled && !phase.isActive,
+            canForget: (enrolled || vaultUnreadable) && !phase.isActive,
             modelNote: (!enrolled && !modelReady && isOn)
                 ? "Enrolling fetches a voice model of about 150 MB, once, and keeps it on this Mac." : nil,
             explanation: explanationText)
@@ -97,7 +104,13 @@ struct GSVoiceIDCardHost: View {
         } else {
             let on = store.bool(VoiceIDSetting.id)
             GSVoiceIDCard(
-                model: .make(isOn: on, enrolled: gate.voicePrint != nil, phase: enrollment.phase, modelReady: SpeakerModelStore.isDownloaded),
+                model: .make(
+                    isOn: on,
+                    enrolled: gate.voicePrint != nil,
+                    phase: enrollment.phase,
+                    modelReady: SpeakerModelStore.isDownloaded,
+                    vaultUnreadable: gate.vaultUnreadable
+                ),
                 phase: enrollment.phase, hint: enrollment.hint,
                 isOn: Binding(
                     get: { store.bool(VoiceIDSetting.id) },

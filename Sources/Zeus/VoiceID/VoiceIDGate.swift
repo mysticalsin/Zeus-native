@@ -26,10 +26,17 @@ final class VoiceIDGate {
     /// The wake verdict is good for the request spoken in the same breath, and not for a later one.
     static let wakeVerdictLifetime: TimeInterval = 30
 
-    /// What Voice ID thought of one wake, and when. It belongs to that wake's turn alone.
+    /// What Voice ID thought of one wake, and when. It belongs to that wake's turn and vault epoch alone.
     struct WakeVerdict: Equatable, Sendable {
         let verdict: VoiceIDVerdict
         let at: Date
+        let epoch: UInt64
+
+        init(verdict: VoiceIDVerdict, at: Date, epoch: UInt64 = 0) {
+            self.verdict = verdict
+            self.at = at
+            self.epoch = epoch
+        }
     }
 
     private(set) var voicePrint: VoicePrint?
@@ -50,6 +57,9 @@ final class VoiceIDGate {
     @ObservationIgnored private let approvalDeadline: Duration
     @ObservationIgnored private var cachedEmbedder: (any VoiceEmbedder)?
     @ObservationIgnored private var loading: Task<(any VoiceEmbedder)?, Never>?
+    /// Monotonic epoch bumped whenever the enrolled voiceprint or unreadable state changes, invalidating prior
+    /// wake verdicts and in-flight evaluations.
+    @ObservationIgnored private var vaultEpoch: UInt64 = 0
 
     /// A cold model load can take seconds. The wake word waits this long for a verdict and then goes ahead unjudged.
     static let defaultWakeDeadline: Duration = .milliseconds(400)
@@ -74,6 +84,7 @@ final class VoiceIDGate {
         self.wakeDeadline = wakeDeadline
         self.approvalDeadline = approvalDeadline
         refresh()
+        vaultEpoch = 0
     }
 
     /// On, and a voice is enrolled. Anything else is "not in play" for the wake word and changes nothing there.
@@ -90,10 +101,15 @@ final class VoiceIDGate {
     /// Re-reads the vault and the switch (a toggle, an enrolment, a forget). Warms the model when active, from disk
     /// only: this never downloads.
     func refresh() {
+        let previousPrint = voicePrint
+        let previousUnreadable = vaultUnreadable
         switch vault.load() {
         case .empty: voicePrint = nil; vaultUnreadable = false
         case .print(let print): voicePrint = print; vaultUnreadable = false
         case .unreadable: voicePrint = nil; vaultUnreadable = true
+        }
+        if voicePrint != previousPrint || vaultUnreadable != previousUnreadable {
+            vaultEpoch &+= 1
         }
         collecting.setEnrolled(voicePrint != nil)
         if isActive, cachedEmbedder == nil {
@@ -108,6 +124,7 @@ final class VoiceIDGate {
         guard vault.save(print) else { return false }
         voicePrint = print
         vaultUnreadable = false
+        vaultEpoch &+= 1
         if cachedEmbedder == nil, let embedder { cachedEmbedder = embedder }
         collecting.setEnrolled(true)
         return true
@@ -119,7 +136,9 @@ final class VoiceIDGate {
         let gone = vault.forget()
         voicePrint = nil
         vaultUnreadable = false
+        vaultEpoch &+= 1
         cachedEmbedder = nil
+        loading?.cancel()
         loading = nil
         collecting.setEnrolled(false)
         return gone
@@ -142,13 +161,17 @@ final class VoiceIDGate {
 
     /// What Voice ID thinks of this audio. Never throws; every failure is `.unjudged`.
     func verdict(forAudio audio: [Float]?) async -> VoiceIDVerdict {
+        let epoch = vaultEpoch
         guard isActive, let print = voicePrint, let audio, SpeechSeconds.seconds(samples: audio) >= SpeechSeconds.minimum,
-              let embedder = await resolveEmbedder()
+              let embedder = await resolveEmbedder(),
+              epoch == vaultEpoch, isActive
         else { return .unjudged }
         let policy = policyOverride ?? VoiceIDPolicy(for: print)
-        return await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) {
             policy.judge(samples: audio, print: print) { try embedder.embedding(samples: $0) }
         }.value
+        guard epoch == vaultEpoch, isActive else { return .unjudged }
+        return result
     }
 
     // MARK: Wake
@@ -165,11 +188,17 @@ final class VoiceIDGate {
     func filterWake(audio: [Float]?, proceed: @escaping @MainActor (WakeVerdict?) -> Void, rejected: @escaping @MainActor () -> Void) {
         guard isActive else { proceed(nil); return }
         let deadline = wakeDeadline
+        let startEpoch = vaultEpoch
         Task { @MainActor [self] in
             let judged = await Self.race(deadline: deadline) { await self.verdict(forAudio: audio) }
             if judged == nil { VoiceLog.log("voice-id", "wake: no verdict inside the deadline, went ahead unjudged") }
-            let verdict = judged ?? .unjudged
-            if VoiceIDPolicy.wakeAdmits(verdict) { proceed(WakeVerdict(verdict: verdict, at: now())) } else { rejected() }
+            guard self.isActive else { proceed(nil); return }
+            let verdict = (self.vaultEpoch == startEpoch) ? (judged ?? .unjudged) : .unjudged
+            if VoiceIDPolicy.wakeAdmits(verdict) {
+                proceed(WakeVerdict(verdict: verdict, at: now(), epoch: self.vaultEpoch))
+            } else {
+                rejected()
+            }
         }
     }
 
@@ -182,25 +211,70 @@ final class VoiceIDGate {
     }
 
     /// `work`'s answer, or nil once `deadline` passes. The work is not cancelled (a model load keeps going and serves
-    /// the next wake); its late answer is dropped.
+    /// the next wake); its late answer is dropped, and the deadline timer is cancelled immediately once resolved.
     private static func race(deadline: Duration, _ work: @escaping @MainActor @Sendable () async -> VoiceIDVerdict) async -> VoiceIDVerdict? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<VoiceIDVerdict?, Never>) in
-            let once = Once(continuation)
-            Task { @MainActor in once.resume(await work()) }
-            Task { try? await Task.sleep(for: deadline); once.resume(nil) }
+        let state = RaceState()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<VoiceIDVerdict?, Never>) in
+                if !state.install(continuation: continuation) {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let timeoutTask = Task {
+                    try? await Task.sleep(for: deadline)
+                    guard !Task.isCancelled else { return }
+                    state.resume(nil)
+                }
+                state.setTimeoutTask(timeoutTask)
+                Task { @MainActor in
+                    let value = await work()
+                    state.resume(value)
+                }
+            }
+        } onCancel: {
+            state.cancel()
         }
     }
 
-    private final class Once: @unchecked Sendable {
+    private final class RaceState: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<VoiceIDVerdict?, Never>?
-        init(_ continuation: CheckedContinuation<VoiceIDVerdict?, Never>) { self.continuation = continuation }
-        func resume(_ value: VoiceIDVerdict?) {
-            let taken = lock.withLock { () -> CheckedContinuation<VoiceIDVerdict?, Never>? in
-                defer { continuation = nil }
-                return continuation
+        private var timeoutTask: Task<Void, Never>?
+        private var resolved = false
+
+        func install(continuation: CheckedContinuation<VoiceIDVerdict?, Never>) -> Bool {
+            lock.withLock {
+                if resolved || Task.isCancelled {
+                    resolved = true
+                    return false
+                }
+                self.continuation = continuation
+                return true
             }
+        }
+
+        func setTimeoutTask(_ task: Task<Void, Never>) {
+            let shouldCancel = lock.withLock { () -> Bool in
+                if resolved { return true }
+                timeoutTask = task
+                return false
+            }
+            if shouldCancel { task.cancel() }
+        }
+
+        func resume(_ value: VoiceIDVerdict?) {
+            let (taken, timer) = lock.withLock { () -> (CheckedContinuation<VoiceIDVerdict?, Never>?, Task<Void, Never>?) in
+                guard !resolved else { return (nil, nil) }
+                resolved = true
+                defer { continuation = nil; timeoutTask = nil }
+                return (continuation, timeoutTask)
+            }
+            timer?.cancel()
             taken?.resume(returning: value)
+        }
+
+        func cancel() {
+            resume(nil)
         }
     }
 
@@ -213,11 +287,13 @@ final class VoiceIDGate {
         return judged ?? .unjudged
     }
 
-    /// The same for a turn that began with a wake: the verdict that wake produced, if it is still fresh. A turn that
-    /// carries none, or an old one, is unjudged.
+    /// The same for a turn that began with a wake: the verdict that wake produced, if it is still fresh and belongs
+    /// to the current vault epoch. A turn that carries none, an old one, a future-dated one, or a pre-forget one is unjudged.
     func approvalVoice(wake: WakeVerdict?) -> VoiceIDVerdict? {
         guard approvalInPlay else { return nil }
-        guard let wake, now().timeIntervalSince(wake.at) <= Self.wakeVerdictLifetime else { return .unjudged }
+        guard let wake, wake.epoch == vaultEpoch else { return .unjudged }
+        let elapsed = now().timeIntervalSince(wake.at)
+        guard elapsed >= 0, elapsed <= Self.wakeVerdictLifetime else { return .unjudged }
         return wake.verdict
     }
 }
