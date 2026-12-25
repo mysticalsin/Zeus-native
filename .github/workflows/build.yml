@@ -29,10 +29,13 @@ env:
   ZEUS_TESTED_SHA: ${{ github.sha }}
   ZEUS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
   ZEUS_FEATURE_MODE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'full' || 'development' }}
+  # Set repository variable ZEUS_CI_DISPOSABLE_MAC_RUNNER=1 only when running on ephemeral third-party
+  # macOS runners (e.g., Blacksmith, Depot, WarpBuild) where RUNNER_ENVIRONMENT is "self-hosted".
+  ZEUS_CI_DISPOSABLE_MAC_RUNNER: ${{ vars.ZEUS_CI_DISPOSABLE_MAC_RUNNER || '' }}
 
 jobs:
   release-scripts:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ZEUS_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +59,7 @@ jobs:
           retention-days: 30
 
   app:
-    runs-on: macos-15
+    runs-on: ${{ vars.ZEUS_MACOS_RUNNER || 'macos-15' }}
     # The exhaustive voice-key walks (VoiceKeyWalkTests) keep every order of presses; on the hosted runner the
     # audited Core module needs more than 30 minutes, so the job and each check get room for the whole walk.
     timeout-minutes: 120
@@ -66,7 +69,10 @@ jobs:
           ref: ${{ github.sha }}
       - run: mkdir -p "$RUNNER_TEMP/zeus-results/app"
       - name: Select Xcode 26.3
-        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
+            sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          fi
       - name: Cache Rust visual staticlib layer
         uses: actions/cache@v4
         with:
@@ -135,6 +141,10 @@ jobs:
         # Compiler discovery and qualified event streams must prove every selected case ran.
         # The app suite allowlist stays explicit; all audited ZeusCoreTests are required.
         run: |
+          if [ ! -x "$ZEUS_TEST_PYTHON_EXECUTABLE" ]; then
+            ZEUS_TEST_PYTHON_EXECUTABLE="$(xcode-select -p)/usr/bin/python3"
+            export ZEUS_TEST_PYTHON_EXECUTABLE
+          fi
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-results/app/fixture-python.log"
           python3 qa/closed-loop/ci_motion_profile.py --output "$RUNNER_TEMP/zeus-results/app/native-evidence" --jobs 4 --timeout 3600 2>&1 | tee "$RUNNER_TEMP/zeus-results/app/test.log"
       - name: Record Python launcher metadata after cold fixtures
@@ -227,7 +237,7 @@ jobs:
           retention-days: 30
 
   extension:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ZEUS_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -271,7 +281,7 @@ jobs:
           retention-days: 30
 
   feature-map:
-    runs-on: macos-15
+    runs-on: ${{ vars.ZEUS_MACOS_RUNNER || 'macos-15' }}
     # Full mode compiles Zeus and then runs every native suite. Those suites
     # need the same visual archive as the app job. Portable checks keep the
     # 1800s default while native compile/suites use --native-timeout 3600.
@@ -281,7 +291,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Select Xcode 26.3
-        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
+            sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          fi
       - name: Cache Rust visual staticlib layer
         if: env.ZEUS_FEATURE_MODE == 'full'
         uses: actions/cache@v4
@@ -327,6 +340,10 @@ jobs:
           # Full mode uses the same explicit synthetic-fixture interpreter.
           ZEUS_TEST_PYTHON_EXECUTABLE: /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/python3
         run: |
+          if [ ! -x "$ZEUS_TEST_PYTHON_EXECUTABLE" ]; then
+            ZEUS_TEST_PYTHON_EXECUTABLE="$(xcode-select -p)/usr/bin/python3"
+            export ZEUS_TEST_PYTHON_EXECUTABLE
+          fi
           printf 'Synthetic voice fixture interpreter: %s\n' "$ZEUS_TEST_PYTHON_EXECUTABLE" | tee "$RUNNER_TEMP/zeus-fixture-python.log"
           # The film suite applies the disposable hosted normal-motion profile inside run.py and restores it.
           python3 qa/closed-loop/run.py --mode "$ZEUS_FEATURE_MODE" --jobs 4 --native-timeout 3600 --output "$RUNNER_TEMP/zeus-results/feature-map" 2>&1 | tee "$RUNNER_TEMP/zeus-feature-map.log"
@@ -382,7 +399,7 @@ jobs:
     name: required-checks
     if: always()
     needs: [app, extension, release-scripts, feature-map]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ZEUS_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

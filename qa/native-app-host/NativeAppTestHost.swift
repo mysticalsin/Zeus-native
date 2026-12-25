@@ -112,7 +112,8 @@ private enum NativeAppTestHost {
                 report("harness reduced-motion profile applied before loading tests")
             } else if environment["ZEUS_CI_REQUIRE_NORMAL_MOTION"] == "1" {
                 guard environment["GITHUB_ACTIONS"] == "true",
-                      environment["RUNNER_ENVIRONMENT"] == "github-hosted",
+                      environment["RUNNER_ENVIRONMENT"] == "github-hosted"
+                          || environment["ZEUS_CI_DISPOSABLE_MAC_RUNNER"] == "1",
                       !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
                     throw HostFailure("CI normal-motion profile unavailable in this fresh host")
                 }
