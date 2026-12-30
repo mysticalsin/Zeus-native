@@ -1,5 +1,11 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+#if canImport(os)
 import os
+#endif
 
 // The filter maths behind the per-app equaliser. Pure and `Sendable`: nothing here opens audio, touches the store or
 // uses Swift concurrency. The render callback calls `EqualiserKernel.process`, which allocates nothing, takes no lock
@@ -316,12 +322,22 @@ public struct EqualiserTarget: Sendable, Equatable {
 /// as in `ScribeSampleRing`, because a stored lock can move. The main thread waits for the lock; the render never
 /// does: when the lock is busy it keeps its last values and tries again next buffer.
 public final class EqualiserMailbox: @unchecked Sendable {
+    #if canImport(os)
     private let lock: UnsafeMutablePointer<os_unfair_lock>
+    #else
+    private let lock: UnsafeMutablePointer<pthread_mutex_t>
+    #endif
     private let slot: UnsafeMutablePointer<EqualiserTarget>
 
     public init() {
+        #if canImport(os)
         lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
         lock.initialize(to: os_unfair_lock())
+        #else
+        lock = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+        lock.initialize(to: pthread_mutex_t())
+        pthread_mutex_init(lock, nil)
+        #endif
         slot = UnsafeMutablePointer<EqualiserTarget>.allocate(capacity: 1)
         slot.initialize(to: EqualiserTarget())
     }
@@ -329,6 +345,9 @@ public final class EqualiserMailbox: @unchecked Sendable {
     deinit {
         slot.deinitialize(count: 1)
         slot.deallocate()
+        #if !canImport(os)
+        pthread_mutex_destroy(lock)
+        #endif
         lock.deinitialize(count: 1)
         lock.deallocate()
     }
@@ -336,25 +355,44 @@ public final class EqualiserMailbox: @unchecked Sendable {
     /// Main thread. Clamps the parameters and replaces the pending values.
     public func post(_ parameters: EqualiserParameters) {
         let value = EqualiserTarget(sanitising: parameters)
+        #if canImport(os)
         os_unfair_lock_lock(lock)
         slot.pointee = value
         os_unfair_lock_unlock(lock)
+        #else
+        pthread_mutex_lock(lock)
+        slot.pointee = value
+        pthread_mutex_unlock(lock)
+        #endif
     }
 
     /// Render thread. Copies the pending values into `target` and returns true, or returns false at once when the lock
     /// is busy and leaves `target` as it was.
     public func take(into target: inout EqualiserTarget) -> Bool {
+        #if canImport(os)
         guard os_unfair_lock_trylock(lock) else { return false }
         target = slot.pointee
         os_unfair_lock_unlock(lock)
         return true
+        #else
+        guard pthread_mutex_trylock(lock) == 0 else { return false }
+        target = slot.pointee
+        pthread_mutex_unlock(lock)
+        return true
+        #endif
     }
 
     /// Holds the lock while `body` runs, so a test can see what the render does when the mailbox is busy.
     func withLockHeldForTesting<T>(_ body: () -> T) -> T {
+        #if canImport(os)
         os_unfair_lock_lock(lock)
         defer { os_unfair_lock_unlock(lock) }
         return body()
+        #else
+        pthread_mutex_lock(lock)
+        defer { pthread_mutex_unlock(lock) }
+        return body()
+        #endif
     }
 }
 

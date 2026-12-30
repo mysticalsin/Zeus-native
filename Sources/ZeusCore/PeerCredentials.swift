@@ -165,7 +165,8 @@ public enum PeerCheck {
         var size = socklen_t(MemoryLayout<LinuxPeerCred>.size)
         guard getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &size) == 0, size == MemoryLayout<LinuxPeerCred>.size else { return nil }
         let pid: Int32? = cred.pid > 0 ? cred.pid : nil
-        return PeerIdentity(uid: cred.uid, pid: pid)
+        let path = pid.flatMap { executablePath(pid: pid_t($0)) }
+        return PeerIdentity(uid: cred.uid, pid: pid, executablePath: path)
         #endif
     }
 
@@ -193,6 +194,13 @@ public enum PeerCheck {
     static func executablePath(pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 4096)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+    #else
+    static func executablePath(pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        let length = readlink("/proc/\(pid)/exe", &buffer, buffer.count - 1)
         guard length > 0 else { return nil }
         return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }

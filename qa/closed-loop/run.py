@@ -248,7 +248,7 @@ def run_checks(definitions, args, output, portable, result):
         runnable_kinds = {"selftests", "release-mocks", "portable"}
         runnable = [i for i, d in enumerate(definitions) if d["kind"] in runnable_kinds]
         if len(runnable) > 1:
-            workers = min(args.jobs, 3, len(runnable))
+            workers = min(args.jobs, max(3, os.cpu_count() or 4), len(runnable))
             portable_jobs = max(1, (args.jobs + workers - 1) // workers)
             rows = [None] * len(definitions)
             # Launch longer Python suites first so they overlap with portable Swift groups.

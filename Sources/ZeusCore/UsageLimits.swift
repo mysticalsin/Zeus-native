@@ -168,7 +168,10 @@ public enum JSONLines {
                 let searchLength = min(length, prefixLimit ?? length)
                 let hit = needles.contains { needle in
                     searchLength >= needle.count
-                        && needle.withUnsafeBytes { memmem(base + start, searchLength, $0.baseAddress, needle.count) } != nil
+                        && needle.withUnsafeBytes { needleRaw in
+                            guard let needleBase = needleRaw.baseAddress else { return false }
+                            return memmem(base + start, searchLength, needleBase, needle.count) != nil
+                        }
                 }
                 if hit {
                     body(Data(bytes: base + start, count: length))
@@ -951,7 +954,7 @@ public struct UsageScanner: Sendable {
             let folderProject = MultiAgentUsageParser.normalizeProjectName(file.deletingLastPathComponent().lastPathComponent)
             var reads = 0
             while size != state.offset, reads < 64 {
-                let consumed: Int? = autoreleasepool { () -> Int? in
+                let consumed: Int? = Self.withLocalAutoreleasePool { () -> Int? in
                     guard let (data, start) = Self.read(file, from: &state.offset, limit: Self.chunk) else { return nil }
                     reads += 1
                     let result = ClaudeUsageParser.scan(data)
@@ -982,7 +985,7 @@ public struct UsageScanner: Sendable {
             live.insert(file)
             var state = cache.files[file] ?? Cache.File()
             if size != state.offset {
-                autoreleasepool {
+                Self.withLocalAutoreleasePool {
                     guard let (data, start) = Self.read(file, from: &state.offset) else { return }
                     if start == 0 { state.codex = CodexUsageParser.Result() }
                     state.offset = start + CodexUsageParser.parse(data, into: &state.codex)
@@ -1013,7 +1016,7 @@ public struct UsageScanner: Sendable {
             let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             var reads = 0
             while size != state.offset, reads < 64 {
-                let consumed: Int? = autoreleasepool { () -> Int? in
+                let consumed: Int? = Self.withLocalAutoreleasePool { () -> Int? in
                     guard let (rawData, start) = Self.read(file, from: &state.offset, limit: Self.chunk) else { return nil }
                     reads += 1
                     if start == 0 { state.extraEntries = [] }
@@ -1047,6 +1050,15 @@ public struct UsageScanner: Sendable {
         cache.lastBuilt = now
         cache.lastLive = live
         return snapshot
+    }
+
+    @inline(__always)
+    private static func withLocalAutoreleasePool<T>(_ body: () throws -> T) rethrows -> T {
+        #if canImport(ObjectiveC)
+        return try autoreleasepool(invoking: body)
+        #else
+        return try body()
+        #endif
     }
 
     /// New bytes since `offset`, or nil when nothing changed. A file that shrank was

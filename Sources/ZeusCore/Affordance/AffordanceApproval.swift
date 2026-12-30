@@ -46,11 +46,7 @@ extension AffordancePlan {
             fields.append(step.risk.cannotUndo ? "cannotUndo" : "undoable")
         }
         let canonical = fields.map { "\($0.utf8.count):\($0)" }.joined(separator: "|")
-        #if canImport(CryptoKit)
         return ScriptHash.sha256Hex(canonical)
-        #else
-        return canonical
-        #endif
     }
 
     /// What the review card must show, one line per step, with every byte of every typed text, URL, name, path
@@ -139,23 +135,34 @@ extension AffordanceAction {
     }
 }
 
-#if canImport(CryptoKit)
 /// Issues and redeems approval tokens for affordance plans. Only the review card's Allow path calls `mintAfterUserAllowed`
 /// (it is not public, and a source scan in the app tests keeps every other caller out); a token is bound to
 /// one plan digest and one process, expires after `timeToLive`, and works once. The key lives in memory for
 /// the process, so a token from another run or another authority never verifies.
 public final class AffordanceApprovalAuthority: @unchecked Sendable {
+    #if canImport(CryptoKit)
     private let key: SymmetricKey
+    #else
+    private let key: [UInt8]
+    #endif
     private let timeToLive: TimeInterval
     private let now: @Sendable () -> Date
     private let lock = NSLock()
     private var redeemed = Set<String>()
 
+    #if canImport(CryptoKit)
     public init(timeToLive: TimeInterval = 120, now: @escaping @Sendable () -> Date = { Date() }, key: SymmetricKey = SymmetricKey(size: .bits256)) {
         self.timeToLive = timeToLive
         self.now = now
         self.key = key
     }
+    #else
+    public init(timeToLive: TimeInterval = 120, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.timeToLive = timeToLive
+        self.now = now
+        self.key = PortableCrypto.randomKey32()
+    }
+    #endif
 
     package func mintAfterUserAllowed(for plan: AffordancePlan) -> AffordanceApprovalToken {
         let nonce = UUID().uuidString
@@ -181,7 +188,11 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
 
     private func sign(digest: String, pid: Int32?, nonce: String, expiresAt: Date) -> String {
         let message = "\(digest)|\(pid.map(String.init) ?? "none")|\(nonce)|\(expiresAt.timeIntervalSince1970)"
+        #if canImport(CryptoKit)
         return HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: key).map { String(format: "%02x", $0) }.joined()
+        #else
+        return PortableCrypto.hmacSHA256Hex(message: message, key: key)
+        #endif
     }
 
     private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
@@ -192,7 +203,6 @@ public final class AffordanceApprovalAuthority: @unchecked Sendable {
         return difference == 0
     }
 }
-#endif
 
 /// The rules that keep token minting in one place. The scan reads the raw text of every source file, comments and
 /// strings included: dropping comment lines would leave a hole (a `//` line inside a block comment or a

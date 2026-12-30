@@ -20,7 +20,7 @@ struct MemoryMCPTransportTests {
         // The helper is built beside the test bundle, wherever the scratch path points. The default package
         // `.build` folder is only the fallback for a plain `swift test` run.
         let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let products = Bundle(for: BundleAnchor.self).bundleURL.deletingLastPathComponent()
+        let bundleURL = Bundle(for: BundleAnchor.self).bundleURL
         #if ZEUS_PORTABLE_MCP
         let helper = "zeus-memory-helper"
         let prefix: [String] = []
@@ -28,7 +28,14 @@ struct MemoryMCPTransportTests {
         let helper = "zeus-cli"
         let prefix = ["memory-mcp"]
         #endif
-        let candidates = [products.appendingPathComponent(helper), package.appendingPathComponent(".build/debug/\(helper)")]
+        let candidateDirs: [URL] = [
+            bundleURL.deletingLastPathComponent(),
+            bundleURL,
+            Bundle.main.executableURL?.deletingLastPathComponent(),
+            URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent(),
+            package.appendingPathComponent(".build/debug"),
+        ].compactMap { $0 }
+        let candidates = candidateDirs.map { $0.appendingPathComponent(helper) }
         let executable = try #require(candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) },
                                       "\(helper) is not beside the test bundle or under .build/debug")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("zeus-mcp-process-\(UUID().uuidString)")

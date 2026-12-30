@@ -1,4 +1,6 @@
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 import Foundation
 import Testing
 @testable import ZeusCore
@@ -226,7 +228,12 @@ struct ExplanationDiagnosticsTests {
             if let dictionary = value as? [String: Any] {
                 for child in dictionary.values { requireNumericLeaves(child) }
             } else if let number = value as? NSNumber {
+                #if canImport(Darwin)
                 #expect(CFGetTypeID(number) != CFBooleanGetTypeID())
+                #else
+                let code = String(cString: number.objCType)
+                #expect(code != "c" && code != "B")
+                #endif
             } else { Issue.record("Report contained a nonnumeric leaf or collection") }
         }
         requireNumericLeaves(try JSONSerialization.jsonObject(with: encoded))

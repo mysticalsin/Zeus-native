@@ -174,15 +174,11 @@ struct NativeMessageIOTests {
 
     private static func makeClosablePipe() throws -> (read: FileHandle, write: FileHandle) {
         var fds: [Int32] = [-1, -1]
-        #if canImport(Darwin)
         try #require(pipe(&fds) == 0)
         guard fcntl(fds[0], F_SETFD, FD_CLOEXEC) == 0, fcntl(fds[1], F_SETFD, FD_CLOEXEC) == 0 else {
             close(fds[0]); close(fds[1])
             throw POSIXError(.EBADF)
         }
-        #else
-        try #require(pipe2(&fds, O_CLOEXEC) == 0)
-        #endif
         return (FileHandle(fileDescriptor: fds[0], closeOnDealloc: true),
                 FileHandle(fileDescriptor: fds[1], closeOnDealloc: true))
     }
