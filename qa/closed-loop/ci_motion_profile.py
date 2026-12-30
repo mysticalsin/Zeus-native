@@ -47,11 +47,14 @@ def interrupted(_signal, _frame):
 HARNESS_FLAG = "--harness"
 HARNESS_KEY = "ZEUS_HARNESS_REDUCE_MOTION"
 FILM_CHECK = "native-OnboardingFilmLifecycleTests"
+DISPOSABLE_OPT_IN = "ZEUS_CI_DISPOSABLE_MAC_RUNNER"
 
 
 def hosted_github_mac():
-    return (platform.system() == "Darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted")
+    if platform.system() != "Darwin" or os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    return (os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            or os.environ.get(DISPOSABLE_OPT_IN) == "1")
 
 
 def _restore_preference(original):

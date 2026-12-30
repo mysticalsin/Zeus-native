@@ -58,12 +58,31 @@ class CIMotionProfileTests(unittest.TestCase):
 
     def test_local_self_hosted_and_non_mac_runs_never_touch_preferences(self):
         for system, environment in [("Linux", {}), ("Darwin", {"GITHUB_ACTIONS": "false"}),
-                                    ("Darwin", {"RUNNER_ENVIRONMENT": "self-hosted"})]:
+                                    ("Darwin", {"RUNNER_ENVIRONMENT": "self-hosted"}),
+                                    ("Darwin", {"GITHUB_ACTIONS": "false", profile.DISPOSABLE_OPT_IN: "1"}),
+                                    ("Linux", {"RUNNER_ENVIRONMENT": "self-hosted", profile.DISPOSABLE_OPT_IN: "1"})]:
             with self.subTest(system=system, environment=environment):
                 with self.context(DefaultsFixture(), lambda _: 0, system=system, environment=environment) as (command, run, _):
                     self.assertEqual(profile.main([]), 1)
                     command.assert_not_called()
                     run.assert_not_called()
+
+    def test_disposable_third_party_mac_runner_opt_in_enables_and_restores_profile(self):
+        fixture = DefaultsFixture(True)
+        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted", profile.DISPOSABLE_OPT_IN: "1"}
+        with self.context(fixture, lambda _: 0, environment=env):
+            self.assertEqual(profile.main([]), 0)
+            self.assertIs(fixture.value, True)
+            self.assertEqual(fixture.writes, [False, True])
+        fixture2 = DefaultsFixture(True)
+        with self.context(fixture2, lambda _: 0, environment=env):
+            with profile.hosted_normal_motion(profile.FILM_CHECK) as active:
+                self.assertTrue(active)
+                self.assertIs(fixture2.value, False)
+            self.assertIs(fixture2.value, True)
+            self.assertEqual(fixture2.writes, [False, True])
+        host = (Path(__file__).resolve().parents[3] / "qa/native-app-host/NativeAppTestHost.swift").read_text()
+        self.assertIn(f'environment["{profile.DISPOSABLE_OPT_IN}"] == "1"', host)
 
     def test_original_boolean_marker_and_native_exit_are_preserved(self):
         for initial in (False, True):

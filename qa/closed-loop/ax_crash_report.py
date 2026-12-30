@@ -33,9 +33,11 @@ MARKER = "ZEUS_CI_REQUIRE_NORMAL_MOTION"
 
 
 def require_hosted_mac():
+    hosted = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    disposable = os.environ.get("ZEUS_CI_DISPOSABLE_MAC_RUNNER") == "1"
     require(platform.system() == "Darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
-            "AX crash diagnosis requires a GitHub-hosted Mac")
+            and (hosted or disposable),
+            "AX crash diagnosis requires a disposable GitHub Actions Mac")
     require(MARKER not in os.environ, "normal-motion wrapper has not restored its environment")
 
 
