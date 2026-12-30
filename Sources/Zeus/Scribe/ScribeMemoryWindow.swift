@@ -22,6 +22,7 @@ final class ScribeMemoryWindowController {
         let view = ScribeMemoryView(scribe: .shared) { WikiController.shared.showWindow() }
         let controller = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: controller)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Scribe Memory"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 900, height: 600))

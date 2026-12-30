@@ -50,4 +50,38 @@ public enum VisualizeHologramLayout {
         result.y = min(max(result.y, screenFrame.minY + screenMargin), screenFrame.maxY - screenMargin - result.height)
         return result
     }
+
+    /// After a move: keeps at least `minimumVisibleLength` points of the panel (each way) on some
+    /// visible screen. A panel on another display, or across two, is fine. Otherwise it is pulled back
+    /// onto the nearest screen. With no screens the frame is returned unchanged.
+    public static func reachableFrame(
+        _ frame: VisualizeLayoutRect,
+        visibleScreenFrames: [VisualizeLayoutRect],
+        minimumVisibleLength: Double = 80
+    ) -> VisualizeLayoutRect {
+        guard !visibleScreenFrames.isEmpty else { return frame }
+        let neededWidth = min(minimumVisibleLength, frame.width)
+        let neededHeight = min(minimumVisibleLength, frame.height)
+        func overlap(_ screen: VisualizeLayoutRect) -> (width: Double, height: Double) {
+            (min(frame.maxX, screen.maxX) - max(frame.minX, screen.minX),
+             min(frame.maxY, screen.maxY) - max(frame.minY, screen.minY))
+        }
+        if visibleScreenFrames.contains(where: { overlap($0).width >= neededWidth && overlap($0).height >= neededHeight }) {
+            return frame
+        }
+        let frameCentreX = frame.midX
+        let frameCentreY = frame.y + frame.height / 2
+        let nearest = visibleScreenFrames.min { first, second in
+            func distance(_ screen: VisualizeLayoutRect) -> Double {
+                let dx = max(screen.minX - frameCentreX, 0, frameCentreX - screen.maxX)
+                let dy = max(screen.minY - frameCentreY, 0, frameCentreY - screen.maxY)
+                return dx * dx + dy * dy
+            }
+            return distance(first) < distance(second)
+        } ?? visibleScreenFrames[0]
+        var result = frame
+        result.x = min(max(frame.x, nearest.minX + neededWidth - frame.width), nearest.maxX - neededWidth)
+        result.y = min(max(frame.y, nearest.minY + neededHeight - frame.height), nearest.maxY - neededHeight)
+        return result
+    }
 }

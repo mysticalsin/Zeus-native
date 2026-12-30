@@ -10,6 +10,8 @@ import ZeusCore
 final class ChromeActions {
     private let notch: NotchController
     private var allowedHosts: Set<String> = []
+    /// Sites already allowed this launch.
+    var consentedHosts: Set<String> { allowedHosts }
     /// The numbered elements the brain saw this turn, to name them on the consent card.
     private var knownElements: (state: String?, elements: [PageElement]) = (nil, [])
     /// Text from `browser.extract`, handed to the brain with the next turn on the same page.
@@ -19,16 +21,23 @@ final class ChromeActions {
         self.notch = notch
     }
 
-    func perform(_ action: ZeusAction) async -> String? {
+    func perform(_ action: ZeusAction, personWords: String = "") async -> String? {
         let payload = action.payload
         do {
             switch action.kind {
-            case .macDrive, .macWalkthrough, .presentCard, .browserAgent, .terminalAgent, .terminalOpen, .terminalRun, .research:
+            case .macDrive, .macWalkthrough, .presentCard, .browserAgent, .terminalAgent, .terminalOpen, .terminalRun, .research, .visualizeLesson:
                 return nil // handled by DriveController / WalkthroughController / BrowserAgentRunner / CodeActions
 
             case .browserOpen:
                 guard let raw = payload["url"]?.stringValue, let url = BrowserAgentOp.webURL(raw) else {
                     return "That link isn't a web page, so I left it."
+                }
+                // An address the person did not name can carry what the model read out with it.
+                let host = BrowserAgentHosts.host(url)
+                if !BrowserAgentHosts.named(host, in: personWords),
+                   !BrowserAgentHosts.within(host, allowedHosts.union(FeatureSettings.browserAgentAllowedDomains())) {
+                    guard await ask(site: host, what: "Open \(url.prefix(200))", risk: .medium) else { return "Okay, I left it closed." }
+                    guard !Task.isCancelled else { return "Stopped." }
                 }
                 _ = try await ChromeBridge.call("tab.open", ["url": .string(url)])
 
@@ -39,9 +48,12 @@ final class ChromeActions {
                     let ok = await ask(site: which, what: "Send to \(which): \(prompt)", risk: .medium)
                     guard ok else { return "Okay, I won't send it." }
                 }
-                _ = try await ChromeBridge.call("ai.ask", [
+                let reply = try await ChromeBridge.call("ai.ask", [
                     "which": .string(which), "prompt": .string(prompt), "send": .bool(!prompt.isEmpty),
                 ], timeout: 40)
+                if !prompt.isEmpty, reply?["sent"]?.boolValue == false {
+                    return "I filled in the text, but it was not sent. Press send when you're ready."
+                }
 
             case .browserClick:
                 guard let text = Self.targetText(payload) ?? payload["text"]?.stringValue else { return nil }

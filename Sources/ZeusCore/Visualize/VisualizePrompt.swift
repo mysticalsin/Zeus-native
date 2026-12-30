@@ -77,6 +77,14 @@ public struct VisualizeContext: Equatable, Sendable {
             || (screenReferenced && (activeTabTitle != nil || activeTabSelection != nil || cleanExternalAppName != nil))
     }
 
+    /// The same, without chat history: earlier turns about something else must not turn off an instant
+    /// built-in scene. A refinement of the scene on screen arrives as `activeSceneSummary`.
+    public var requiresAdaptedScene: Bool {
+        var withoutHistory = self
+        withoutHistory.recentExchanges = []
+        return withoutHistory.requiresLiveContextGeneration
+    }
+
     /// Compact pill label shown in the Visualize stage HUD when the live render adapted to context.
     public var badgeLabel: String? {
         if activeSceneSummary != nil {

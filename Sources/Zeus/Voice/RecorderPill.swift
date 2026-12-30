@@ -133,6 +133,7 @@ final class RecorderPill {
     private func makePanel(_ topBar: TopBarModel) -> NSPanel {
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: RecorderPillView.size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: panel)
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear

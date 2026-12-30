@@ -60,7 +60,8 @@ final class ClaudeCLIProvider: BrainProvider, @unchecked Sendable {
             // A spoken turn reuses a lean `claude` process that is already running (started on the talk
             // key, or by the previous turn), so the turn does not pay process start. Anything else
             // (chat, routines, a busy or dead session) takes the one-shot path below.
-            if voice, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
+            // An isolated turn never touches the kept process: it holds earlier turns in its context.
+            if voice, !request.isolated, let runner = PersistentClaudeSession.shared.runner(deep: request.deep, executable: path, arguments: arguments),
                runner.begin(turn: request.turn, message: Self.userMessage(for: request, context: split.context),
                             continuation: continuation, firstByteBudget: request.firstTextBudget ?? 8,
                             carriesImage: carriesImages || request.carriesDrawImage) {

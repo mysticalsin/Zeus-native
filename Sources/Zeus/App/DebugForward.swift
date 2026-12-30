@@ -59,7 +59,7 @@ enum InstanceGuard {
         "--jev-settings-test", "--keychain-selftest", "--keychain-import", "--jev-smoke", "--tts-sample",
         "--drive-dryrun", "--drive-snapshot", "--screen-awareness-dryrun", "--annotate-dryrun", "--agent-dryrun",
         "--install-hooks", "--uninstall-hooks", "--browseruse-smoke", "--codex-replay",
-        "--tty", "--microphones", "--transcribe", "--chrome", "--ask",
+        "--tty", "--microphones", "--transcribe", "--chrome", "--ask", "--visualize-preview",
     ]
 
     /// `argv` excludes the executable path. `others` are pids of other running instances of this

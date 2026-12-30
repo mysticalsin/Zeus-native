@@ -13,22 +13,13 @@ struct DesktopRawCapture: @unchecked Sendable {
     let jpegEncodes: Int
 }
 
-/// One input the executor asks the system to post. Values only, so a recording poster can compare them.
-enum DesktopInputEvent: Equatable, Sendable {
-    case mouseMove(to: DesktopPoint)
-    case click(at: DesktopPoint, rightButton: Bool, clickCount: Int)
-    case scroll(dy: Int)
-    case chord(String)
-    case unicodeText(String)
-}
-
 /// Everything the Desktop Copilot executor and agent need from the machine: frames, Accessibility, input,
 /// time and the model. `SystemDesktopHost` delegates to today's code and changes nothing. `SyntheticDesktop`
 /// (test support) answers from scripts, so the real executor and agent run in a test with no display, no
 /// Accessibility, no events posted and no waiting.
 ///
-/// Background monitors (the 45 ms takeover poll, the 35 ms AXPress poll) deliberately stay on real sleeps:
-/// they are not on the action path, and a fake sleep would turn them into a busy loop on the main actor.
+/// The 35 ms AXPress poll deliberately stays on a real sleep: it is not on the action path, and a fake sleep
+/// would turn it into a busy loop on the main actor. The takeover monitor is event-based and has no poll.
 @MainActor
 protocol DesktopHost: AnyObject {
     /// One capture of the display under `point` (Quartz space, where the stream would be), encoded as JPEG.
@@ -86,8 +77,13 @@ protocol DesktopHost: AnyObject {
     /// and reused only if it is still fresh.
     func accessibilityCancelInFlight()
 
-    /// Posts one input event. Throws only for a chord the system cannot map.
-    func post(_ event: DesktopInputEvent) throws
+    /// The one door for synthetic input. It tags every event, honours the kill flag, refuses typing under
+    /// secure input and while Drive runs, and counts what it posts. See `DesktopInputPoster`.
+    var inputPoster: any DesktopInputPoster { get }
+    /// The takeover monitor's view of the person's input (a listen-only tap on the real machine).
+    func makeInputObserver() -> any DesktopInputObserver
+    /// The Escape tap that consumes the key while a run is active.
+    func makeEscapeInterceptor() -> any DesktopEscapeInterceptor
     /// Where the system pointer is, in Quartz coordinates.
     func pointerLocation() -> DesktopPoint
     /// Seconds since the last key-down from any source.
@@ -111,6 +107,8 @@ extension DesktopHost {
 /// The real machine. Each method is the code the executor ran inline before the seam existed.
 @MainActor
 final class SystemDesktopHost: DesktopHost {
+    let inputPoster: any DesktopInputPoster = SystemInputPoster()
+
     /// How many times this host went to the real screen. A hermetic test host must stay at zero.
     private(set) var realCaptureCount = 0
 
@@ -203,7 +201,8 @@ final class SystemDesktopHost: DesktopHost {
     }
 
     func accessibilityPress(_ target: DesktopControlTarget) async -> Bool {
-        await DesktopAXScanner.shared.press(target)
+        let killFlag = inputPoster.gate.killFlag
+        return await DesktopAXScanner.shared.press(target, mayPress: { !killFlag.isTripped })
     }
 
     func accessibilityInvalidate() {
@@ -223,19 +222,13 @@ final class SystemDesktopHost: DesktopHost {
         return AXFinder.isSecure(focused)
     }
 
-    func post(_ event: DesktopInputEvent) throws {
-        switch event {
-        case .mouseMove(let point):
-            DesktopCopilotExecutor.postMouseMove(to: point)
-        case .click(let point, let rightButton, let clickCount):
-            DesktopCopilotExecutor.postMouseClick(at: point, rightButton: rightButton, clickCount: clickCount)
-        case .scroll(let dy):
-            DesktopCopilotExecutor.postScroll(dy: dy)
-        case .chord(let raw):
-            try DesktopCopilotExecutor.postChord(raw)
-        case .unicodeText(let text):
-            DesktopCopilotExecutor.postUnicodeText(text)
-        }
+    /// A test never installs a tap on the developer's Mac: `execute` arms one on every run.
+    func makeInputObserver() -> any DesktopInputObserver {
+        Self.isRunningUnderTests ? InertInputTap() : SystemInputObserver()
+    }
+
+    func makeEscapeInterceptor() -> any DesktopEscapeInterceptor {
+        Self.isRunningUnderTests ? InertInputTap() : SystemEscapeInterceptor()
     }
 
     #if DEBUG

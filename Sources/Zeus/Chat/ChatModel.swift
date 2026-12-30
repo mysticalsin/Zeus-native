@@ -305,16 +305,28 @@ final class ChatModel {
                 hasScreenshot: !shots.isEmpty,
                 screenReferenced: wantsScreen
             )
-            let result = await VisualizePresenter.shared.presentLive(
-                topic: text,
-                overrideEngine: engineOverride,
-                candidates: appCandidates,
-                speaker: nil,
-                speak: false,
-                context: context,
-                screenshots: shots,
-                history: priorHistory
-            )
+            // A plain explain ask with no override, refinement or screenshot becomes a lesson (silent from chat).
+            let startsLesson = !refining && engineOverride == nil && shots.isEmpty && VisualizeRouter.isLessonAsk(text)
+            let result: VisualizePresenter.PresentationResult
+            if startsLesson {
+                result = await VisualizePresenter.shared.presentLesson(
+                    topic: text,
+                    candidates: appCandidates,
+                    context: context,
+                    history: priorHistory
+                )
+            } else {
+                result = await VisualizePresenter.shared.presentLive(
+                    topic: text,
+                    overrideEngine: engineOverride,
+                    candidates: appCandidates,
+                    speaker: nil,
+                    speak: false,
+                    context: context,
+                    screenshots: shots,
+                    history: priorHistory
+                )
+            }
             guard let self, self.turn == turnID else { return }
             let summary: String
             if Task.isCancelled {

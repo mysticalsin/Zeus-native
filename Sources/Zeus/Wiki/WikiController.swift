@@ -762,6 +762,7 @@ final class WikiController {
         windowDelegate = delegate
         let controller = NSHostingController(rootView: WikiView(controller: self))
         let window = NSWindow(contentViewController: controller)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Memory"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 900, height: 600))

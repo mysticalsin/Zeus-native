@@ -201,6 +201,14 @@ class NativeEventEvidenceTests(unittest.TestCase):
         core = [{**row, "id": "native-Core"} for row in self.definitions]
         return core + [fixture("native-Parent", "Parent"), fixture("native-Child", "Parent/Child")]
 
+    def test_the_parent_filter_does_not_match_the_nested_suite_itself(self):
+        # The test runner filters suites by name too: a matched suite brings in every test inside it.
+        parent = [row for row in c.nest_native_suites(self.nested_app_suites()) if row["id"] == "native-Parent"]
+        self.assertFalse(n.selected("ZeusAppTests.Parent/Child", parent))
+        self.assertFalse(n.selected("ZeusAppTests.Parent/Child/inner()/NestedTests.swift:7:10", parent))
+        self.assertTrue(n.selected("ZeusAppTests.Parent/ChildOther", parent))
+        self.assertTrue(n.selected("ZeusAppTests.Parent/direct()/NestedTests.swift:3:6", parent))
+
     def test_a_nested_suite_bound_on_its_own_runs_in_exactly_one_partition(self):
         definitions = c.nest_native_suites(self.nested_app_suites())
         compiled = n.discovery(self.write("nested.jsonl", self.declarations), definitions, self.repo)

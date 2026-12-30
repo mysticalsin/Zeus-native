@@ -189,6 +189,7 @@ final class MaintenanceController {
             backing: .buffered,
             defer: false
         )
+        ZeusWindowSharing.applyCurrent(to: win)
         win.isReleasedWhenClosed = false
         win.minSize = NSSize(width: 740, height: 480)
         return win

@@ -1687,7 +1687,7 @@ public struct VisualizeDirectorState: Sendable {
             }
             rebuildTelemetryCache()
         case .part(let part):
-            if scene.parts.count < VisualizeStreamParser.maxParts,
+            if scene.parts.count < VisualizeStreamParser.maxParts(for: scene.header.mode),
                !scene.parts.contains(where: { $0.id == part.id }) {
                 scene.parts.append(part)
             }

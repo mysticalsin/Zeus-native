@@ -435,8 +435,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if on(.teleprompter) {
             teleprompter = TeleprompterController(topBar: topBar)
             teleprompter.setPrivate = { [weak self] hidden in
-                self?.teleprompterPrivate = hidden
-                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: hidden)
+                ZeusWindowSharing.setTeleprompterPrivate(hidden)
+                ZeusWindowSharing.refreshFromAppState()
             }
             teleprompter.start()
         }
@@ -1171,7 +1171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UpdateCoordinator.shared.startPolling()
             UpdateCoordinator.shared.refreshBadge()
         }
-        if on(.windowSharing) { ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: false) }
+        if on(.windowSharing) { ZeusWindowSharing.refreshFromAppState() }
         if on(.updates) { syncMenuBarUpdateBadge() }
         if on(.voiceTurn) { wireDebugCommands() }
         if on(.agentServer) {
@@ -1284,6 +1284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     quit: { NSApp.terminate(nil) }
                 )
             )
+            if let panel { ZeusWindowSharing.applyCurrent(to: panel) }
         }
         if on(.connectionsRefresh) { Task { await connections.refresh() } }
 
@@ -1485,11 +1486,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch arg.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
             case "on":
                 store.set(ZeusScreenSharePolicy.showInSharingKey, "true")
-                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: false)
+                ZeusWindowSharing.refreshFromAppState()
                 return "screen-share on"
             case "off":
                 store.set(ZeusScreenSharePolicy.showInSharingKey, "false")
-                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: false)
+                ZeusWindowSharing.refreshFromAppState()
                 return "screen-share off"
             case "state":
                 let show = store.bool(ZeusScreenSharePolicy.showInSharingKey)
@@ -1875,7 +1876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.pointing = pointing; pointingProviders = providers
         PointingSurfaceBridge.shared = pointing
-        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
+        ZeusWindowSharing.refreshFromAppState()
         PointingSessionMemoryBridge.setEnabled = { [weak pointing] enabled in
             pointing?.setSessionMemoryEnabled(enabled)
         }
@@ -1975,7 +1976,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         explanation = controller
         ExplanationSurfaceBridge.shared = controller
-        ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
+        ZeusWindowSharing.refreshFromAppState()
         return controller
     }
 
@@ -2273,7 +2274,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glanceSettings.show(.permissions)
     }
 
-    private var teleprompterPrivate = false
     private var lastHidden: Bool?
     private var chimePolicy = AgentChimePolicy()
     private var lastApprovalSeen = false
@@ -2324,7 +2324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case MusicAwakeHold.settingID: MusicAwakeHold.shared.setEnabled(store.bool(id))
             case ScribeAutoStartMode.settingID: ScribeCallWatcher.shared.follow()
             case ZeusScreenSharePolicy.showInSharingKey:
-                ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: self?.teleprompterPrivate ?? false)
+                ZeusWindowSharing.refreshFromAppState()
             case FacePresenceController.switchID, FacePresenceController.lockAfterID:
                 FacePresenceController.shared.settingChanged(id)
             case "about.autoUpdate", "about.updateFeedURL":
@@ -2631,11 +2631,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let policyHidden = !ZeusScreenSharePolicy.zeusSurfacesVisible(
             showInScreenSharing: show,
             meetingActive: MeetingState.active,
-            teleprompterSessionHidden: teleprompterPrivate
+            teleprompterSessionHidden: false
         )
         if policyHidden != lastHidden {
             lastHidden = policyHidden
-            ZeusWindowSharing.refreshFromAppState(teleprompterSessionHidden: teleprompterPrivate)
+            ZeusWindowSharing.refreshFromAppState()
         }
     }
 

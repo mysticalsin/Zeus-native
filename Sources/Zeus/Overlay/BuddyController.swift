@@ -719,6 +719,7 @@ final class BuddyController: NSObject {
         let visible = lastVisibleInShare
         windows = NSScreen.screens.map { screen in
             let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            ZeusWindowSharing.applyCurrent(to: window)
             window.level = .screenSaver
             // No system window animation: a stuck zoom leaves a ghost overlay on screen.
             window.animationBehavior = .none

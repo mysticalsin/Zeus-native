@@ -133,6 +133,7 @@ final class AboutYouWindow: NSObject, NSWindowDelegate {
         self.model = model
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 470),
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        ZeusWindowSharing.applyCurrent(to: window)
         window.title = "Teach Zeus About You"
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = false
