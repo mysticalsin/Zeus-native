@@ -65,6 +65,20 @@ struct TilingOverlayTests {
                 == CGRect(x: expected.x - outset, y: expected.y - outset, width: expected.width + 2 * outset, height: expected.height + 2 * outset))
     }
 
+    /// The real screen's own top edge, so this fails on every display size when AppKit is left to move the panel.
+    @Test func theRingStaysAroundAWindowThatTouchesTheMenuBar() throws {
+        guard let screen = NSScreen.screens.first else { return }
+        let ring = TilingFocusBorder.shared
+        let full = TileRect(x: 0, y: 0, width: screen.frame.width, height: screen.frame.height)
+        let display = TileDisplay(id: 1, appKitFrame: full, appKitVisibleFrame: full, engineFrame: full)
+        let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
+        let target = TilingRingTarget(display: display, frame: TileRect(x: 40, y: menuBar, width: 400, height: 300))
+        ring.show(target)
+        defer { ring.hide() }
+        let window = try #require(ring.ownedWindows.first)
+        #expect(window.frame == TilingFocusBorder.panelFrame(for: target))
+    }
+
     @Test func showingAgainMovesThePanelWithoutMakingAnother() {
         let ring = TilingFocusBorder.shared
         ring.show(Self.target)

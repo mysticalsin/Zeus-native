@@ -11,7 +11,7 @@ struct PermissionSweepGuideTests {
         let application = NSApplication.shared
         let wasActive = application.isActive
         let front = KeyStandInWindow(contentRect: NSRect(x: 40, y: 40, width: 80, height: 40),
-                                     styleMask: [.borderless],
+                                     styleMask: [.borderless, .nonactivatingPanel],
                                      backing: .buffered,
                                      defer: false)
         front.orderFrontRegardless()
@@ -50,7 +50,7 @@ struct PermissionSweepGuideTests {
             }
         }
         let front = KeyStandInWindow(contentRect: NSRect(x: 40, y: 40, width: 80, height: 40),
-                                     styleMask: [.borderless],
+                                     styleMask: [.borderless, .nonactivatingPanel],
                                      backing: .buffered,
                                      defer: false)
         front.orderFrontRegardless()
@@ -69,6 +69,7 @@ struct PermissionSweepGuideTests {
         #expect(panel.canBecomeKey)
         #expect(!panel.becomesKeyOnlyIfNeeded)
         #expect(panel.styleMask.contains(.nonactivatingPanel))
+        #expect(application.isActive == afterSetup, "showing the guide must not activate Zeus")
         let point = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
         let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
                                                     modifierFlags: [],
@@ -80,12 +81,13 @@ struct PermissionSweepGuideTests {
                                                     pressure: 1))
         panel.sendEvent(down)
         #expect(panel.isKeyWindow)
-        #expect(application.isActive == afterSetup)
+        #expect(application.isActive == afterSetup, "a click in the guide must not activate Zeus")
         #expect(application.isActive == wasActive)
     }
 }
 
-/// A borderless window that can be key, standing in for System Settings or the Allow dialog.
-private final class KeyStandInWindow: NSWindow {
+/// A borderless window that can be key, standing in for System Settings or the Allow dialog. It never activates the
+/// app itself, so an activation seen in a test comes from the guide.
+private final class KeyStandInWindow: NSPanel {
     override var canBecomeKey: Bool { true }
 }

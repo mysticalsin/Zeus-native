@@ -77,7 +77,7 @@ final class TilingFocusBorder {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = RingPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         ZeusWindowSharing.applyCurrent(to: panel)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -91,6 +91,12 @@ final class TilingFocusBorder {
         ZeusWindowSharing.apply(to: panel, visibleInShare: lastVisibleInShare, surface: .zeusStandard)
         return panel
     }
+}
+
+/// AppKit moves a window down when it reaches under the menu bar. The ring reaches 4 points above the window it marks,
+/// so around a window that touches the menu bar it would sit 4 points too low. It stays where it is put.
+private final class RingPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// One rounded stroke just outside the window, with a soft wider line under it unless Reduce Transparency is on.

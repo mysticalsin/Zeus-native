@@ -15678,6 +15678,18 @@
         "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
         "function": "splitMix64Fuzz500SeedsTimingMetricsAndCompilerStayFiniteAndValid"
       }
+    },
+    {
+      "id": "REG-2639",
+      "failure": "The focus ring sat 4 points too low around a window that touches the menu bar, because AppKit moves a panel that reaches under it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-TilingOverlayTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+        "function": "theRingStaysAroundAWindowThatTouchesTheMenuBar"
+      }
     }
   ]
 }
