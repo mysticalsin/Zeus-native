@@ -62,7 +62,12 @@ public enum PolyglotRunIDs {
     public static let blockSize = 1_000_000
 
     /// The first line id of run number `run` (1 for the first run of the session).
-    public static func firstID(run: Int) -> Int { max(run, 1) * blockSize + 1 }
+    public static func firstID(run: Int) -> Int {
+        let clamped = max(run, 1)
+        let (product, overflow) = clamped.multipliedReportingOverflow(by: blockSize)
+        guard !overflow, product < Int.max else { return Int.max }
+        return product + 1
+    }
 }
 
 /// Drains captions before asking for recovery. Finishing the speech pipeline only closes
@@ -111,8 +116,11 @@ public struct PolyglotLanguageTracker: Sendable {
 
     /// The language to translate this utterance from, or nil while nothing is known.
     public mutating func resolve(_ detection: (code: String, confidence: Double)?, wordCount: Int) -> String? {
-        guard let detection else { return current }
-        let code = PolyglotLanguage.base(detection.code)
+        guard let detection, detection.confidence.isFinite else { return current }
+        let trimmed = detection.code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return current }
+        let code = PolyglotLanguage.base(trimmed)
+        guard !code.isEmpty else { return current }
         let believed: Bool
         if code == current {
             believed = true
@@ -151,6 +159,7 @@ public enum PolyglotBatching {
     }
 
     public static func group(_ items: [(language: String, request: PolyglotTranslationRequest)], limit: Int = 8) -> [Batch] {
+        let batchLimit = max(1, limit)
         var batches: [Batch] = []
         var order: [String] = []
         var byLanguage: [String: [PolyglotTranslationRequest]] = [:]
@@ -162,8 +171,8 @@ public enum PolyglotBatching {
             let all = byLanguage[language] ?? []
             var start = 0
             while start < all.count {
-                batches.append(Batch(language: language, requests: Array(all[start..<min(start + limit, all.count)])))
-                start += limit
+                batches.append(Batch(language: language, requests: Array(all[start..<min(start + batchLimit, all.count)])))
+                start += batchLimit
             }
         }
         return batches
@@ -219,7 +228,7 @@ public actor PolyglotPipeline {
         self.target = PolyglotLanguage.base(target)
         self.expectedLanguages = expected
         self.config = config
-        self.passLimit = passLimit
+        self.passLimit = max(1, passLimit)
         self.emit = emit
     }
 

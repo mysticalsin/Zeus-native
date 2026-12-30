@@ -123,10 +123,15 @@ struct BoundedSubprocessDescriptorTests {
         var fds: [Int32] = [0, 0]
         #expect(pipe(&fds) == 0)
         defer { close(fds[0]); close(fds[1]) }
+        // A high number: /bin/sh parks its own stderr at 10 or above while `2>/dev/null` holds, so a low one reads
+        // as open there with nothing inherited (parallel suites push pipe numbers that high).
+        let inherited = fcntl(fds[1], F_DUPFD, 100)
+        try #require(inherited >= 100)
+        defer { close(inherited) }
         // Clear close-on-exec so only the spawn policy can keep this descriptor out of the child.
-        #expect(fcntl(fds[1], F_SETFD, 0) == 0)
+        #expect(fcntl(inherited, F_SETFD, 0) == 0)
         let result = BoundedSubprocess.run(
-            "/bin/sh", ["-c", "if { true >&\(fds[1]); } 2>/dev/null; then echo open; else echo closed; fi"], timeout: 3
+            "/bin/sh", ["-c", "if { true >&\(inherited); } 2>/dev/null; then echo open; else echo closed; fi"], timeout: 3
         )
         #expect(result.status == 0)
         #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "closed", "the helper must not inherit Zeus descriptors")

@@ -60,8 +60,8 @@ struct BrainRequestEgressTests {
             transcript: "hello",
             screenshots: [ScreenShot(jpegData: Data([1]), label: "one", pixelWidth: 1, pixelHeight: 1, displayFrame: .zero)],
             axSummary: "Front app", activeTab: TabContext(url: "https://example.com", title: "Page"),
-            history: [Exchange(user: "earlier", assistant: "answer")], systemPrompt: "rules", deep: true, firstTextBudget: 8,
-            carriesDrawImage: true, screenReason: .turnedOff, maxTokens: 100, isolated: true
+            history: [Exchange(user: "earlier", assistant: "answer", fromScreen: true)], systemPrompt: "rules", deep: true, firstTextBudget: 8,
+            carriesDrawImage: true, screenReason: .turnedOff, maxTokens: 100, carriesScreenContent: true, isolated: true
         )
         let plain = fields(BrainRequest(transcript: "", systemPrompt: "")), before = fields(full)
         for (name, value) in before { #expect(plain[name] != value, "give \(name) a value of its own in this test") }

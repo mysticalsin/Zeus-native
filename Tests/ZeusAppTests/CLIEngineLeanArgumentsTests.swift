@@ -9,14 +9,14 @@ import ZeusCore
     private let lean = ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]
 
     @Test func aSpokenClaudeTurnRunsLean() {
-        let arguments = CLIEngineProvider.stdinArguments(engine: .claude, localModel: "x", tier: .fast, lean: true, claudeLean: lean)
+        let arguments = CLIEngineProvider.stdinArguments(engine: .claude, localModel: "x", tier: .fast, claudeLean: lean)
         #expect(arguments.starts(with: ModelCap.arguments(for: .claude, tier: .fast) + ["-p"]))
         #expect(Array(arguments.suffix(lean.count)) == lean)
     }
 
-    @Test func aWrittenClaudeTurnKeepsTheOwnersSetup() {
-        let arguments = CLIEngineProvider.stdinArguments(engine: .claude, localModel: "x", tier: .fast, lean: false, claudeLean: lean)
-        #expect(!arguments.contains("--safe-mode"))
+    @Test func aClaudeTurnGivenNoFlagsStillRunsWithoutTools() {
+        let arguments = CLIEngineProvider.stdinArguments(engine: .claude, localModel: "x", tier: .fast)
+        #expect(arguments.contains("--tools") && arguments.contains("--strict-mcp-config"))
     }
 
     @Test func theLeanFlagsAreTheDedicatedClaudePathsSpokenFlags() {

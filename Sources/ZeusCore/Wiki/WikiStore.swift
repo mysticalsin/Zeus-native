@@ -307,10 +307,10 @@ public struct WikiStore: Sendable {
         let stamp = Int(now.timeIntervalSince1970)
         do {
             if fileManager.fileExists(atPath: stateURL.path) {
-                try keepCopy(of: stateURL, as: "_state.corrupt-\(stamp).json")
+                try keepCopy(of: stateURL, stem: "_state.corrupt-\(stamp)", ext: "json")
             }
             if fileManager.fileExists(atPath: journalURL.path) {
-                try keepCopy(of: journalURL, as: "_forgotten.corrupt-\(stamp).log")
+                try keepCopy(of: journalURL, stem: "_forgotten.corrupt-\(stamp)", ext: "log")
             }
         } catch {
             throw WikiStoreError.state("Couldn't keep a copy of the unreadable settings, so they were not reset: \(error.localizedDescription)")
@@ -326,12 +326,15 @@ public struct WikiStore: Sendable {
         return state
     }
 
-    private func keepCopy(of source: URL, as name: String) throws {
+    private func keepCopy(of source: URL, stem: String, ext: String) throws {
         let fileManager = FileManager.default
-        let backup = root.appendingPathComponent(name)
-        try? fileManager.removeItem(at: backup)
-        try fileManager.copyItem(at: source, to: backup)
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
+        let data = try Data(contentsOf: source)
+        var candidate = root.appendingPathComponent("\(stem).\(ext)")
+        if fileManager.fileExists(atPath: candidate.path) {
+            let suffix = UUID().uuidString.prefix(8).lowercased()
+            candidate = root.appendingPathComponent("\(stem)-\(suffix).\(ext)")
+        }
+        try write(data, to: candidate, what: candidate.lastPathComponent)
     }
 
     // MARK: Forget journal

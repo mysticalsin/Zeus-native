@@ -77,6 +77,7 @@ public enum MCPCodec {
         let method = object["method"]?.stringValue
         let id = object["id"]
         if let method {
+            guard !method.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPCodecError.notAMessage }
             if let id { return .request(id: id, method: method, params: object["params"]) }
             return .notification(method: method, params: object["params"])
         }
@@ -129,7 +130,8 @@ public struct MCPToolInfo: Equatable, Sendable {
     public static func parse(_ result: JSONValue?) -> [MCPToolInfo] {
         guard case .array(let tools)? = result?["tools"] else { return [] }
         return tools.compactMap { tool in
-            guard let name = tool["name"]?.stringValue else { return nil }
+            guard let name = tool["name"]?.stringValue,
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let schema = tool["inputSchema"]
             var properties: [String] = []
             if case .object(let object)? = schema?["properties"] { properties = object.keys.sorted() }

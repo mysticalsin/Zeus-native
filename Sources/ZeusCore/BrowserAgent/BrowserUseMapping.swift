@@ -55,10 +55,10 @@ public struct BrowserUseState: Equatable, Sendable {
             BrowserUseTab(url: $0["url"]?.stringValue ?? "", title: $0["title"]?.stringValue ?? "")
         } ?? []
         let elements: [BrowserUseElement] = value["interactive_elements"]?.arrayValue?.compactMap { item in
-            guard let rawIndex = item["index"]?.numberValue, rawIndex.isFinite,
-                  rawIndex >= 0, rawIndex < 1_000_000,
+            guard let rawIndex = item["index"]?.numberValue, let index = Int(exactly: rawIndex),
+                  index >= 0, index < 1_000_000,
                   let tag = item["tag"]?.stringValue else { return nil }
-            return BrowserUseElement(index: Int(rawIndex), tag: tag.lowercased(), text: item["text"]?.stringValue ?? "",
+            return BrowserUseElement(index: index, tag: tag.lowercased(), text: item["text"]?.stringValue ?? "",
                                      placeholder: item["placeholder"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
                                      href: item["href"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
         } ?? []
@@ -261,9 +261,12 @@ public enum BrowserUseMapping {
         }
         switch match {
         case nil: return nil
-        case .id(let number)?: return all.indices.contains(number - 1) ? all[number - 1].id : nil
+        case .id(let number)?:
+            guard number >= 1, number <= all.count else { return nil }
+            return all[number - 1].id
         case .title(let wanted)?:
-            let needle = wanted.lowercased()
+            let needle = wanted.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !needle.isEmpty else { return nil }
             return all.first { $0.title.lowercased() == needle }?.id
                 ?? all.first { $0.title.lowercased().contains(needle) }?.id
                 ?? all.first { $0.url.lowercased().contains(needle) }?.id
@@ -320,30 +323,64 @@ public enum BrowserUseMapping {
 
 /// The "Allowed domains" setting: a comma or line separated list. Empty means no limit.
 public enum BrowserUseAllowlist {
+    private static func hasUnsafeControlOrBidi(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let v = scalar.value
+            return v <= 0x20 || v == 0x7f
+                || (v >= 0x80 && v <= 0x9f)
+                || v == 0x2028 || v == 0x2029
+                || v == 0x061C || v == 0x200E || v == 0x200F
+                || (v >= 0x202A && v <= 0x202E)
+                || (v >= 0x2066 && v <= 0x2069)
+        }
+    }
+
     public static func parse(_ text: String) -> [String] {
         var seen = Set<String>()
-        return text.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" || $0 == " " }).compactMap { raw -> String? in
-            var item = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        return text.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == "\r" || $0 == ";" || $0 == " " || $0 == "\t" }).compactMap { raw -> String? in
+            var item = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if let scheme = item.range(of: "://") { item = String(item[scheme.upperBound...]) }
-            if let slash = item.firstIndex(of: "/") { item = String(item[..<slash]) }
-            guard !item.isEmpty, seen.insert(item).inserted else { return nil }
+            if let cut = item.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) { item = String(item[..<cut]) }
+            if item.contains("@") || item.contains("\\") { return nil }
+            if let colon = item.firstIndex(of: ":") { item = String(item[..<colon]) }
+            while item.hasSuffix(".") { item.removeLast() }
+            let bare = item.hasPrefix("*.") ? String(item.dropFirst(2)) : item
+            guard !bare.isEmpty, bare != "*", !bare.hasPrefix("."), !bare.contains("*"),
+                  !hasUnsafeControlOrBidi(bare),
+                  seen.insert(item).inserted
+            else { return nil }
             return item
         }
     }
 
     /// `example.com` allows itself and its subdomains; `*.example.com` the same.
-    /// Non-http(s) schemes (`file://`, `javascript://`, `data:`) and embedded credentials are always refused.
+    /// Non-http(s) schemes (`file://`, `javascript://`, `data:`), embedded credentials, authority differentials (`\`, `@`),
+    /// and unsafe control/bidi characters are always refused.
     public static func allows(url: String, domains: [String]) -> Bool {
         guard !url.isEmpty, url.count <= 2_048,
-              !url.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7f }),
+              !hasUnsafeControlOrBidi(url),
+              let schemeRange = url.range(of: "://")
+        else { return false }
+        let rest = url[schemeRange.upperBound...]
+        let authorityEnd = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? rest.endIndex
+        let rawAuthority = rest[..<authorityEnd]
+        guard !rawAuthority.isEmpty, !rawAuthority.contains("@"), !rawAuthority.contains("\\"),
               let comps = URLComponents(string: url),
               let scheme = comps.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               comps.user == nil, comps.password == nil,
-              let host = comps.host?.lowercased(), !host.isEmpty else { return false }
+              var host = comps.host?.lowercased(), !host.isEmpty
+        else { return false }
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty else { return false }
         guard !domains.isEmpty else { return true }
         return domains.contains { domain in
-            let bare = domain.hasPrefix("*.") ? String(domain.dropFirst(2)) : domain
+            var normalized = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            while normalized.hasSuffix(".") { normalized.removeLast() }
+            let bare = normalized.hasPrefix("*.") ? String(normalized.dropFirst(2)) : normalized
+            guard !bare.isEmpty, bare != "*", !bare.hasPrefix("."), !bare.contains("*"),
+                  !bare.contains("/"), !bare.contains("\\"), !bare.contains("@")
+            else { return false }
             return host == bare || host.hasSuffix("." + bare)
         }
     }
@@ -405,16 +442,29 @@ extension BrowserUseConfig {
     /// name or shape its tools differently, so Zeus never runs an unpinned one.
     public static let pinnedVersion = "0.13.14"
 
+    private static func isSensitiveEnvironmentKey(_ key: String) -> Bool {
+        let upper = key.uppercased()
+        if upper.hasPrefix("BROWSER_USE_") { return true }
+        let exactSecrets: Set<String> = [
+            "API_KEY", "API_TOKEN", "AUTH_TOKEN", "ACCESS_TOKEN", "REFRESH_TOKEN",
+            "SECRET_KEY", "PRIVATE_KEY", "CLIENT_SECRET", "PASSWORD", "PASSWD",
+            "DATABASE_URL", "REDIS_URL", "GOOGLE_APPLICATION_CREDENTIALS",
+        ]
+        if exactSecrets.contains(upper) { return true }
+        let secretSuffixes = [
+            "_API_KEY", "_API_TOKEN", "_AUTH_TOKEN", "_TOKEN", "_SECRET",
+            "_SECRET_KEY", "_PRIVATE_KEY", "_ACCESS_KEY", "_ACCESS_KEY_ID",
+            "_PASSWORD", "_PASSWD", "_CREDENTIAL", "_CREDENTIALS", "_KEY",
+        ]
+        return secretSuffixes.contains { upper.hasSuffix($0) }
+    }
+
     /// The environment for `uvx browser-use --mcp`: telemetry off, no version or cloud pings, no AI
-    /// provider keys passed through (Zeus's brain decides every step; browser-use must not call a
-    /// model), its config and profile under Zeus's folder, and the allowlist when Tony set one.
+    /// provider keys or host secrets passed through (Zeus's brain decides every step; browser-use must not
+    /// call a model), its config and profile under Zeus's folder, and the allowlist when Tony set one.
     public static func environment(base: [String: String], searchPath: [String], configPath: String, configDirectory: String,
                                    allowedDomains: [String], headless: Bool? = nil) -> [String: String] {
-        var environment = base.filter { key, _ in
-            let upper = key.uppercased()
-            return !(upper.hasSuffix("_API_KEY") || upper.hasSuffix("_API_TOKEN") || upper.hasSuffix("_AUTH_TOKEN")
-                || upper.hasPrefix("BROWSER_USE_"))
-        }
+        var environment = base.filter { key, _ in !isSensitiveEnvironmentKey(key) }
         environment["PATH"] = searchPath.joined(separator: ":")
         environment["ANONYMIZED_TELEMETRY"] = "False"
         environment["BROWSER_USE_CLOUD_SYNC"] = "false"

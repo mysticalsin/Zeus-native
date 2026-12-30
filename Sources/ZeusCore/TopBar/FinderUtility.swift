@@ -34,6 +34,8 @@ public enum FinderCutPastePolicy {
 
     public struct State: Equatable, Sendable {
         public var cutPending: Bool = false
+        /// Monotonic counter bumped whenever a cut starts, resolves, or clears so stale callbacks from an earlier Cmd+X are ignored.
+        public private(set) var cutGeneration: UInt64 = 0
         /// Pasteboard change count when Cmd+X was pressed, and once Finder had copied the files.
         private var cutBaseline: Int?
         private var cutLanded: Int?
@@ -54,7 +56,7 @@ public enum FinderCutPastePolicy {
             pasteboardChange: Int? = nil
         ) -> ShortcutAction {
             guard enabled, frontmostBundleID == FinderCutPastePolicy.finderBundleID else {
-                if !enabled { cutPending = false }
+                if !enabled { clear() }
                 return .passThrough
             }
             if let role = focusedAXRole, FinderCutPastePolicy.textInputRoles.contains(role) {
@@ -63,20 +65,24 @@ public enum FinderCutPastePolicy {
             let lower = keyCharacter.lowercased()
             let plainCommand = command && !option && !shift && !control
             if plainCommand && lower == "x" {
+                cutGeneration &+= 1
                 cutPending = true
                 cutBaseline = pasteboardChange
                 cutLanded = nil
                 return .rewriteCutToCopy
             }
             if plainCommand && lower == "c" {
-                cutPending = false
+                clear()
                 return .passThrough
             }
             if plainCommand && lower == "v", cutPending {
-                cutPending = false
+                let landed = cutLanded
+                let baseline = cutBaseline
+                clear()
                 // A copy made since the cut (a menu, another app) must be pasted, never moved.
+                // Before Finder's copy acknowledgement arrives, only an exact +1 increment can belong to our cut.
                 if let now = pasteboardChange {
-                    let stillOurs = cutLanded.map { now == $0 } ?? cutBaseline.map { now != $0 } ?? true
+                    let stillOurs = landed.map { now == $0 } ?? baseline.map { now == $0 &+ 1 } ?? true
                     guard stillOurs else { return .passThrough }
                 }
                 return .rewritePasteToMove
@@ -115,18 +121,33 @@ public enum FinderCutPastePolicy {
 
         /// The pasteboard change count seen once Finder has handled the rewritten copy.
         public mutating func noteCutLanded(_ change: Int) {
-            guard cutPending, change != cutBaseline else { return }
+            noteCutLanded(change, generation: cutGeneration)
+        }
+
+        /// Generation-scoped copy acknowledgement so a late timer from an earlier Cmd+X never tags a newer cut.
+        public mutating func noteCutLanded(_ change: Int, generation: UInt64) {
+            guard cutPending, generation == cutGeneration, change != cutBaseline else { return }
             cutLanded = change
         }
 
         /// Finder never copied anything for this Cmd+X (nothing was selected), so there is nothing to move.
         public mutating func cutNeverLanded(after baseline: Int) {
-            guard cutBaseline == baseline, cutLanded == nil else { return }
-            cutPending = false
+            cutNeverLanded(after: baseline, generation: cutGeneration)
+        }
+
+        /// Generation-scoped timeout cancellation so a stale timeout never cancels a newer Cmd+X.
+        public mutating func cutNeverLanded(after baseline: Int, generation: UInt64) {
+            guard generation == cutGeneration, cutBaseline == baseline, cutLanded == nil else { return }
+            clear()
         }
 
         public mutating func clear() {
+            if cutPending || cutBaseline != nil || cutLanded != nil {
+                cutGeneration &+= 1
+            }
             cutPending = false
+            cutBaseline = nil
+            cutLanded = nil
         }
     }
 }

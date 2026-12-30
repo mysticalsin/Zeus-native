@@ -141,13 +141,13 @@ public struct FlingPairingMachine: Sendable {
         if case .pairDecline = message { return end(.declined) }
         switch (role, state, message) {
         case (.responder, .idle, .pairCommit(let commit)):
-            guard let h = Data(base64Encoded: commit.h) else { return end(.failed(.unexpectedMessage), send: .pairDecline(FlingPairDecline(reason: "protocol"))) }
+            guard let h = Data(base64Encoded: commit.h), h.count == 32 else { return end(.failed(.unexpectedMessage), send: .pairDecline(FlingPairDecline(reason: "protocol"))) }
             peerCommitment = h
             state = .awaitingReveal
             return [.send(.pairKey(FlingPairKey(pub: b64(ownPublic))))]
 
         case (.initiator, .awaitingKey, .pairKey(let key)):
-            guard let pub = Data(base64Encoded: key.pub) else { return end(.failed(.badKey), send: .pairDecline(FlingPairDecline(reason: "key"))) }
+            guard let pub = Data(base64Encoded: key.pub), pub.count == 32 else { return end(.failed(.badKey), send: .pairDecline(FlingPairDecline(reason: "key"))) }
             peerPublic = pub
             guard derive(), let secrets else { return end(.failed(.badKey), send: .pairDecline(FlingPairDecline(reason: "key"))) }
             state = .showingCode(code: secrets.code, deadline: now.addingTimeInterval(FlingLimits.promptTimeout))
@@ -155,7 +155,8 @@ public struct FlingPairingMachine: Sendable {
                     .showCode(secrets.code, role: .initiator)]
 
         case (.responder, .awaitingReveal, .pairReveal(let reveal)):
-            guard let pub = Data(base64Encoded: reveal.pub), let nonce = Data(base64Encoded: reveal.nonce),
+            guard let pub = Data(base64Encoded: reveal.pub), pub.count == 32,
+                  let nonce = Data(base64Encoded: reveal.nonce), nonce.count >= 16,
                   FlingCrypto.commitment(pub: pub, nonce: nonce) == peerCommitment else {
                 return end(.failed(.commitmentMismatch), send: .pairDecline(FlingPairDecline(reason: "commitment")))
             }
@@ -165,7 +166,10 @@ public struct FlingPairingMachine: Sendable {
             state = .showingCode(code: secrets.code, deadline: now.addingTimeInterval(FlingLimits.promptTimeout))
             return [.showCode(secrets.code, role: .responder)]
 
-        case (.initiator, .showingCode, .pairConfirm(let confirm)):
+        case (.initiator, .showingCode(_, let deadline), .pairConfirm(let confirm)):
+            if now >= deadline {
+                return end(.expired, send: .pairDecline(FlingPairDecline(reason: "timeout")))
+            }
             guard let secrets, let mac = Data(base64Encoded: confirm.mac),
                   FlingCrypto.isValidConfirm(mac, psk: secrets.psk, transcript: secrets.transcript, label: peerLabel) else {
                 return end(.failed(.badConfirm), send: .pairDecline(FlingPairDecline(reason: "confirm")))
@@ -173,7 +177,10 @@ public struct FlingPairingMachine: Sendable {
             peerConfirmed = true
             return completeIfBothAgree()
 
-        case (.responder, .awaitingConfirm, .pairConfirm(let confirm)):
+        case (.responder, .awaitingConfirm(let deadline), .pairConfirm(let confirm)):
+            if now >= deadline {
+                return end(.expired, send: .pairDecline(FlingPairDecline(reason: "timeout")))
+            }
             guard let secrets, let mac = Data(base64Encoded: confirm.mac),
                   FlingCrypto.isValidConfirm(mac, psk: secrets.psk, transcript: secrets.transcript, label: peerLabel) else {
                 return end(.failed(.badConfirm), send: .pairDecline(FlingPairDecline(reason: "confirm")))
@@ -194,16 +201,48 @@ public struct FlingMuteLedger: Sendable {
     private var mutedUntil: [String: Date] = [:]
     public static let window: TimeInterval = 10 * 60
     public static let threshold = 3
+    public static let maxTrackedKeys = 512
     public init() {}
 
+    public var trackedKeyCount: Int { failures.count + mutedUntil.count }
+
+    private mutating func prune(now: Date) {
+        mutedUntil = mutedUntil.filter { now < $0.value }
+        failures = failures.compactMapValues { dates in
+            let valid = dates.filter {
+                let elapsed = now.timeIntervalSince($0)
+                return elapsed >= 0 && elapsed <= Self.window
+            }
+            return valid.isEmpty ? nil : valid
+        }
+        while failures.count + mutedUntil.count > Self.maxTrackedKeys {
+            if let oldestFailure = failures.min(by: { ($0.value.last ?? .distantPast) < ($1.value.last ?? .distantPast) })?.key {
+                failures.removeValue(forKey: oldestFailure)
+            } else if let soonestMute = mutedUntil.min(by: { $0.value < $1.value })?.key {
+                mutedUntil.removeValue(forKey: soonestMute)
+            } else {
+                break
+            }
+        }
+    }
+
     private mutating func record(_ key: String, now: Date) {
-        var recent = (failures[key] ?? []).filter { now.timeIntervalSince($0) <= Self.window }
+        if failures.count + mutedUntil.count >= Self.maxTrackedKeys {
+            prune(now: now)
+        }
+        var recent = (failures[key] ?? []).filter {
+            let elapsed = now.timeIntervalSince($0)
+            return elapsed >= 0 && elapsed <= Self.window
+        }
         recent.append(now)
         if recent.count >= Self.threshold {
             mutedUntil[key] = now.addingTimeInterval(Self.window)
             failures[key] = nil
         } else {
             failures[key] = recent
+        }
+        if failures.count + mutedUntil.count > Self.maxTrackedKeys {
+            prune(now: now)
         }
     }
 

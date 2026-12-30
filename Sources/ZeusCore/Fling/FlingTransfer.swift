@@ -112,8 +112,13 @@ public struct FlingSendMachine: Sendable {
             case .decline(let d) where d.stackID == stackID:
                 return end(.declined(d.reason))
             case .itemResult(let r):
-                guard !r.ok else { return [] }
-                return end(.failed(.hashMismatch))
+                switch state {
+                case .sending, .finishing:
+                    guard !r.ok else { return [] }
+                    return end(.failed(.hashMismatch))
+                default:
+                    return []
+                }
             case .stackDone(let ref) where ref.stackID == stackID:
                 guard state == .finishing else { return end(.failed(.protocolError)) }
                 state = .done
@@ -312,9 +317,9 @@ public struct FlingReceiveMachine: Sendable {
             return [.prompt(peerName: context.peerName, itemCount: incoming.items.count, totalBytes: total, stackID: incoming.stackID)]
 
         case (.receiving(let index, let got), .chunk(let chunk)):
-            guard Int(chunk.index) == index, let item = item(index) else { return fail(.malformed, decline: .malformed) }
-            let total = got + Int64(chunk.bytes.count)
-            guard total <= item.size else { return fail(.overSize, decline: .overSize) }
+            guard Int(chunk.index) == index, !chunk.bytes.isEmpty, let item = item(index) else { return fail(.malformed, decline: .malformed) }
+            let (total, overflow) = got.addingReportingOverflow(Int64(chunk.bytes.count))
+            guard !overflow, total <= item.size else { return fail(.overSize, decline: .overSize) }
             state = .receiving(index: index, got: total)
             return [.write(index: index, data: chunk.bytes)]
 

@@ -38,9 +38,9 @@ public struct VoicePrint: Equatable, Sendable, Codable {
 
     private enum CodingKeys: String, CodingKey { case vector, threshold }
 
-    /// A stored or passed threshold that is not a number in 0 to 1 is dropped, so it reads as the default.
+    /// A stored or passed threshold outside `VoiceIDPolicy.thresholdRange` (or not finite) is dropped, so it reads as the default.
     private static func usable(_ value: Float?) -> Float? {
-        guard let value, value.isFinite, value > 0, value <= 1 else { return nil }
+        guard let value, value.isFinite, VoiceIDPolicy.thresholdRange.contains(value) else { return nil }
         return value
     }
 

@@ -53,6 +53,7 @@ final class ChatModel {
 
     private let store: ChatStore
     private let router: RouterSettings
+    private let fast: FastActions
     private var turn: UUID?
     /// The engine answering right now (may differ from `brain` when the router picked another).
     private var activeBrain: BrainProvider?
@@ -61,9 +62,10 @@ final class ChatModel {
     /// Unsaved new chat, kept apart so an empty one never appears in history.
     private var scratch = ChatConversation()
 
-    init(store: ChatStore = .standard, router: RouterSettings = .shared) {
+    init(store: ChatStore = .standard, router: RouterSettings = .shared, fast: FastActions = .shared) {
         self.store = store
         self.router = router
+        self.fast = fast
         conversations = store.all()
         currentID = conversations.first?.id
     }
@@ -336,6 +338,7 @@ final class ChatModel {
             } else {
                 summary = "**\(result.title)** (\(result.engine.displayName))\n\n\(result.spoken)"
             }
+            if context.carriesScreenContent { self.mutate(id) { $0.markFromScreen(reply.id) } }
             self.mutate(id) { $0.update(reply.id, text: summary) }
             self.turn = nil
             self.sendingID = nil
@@ -349,7 +352,8 @@ final class ChatModel {
         guard !text.isEmpty, !isSending else { return }
         var conversation = current
         let userMessage = ChatMessage(role: .user, text: text)
-        let reply = ChatMessage(role: .assistant, text: "Looking...", engine: "desktop-copilot", engineReason: "Desktop Copilot")
+        let reply = ChatMessage(role: .assistant, text: "Looking...", engine: "desktop-copilot", engineReason: "Desktop Copilot",
+                                fromScreen: true)
         conversation.append(userMessage)
         conversation.append(reply)
         upsert(conversation)
@@ -411,15 +415,25 @@ final class ChatModel {
             return
         }
         if case .fastCommand = InstantTable.route(text), let intent = FastIntent.parse(text) {
-            switch FastActions.shared.resolve(intent) {
+            switch fast.resolve(intent) {
             case .plan(let plan):
                 draft = ""
                 attachScreen = false
                 let ack = plan.ack ?? plan.summary
-                conversation.append(ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant"))
+                let reply = ChatMessage(role: .assistant, text: ack, engine: "local", engineReason: "Instant")
+                conversation.append(reply)
                 upsert(conversation)
                 onExchangeFinished()
-                Task { _ = await plan.run { } }
+                let conversationID = conversation.id
+                Task { [weak self] in
+                    // The acknowledgement was said up front: a problem takes its place.
+                    guard let problem = await plan.run({ }) else { return }
+                    self?.mutate(conversationID) { chat in
+                        guard let index = chat.messages.firstIndex(where: { $0.id == reply.id }) else { return }
+                        chat.messages[index].text = problem
+                        chat.messages[index].failed = true
+                    }
+                }
                 return
             case .ask(let question):
                 draft = ""
@@ -543,6 +557,7 @@ final class ChatModel {
                 carriesDrawImage: !shots.isEmpty,
                 screenReason: screenReason
             )
+            if request.carriesScreenContent { self?.mutate(id) { $0.markFromScreen(reply.id) } }
             var parser = ZeusTagStreamParser()
             var written = ""
             func absorb(_ outputs: [ZeusTagStreamParser.Output]) {
@@ -631,7 +646,9 @@ final class ChatModel {
         let now = Date()
         let conversation = ChatConversation(createdAt: now, messages: [
             ChatMessage(role: .user, text: user, date: now),
-            ChatMessage(role: .assistant, text: assistant, date: now, engine: nil, engineReason: engine.map { "Answered by \($0)" }),
+            // Research quotes web pages.
+            ChatMessage(role: .assistant, text: assistant, date: now, engine: nil, engineReason: engine.map { "Answered by \($0)" },
+                        fromScreen: true),
         ])
         conversations.insert(conversation, at: 0)
         try? store.save(conversation)

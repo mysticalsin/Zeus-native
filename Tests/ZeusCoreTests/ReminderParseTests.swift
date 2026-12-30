@@ -218,4 +218,33 @@ struct ReminderParseTests {
             #expect(ReminderParse.parse(text, now: now, locale: Locale(identifier: "en_US"), timeZone: tz) == nil, "\(text)")
         }
     }
+
+    @Test func aDateTheReaderCannotReadGivesNoTimeInsteadOfTodayOrTomorrow() {
+        let tz = ReminderClock.zone("America/Toronto")
+        let now = ReminderClock.date("2026-12-16 10:00", tz)
+        for text in [
+            "remind me to call Mom on January 5 at 3pm", "remind me on the 5th of January at 3pm to call Mom",
+            "remind me to call Mom Jan 5th at 15:00", "remind me on the 21st at 9am to pay rent",
+            "remind me next week at 10am to call the bank", "remind me to call the bank on Friday next week at 10am",
+            "remind me next month at 9am to renew", "remind me this weekend at 10am to water the plants",
+            "remind me at the end of the month at 5pm to file", "remind me on 1/5 at 3pm to call Mom",
+            "rappelle-moi le 5 janvier à 15h d'appeler maman", "rappelle-moi la semaine prochaine à 10h d'appeler la banque",
+            "rappelle-moi le 1er à 9h de payer le loyer", "rappelle-moi le mois prochain à 9h de renouveler",
+        ] {
+            let result = ReminderParse.parse(text, now: now, locale: Locale(identifier: "en_US"), timeZone: tz)
+            #expect(result != nil, "\(text)")
+            #expect(result?.due == nil, "\(text)")
+        }
+    }
+
+    @Test func monthAndOrdinalWordsThatAreNotADateStillKeepTheTime() {
+        check([
+            ReminderRow(text: "remind me at 3pm that I may be late", task: "I may be late", due: "2026-12-16 15:00"),
+            ReminderRow(text: "remind me at 3pm to march the dog", task: "march the dog", due: "2026-12-16 15:00"),
+            ReminderRow(text: "remind me at 3pm to water the 2nd floor plants", task: "water the 2nd floor plants", due: "2026-12-16 15:00"),
+            ReminderRow(text: "remind me in 2 weeks to renew", task: "renew", due: "2026-12-30 10:00"),
+            ReminderRow(text: "remind me tomorrow at 9am to review the January 5 notes", task: "review the January 5 notes", due: "2026-12-17 09:00"),
+            ReminderRow(text: "remind me in 20 minutes to email next week's plan", task: "email next week's plan", due: "2026-12-16 10:20"),
+        ], "not a date")
+    }
 }

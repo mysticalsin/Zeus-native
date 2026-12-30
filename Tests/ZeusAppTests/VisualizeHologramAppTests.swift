@@ -766,6 +766,22 @@ struct VisualizeHologramReviewTests {
         #expect(presenter.activeSpeakerIsSilent, "a link never makes Zeus speak")
     }
 
+    @Test @MainActor func aLessonDrawnFromATabOrAnEarlierScreenAnswerIsMarkedAsScreenContent() async throws {
+        func marked(_ context: VisualizeContext?, _ history: [Exchange] = []) async throws -> Bool {
+            let brain = RecordingLessonBrain(chunks: slowLessonChunks)
+            let presenter = VisualizePresenter()
+            defer { presenter.close() }
+            _ = await presenter.presentLesson(
+                topic: "explain how a bicycle drivetrain works",
+                candidates: [(engine: BrainEngineID.anthropicAPI, id: "fake", provider: brain as BrainProvider)],
+                context: context, history: history)
+            return try #require(brain.requests.first).carriesScreenContent
+        }
+        #expect(try await marked(nil) == false)
+        #expect(try await marked(VisualizeContext(activeTabTitle: "Quarterly results")))
+        #expect(try await marked(nil, [Exchange(user: "what is this", assistant: "a private page", fromScreen: true)]))
+    }
+
     @Test @MainActor func theLessonLinkGoesToItsOwnHandlerNotToChat() {
         var received: [String] = []
         let before = DeepLinks.lessonTopicHandler

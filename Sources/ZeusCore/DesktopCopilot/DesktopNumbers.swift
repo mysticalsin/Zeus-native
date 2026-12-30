@@ -50,6 +50,7 @@ public struct DesktopNumbers: Sendable {
     private struct Listing: Sendable {
         var windowID: String
         var shownAtMs: Int
+        var worldRevision: UInt64?
         var entries: [(badge: DesktopNumberBadge, target: DesktopControlTarget)]
     }
 
@@ -59,14 +60,52 @@ public struct DesktopNumbers: Sendable {
 
     public var isShowing: Bool { listing != nil }
 
+    /// True only while a listing exists and has not expired at `nowMs`.
+    public func isShowing(nowMs: Int) -> Bool {
+        guard let listing else { return false }
+        return nowMs >= listing.shownAtMs && nowMs - listing.shownAtMs <= Self.referenceLifetimeMs
+    }
+
     /// Numbers `candidates` in reading order (top to bottom, left to right) from 1, replacing any earlier list.
+    /// Uses a strict total order followed by deterministic row clustering (`<= 10` vertical tolerance) so sorting
+    /// never violates strict weak ordering.
     @discardableResult
-    public mutating func show(candidates: [DesktopMappedControl], windowID: String, nowMs: Int) -> [DesktopNumberBadge] {
-        let ordered = candidates.sorted { lhs, rhs in
-            if abs(lhs.top - rhs.top) > 10 { return lhs.top < rhs.top }
+    public mutating func show(
+        candidates: [DesktopMappedControl],
+        windowID: String,
+        nowMs: Int,
+        worldRevision: UInt64? = nil
+    ) -> [DesktopNumberBadge] {
+        let finite = candidates.filter { $0.top.isFinite && $0.left.isFinite && $0.width.isFinite && $0.height.isFinite }
+        let byTop = finite.sorted { lhs, rhs in
+            if lhs.top != rhs.top { return lhs.top < rhs.top }
             if lhs.left != rhs.left { return lhs.left < rhs.left }
             return lhs.target.control.id < rhs.target.control.id
         }
+        var ordered: [DesktopMappedControl] = []
+        ordered.reserveCapacity(byTop.count)
+        var row: [DesktopMappedControl] = []
+        var rowAnchorTop: Double?
+        func flushRow() {
+            guard !row.isEmpty else { return }
+            row.sort { lhs, rhs in
+                if lhs.left != rhs.left { return lhs.left < rhs.left }
+                if lhs.top != rhs.top { return lhs.top < rhs.top }
+                return lhs.target.control.id < rhs.target.control.id
+            }
+            ordered.append(contentsOf: row)
+            row.removeAll(keepingCapacity: true)
+            rowAnchorTop = nil
+        }
+        for item in byTop {
+            if let anchor = rowAnchorTop, item.top - anchor > 10 {
+                flushRow()
+            }
+            if rowAnchorTop == nil { rowAnchorTop = item.top }
+            row.append(item)
+        }
+        flushRow()
+
         var entries: [(badge: DesktopNumberBadge, target: DesktopControlTarget)] = []
         for (index, item) in ordered.prefix(Self.maxBadges).enumerated() {
             let badge = DesktopNumberBadge(
@@ -75,25 +114,34 @@ public struct DesktopNumbers: Sendable {
             )
             entries.append((badge, item.target))
         }
-        listing = entries.isEmpty ? nil : Listing(windowID: windowID, shownAtMs: nowMs, entries: entries)
+        listing = entries.isEmpty ? nil : Listing(windowID: windowID, shownAtMs: nowMs, worldRevision: worldRevision, entries: entries)
         return entries.map(\.badge)
     }
 
     /// The badges to draw now: none once the refs are older than 20 seconds.
     public func badges(nowMs: Int) -> [DesktopNumberBadge] {
-        guard let listing, nowMs - listing.shownAtMs <= Self.referenceLifetimeMs else { return [] }
+        guard let listing, nowMs >= listing.shownAtMs, nowMs - listing.shownAtMs <= Self.referenceLifetimeMs else { return [] }
         return listing.entries.map(\.badge)
     }
 
-    /// Picks one number. A successful pick uses up the whole list. An expired list or another window clears it;
-    /// an unknown number leaves it for a retry.
-    public mutating func pick(number: Int, windowID: String, nowMs: Int) -> Result<DesktopNumberPick, DesktopNumberPickError> {
+    /// Picks one number. A successful pick uses up the whole list. An expired list, another window, or a newer
+    /// world revision clears it; an unknown number leaves it for a retry.
+    public mutating func pick(
+        number: Int,
+        windowID: String,
+        nowMs: Int,
+        worldRevision: UInt64? = nil
+    ) -> Result<DesktopNumberPick, DesktopNumberPickError> {
         guard let listing else { return .failure(.notShowing) }
-        guard nowMs - listing.shownAtMs <= Self.referenceLifetimeMs else {
+        guard nowMs >= listing.shownAtMs, nowMs - listing.shownAtMs <= Self.referenceLifetimeMs else {
             self.listing = nil
             return .failure(.expired)
         }
         guard listing.windowID == windowID else {
+            self.listing = nil
+            return .failure(.windowChanged)
+        }
+        if let shownRev = listing.worldRevision, let currentRev = worldRevision, shownRev != currentRev {
             self.listing = nil
             return .failure(.windowChanged)
         }
@@ -122,7 +170,7 @@ public struct DesktopNumbers: Sendable {
     ]
 
     /// "show numbers", "hide the numbers", "click 7", "click number twenty-three". Anything else, including
-    /// "click save", is not a number command and returns `nil` so the normal routes see it.
+    /// "click save" or bare "click 0" (a calculator key), is not a number command and returns `nil`.
     public static func parse(_ input: String) -> DesktopNumberCommand? {
         var text = input.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         while let last = text.last, ".!?,".contains(last) { text.removeLast() }
@@ -138,7 +186,8 @@ public struct DesktopNumbers: Sendable {
             // "click number banana" is still aimed at a number, "click save" is not.
             return hadNumberWord ? .invalidNumber : nil
         }
-        return (1...maxBadges).contains(value) ? .pick(value) : .invalidNumber
+        if (1...maxBadges).contains(value) { return .pick(value) }
+        return hadNumberWord ? .invalidNumber : nil
     }
 
     private static func number(from words: String) -> Int? {

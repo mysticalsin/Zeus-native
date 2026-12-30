@@ -124,13 +124,15 @@ final class RoutineRunner {
 
     private static func execute(_ routine: Routine) async -> (text: String, engine: RouterEngine?, failed: Bool) {
         let settings = RouterSettings.shared
-        let decision = ModelRouter.route(task: RouterTask.classify(routine.prompt), installed: Set(settings.installed.keys),
+        let picked: RouterEngine? = if case .engine(let engine) = routine.engine { engine } else { nil }
+        let decision = ModelRouter.route(task: RouterTask.classify(routine.prompt),
+                                         installed: CLILaunchPolicy.automatic(Set(settings.installed.keys), chosen: picked),
                                          usage: ModelRouter.usage(from: UsageModel.shared.providers), choice: routine.engine)
         guard let engine = decision.engine else { return (decision.reason, nil, true) }
         let provider: BrainProvider = if engine == .claude || settings.installed[engine] == nil {
             ClaudeCLIProvider()
         } else {
-            CLIEngineProvider(engine: engine, path: settings.installed[engine]!)
+            CLIEngineProvider(engine: engine, path: settings.installed[engine]!, chosen: engine == picked)
         }
         let request = BrainRequest(transcript: routine.prompt, axSummary: VoiceTurnController.context(), systemPrompt: ChatPrompt.system)
         var parser = ZeusTagStreamParser()

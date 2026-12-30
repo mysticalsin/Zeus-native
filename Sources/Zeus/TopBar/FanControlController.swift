@@ -768,7 +768,10 @@ final class FanControlController {
         if (queue < 0) return -1;
         struct kevent change, event;
         EV_SET(&change, pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
-        int count = kevent(queue, &change, 1, &event, 1, NULL);
+        int count = -1;
+        do {
+            count = kevent(queue, &change, 1, &event, 1, NULL);
+        } while (count < 0 && errno == EINTR);
         int gone = (count == 1 && (!(event.flags & EV_ERROR) || event.data == ESRCH))
             || (count < 0 && errno == ESRCH);
         close(queue);
@@ -781,13 +784,21 @@ final class FanControlController {
         if (fork() != 0) return;
         setsid();
         int null = open("/dev/null", O_RDWR);
-        if (null >= 0) { dup2(null, 0); dup2(null, 1); dup2(null, 2); }
+        if (null >= 0) {
+            dup2(null, 0); dup2(null, 1); dup2(null, 2);
+            if (null > 2) close(null);
+        }
         char lockPath[1024];
         snprintf(lockPath, sizeof(lockPath), "%s/app.zeus.smc-watchdog.%d.lock", WATCHDOG_LOCK_DIR, (int)app);
         int fd = open(lockPath, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0600);
-        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) _exit(0);
-        if (wait_for_exit(app) == 0) {
-            unlink(lockPath);
+        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) {
+            if (fd >= 0) close(fd);
+            _exit(0);
+        }
+        int exited = wait_for_exit(app);
+        unlink(lockPath);
+        close(fd);
+        if (exited == 0) {
             /* A fixed root-owned path: argv[0] is the caller's to choose. */
             execl(HELPER_PATH, HELPER_PATH, "set-auto-all", (char *)NULL);
         }
@@ -842,6 +853,10 @@ final class FanControlController {
                 double req = 0.0;
                 if (parse_rpm(argv[3], &req) != 0) {
                     rc = 2;
+                } else if (app <= 1) {
+                    /* Caller already reparented to PID 1: no watchdog can track exit, so fail safe to auto. */
+                    (void)release_auto(conn, fan, mdKey);
+                    rc = -1;
                 } else if (heat_at_or_above_backstop(conn)) {
                     rc = release_auto(conn, fan, mdKey);
                 } else {

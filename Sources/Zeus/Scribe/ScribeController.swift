@@ -690,9 +690,11 @@ final class ScribeController {
     }
 
     /// The quit wait ran out: what was transcribed so far goes to disk, where it is listed at the next launch.
-    func keepTranscriptForQuit() {
-        guard let id = machine.phase.sessionID, isKeepingTranscript(id) else { return }
-        checkpointTranscript(id)
+    /// Returns `true` when nothing needed checkpointing or the checkpoint succeeded, and `false` if disk write failed.
+    @discardableResult
+    func keepTranscriptForQuit() -> Bool {
+        guard let id = machine.phase.sessionID, isKeepingTranscript(id) else { return true }
+        return checkpointTranscript(id)
     }
 
     /// Explicit Stop starts a nine-second end window. Only the provider's acknowledgment ends capture.

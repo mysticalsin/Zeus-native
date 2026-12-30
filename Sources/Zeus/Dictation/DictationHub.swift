@@ -16,10 +16,7 @@ extension TextInserter {
     /// `deliveryCheck` is asked before every piece (see `TextInserter.runType`); nil is ungated.
     static func type(_ text: String, pressReturn: Bool = false,
                      deliveryCheck: DeliveryCheck? = nil) async -> Outcome {
-        let copy = {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
+        let copy = { TextInserter.copyKeepingOriginal(text) }
         guard AXIsProcessTrusted() else {
             copy()
             return .copiedOnly

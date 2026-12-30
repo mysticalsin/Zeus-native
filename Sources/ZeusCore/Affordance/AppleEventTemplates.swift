@@ -207,6 +207,9 @@ public enum AppleEventTemplates {
                 if parameter.required { throw Rejection.missingParameter(parameter.name) }
                 continue
             }
+            if raw.count > maxParameterLength {
+                throw Rejection.invalidParameter(name: parameter.name, reason: "too long")
+            }
             let value: String
             switch parameter.kind {
             case .text(let multiline):
@@ -235,7 +238,7 @@ public enum AppleEventTemplates {
                     throw Rejection.invalidParameter(name: parameter.name, reason: "must be an ISO 8601 date")
                 }
             }
-            if raw.count > maxParameterLength || value.count > maxParameterLength {
+            if value.count > maxParameterLength {
                 throw Rejection.invalidParameter(name: parameter.name, reason: "too long")
             }
             cleaned[parameter.name] = value
@@ -243,9 +246,16 @@ public enum AppleEventTemplates {
         return Validated(template: AppleEventTemplateReference(bundleID: template.bundleID, verb: template.verb), parameters: cleaned)
     }
 
-    /// Risk comes from the template, never from the parameters. `nil` for a request that has no template.
+    /// Risk comes from the template, escalated when `open_document` targets an executable, script, installer or
+    /// internet location file. `nil` for a request that has no template.
     public static func risk(of request: AppleEventRequest) -> AffordanceRisk? {
         guard let template = template(bundleID: request.bundleID, verb: request.verb) else { return nil }
+        if template.verb == "open_document", let rawPath = request.parameters["path"] {
+            let path = sanitize(rawPath, multiline: false)
+            if AffordanceRiskPolicy.isExecutableFilePath(path) {
+                return AffordanceRisk(riskClass: .script, reasons: ["opening this file can run a script or program"], cannotUndo: true)
+            }
+        }
         return AffordanceRisk(riskClass: template.riskClass, reasons: [template.summary], cannotUndo: template.cannotUndo)
     }
 

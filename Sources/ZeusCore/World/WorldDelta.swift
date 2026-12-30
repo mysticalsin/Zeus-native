@@ -37,10 +37,13 @@ public struct WorldDelta: Equatable, Sendable {
     public var changed: [WorldElement]
     /// Present only when the focus changed in this span.
     public var focus: WorldFocus?
+    /// Short ref of the focused element (when non-secure and known), even if that element itself did not change.
+    public var focusedRef: String?
 
     public init(
         fromRevision: UInt64, toRevision: UInt64, changes: [WorldChange],
-        added: [WorldElement], removedRefs: [String], changed: [WorldElement], focus: WorldFocus?
+        added: [WorldElement], removedRefs: [String], changed: [WorldElement], focus: WorldFocus?,
+        focusedRef: String? = nil
     ) {
         self.fromRevision = fromRevision
         self.toRevision = toRevision
@@ -49,6 +52,7 @@ public struct WorldDelta: Equatable, Sendable {
         self.removedRefs = removedRefs
         self.changed = changed
         self.focus = focus
+        self.focusedRef = focusedRef
     }
 
     public var isEmpty: Bool { added.isEmpty && removedRefs.isEmpty && changed.isEmpty && focus == nil }
