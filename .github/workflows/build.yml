@@ -2,6 +2,8 @@ name: Zeus checks
 
 on:
   push:
+    branches:
+      - main
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -14,11 +16,12 @@ permissions:
   contents: read
   actions: read
 
-# Each revision/event keeps its own run. A push cannot cancel the PR's required check,
-# and a later push cannot silently discard a revision that still needs validation.
+# Pull requests cancel superseded commits on the same PR so obsolete runs do not starve
+# the macOS runner pool. Main, merge_group, schedule and workflow_dispatch keep their
+# own per-SHA groups and never cancel in-flight validations.
 concurrency:
-  group: zeus-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: zeus-${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -211,6 +214,7 @@ jobs:
         with:
           name: Zeus-macOS-preview-${{ github.sha }}
           path: ${{ runner.temp }}/Zeus-preview.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
       - name: Record exact revision and step outcomes
