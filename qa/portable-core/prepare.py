@@ -33,6 +33,12 @@ WINDOWS_BUILD_GROUPS = ("windows-path",)
 
 
 GROUPS = {
+    # Split UTF-8, the end of an OpenAI-compatible stream and where a dictation fallback may write. Foundation only.
+    "voice-understanding": (
+        core("Brain/OpenAICompat.swift", "Brain/OpenAICompatLineBox.swift", "Brain/UTF8Chunks.swift",
+             "Dictation/FocusedFieldWrite.swift"),
+        tests("VoiceUnderstandingFixTests"),
+    ),
     "privacy-safety": (
         core("SpeechText.swift", "EarlyClauseBox.swift", "SplitSentenceBox.swift", "LongFirstWordsBox.swift",
              "SentenceFlushBox.swift", "HookEnvelope.swift", "JSONValue.swift", "AgentCards.swift",
@@ -473,7 +479,8 @@ GROUPS = {
              "Terminal/TerminalLaunch.swift", "Terminal/TerminalLaunchBox.swift", "Terminal/ShellQuote.swift",
              "Intent/AppMatcher.swift", "UsageLimits.swift", "ModelRouter.swift", "ModelCap.swift",
              "Connections/AnyLLMEndpointPolicy.swift", "Brain/OpenAICompat.swift", "Brain/OpenAICompatLineBox.swift",
-             "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift"),
+             "Connections/AIProviders.swift", "Connections/AIConnectFlow.swift",
+             "Security/CLILaunchPolicy.swift", "Security/CLIFailure.swift", "Security/CLIProcessTree.swift"),
         tests("CLIGateTests", "GeminiPocketJarvisTests"),
     ),
     # Foundation only. Screenshot walkthrough verification, synthetic AX and UI-state observations,

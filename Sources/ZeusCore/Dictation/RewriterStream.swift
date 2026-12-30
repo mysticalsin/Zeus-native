@@ -21,8 +21,9 @@ public enum RewriterStream {
                                 readerDrain: TimeInterval = RewriterStream.readerDrain,
                                 body: () throws -> Void) throws -> Collected {
         _ = timeout
-        let out = Box()
-        let err = Box()
+        // stdout keeps its first 4 MB, stderr its last 1 MB.
+        let out = Box(limit: 4 * 1_048_576, keepsTail: false)
+        let err = Box(limit: 1_048_576, keepsTail: true)
         let stdoutDone = Gate()
         let stderrDone = Gate()
         let stdoutRead = stdout.fileHandleForReading
@@ -82,8 +83,20 @@ public enum RewriterStream {
     private final class Box: @unchecked Sendable {
         private let lock = NSLock()
         private var storage = Data()
+        private let limit: Int
+        private let keepsTail: Bool
+        init(limit: Int, keepsTail: Bool) { (self.limit, self.keepsTail) = (limit, keepsTail) }
         var data: Data { lock.withLock { storage } }
-        func append(_ chunk: Data) { lock.withLock { storage.append(chunk) } }
+        func append(_ chunk: Data) {
+            lock.withLock {
+                if keepsTail {
+                    storage.append(chunk)
+                    if storage.count > limit { storage = Data(storage.suffix(limit)) }
+                } else if storage.count < limit {
+                    storage.append(chunk.prefix(limit - storage.count))
+                }
+            }
+        }
     }
 
     private final class Gate: @unchecked Sendable {

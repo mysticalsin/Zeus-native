@@ -22,6 +22,25 @@ enum TextInserter {
         struct Probe {
             var frontmost: () -> DictationFileInject.TargetIdentity?
             var focused: () -> DictationFileInject.TargetIdentity?
+            /// True when the element with focus is a password field.
+            var secureFocus: () -> Bool = { false }
+        }
+
+        /// What may happen to the words right now.
+        static func verdict(target: DictationFileInject.TargetIdentity?, terminated: Bool, probe: Probe,
+                            allowClipboardFallback: Bool) -> Action {
+            let action = action(for: state(target: target, terminated: terminated, probe: probe),
+                                allowClipboardFallback: allowClipboardFallback)
+            // A login sheet can take focus while words are being transcribed: never paste, type or press Return there.
+            if action == .paste, probe.secureFocus() { return allowClipboardFallback ? .clipboardOnly : .abort }
+            return action
+        }
+
+        /// True when an element owned by `owner` is part of `target`: the app itself or one of its helpers.
+        static func belongs(_ owner: DictationFileInject.TargetIdentity, to target: DictationFileInject.TargetIdentity) -> Bool {
+            if owner.pid == target.pid { return true }
+            guard let bundle = target.bundleID, let ownerBundle = owner.bundleID else { return false }
+            return ownerBundle.hasPrefix(bundle + ".")
         }
 
         static func state(target: DictationFileInject.TargetIdentity?, terminated: Bool,
@@ -76,7 +95,8 @@ enum TextInserter {
                         }
                     }
                     return .init(pid: pid, bundleID: ownerBundleID)
-                })
+                },
+                secureFocus: { TextInserter.focusedElement().map(AXFinder.isSecure) ?? false })
         }
     }
 
@@ -232,6 +252,23 @@ enum TextInserter {
         return result == .pasted ? .pasted : .copiedOnly
     }
 
+    /// Puts the person's clipboard back when the board still holds our dictated write.
+    static func restorePendingOriginal(to board: NSPasteboard = .general) {
+        guard let pending = pendingOriginal, let saved = pending.saved, board.changeCount == pending.changeCount else { return }
+        restore(saved, to: board)
+        pendingOriginal = nil
+    }
+
+    /// The clipboard fallback of typed delivery: the words go on the board, and the person's clipboard is kept
+    /// so it can come back if a field write then lands.
+    static func copyKeepingOriginal(_ text: String, to board: NSPasteboard = .general) {
+        let saved = resolveSnapshot(boardChangeCount: board.changeCount, pending: pendingOriginal,
+                                    read: { snapshot(board) })
+        board.clearContents()
+        board.setString(text, forType: .string)
+        pendingOriginal = PendingOriginal(changeCount: board.changeCount, saved: saved)
+    }
+
     /// Value of the focused accessibility element (dictation E2E paste verification).
     static func focusedFieldText() -> String? {
         guard let ax = focusedElement() else { return nil }
@@ -240,17 +277,27 @@ enum TextInserter {
         return nil
     }
 
-    /// True when the focused element can take dictated text. A secure field cannot.
-    static func focusedFieldCanTakeText() -> Bool {
-        guard let ax = focusedElement(), !AXFinder.isSecure(ax) else { return false }
-        return AXFinder.isSettable(ax, kAXValueAttribute)
+    /// The element a fallback write may use: the field the turn started in, else the focused one, and only when it
+    /// belongs to the target app and is not a password field. Focus that moved is never followed.
+    static func fallbackField(captured: AXUIElement?, target: DictationFileInject.TargetIdentity?) -> AXUIElement? {
+        guard AXIsProcessTrusted(), let target else { return nil }
+        return FocusedFieldWrite.destination(
+            captured: captured, live: captured == nil ? focusedElement() : nil,
+            isSecure: AXFinder.isSecure,
+            belongsToTarget: { element in
+                var pid: pid_t = 0
+                guard AXUIElementGetPid(element, &pid) == .success else { return false }
+                let owner = DictationFileInject.TargetIdentity(
+                    pid: pid, bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
+                return DeliveryGate.belongs(owner, to: target)
+            })
     }
 
-    /// Writes `text` into the focused field and reads it back. False leaves the clipboard path
+    /// Writes `text` into `ax` and reads it back. False leaves the clipboard path
     /// to the caller. This does not put the words on the clipboard.
-    static func writeFocusedField(_ text: String) -> Bool {
+    static func writeField(_ text: String, into ax: AXUIElement) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let ax = focusedElement(), !AXFinder.isSecure(ax) else { return false }
+        guard !trimmed.isEmpty, !AXFinder.isSecure(ax) else { return false }
         guard AXFinder.isSettable(ax, kAXValueAttribute) else { return false }
         let current = AXFinder.string(ax, kAXValueAttribute) ?? ""
         if !current.isEmpty, current.hasSuffix(trimmed) { return true }

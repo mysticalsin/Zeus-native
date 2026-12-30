@@ -2,6 +2,7 @@
   "schema_version": 1,
   "scope": "Finite acceptance obligations for the user-requested Friday13 and Sunday6 checklist, not an exhaustive inventory of all Zeus app features. Every obligation is mandatory for full mode; contract passes never imply device acceptance.",
   "checks": [
+    {"id": "native-CLILockdownTests", "kind": "native-fixture", "tier": "native-integration", "scope": "Fake CLI executables record argv and environment, spawn a grandchild and flood output. No real CLI, model or network.", "suite": "CLILockdownTests", "file": "Tests/ZeusAppTests/CLILockdownTests.swift"},
     {"id": "native-AffordanceActuatorReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceActuatorReviewFindingsAppTests", "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "scope": "Own-process actuator review findings with recording backends: approval tokens, live menu item re-read, terminal indeterminate outcomes, frontmost check for key chords. No real input."},
     {"id": "native-MenuIndexerReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MenuIndexerReviewFindingsAppTests", "file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "scope": "Own-process menu indexer on a fake menu tree: truncation, pruning, invalidation, exclusions, main-thread freedom. No real Accessibility call."},
     {"id": "native-AffordanceReviewGateAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceReviewGateAppTests", "file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "scope": "Own-process review gate with a recording presenter: tokens only after a full-text card, fail-closed on text the card cannot show, and a source scan that only the gate calls issue. No real card."},
@@ -789,6 +790,13 @@
       "scope": "Visualize Studio portable core: deterministic 2-engine topic router (Engine A 3D CAD vs Engine C 2D Tactile), safe bounded expression evaluator with 1000-seed fuzzing, incremental streaming NDJSON Scene IR parser with bounds and monolithic fallback, Director playback with variant preservation and flagship Tesla Roadster/turbofan/LRU physics, analytical harmonic springs, and 2D callout repulsion caps; plus the Live Lesson core (lesson plan state machine, beat-held part reveal, label timing, scene metrics budgets on the bicycle and jet engine fixtures, hologram layout and pointer gesture mapping). No native Metal SceneKit rendering, hologram panel, speech playback or macOS device acceptance."
     },
     {
+      "id": "portable-voice-understanding",
+      "kind": "portable",
+      "tier": "contract",
+      "group": "voice-understanding",
+      "scope": "UTF-8 split across two reads of a command line tool's output, the end marker of an OpenAI-compatible stream, and which field a dictation fallback may write. Foundation only: no microphone, no accessibility, no network."
+    },
+    {
       "id": "portable-timed-reminders",
       "kind": "portable",
       "tier": "contract",
@@ -1523,6 +1531,14 @@
       "scope": "Own-process lessons with a recorded fake model and a speaker that never starts: a lesson link sends no screen, tab, context or speech and stops at its limit, a talk-key pause survives and resumes, Escape and clicks on the panel, and a built-in topic never calls the model. No network, audio or screen capture."
     },
     {
+      "id": "native-VoiceUnderstandingAppTests",
+      "kind": "native-fixture",
+      "tier": "native-integration",
+      "suite": "VoiceUnderstandingAppTests",
+      "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+      "scope": "Own-process native checks with injected probes, a named pasteboard, a temporary dictation store and a mocked URL session: password field delivery, clipboard restore after a field write, dictation ending on lock and time limit, Objective-C audio exceptions, a failed fast command in Chat, and a stream that stops early. No microphone, no keys pressed, no personal clipboard, no network."
+    },
+    {
       "id": "native-DesktopCopilotAppTests",
       "kind": "native-fixture",
       "tier": "native-integration",
@@ -2167,6 +2183,40 @@
             {
               "file": "Tests/ZeusCoreTests/MurmurHoldPolishTests.swift",
               "function": "aBiasOrALongTailDoesNotSetTheListenCue"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-target",
+          "check": "portable-voice-understanding",
+          "acceptance": "A dictation fallback writes only into the field the turn started in, or a focused field of the same app when none was captured, and never into a password field.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aFallbackWriteNeverFollowsFocusThatMoved"
+            }
+          ]
+        },
+        {
+          "id": "F01.delivery-safety-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "With a password field in front the words go to the clipboard and no key is pressed. A field write gives the copied text back. Locking the Mac or 30 minutes of listening ends a dictation without pressing Return.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aSecureFieldInFrontNeverGetsAPasteOrAKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "theClipboardComesBackOnceTheWordsReachedTheField"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "lockingTheMacEndsADictation"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aForgottenDictationEndsItself"
             }
           ]
         },
@@ -7097,6 +7147,36 @@
             {
               "file": "Tests/ZeusAppTests/VisualizeHologramAppTests.swift",
               "function": "aBuiltInTopicOpensInTheHologramWithItsNarratedBeatsAndNeverCallsTheModel"
+            }
+          ]
+        },
+        {
+          "id": "F09.answer-integrity",
+          "check": "portable-voice-understanding",
+          "acceptance": "A character split across two reads is kept whole, and only the done marker or a finish reason ends an answer.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "aCharacterSplitAcrossTwoReadsIsKeptWhole"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/VoiceUnderstandingFixTests.swift",
+              "function": "onlyTheDoneMarkerOrAFinishReasonEndsAnAnswer"
+            }
+          ]
+        },
+        {
+          "id": "F09.honest-result-app",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "Chat shows the problem when a fast command fails, and an answer whose stream stops early is marked incomplete.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aFastCommandThatFailsSaysSoInTheChat"
+            },
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "aStreamWithoutItsEndMarkerIsNotACompleteAnswer"
             }
           ]
         },
@@ -12568,6 +12648,208 @@
               "function": "aSeekableLineShowsThePlayhead"
             }
           ]
+        },
+        {
+          "id": "F12.cli-launch",
+          "check": "native-CLILockdownTests",
+          "acceptance": "A CLI child answering a question has a filtered environment and no tools where the CLI allows it; screen content never reaches an engine that keeps tools; cancel ends the tree; output is capped; CLI error text is never repeated.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "codexLaunchesAnswerOnlyWithAFilteredEnvironment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anEngineThatKeepsItsToolsNeverGetsScreenContent"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "cancelStopsEverythingTheCLIStarted"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aFloodOfOutputIsStoppedAtFourMegabytes"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theCLIsOwnErrorTextIsNeverRepeated"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aBrowserAgentStepKillsItsTreeAndFiltersItsEnvironment"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aSlowHelpProbeLeavesTheMainActorFreeAndRunsOnce"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "noHelpProbeRunsWhereTheAnswerCannotChange"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aProbeThatTimedOutIsAskedAgainOnTheNextTurn"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aCheckThatFailedSaysSoRatherThanBlamingTheCLI"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "everyClaudeLaunchIsWithoutToolsOrUserSettings"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anOutOfDateClaudeOrCodexIsNotStartedEvenForAPlainQuestion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "geminiAndGrokAreNotStartedUnlessChosenForAPlainQuestion"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theTalkKeyDoesNotRetryAProbeThatTimedOut"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aSymlinkedCLIIsProbedAgainWhenItsTargetChanges"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "aBrowserAgentStepReadsItsPromptFromStdin"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theRewriterStartsNoClaudeThatKeepsItsTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "theBrowserAgentSkipsACLIThatKeepsItsTools"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "researchStartsNothingItCannotHoldToWebToolsAndKeepsTheQuestionOutOfArgv"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "voiceRoutingLeavesOutAnEngineThatMayNotAnswer"
+            },
+            {
+              "file": "Tests/ZeusAppTests/CLILockdownTests.swift",
+              "function": "anApiKeyHelperReachesClaudeThroughASettingsFileAndNeverArgv"
+            }
+          ]
+        },
+        {
+          "id": "F12.cli-policy",
+          "check": "native-ZeusCoreTests",
+          "acceptance": "Launch flags at both levels, the environment allowlist, screen marking and failure sentences are decided by one policy; only research asks for web tools; every Process launch is accounted for.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "webResearchClaudeHasOnlyTheWebTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "webResearchGeminiIsPlanModeWithoutExtensionsOrServers"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aResearchLaunchKeepsItsPromptFirstAndAllowsOneToolList"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "onlyTheFastTierPinsACodexModel"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aFailedCheckIsNotReportedAsKeepingTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "helpFlagsComeFromOptionLinesOnly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "claudeAnswerOnlyHasNoToolsSettingsOrSessions"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aClaudeThatCannotDropItsToolsIsNotToolFree"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "codexAnswerOnlyIsReadOnlyWithoutUserConfigOrTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "geminiCursorAndGrokAreRestrictedButNeverToolFree"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anUnreadableHelpKeepsEveryFlagAndTrustsNothing"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "restrictionsSitWhereEachCLIReadsThem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anAnswerOnlyChildGetsOnlyAllowedVariables"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "bedrockCredentialsReachClaudeOnlyWhenBedrockIsOn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "everyKindOfScreenContentMarksTheRequest"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "failuresAreFixedSentencesByKind"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "everyProcessLaunchIsAccountedFor"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "onlyResearchAsksForWebTools"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchLintTests.swift",
+              "function": "theLintCatchesALaunchThatSkipsThePolicy"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "grokIsNeverGivenATurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "anAnswerFromAScreenTurnKeepsTheNextTurnMarked"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "onlySignInKeysComeFromTheClaudeSettingsFile"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aVisualContextCountsAsScreenOnlyForARealScreenOrTabReference"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "aStatusOrVersionCheckGetsTheFilteredEnvironment"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "claudeAndCodexNeedConfirmedFlagsForEveryTurn"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/CLILaunchPolicyTests.swift",
+              "function": "geminiAndCursorAnswerOnlyAPlainQuestionThePersonChoseThemFor"
+            }
+          ]
         }
       ]
     },
@@ -15032,6 +15314,17 @@
           "acceptance": "Feed prerecorded fixtures through real native recognizer/translation adapter and actual controller; pack-needed/unsupported errors remain honest.",
           "cases": [],
           "id": "S02.2"
+        },
+        {
+          "id": "S02.microphone-change",
+          "check": "native-VoiceUnderstandingAppTests",
+          "acceptance": "An Objective-C exception from the audio engine while the microphone changes becomes an error instead of ending the app.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/VoiceUnderstandingAppTests.swift",
+              "function": "anObjectiveCExceptionFromTheAudioEngineBecomesAnError"
+            }
+          ]
         },
         {
           "check": "missing-S02-device",

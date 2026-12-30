@@ -10,15 +10,16 @@ import Testing
 
     @Test func claudeGetsTheWebToolsAndTheCappedModel() throws {
         let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.tests.research.\(UUID().uuidString)")!
-        let quick = try #require(ResearchReport.arguments(engine: .claude, prompt: "P", depth: .quick, defaults: defaults))
-        #expect(quick.starts(with: ["-p", "P"]))
+        let quick = try #require(ResearchReport.arguments(engine: .claude, depth: .quick, defaults: defaults))
+        // The prompt goes in on stdin.
+        #expect(quick.first == "-p" && !quick.contains("P"))
         #expect(quick.contains("--allowedTools"))
         #expect(quick[quick.firstIndex(of: "--allowedTools")! + 1] == "WebSearch,WebFetch")
         #expect(quick[quick.firstIndex(of: "--model")! + 1] == "haiku")
         #expect(!quick.contains("--effort"))
         #expect(quick.last == "WebSearch,WebFetch") // the tool list is last: it takes a list and would swallow later words
 
-        let deep = try #require(ResearchReport.arguments(engine: .claude, prompt: "P", depth: .deep, defaults: defaults))
+        let deep = try #require(ResearchReport.arguments(engine: .claude, depth: .deep, defaults: defaults))
         #expect(deep[deep.firstIndex(of: "--model")! + 1] == "sonnet")
         #expect(deep[deep.firstIndex(of: "--effort")! + 1] == "medium")
         #expect(deep.last == "WebSearch,WebFetch")
@@ -29,10 +30,10 @@ import Testing
 
     @Test func geminiUsesItsOwnSearchAndEnginesWithoutAWebToolAreSkipped() {
         let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "zeus.tests.research.\(UUID().uuidString)")!
-        let gemini = ResearchReport.arguments(engine: .gemini, prompt: "P", depth: .quick, defaults: defaults)
-        #expect(gemini == ["-m", "gemini-3.7-flash", "-p", "P"])
+        let gemini = ResearchReport.arguments(engine: .gemini, depth: .quick, defaults: defaults)
+        #expect(gemini == ["-m", "gemini-3.7-flash", "-p", BrowserAgentBrainLaunch.stdinStub])
         for engine in [RouterEngine.codex, .cursorAgent, .grok, .ollama] {
-            #expect(ResearchReport.arguments(engine: engine, prompt: "P", depth: .quick, defaults: defaults) == nil)
+            #expect(ResearchReport.arguments(engine: engine, depth: .quick, defaults: defaults) == nil)
         }
     }
 

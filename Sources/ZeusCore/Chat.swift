@@ -13,9 +13,12 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     /// Which engine wrote a reply (`RouterEngine` raw value) and why; nil in older chats.
     public var engine: String?
     public var engineReason: String?
+    /// Written by, or in answer to, a turn that carried screen, page or file content. Nil in chats saved before the
+    /// mark existed, which counts as marked.
+    public var fromScreen: Bool?
 
     public init(id: UUID = UUID(), role: Role, text: String, date: Date = Date(), failed: Bool = false,
-                engine: String? = nil, engineReason: String? = nil) {
+                engine: String? = nil, engineReason: String? = nil, fromScreen: Bool? = false) {
         self.id = id
         self.role = role
         self.text = text
@@ -23,6 +26,7 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
         self.failed = failed
         self.engine = engine
         self.engineReason = engineReason
+        self.fromScreen = fromScreen
     }
 }
 
@@ -78,18 +82,27 @@ public struct ChatConversation: Codable, Equatable, Identifiable, Sendable {
         messages[index].failed = failed
     }
 
+    /// Marks a reply that drew on the screen, a page or a file (see `Exchange.fromScreen`).
+    public mutating func markFromScreen(_ id: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].fromScreen = true
+    }
+
     /// Finished user/assistant pairs for the model, newest `limit` only. Failed replies and
     /// a question still waiting for its answer are left out.
     public func exchanges(limit: Int = 10) -> [Exchange] {
         var pairs: [Exchange] = []
         var pendingUser: String?
+        var pendingScreen = false
         for message in messages {
             switch message.role {
             case .user:
                 pendingUser = message.text
+                pendingScreen = message.fromScreen != false
             case .assistant:
                 if let user = pendingUser, !message.failed, !message.text.isEmpty {
-                    pairs.append(Exchange(user: user, assistant: message.text))
+                    pairs.append(Exchange(user: user, assistant: message.text,
+                                          fromScreen: pendingScreen || message.fromScreen != false))
                 }
                 pendingUser = nil
             }

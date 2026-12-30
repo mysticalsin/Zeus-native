@@ -231,7 +231,9 @@ extension AIConnections {
         environment["ZEUS_INTERNAL"] = "1"
         environment["NO_COLOR"] = "1"
         environment["NO_OPEN_BROWSER"] = "1"
-        let childEnvironment = environment
+        let tool = (path as NSString).lastPathComponent
+        let childEnvironment = CLILaunchPolicy.environment(
+            tool == "claude" ? ClaudeSettingsSignIn.environment(environment, engine: .claude) : environment, tool: tool)
         // A dispatch queue thread waits for the helper, never the cooperative pool: a CLI that hangs
         // must not hold a Swift concurrency thread (and BoundedSubprocess bounds every pipe by the deadline).
         return await withCheckedContinuation { continuation in

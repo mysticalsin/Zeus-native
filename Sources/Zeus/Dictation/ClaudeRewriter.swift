@@ -52,18 +52,11 @@ enum ClaudeRewriter {
     }
 
     /// Lean CLI flags: avoids hooks, plugins, MCP connectors, and session writes that stall `claude -p` for 15-45 s.
-    static func cliArguments(supportsSafeMode: Bool, strictMCP: Bool) -> [String] {
-        let isolation: [String]
-        if supportsSafeMode {
-            isolation = ["--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence"]
-        } else if strictMCP {
-            isolation = ["--strict-mcp-config", "--no-session-persistence"]
-        } else {
-            isolation = ["--no-session-persistence"]
-        }
-        return ModelCap.arguments(for: .claude, tier: .fast)
-            + isolation
-            + ["-p", "--output-format", "text", "--disallowedTools", "Bash,Edit,Write,WebFetch,WebSearch"]
+    static func cliArguments(advertised: Set<String>?) -> [String] {
+        CLILaunchPolicy.restricted(
+            ModelCap.arguments(for: .claude, tier: .fast)
+                + ["-p", "--output-format", "text", "--disallowedTools", "Bash,Edit,Write,WebFetch,WebSearch"],
+            engine: .claude, advertised: advertised)
     }
 
     @MainActor
@@ -119,10 +112,15 @@ enum ClaudeRewriter {
         }
     }
 
-    private static func rewriteWithCLI(_ prompt: String, timeout: TimeInterval) async throws -> String {
-        guard let tool = CLILocator.tools.first(where: { $0.name == "claude" }),
-              let path = CLILocator.locate(tool) else { throw Failure.notInstalled }
-        let args = cliArguments(supportsSafeMode: ClaudeFlags.supportsSafeMode, strictMCP: ClaudeFlags.enabled)
+    static func rewriteWithCLI(_ prompt: String, timeout: TimeInterval, path standIn: String? = nil) async throws -> String {
+        guard let path = standIn ?? CLILocator.tools.first(where: { $0.name == "claude" }).flatMap(CLILocator.locate)
+        else { throw Failure.notInstalled }
+        // The words may be a selection from the screen, so only a claude without tools gets them.
+        let advertised = await CLIHelpProbe.advertised(.claude, path: path)
+        if let refusal = CLILaunchPolicy.refusal(.claude, advertised: advertised, screen: true, chosen: false) {
+            throw Failure.failed(refusal.message("Claude"))
+        }
+        let args = cliArguments(advertised: advertised) + ClaudeSettingsSignIn.arguments()
         let running = RunningProcessBox()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -133,7 +131,8 @@ enum ClaudeRewriter {
                     var environment = ProcessInfo.processInfo.environment
                     environment["PATH"] = (CLILocator.searchDirectories + ["/usr/bin", "/bin"]).joined(separator: ":")
                     environment["ZEUS_INTERNAL"] = "1"
-                    process.environment = environment
+                    process.environment = CLILaunchPolicy.environment(
+                        ClaudeSettingsSignIn.environment(environment, engine: .claude), engine: .claude)
                     process.currentDirectoryURL = FileManager.default.temporaryDirectory
                     let input = Pipe(), output = Pipe(), errors = Pipe()
                     process.standardInput = input
@@ -149,14 +148,14 @@ enum ClaudeRewriter {
                         let collected = try RewriterStream.collect(stdout: output, stderr: errors, timeout: timeout) {
                             try process.run()
                             if running.isCancelled {
-                                if process.isRunning { process.terminate() }
+                                if process.isRunning { CLIProcessTree.stop(process) }
                                 throw CancellationError()
                             }
                             input.fileHandleForWriting.write(Data(EgressGuard.cleanText(prompt, engine: "claude-rewrite").utf8))
                             try? input.fileHandleForWriting.close()
                             do {
                                 try RewriterStream.waitUntilStopped(isRunning: { process.isRunning }, timeout: timeout) {
-                                    process.terminate()
+                                    CLIProcessTree.stop(process)
                                 }
                             } catch {
                                 throw Failure.timedOut
@@ -169,8 +168,8 @@ enum ClaudeRewriter {
                             let text = String(decoding: collected.stdout, as: UTF8.self)
                             continuation.resume(returning: text.trimmingCharacters(in: .whitespacesAndNewlines))
                         } else {
-                            let message = String(decoding: collected.stderr, as: UTF8.self)
-                            continuation.resume(throwing: Failure.failed(String(message.prefix(200))))
+                            let failure = CLIFailure.classify(stderr: String(decoding: collected.stderr, as: UTF8.self))
+                            continuation.resume(throwing: Failure.failed(failure.message("Claude")))
                         }
                     } catch {
                         guard once.claim() else { return }
@@ -208,7 +207,7 @@ private final class RunningProcessBox: @unchecked Sendable {
             process = nil
             return current
         }
-        if let proc, proc.isRunning { proc.terminate() }
+        if let proc, proc.isRunning { CLIProcessTree.stop(proc) }
     }
 }
 
