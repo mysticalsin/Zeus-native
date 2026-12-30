@@ -277,6 +277,8 @@ def run_checks(definitions, args, output, portable, result):
     file_cache = None
     host_runtime = None
     host_provenance = None
+    testing_helper = None
+    testing_helper_env = None
     for definition in definitions:
         if definition["kind"] in native.NATIVE_KINDS and args.mode == "full" and platform.system() == "Darwin" and "native_build" not in result:
             result["native_build"] = compile_native(args, output, result["source_snapshot_sha256"])
@@ -294,6 +296,15 @@ def run_checks(definitions, args, output, portable, result):
                         prevalidated_compiled = None
                         verified_source_hash = None
                         file_cache = None
+                    if prevalidated_compiled is not None:
+                        try:
+                            host_runtime = native.native_app_host.runtime_configuration()
+                            host_provenance = native.native_app_host.input_provenance(ROOT, host_runtime)
+                            testing_helper = native.native_app_host.swift_testing_helper()
+                            testing_helper_env = native.native_app_host.testing_helper_environment(ROOT, host_runtime)
+                        except (Invalid, OSError, ValueError, subprocess.SubprocessError):
+                            testing_helper = None
+                            testing_helper_env = None
         if prevalidated_compiled is not None and definition["kind"] in native.NATIVE_KINDS:
             if host_runtime is None and native.native_app_host.selected([definition]):
                 try:
@@ -306,7 +317,9 @@ def run_checks(definitions, args, output, portable, result):
                 definition, args, output, portable, result.get("native_build"),
                 result.get("native_discovery"), native_definitions,
                 verified_source_hash=verified_source_hash, compiled=prevalidated_compiled,
-                host_runtime=host_runtime, host_provenance=host_provenance, _file_cache=file_cache))
+                host_runtime=host_runtime, host_provenance=host_provenance,
+                testing_helper=testing_helper, testing_helper_env=testing_helper_env,
+                _file_cache=file_cache))
         else:
             result["checks"].append(run_check(definition, args, output, portable, result.get("native_build"),
                                               result.get("native_discovery"), native_definitions))
@@ -338,7 +351,8 @@ def discover_native(args, output, source_hash, definitions):
 
 
 def run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions, selection=None,
-                     *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None, _file_cache=None):
+                     *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None,
+                     testing_helper=None, testing_helper_env=None, _file_cache=None, _cancel_event=None):
     selection = selection or [definition]
     row = {"id": definition["id"], "kind": definition["kind"], "tier": "native-integration", "scope": definition["scope"],
            "status": "not-run", "command": [], "exit_code": None, "tests": 0, "suites": 0,
@@ -363,22 +377,39 @@ def run_native_check(definition, args, output, native_build, discovery_receipt, 
         except (Invalid, OSError, ValueError) as error:
             row.update(status="blocked", blocker="native-discovery", reason=str(error))
             return row
+    if _cancel_event is not None and _cancel_event.is_set():
+        raise KeyboardInterrupt("check execution cancelled")
     folder = output / definition["id"]
     folder.mkdir()
     log, events = folder / "test.log", folder / "events.jsonl"
     try:
-        row["command"] = native.run_command(selection, args.jobs, str(output), definition["id"], ROOT)
+        use_app_host = native.native_app_host.selected(selection)
         environment = {"ZEUS_QA_ARTIFACT_DIR": str(folder / "native-artifacts")}
-        if native.native_app_host.selected(selection):
+        if use_app_host:
+            row["command"] = native.run_command(selection, args.jobs, str(output), definition["id"], ROOT)
             if host_runtime is not None:
                 environment.update(native.native_app_host.prepare(output, definition["id"],
                                                                   runtime=host_runtime, provenance=host_provenance))
             else:
                 environment.update(native.native_app_host.prepare(output, definition["id"]))
+        elif testing_helper is not None:
+            row["command"] = native.run_command(selection, args.jobs, str(output), definition["id"], ROOT,
+                                                testing_helper=testing_helper)
+            if testing_helper_env is not None:
+                environment.update(testing_helper_env)
+            else:
+                runtime = host_runtime if host_runtime is not None else native.native_app_host.runtime_configuration()
+                environment.update(native.native_app_host.testing_helper_environment(ROOT, runtime))
+        else:
+            row["command"] = native.run_command(selection, args.jobs, str(output), definition["id"], ROOT)
         # The hosted image leaves Reduce Motion on. This suite requires real playback,
         # so it reuses the app job's disposable profile and restores it before the next suite.
         with ci_motion_profile.hosted_normal_motion(definition["id"]):
-            code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
+            if _cancel_event is not None:
+                code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment,
+                                        _cancel_event=_cancel_event)
+            else:
+                code, seconds = execute(row["command"], log, command_timeout(args, native=True), environment)
         row.update(exit_code=code, duration_seconds=seconds)
         count, suites, _ = swift_summary(log.read_text(), code, declared_known_issues(selection))
         if _file_cache is not None:
@@ -415,14 +446,17 @@ def consume_trusted_receipt(row, ident, receipt, output):
 
 
 def run_check(definition, args, output, portable, native_build=None, discovery_receipt=None, all_definitions=None,
-              *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None, _file_cache=None,
+              *, verified_source_hash=None, compiled=None, host_runtime=None, host_provenance=None,
+              testing_helper=None, testing_helper_env=None, _file_cache=None,
               _portable_jobs=None, _cancel_event=None):
     ident, kind = definition["id"], definition["kind"]
     if kind in native.NATIVE_KINDS:
         if compiled is not None:
             return run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions or [definition],
                                     verified_source_hash=verified_source_hash, compiled=compiled,
-                                    host_runtime=host_runtime, host_provenance=host_provenance, _file_cache=_file_cache)
+                                    host_runtime=host_runtime, host_provenance=host_provenance,
+                                    testing_helper=testing_helper, testing_helper_env=testing_helper_env,
+                                    _file_cache=_file_cache, _cancel_event=_cancel_event)
         return run_native_check(definition, args, output, native_build, discovery_receipt, all_definitions or [definition])
     row = {"id": ident, "kind": kind, "tier": definition.get("tier", "contract"),
            "scope": definition["scope"], "status": "not-run", "command": [], "exit_code": None,
