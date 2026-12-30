@@ -148,6 +148,11 @@ GROUPS = {
         core("Show/ShowTypes.swift", "Show/BoardModel.swift"),
         tests("BoardModelTests", "ShowFixtures"),
     ),
+    # Model-written drawings: what a page may hold, what it says about itself, and what its picture must keep.
+    "drawing-page": (
+        core("Show/DrawingPage.swift", "Show/DrawingManifest.swift", "Show/DrawingCheck.swift"),
+        tests("DrawingPageTests", "DrawingManifestTests", "DrawingCheckTests"),
+    ),
     "voice-dsp": (
         core("Voice/VoiceEffectSpec.swift", "Voice/UltronEffectParameters.swift",
              "Voice/SpectralEnvelopeShifter.swift", "Voice/VoiceMetrics.swift", "Voice/VoiceEffectProcessor.swift",
