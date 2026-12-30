@@ -104,6 +104,8 @@ public enum DrawingCheck {
     /// Every moment is measured this many times, in separate passes, to see that it repeats.
     public static let passes = 2
     static let maxTexts = 200
+    /// A drawing with more wrong than this is not going to be repaired from a longer list.
+    public static let maxFaults = 12
 
     /// Near the start, in the middle and near the end of each beat, never on the boundary two beats share.
     public static func moments(of manifest: DrawingManifest) -> [DrawingMoment] {
@@ -112,31 +114,33 @@ public enum DrawingCheck {
         }
     }
 
-    /// Each fault once, in the order of the beats. A moment without enough good measurements is a fault, never a pass.
+    /// Each fault once, in the order of the beats, up to `maxFaults`. A moment without enough good measurements is a fault, never a pass.
     public static func faults(manifest: DrawingManifest, samples: [DrawingSample]) -> [DrawingFault] {
         let measured = Dictionary(grouping: samples, by: \.moment)
         let moments = Dictionary(grouping: moments(of: manifest), by: \.beat)
         var faults: [DrawingFault] = []
-        func add(_ fault: DrawingFault) {
-            if !faults.contains(fault) { faults.append(fault) }
+        /// False once the list is full.
+        func add(_ fault: DrawingFault) -> Bool {
+            if faults.count < maxFaults, !faults.contains(fault) { faults.append(fault) }
+            return faults.count < maxFaults
         }
 
         for (index, beat) in manifest.beats.enumerated() {
             let looks = (moments[index] ?? []).map { measured[$0] ?? [] }
             guard looks.allSatisfy({ $0.count >= passes && $0.allSatisfy(isMeasured) }) else {
-                add(.notMeasured(beat: index))
+                guard add(.notMeasured(beat: index)) else { return faults }
                 continue
             }
             for sample in looks.joined() {
-                checkTexts(sample.texts, beat: index, add: add)
+                guard checkTexts(sample.texts, beat: index, add: add) else { return faults }
                 if let focus = sample.focus {
-                    if !isSeen(focus) { add(.focusHidden(beat: index, id: beat.focus)) }
+                    if !isSeen(focus) { _ = add(.focusHidden(beat: index, id: beat.focus)) }
                 } else {
-                    add(.focusMissing(beat: index, id: beat.focus))
+                    _ = add(.focusMissing(beat: index, id: beat.focus))
                 }
             }
-            if looks.contains(where: { Set($0.map(\.picture)).count > 1 }) { add(.notRepeatable(beat: index)) }
-            if beat.moves, Set(looks.joined().map(\.picture)).count == 1 { add(.nothingMoves(beat: index)) }
+            if looks.contains(where: { Set($0.map(\.picture)).count > 1 }) { _ = add(.notRepeatable(beat: index)) }
+            if beat.moves, Set(looks.joined().map(\.picture)).count == 1 { _ = add(.nothingMoves(beat: index)) }
         }
         return faults
     }
@@ -146,10 +150,12 @@ public enum DrawingCheck {
             && sample.focus.map { $0.box.isMeasured && $0.opacity.isFinite } ?? true
     }
 
-    private static func checkTexts(_ texts: [DrawingSample.Text], beat: Int, add: (DrawingFault) -> Void) {
+    private static func checkTexts(_ texts: [DrawingSample.Text], beat: Int, add: (DrawingFault) -> Bool) -> Bool {
         for (index, text) in texts.enumerated() {
             let inside = text.box.shared(with: frame)
-            if inside.width < text.box.width - 2 || inside.height < text.box.height - 2 { add(.textOutside(beat: beat, text: text.content)) }
+            if inside.width < text.box.width - 2 || inside.height < text.box.height - 2 {
+                guard add(.textOutside(beat: beat, text: text.content)) else { return false }
+            }
             for other in texts[(index + 1)...] {
                 // The same words twice in one place are an outline drawn behind its own text.
                 if other == text { continue }
@@ -157,15 +163,17 @@ public enum DrawingCheck {
                 let smaller = min(text.box.width * text.box.height, other.box.width * other.box.height)
                 // Text boxes are taller than their letters, so stacked lines may share a sliver.
                 if shared.width > 2, shared.height > 2, shared.width * shared.height > 0.1 * smaller {
-                    add(.textOverlap(beat: beat, first: text.content, second: other.content))
+                    guard add(.textOverlap(beat: beat, first: text.content, second: other.content)) else { return false }
                 }
             }
         }
+        return true
     }
 
-    /// A level or upright line has no area, so the longer side decides.
+    /// A level or upright line has no area, so a side shorter than 4 only has to be inside whole.
     private static func isSeen(_ focus: DrawingSample.Focus) -> Bool {
         let inside = focus.box.shared(with: frame)
-        return focus.opacity >= 0.15 && min(inside.width, inside.height) >= 0 && max(inside.width, inside.height) >= 4
+        return focus.opacity >= 0.15 && inside.width >= min(focus.box.width, 4) && inside.height >= min(focus.box.height, 4)
+            && max(inside.width, inside.height) >= 4
     }
 }

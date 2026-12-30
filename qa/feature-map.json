@@ -8861,6 +8861,34 @@
             {
               "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
               "function": "hostileNoiseNeverCrashesTheReader"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aStyleThatMovesOnItsOwnIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "turningMotionOffIsFine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aLoadingWordIsRefusedInAnyAttribute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "deepNestingIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aCopyOfACopyIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "ordinaryCodeIsNotRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "codeInsideATemplateIsStillCode"
             }
           ]
         },
@@ -8943,6 +8971,14 @@
             {
               "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
               "function": "theRepairListNamesEachProblemOnceInTheWordsOfTheBeat"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aPartAtOrJustOverTheEdgeIsNotSeen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
             }
           ]
         },

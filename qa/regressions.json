@@ -15690,6 +15690,54 @@
         "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
         "function": "aPageFullOfOneThingIsReadQuickly"
       }
+    },
+    {
+      "id": "REG-2645",
+      "failure": "A drawing with hundreds of colliding labels made a list of 99,500 faults in 19 seconds.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+        "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
+      }
+    },
+    {
+      "id": "REG-2646",
+      "failure": "Elements nested past the browser's limit were moved out of the drawing Zeus had checked.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "deepNestingIsRefused"
+      }
+    },
+    {
+      "id": "REG-2647",
+      "failure": "A 1 KB page of copies of copies froze layout for 9 seconds.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aCopyOfACopyIsRefused"
+      }
+    },
+    {
+      "id": "REG-2648",
+      "failure": "A comment inside a CSS property let a page animate on its own clock.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aStyleThatMovesOnItsOwnIsRefused"
+      }
     }
   ]
 }

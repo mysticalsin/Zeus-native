@@ -59,7 +59,10 @@ private struct DrawingPageReader {
     private let text: String
     private var at = 0
     /// Open elements, innermost last. `inDrawing` is true from an `svg` down.
-    private var open: [(name: String, inDrawing: Bool)] = []
+    private var open: [(name: String, inDrawing: Bool, id: String)] = []
+    /// Parts that hold a `use`, and parts a `use` points at. A part in both is a copy of copies.
+    private var copying: Set<String> = []
+    private var copied: Set<String> = []
     private var drawings = 0
     private var script = ""
 
@@ -74,6 +77,8 @@ private struct DrawingPageReader {
         "style",
     ]
     private static let void: Set<String> = ["meta", "br"]
+    /// Far more than a drawing needs. A browser stops nesting near 512 and moves what follows somewhere else.
+    private static let deepest = 100
     /// Their content is read as text here. A browser reads it as text or as markup depending on where the element
     /// stands, so it may not hold a `<` at all.
     private static let textOnly: Set<String> = ["title", "desc", "style"]
@@ -112,6 +117,9 @@ private struct DrawingPageReader {
             return
         }
         checkScript()
+        if let part = copying.intersection(copied).min() {
+            refuse(.shape, "A <use> points at #\(Self.short(part)), which holds another <use>. Copy only plain shapes.")
+        }
         if drawings != 1 { refuse(.shape, "The page must hold exactly one <svg>, not \(drawings).") }
     }
 
@@ -177,6 +185,12 @@ private struct DrawingPageReader {
                 refuse(.shape, "The <svg> must have viewBox=\"0 0 1600 900\".")
             }
         }
+        let id = attributes.first { $0.name == "id" }?.value ?? ""
+        if name == "use" {
+            copying.formUnion(open.map(\.id))
+            copying.insert(id)
+            copied.formUnion(attributes.filter { $0.name.hasSuffix("href") }.map { String($0.value.dropFirst()) })
+        }
         if Self.void.contains(name) { return true }
         if selfClosed {
             guard inside || name == "svg" else { return stop("<\(name)/> does not close itself in HTML. Write <\(name)></\(name)>.") }
@@ -184,8 +198,7 @@ private struct DrawingPageReader {
         }
         if name == "script" { return readScript() }
         if Self.textOnly.contains(name) { return readText(of: name) }
-        open.append((name, inside || name == "svg"))
-        return true
+        return enter(name, inDrawing: inside || name == "svg", id: id)
     }
 
     /// Keeps reading after an unknown element so that one reply can name several problems. The page is already refused,
@@ -193,7 +206,12 @@ private struct DrawingPageReader {
     private mutating func skipUnknown(_ name: String, selfClosed: Bool, inside: Bool) -> Bool {
         let void: Set<String> = ["img", "input", "embed", "link", "base", "source", "track", "wbr", "hr", "area", "col", "param"]
         if name == "script" { return readScript() }
-        if !selfClosed, !void.contains(name) { open.append((name, inside)) }
+        return selfClosed || void.contains(name) ? true : enter(name, inDrawing: inside, id: "")
+    }
+
+    private mutating func enter(_ name: String, inDrawing: Bool, id: String) -> Bool {
+        guard open.count < Self.deepest else { return stop("Elements are nested more than \(Self.deepest) deep. Flatten them.") }
+        open.append((name, inDrawing, id))
         return true
     }
 
@@ -205,10 +223,10 @@ private struct DrawingPageReader {
         at = end
         if name == "style" {
             let css = string(start..<end)
-            if css.contains("&") { refuse(.style, "Remove the & from <style>.") }
+            if css.utf8.contains(UInt8(ascii: "&")) { refuse(.style, "Remove the & from <style>.") }
             checkStyle(css, sheet: true)
         }
-        open.append((name, false))
+        open.append((name, false, ""))
         return readEnd()
     }
 
@@ -221,7 +239,7 @@ private struct DrawingPageReader {
         }
         script += string(start..<end) + "\n"
         at = end
-        open.append(("script", false))
+        open.append(("script", false, ""))
         return readEnd()
     }
 
@@ -314,24 +332,28 @@ private struct DrawingPageReader {
 
     /// True when the value holds a character reference other than the five plain ones.
     private static func hidesCharacters(_ value: String) -> Bool {
-        value.contains("&") && value.range(of: "&(?!amp;|lt;|gt;|quot;|apos;|#39;|\\s|$)", options: .regularExpression) != nil
+        value.utf8.contains(UInt8(ascii: "&")) && value.range(of: "&(?!amp;|lt;|gt;|quot;|apos;|#39;|\\s|$)", options: .regularExpression) != nil
     }
 
     // MARK: Style, script and addresses
 
     /// Attributes such as `fill` are read as CSS too, so every value is held to the loading rules. `sheet` adds the
-    /// rules that only make sense for style sheets and `style` attributes.
+    /// rule on motion, which only style sheets and `style` attributes can break.
     private mutating func checkStyle(_ css: String, sheet: Bool) {
         let css = css.lowercased()
-        if css.contains("\\") { refuse(.style, "Remove the backslash from the styles.") }
-        if css.contains("url"), css.count(of: "url\\s*\\(") != css.count(of: "url\\(\\s*(['\"]?)#[a-z][a-z0-9_-]*\\1\\s*\\)") {
+        if css.utf8.contains(UInt8(ascii: "\\")) { refuse(.style, "Remove the backslash from the styles.") }
+        if css.utf8.contains(UInt8(ascii: "(")), css.count(of: "url\\s*\\(") != css.count(of: "url\\(\\s*(['\"]?)#[a-z][a-z0-9_-]*\\1\\s*\\)") {
             refuse(.style, "url() may only point at a part of this drawing, like url(#steel).")
         }
-        guard sheet else { return }
         for word in ["@import", "@font-face", "@namespace", "image-set", "expression("] where css.contains(word) {
             refuse(.style, "Remove \(word) from the styles: a drawing loads nothing.")
         }
-        if css.contains("@keyframes") || css.count(of: "(animation|transition)[a-z-]{0,40}\\s{0,40}:") > 0 {
+        guard sheet else { return }
+        // A comment or a run of spaces may stand between a property and its colon.
+        let plain = css.replacingOccurrences(of: "/\\*[\\s\\S]*?\\*/", with: " ", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let off = "(?! ?none ?(!important ?)?(;|\\}|$))"
+        if plain.count(of: "@(-[a-z]+-)?keyframes") > 0 || plain.count(of: "(animation|transition)[a-z-]{0,40} ?:\(off)") > 0 {
             refuse(.clock, "Remove CSS animations and transitions: only window.seek(t) moves the drawing.")
         }
     }
@@ -339,17 +361,20 @@ private struct DrawingPageReader {
     private static let reaching: [(pattern: String, name: String)] = [
         ("\\bfetch\\s*\\(", "fetch"), ("\\bXMLHttpRequest\\b", "XMLHttpRequest"), ("\\bWebSocket", "WebSocket"),
         ("\\bWebTransport\\b", "WebTransport"), ("\\bEventSource\\b", "EventSource"), ("\\b(webkit)?RTC[A-Z]\\w*", "RTCPeerConnection"),
-        ("\\bsendBeacon\\b", "sendBeacon"), ("\\bimport\\b", "import"), ("\\b\\w*Worker\\b", "workers"), ("\\bserviceWorker\\b", "workers"),
+        ("\\bsendBeacon\\b", "sendBeacon"), ("\\bimport\\b(\\s*[({*'\"]|\\s+\\w)", "import"), ("\\bnew\\s+\\w*Worker\\b", "workers"), ("\\bserviceWorker\\b", "workers"),
         ("\\beval\\s*\\(", "eval"), ("\\bFunction\\s*\\(", "Function()"), ("\\b(local|session)Storage\\b", "storage"),
-        ("\\bindexedDB\\b", "storage"), ("\\bcaches\\b", "storage"), ("\\bcookie\\b", "cookies"), ("\\bopen\\s*\\(", "open()"),
-        ("\\blocation\\b", "location"), ("\\bnavigator\\b", "navigator"), ("\\bwebkit\\b", "webkit"), ("\\bpostMessage\\b", "postMessage"),
+        ("\\bindexedDB\\b", "storage"), ("\\bcaches\\s*\\.", "storage"), ("\\bdocument\\s*\\.\\s*cookie\\b", "cookies"),
+        ("\\bwindow\\s*\\.\\s*(open|print)\\s*\\(", "window.open and window.print"),
+        ("\\b(window|document|self|top|parent)\\s*\\.\\s*location\\b", "location"),
+        ("(?<![.\\w$])(?<!const |let |var )location\\s*(=[^=>]|\\.\\s*(href|assign|replace|reload|hash)\\b)", "location"),
+        ("\\bnavigator\\s*\\.", "navigator"), ("\\bwebkit\\s*\\.", "webkit"), ("\\bpostMessage\\b", "postMessage"),
         ("\\bdocument\\s*\\.\\s*write", "document.write"), ("\\bnew\\s+(Image|Audio|Option)\\b", "new Image or new Audio"),
         ("\\battachShadow\\b", "attachShadow"), ("\\bcreateElement\\s*\\(", "createElement (use createElementNS with the SVG namespace)"),
         ("\\b(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|srcdoc)\\b", "innerHTML (use createElementNS or textContent)"),
-        ("\\bDOMParser\\b", "DOMParser"), ("\\b(alert|confirm|prompt|print)\\s*\\(", "dialogs"),
+        ("\\bDOMParser\\b", "DOMParser"), ("(?<![.\\w$])(alert|confirm|prompt)\\s*\\(", "dialogs"),
     ]
     private static let timing: [(pattern: String, name: String)] = [
-        ("\\bMath\\s*\\.\\s*random\\b", "Math.random"), ("\\bDate\\b", "Date"), ("\\bperformance\\b", "performance"),
+        ("\\bMath\\s*\\.\\s*random\\b", "Math.random"), ("\\bDate\\b", "Date"), ("\\bperformance\\s*\\.\\s*(now|timeOrigin|mark|measure)\\b", "performance"),
         ("\\brequest(AnimationFrame|IdleCallback)\\b", "requestAnimationFrame"), ("\\bsetTimeout\\b", "setTimeout"),
         ("\\bsetInterval\\b", "setInterval"), ("\\.\\s*animate\\s*\\(", "animate()"),
     ]
@@ -431,9 +456,10 @@ private struct DrawingPageReader {
 // MARK: - Script words
 
 enum DrawingScript {
-    /// The script with the insides of strings and comments blanked, so a sentence such as "import the date" is not taken
-    /// for code. Template strings are left as they are because they hold code. A quote inside a regular expression can
-    /// blank the rest of its line; this decides what is worth telling the model, not what the page is able to do.
+    /// The script with the insides of strings, comments and regular expressions blanked, so a sentence such as "import
+    /// the date" is not taken for code. Code inside a template string stays. A slash is judged by what stands before it,
+    /// which is right for ordinary code and can be fooled; this decides what is worth telling the model, not what the
+    /// page is able to do.
     static func withoutWords(_ script: String) -> String {
         let source = Array(script.utf8)
         var result = source
@@ -446,12 +472,16 @@ enum DrawingScript {
         while let byte = at(index) {
             if templates.last == -1 {
                 if byte == UInt8(ascii: "\\") {
+                    result[index] = 0x20
                     index += 1
+                    if index < source.count { result[index] = 0x20 }
                 } else if byte == UInt8(ascii: "`") {
                     templates.removeLast()
                 } else if byte == UInt8(ascii: "$"), at(index + 1) == UInt8(ascii: "{") {
                     templates[templates.count - 1] = 0
                     index += 1
+                } else {
+                    result[index] = 0x20
                 }
                 index += 1
                 continue
@@ -479,6 +509,11 @@ enum DrawingScript {
                 }
                 for end in index..<min(index + 2, source.count) { result[end] = 0x20 }
                 index += 1
+            case UInt8(ascii: "/"):
+                if let end = expressionEnd(in: source, from: index), startsExpression(after: result[..<index]) {
+                    for inner in (index + 1)..<end { result[inner] = 0x20 }
+                    index = end
+                }
             case UInt8(ascii: "`"):
                 templates.append(-1)
             case UInt8(ascii: "{"):
@@ -491,6 +526,36 @@ enum DrawingScript {
             index += 1
         }
         return String(decoding: result, as: UTF8.self)
+    }
+
+    /// The closing slash of a regular expression that opens at `start`, if there is one on the same line.
+    private static func expressionEnd(in source: [UInt8], from start: Int) -> Int? {
+        var index = start + 1
+        var inSet = false
+        while index < source.count, source[index] != 0x0A {
+            switch source[index] {
+            case UInt8(ascii: "\\"): index += 1
+            case UInt8(ascii: "["): inSet = true
+            case UInt8(ascii: "]"): inSet = false
+            case UInt8(ascii: "/") where !inSet: return index
+            default: break
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    /// After a value a slash divides; anywhere else it opens a regular expression.
+    private static func startsExpression(after code: ArraySlice<UInt8>) -> Bool {
+        guard let last = code.lastIndex(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }) else { return true }
+        func isWord(_ byte: UInt8) -> Bool {
+            (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte) || byte >= 0x80 || "_$".utf8.contains(byte)
+        }
+        if isWord(code[last]) {
+            let word = code[...last].suffix(12).reversed().prefix(while: isWord).reversed()
+            return ["return", "typeof", "case", "in", "of", "void", "else", "do"].contains(String(decoding: Array(word), as: UTF8.self))
+        }
+        return !")]}\"'`".utf8.contains(code[last])
     }
 }
 

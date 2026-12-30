@@ -39,7 +39,7 @@ public struct DrawingManifest: Equatable, Sendable {
     /// The prompt asks for 22. A few more is not worth a second try.
     public static let sayWords = 30
     public static let sayCharacters = 300
-    public static let longestBeat = 20.0
+    public static let beatSeconds = 0.5...20.0
 
     public var beats: [Beat]
     /// The beats added up, in seconds.
@@ -61,9 +61,9 @@ public struct DrawingManifest: Equatable, Sendable {
             }
             try require(!say.isEmpty, "say is empty")
             try require(!say.unicodeScalars.contains { $0.properties.generalCategory == .control }, "say holds control characters")
-            try require(say.count <= sayCharacters && say.split(whereSeparator: \.isWhitespace).count <= sayWords,
+            try require(say.unicodeScalars.count <= sayCharacters && say.split(whereSeparator: \.isWhitespace).count <= sayWords,
                         "say is too long: use one sentence of at most 22 words")
-            try require(beat.seconds > 0 && beat.seconds <= longestBeat, "seconds must be more than 0 and at most \(Int(longestBeat))")
+            try require(beatSeconds.contains(beat.seconds), "seconds must be from \(beatSeconds.lowerBound) to \(Int(beatSeconds.upperBound))")
             try require(beat.focus.range(of: "^[A-Za-z][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil,
                         "focus must be the id of one part, made of letters, digits, - and _")
             return Beat(say: say, seconds: beat.seconds, focus: beat.focus, moves: beat.from != beat.to)
