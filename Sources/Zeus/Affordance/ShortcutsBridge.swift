@@ -14,9 +14,27 @@ protocol ProcessRunning: Sendable {
 }
 
 struct SystemProcessRunner: ProcessRunning {
+    private static let allowedEnvironmentKeys: Set<String> = [
+        "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL",
+        "XPC_FLAGS", "XPC_SERVICE_NAME", "TERM", "__CF_USER_TEXT_ENCODING",
+    ]
+
+    static func sanitizedEnvironment(from source: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var clean: [String: String] = [:]
+        for key in allowedEnvironmentKeys {
+            if let value = source[key] { clean[key] = value }
+        }
+        if clean["PATH"] == nil { clean["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin" }
+        return clean
+    }
+
     func run(executable: String, arguments: [String], timeout: TimeInterval) async -> ProcessResult {
-        await Task.detached(priority: .userInitiated) {
-            let result = BoundedSubprocess.run(executable, arguments, timeout: timeout, maxOutputBytes: 1_048_576)
+        let env = Self.sanitizedEnvironment()
+        return await Task.detached(priority: .userInitiated) {
+            let result = BoundedSubprocess.run(
+                executable, arguments, environment: env, ownProcessGroup: true,
+                timeout: timeout, maxOutputBytes: 1_048_576
+            )
             return ProcessResult(status: result.status, stdout: result.output, stderr: result.error, timedOut: result.status == 124)
         }.value
     }

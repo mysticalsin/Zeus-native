@@ -9,8 +9,9 @@ public enum RecordlyCursorSmoother {
     }
 
     public static func smooth(samples: [RecordlyCursorSample], dt: Double = 1.0 / 60.0, reducedMotion: Bool = false) -> [Frame] {
-        guard !samples.isEmpty else { return [] }
-        let sorted = samples.sorted { $0.time < $1.time }
+        let valid = samples.filter { $0.time.isFinite && $0.point.x.isFinite && $0.point.y.isFinite }
+        guard !valid.isEmpty else { return [] }
+        let sorted = valid.sorted { $0.time < $1.time }
         // A step that cannot advance time (zero, negative, NaN or infinite dt) would never terminate, so
         // there is nothing to smooth: return the raw sorted samples as frames.
         guard dt.isFinite, dt > 0 else {
@@ -52,11 +53,16 @@ public enum RecordlyCursorSmoother {
 
     /// Optional loop for GIF: shift the tail so the cursor ends where it began.
     public static func loop(samples: [RecordlyCursorSample]) -> [RecordlyCursorSample] {
-        guard let first = samples.first, let last = samples.last, samples.count >= 2 else { return samples }
+        guard let first = samples.first, let last = samples.last, samples.count >= 2,
+              first.time.isFinite, last.time.isFinite,
+              first.point.x.isFinite, first.point.y.isFinite,
+              last.point.x.isFinite, last.point.y.isFinite
+        else { return samples }
         let dx = first.point.x - last.point.x
         let dy = first.point.y - last.point.y
-        guard hypot(dx, dy) > 1 else { return samples }
+        guard dx.isFinite, dy.isFinite, hypot(dx, dy) > 1 else { return samples }
         let duration = max(last.time - first.time, 0.4)
+        guard duration.isFinite, (last.time + duration).isFinite else { return samples }
         let bridge = RecordlyCursorSample(time: last.time + duration * 0.5, point: CGPoint(x: last.point.x + dx * 0.5, y: last.point.y + dy * 0.5))
         let end = RecordlyCursorSample(time: last.time + duration, point: first.point)
         return samples + [bridge, end]

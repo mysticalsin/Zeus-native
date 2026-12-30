@@ -114,15 +114,22 @@ public enum RecordlyExportPlan {
     // MARK: Size
 
     /// Scales so the longer side equals `longSide`, keeps the source aspect, and rounds both sides to even values.
-    /// Nil for a source with a non-positive or non-finite dimension.
+    /// Nil for a source with a non-positive or non-finite dimension, or when rounding would overflow.
     public static func outputSize(sourceWidth: Double, sourceHeight: Double, longSide: Int) -> PixelSize? {
         guard sourceWidth.isFinite, sourceHeight.isFinite, sourceWidth > 0, sourceHeight > 0, longSide >= 2 else { return nil }
         let scale = Double(longSide) / max(sourceWidth, sourceHeight)
-        return PixelSize(width: evenRounded(sourceWidth * scale), height: evenRounded(sourceHeight * scale))
+        guard scale.isFinite, scale > 0,
+              let width = evenRounded(sourceWidth * scale),
+              let height = evenRounded(sourceHeight * scale)
+        else { return nil }
+        return PixelSize(width: width, height: height)
     }
 
-    private static func evenRounded(_ value: Double) -> Int {
-        max(2, Int((value / 2).rounded()) * 2)
+    private static func evenRounded(_ value: Double) -> Int? {
+        guard value.isFinite, value >= 0 else { return nil }
+        let half = (value / 2).rounded()
+        guard half.isFinite, half < Double(Int.max / 2) else { return nil }
+        return max(2, Int(half) * 2)
     }
 
     // MARK: Trim
@@ -142,7 +149,9 @@ public enum RecordlyExportPlan {
     /// Smooth 0...1 weight for a region at `time`: smoothstep over `zoomEaseSeconds` at each edge, 0 outside.
     /// Regions shorter than two ease spans never reach full weight but stay continuous.
     public static func zoomWeight(at time: Double, region: RecordlyZoomRegion) -> Double {
-        guard time >= region.start, time <= region.end, region.end > region.start else { return 0 }
+        guard time.isFinite, region.start.isFinite, region.end.isFinite,
+              time >= region.start, time <= region.end, region.end > region.start
+        else { return 0 }
         let ease = zoomEaseSeconds
         let rise = min(max((time - region.start) / ease, 0), 1)
         let fall = min(max((region.end - time) / ease, 0), 1)
@@ -162,12 +171,20 @@ public enum RecordlyExportPlan {
         cursorSpace: CGRect?,
         followPath: RecordlyCursorFollowPath? = nil
     ) -> CGRect {
-        guard let cursorSpace, cursorSpace.width > 0, cursorSpace.height > 0,
-              let region = RecordlyZoomPlanner.region(at: time, in: regions)
+        guard time.isFinite,
+              full.origin.x.isFinite, full.origin.y.isFinite, full.width.isFinite, full.height.isFinite,
+              full.width > 0, full.height > 0,
+              let cursorSpace,
+              cursorSpace.origin.x.isFinite, cursorSpace.origin.y.isFinite,
+              cursorSpace.width.isFinite, cursorSpace.height.isFinite,
+              cursorSpace.width > 0, cursorSpace.height > 0,
+              let region = RecordlyZoomPlanner.region(at: time, in: regions),
+              region.scale.isFinite
         else { return full }
         let weight = zoomWeight(at: time, region: region)
         let scale = 1 + (max(region.scale, 1) - 1) * weight
         let cursor = followPath?.point(at: time) ?? region.center
+        guard cursor.x.isFinite, cursor.y.isFinite else { return full }
         let center = CGPoint(
             x: full.minX + (cursor.x - cursorSpace.minX) / cursorSpace.width * full.width,
             y: full.minY + (cursorSpace.maxY - cursor.y) / cursorSpace.height * full.height
@@ -186,11 +203,22 @@ public enum RecordlyExportPlan {
 
     /// Frame times from `range.start`, at `frameRate`, limited to `gifMaxSeconds` and `gifMaxFrames`.
     public static func gifSchedule(range: TimeRange, frameRate: Double) -> GIFSchedule? {
-        guard frameRate.isFinite, frameRate > 0, range.duration > 0 else { return nil }
+        guard frameRate.isFinite, frameRate > 0,
+              range.start.isFinite, range.end.isFinite, range.start >= 0,
+              range.duration.isFinite, range.duration > 0
+        else { return nil }
         let span = min(range.duration, gifMaxSeconds)
-        let count = max(1, min(Int((span * frameRate).rounded(.down)), gifMaxFrames))
+        let rawFrames = (span * frameRate).rounded(.down)
+        let count: Int
+        if !rawFrames.isFinite || rawFrames >= Double(gifMaxFrames) {
+            count = gifMaxFrames
+        } else {
+            count = max(1, Int(rawFrames))
+        }
         let step = 1 / frameRate
+        guard step.isFinite, step > 0 else { return nil }
         let times = (0..<count).map { range.start + Double($0) * step }
+        guard times.allSatisfy(\.isFinite) else { return nil }
         return GIFSchedule(times: times, frameDelay: step, truncated: range.duration > gifMaxSeconds + 1e-9)
     }
 

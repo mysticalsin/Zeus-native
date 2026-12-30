@@ -154,38 +154,60 @@ extension TodoMarkdown {
         }
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let rank = Dictionary(items.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        var childEnds: [Int] = []
+        childEnds.reserveCapacity(slots.count)
+        for line in slots {
+            var end = line + 1
+            while end < lines.count, let first = lines[end].first, first == " " || first == "\t" { end += 1 }
+            childEnds.append(end)
+        }
         var originals: [UUID: String] = [:]
+        var childrenByID: [UUID: [String]] = [:]
         var members: [Int: [UUID]] = [:]
         for (slot, line) in slots.enumerated() {
             guard slot < noteIDs.count, let id = noteIDs[slot], byID[id] != nil else { continue }
             originals[id] = lines[line]
+            childrenByID[id] = Array(lines[(line + 1)..<childEnds[slot]])
             members[sections[slot], default: []].append(id)
         }
         for key in Array(members.keys) where reorder { members[key]?.sort { (rank[$0] ?? 0) < (rank[$1] ?? 0) } }
         let bullet = slots.first.flatMap { parse(line: lines[$0])?.bullet } ?? "-"
 
-        var removed: [Int] = []
+        var replacements: [(range: Range<Int>, lines: [String])] = []
         var order: [UUID] = []
         for (slot, line) in slots.enumerated() {
             guard slot < noteIDs.count, let id = noteIDs[slot], byID[id] != nil,
-                  var queue = members[sections[slot]], !queue.isEmpty else { removed.append(line); continue }
+                  var queue = members[sections[slot]], !queue.isEmpty else {
+                // Only remove the deleted top-level task line; any indented detail lines stay untouched.
+                replacements.append((line..<(line + 1), []))
+                continue
+            }
             let next = queue.removeFirst()
             members[sections[slot]] = queue
             order.append(next)
             guard let item = byID[next], let original = originals[next], let parsed = parse(line: original) else { continue }
             let untouched = parsed.title == item.title && parsed.done == item.done && parsed.due == item.due
-            lines[line] = untouched ? original
+            let renderedParent = untouched ? original
                 : render(item, bullet: parsed.bullet) + (original.hasSuffix("\r") ? "\r" : "")
+            if reorder {
+                replacements.append((line..<childEnds[slot], [renderedParent] + (childrenByID[next] ?? [])))
+            } else {
+                replacements.append((line..<(line + 1), [renderedParent]))
+            }
         }
 
         let extra = items.filter { originals[$0.id] == nil }
         var insertion: Int?
-        if let last = slots.last {
-            var after = last + 1
-            while after < lines.count, let first = lines[after].first, first == " " || first == "\t" { after += 1 }
-            insertion = after - removed.filter { $0 < after }.count
+        if let lastEnd = childEnds.last {
+            var delta = 0
+            for rep in replacements where rep.range.upperBound <= lastEnd {
+                delta += rep.lines.count - rep.range.count
+            }
+            insertion = lastEnd + delta
         }
-        for index in removed.reversed() { lines.remove(at: index) }
+        for rep in replacements.reversed() {
+            lines.replaceSubrange(rep.range, with: rep.lines)
+        }
         if !extra.isEmpty {
             let added = extra.map { render($0, bullet: bullet) + ending }
             order.append(contentsOf: extra.map(\.id))

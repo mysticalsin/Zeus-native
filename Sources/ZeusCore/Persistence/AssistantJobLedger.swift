@@ -57,8 +57,15 @@ public enum AssistantJobLedger {
 
         private static func hasClosedForm(_ value: String) -> Bool {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.contains(":") || trimmed.hasPrefix("//") || trimmed.hasPrefix("\\") { return true }
-            return value.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
+            if trimmed.contains(":") || trimmed.hasPrefix("//") || trimmed.contains("\\") { return true }
+            if trimmed.split(separator: "/").contains("..") { return true }
+            return value.unicodeScalars.contains { scalar in
+                if scalar.value < 0x20 || scalar.value == 0x7F || (0x80...0x9F).contains(scalar.value) { return true }
+                let cat = scalar.properties.generalCategory
+                if cat == .lineSeparator || cat == .paragraphSeparator { return true }
+                if cat == .format && scalar != "\u{200C}" && scalar != "\u{200D}" { return true }
+                return false
+            }
         }
     }
 
@@ -208,6 +215,9 @@ public enum AssistantJobLedger {
             return []
         case .commitIrreversible:
             guard job.phase == .running else { return [.blocked("An irreversible step runs only while the job is running.")] }
+            guard !job.idempotencyKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return [.blocked("An irreversible step requires a non-empty idempotency key.")]
+            }
             if job.irreversibleCommitted { return [.doNotRepeat(job.idempotencyKey)] }
             job.irreversibleCommitted = true
             return [.sideEffect(job.idempotencyKey)]
@@ -223,6 +233,7 @@ public enum AssistantJobLedger {
     }
 
     public static func save(_ jobs: [Job], to url: URL, expecting expected: Int) -> Result<Snapshot, FileFailure> {
+        guard expected >= 0, expected < Int.max else { return .failure(.failedToWrite) }
         let found: Int
         if FileManager.default.fileExists(atPath: url.path) {
             switch load(from: url) {
@@ -243,7 +254,8 @@ public enum AssistantJobLedger {
 
     public static func load(from url: URL) -> Result<Snapshot, FileFailure> {
         guard let data = GuidanceFile.read(url) else { return .failure(.unreadable) }
-        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return .failure(.unreadable) }
+        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
+              snapshot.generation >= 0 else { return .failure(.unreadable) }
         return .success(snapshot)
     }
 

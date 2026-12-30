@@ -33,13 +33,15 @@ public struct TimerRingSync: Sendable {
 public final class TimerRingController: @unchecked Sendable {
     private let notifier: any TimerNotifying
     private let french: Bool
+    private let now: @Sendable () -> Date
     private let lock = NSLock()
     private var sync = TimerRingSync()
     private var tail: Task<Void, Never>?
 
-    public init(notifier: any TimerNotifying, french: Bool = false) {
+    public init(notifier: any TimerNotifying, french: Bool = false, now: @escaping @Sendable () -> Date = { Date() }) {
         self.notifier = notifier
         self.french = french
+        self.now = now
     }
 
     /// Call after every change of the timer.
@@ -64,18 +66,23 @@ public final class TimerRingController: @unchecked Sendable {
         let previous = tail
         let notifier = notifier
         let french = french
+        let clock = now
         tail = Task {
             await previous?.value
             switch action {
             case .cancel:
                 notifier.cancel(id: ReminderRunner.timerNotificationID)
             case .schedule(let seconds, _, let length):
+                let beforeAuth = clock()
                 guard await notifier.requestAuthorization() else { return }
+                let authDelay = max(0, clock().timeIntervalSince(beforeAuth))
+                let remaining = authDelay >= 0.5 ? (seconds - authDelay) : seconds
+                guard remaining > 0 else { return }
                 let text = ReminderPlan.durationText(Int(length.rounded()), french: french)
                 try? await notifier.schedule(id: ReminderRunner.timerNotificationID,
                                              title: french ? "Minuteur terminé" : "Timer done",
                                              body: french ? "Ton minuteur de \(text) est terminé." : "Your timer for \(text) is up.",
-                                             after: seconds)
+                                             after: remaining)
             }
         }
     }

@@ -66,11 +66,26 @@ public struct VoiceEnrollmentPlan: Equatable, Sendable {
         return scores
     }
 
+    /// Two distinct spoken sentences never produce near-identical embeddings; a pair at or above this ceiling is rejected as a replay.
+    public static let replayCeiling: Float = 0.9999
+
+    private func containsReplay() -> Bool {
+        for i in 0..<embeddings.count {
+            guard let first = VoicePrint(embedding: embeddings[i]) else { return true }
+            for j in (i + 1)..<embeddings.count {
+                guard let score = first.cosine(to: embeddings[j]) else { return true }
+                if score >= Self.replayCeiling { return true }
+            }
+        }
+        return false
+    }
+
     /// The result once all clips are in: the print with this owner's own threshold, or a refusal when the clips
-    /// disagree.
+    /// disagree or replay the same recording.
     public var outcome: Outcome {
         guard embeddings.count == Self.clipCount else { return .incomplete }
-        guard let scores = selfScores(), scores.allSatisfy({ $0 >= VoiceIDPolicy.enrolmentFloor }),
+        guard !containsReplay(),
+              let scores = selfScores(), scores.allSatisfy({ $0 >= VoiceIDPolicy.enrolmentFloor }),
               let print = VoicePrint.enrolled(from: embeddings, threshold: VoiceIDPolicy.calibratedThreshold(selfScores: scores))
         else { return .inconsistent }
         return .enrolled(print)

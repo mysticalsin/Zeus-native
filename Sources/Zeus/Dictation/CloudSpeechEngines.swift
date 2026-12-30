@@ -103,6 +103,18 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
         try await transcribe(samples: samples, hints: hints, language: language, smartOverride: nil, diarize: false, sourceText: nil)
     }
 
+    /// Returns `sourceText` unchanged when it contains no secrets; otherwise records the hidden count in
+    /// `EgressLedger` and returns `nil` so Smart Mode never sends secrets to Google or pastes markers back.
+    static func safeSourceText(_ sourceText: String?, ledger: EgressLedger = .shared) -> String? {
+        guard let raw = sourceText else { return nil }
+        let checked = EgressScrubber.scrub(raw)
+        if checked.hiddenCount > 0 {
+            ledger.record(hidden: checked.hiddenCount)
+            return nil
+        }
+        return raw
+    }
+
     func transcribe(
         samples: [Float],
         hints: [String],
@@ -120,9 +132,10 @@ final class GeminiTranscribeEngine: TranscriptionEngine, @unchecked Sendable {
             throw CloudTranscriptionError.server(GeminiTranscription.provider, "The recording is too long for inline upload (over 14.5 MB).")
         }
         let smartMode = smartOverride ?? (UserDefaults.standard.object(forKey: "dictation.gemini.smartMode") as? Bool ?? true)
+        let safeSourceText = Self.safeSourceText(sourceText)
         let mode: GeminiTranscription.Mode = diarize
             ? .verbatim(diarize: true, wordTimestamps: true)
-            : (smartMode ? .smart(sourceText: sourceText) : .verbatim())
+            : (smartMode ? .smart(sourceText: safeSourceText) : .verbatim())
         let vocab = DictationVocabularyPrompt.cloudKeywords(hints.map { EgressScrubber.outbound($0) })
         guard let request = GeminiTranscription.makeRequest(
             wav: wav,

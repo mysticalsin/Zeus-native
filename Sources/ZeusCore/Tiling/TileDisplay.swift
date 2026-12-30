@@ -57,11 +57,14 @@ public enum TileDisplays {
     /// The display that `frame` overlaps most, in engine coordinates. Equal overlaps go to the lowest id. Nil when
     /// the frame is empty, not a number, or overlaps no display.
     public static func display(for frame: TileRect, in displays: [TileDisplay]) -> TileDisplay? {
-        guard frame.x.isFinite, frame.y.isFinite, frame.width.isFinite, frame.height.isFinite, !frame.isEmpty else { return nil }
+        let cleanFrame = frame.sanitized
+        guard !cleanFrame.isEmpty else { return nil }
         var best: (display: TileDisplay, area: Double)?
         for display in displays {
-            let area = overlapArea(frame, display.frame)
-            guard area > 0 else { continue }
+            let cleanDisplay = display.frame.sanitized
+            guard !cleanDisplay.isEmpty else { continue }
+            let area = overlapArea(cleanFrame, cleanDisplay)
+            guard area.isFinite, area > 0 else { continue }
             if let current = best, area < current.area || (area == current.area && display.id > current.display.id) { continue }
             best = (display, area)
         }

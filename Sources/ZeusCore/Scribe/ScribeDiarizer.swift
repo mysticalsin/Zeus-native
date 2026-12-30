@@ -62,12 +62,15 @@ public struct ScribeVoiceprint: Equatable, Sendable {
     /// cosine distance; when either side has no pitch, shape alone decides.
     public func distance(to other: ScribeVoiceprint) -> Float {
         let total = Self.bandCount + Self.pitchCount
-        guard vector.count == total, other.vector.count == total else { return 1 }
+        guard vector.count == total, other.vector.count == total,
+              vector.allSatisfy(\.isFinite), other.vector.allSatisfy(\.isFinite)
+        else { return 1 }
         let spectral = Self.cosine(vector, other.vector, 0..<Self.bandCount) ?? 0
         var similarity = spectral
         if let pitch = Self.cosine(vector, other.vector, Self.bandCount..<total) {
             similarity = Self.spectralWeight * spectral + Self.pitchWeight * pitch
         }
+        guard similarity.isFinite else { return 1 }
         return max(0, 1 - similarity)
     }
 
@@ -77,26 +80,38 @@ public struct ScribeVoiceprint: Equatable, Sendable {
         let frameLength = sampleRate * 25 / 1000
         let hop = sampleRate * 10 / 1000
         guard samples.count >= frameLength + hop else { return nil }
-        let frameCount = (samples.count - frameLength) / hop + 1
+        let cleanSamples: [Float]
+        if samples.allSatisfy({ $0.isFinite && abs($0) <= 1e6 }) {
+            cleanSamples = samples
+        } else {
+            cleanSamples = samples.map { ($0.isFinite && abs($0) <= 1e6) ? $0 : 0 }
+        }
+        let frameCount = (cleanSamples.count - frameLength) / hop + 1
 
         // Voiced frames: clearly above the floor and not far below the chunk's loudest frame.
         var frameLevels = [Float](repeating: 0, count: frameCount)
-        samples.withUnsafeBufferPointer { pointer in
+        cleanSamples.withUnsafeBufferPointer { pointer in
             guard let base = pointer.baseAddress else { return }
             for frame in 0..<frameCount {
                 var level: Float = 0
                 vDSP_rmsqv(base + frame * hop, 1, &level, vDSP_Length(frameLength))
-                frameLevels[frame] = level
+                frameLevels[frame] = level.isFinite ? level : 0
             }
         }
-        let gate = max(0.003, 0.15 * (frameLevels.max() ?? 0))
+        let peak = frameLevels.max() ?? 0
+        guard peak.isFinite, peak >= 0.003 else { return nil }
+        let gate = max(0.003, 0.15 * peak)
         let voiced = frameLevels.indices.filter { frameLevels[$0] >= gate }
         guard Double(voiced.count * hop) / Double(sampleRate) >= minimumVoicedSeconds else { return nil }
 
-        guard let spectral = spectralShape(samples: samples, voiced: voiced, frameLength: frameLength, hop: hop, sampleRate: sampleRate)
+        guard let spectral = spectralShape(samples: cleanSamples, voiced: voiced, frameLength: frameLength, hop: hop, sampleRate: sampleRate),
+              spectral.allSatisfy(\.isFinite)
         else { return nil }
-        let pitch = pitchFeatures(samples: samples, voiced: voiced, frameLength: frameLength, hop: hop, sampleRate: sampleRate)
-        return ScribeVoiceprint(spectral: spectral, pitch: pitch)
+        let rawPitch = pitchFeatures(samples: cleanSamples, voiced: voiced, frameLength: frameLength, hop: hop, sampleRate: sampleRate)
+        let pitch = rawPitch.flatMap { $0.allSatisfy(\.isFinite) ? $0 : nil }
+        let print = ScribeVoiceprint(spectral: spectral, pitch: pitch)
+        guard print.vector.allSatisfy(\.isFinite), Self.norm(print.vector) > 1e-6 else { return nil }
+        return print
     }
 
     // MARK: Spectral shape
@@ -203,7 +218,7 @@ public struct ScribeVoiceprint: Equatable, Sendable {
         let x = window.map { $0 - mean }
         var energy = [Float](repeating: 0, count: count + 1)
         for index in 0..<count { energy[index + 1] = energy[index] + x[index] * x[index] }
-        guard energy[count] > 1e-9 else { return nil }
+        guard energy[count].isFinite, energy[count] > 1e-9 else { return nil }
 
         var correlation = [Float](repeating: 0, count: maxLag + 2)
         x.withUnsafeBufferPointer { pointer in
@@ -211,14 +226,15 @@ public struct ScribeVoiceprint: Equatable, Sendable {
             for lag in (minLag - 1)...(maxLag + 1) {
                 var dot: Float = 0
                 vDSP_dotpr(base, 1, base + lag, 1, &dot, vDSP_Length(count - lag))
-                let head = energy[count - lag]
-                let tail = energy[count] - energy[lag]
-                correlation[lag] = dot / ((head * tail).squareRoot() + 1e-12)
+                let head = max(0, energy[count - lag])
+                let tail = max(0, energy[count] - energy[lag])
+                let value = dot / ((head * tail).squareRoot() + 1e-12)
+                correlation[lag] = value.isFinite ? value : 0
             }
         }
         var best: Float = 0
         for lag in minLag...maxLag { best = max(best, correlation[lag]) }
-        guard best >= 0.35 else { return nil }
+        guard best.isFinite, best >= 0.35 else { return nil }
         for lag in minLag...maxLag
         where correlation[lag] >= 0.9 * best && correlation[lag] >= correlation[lag - 1] && correlation[lag] >= correlation[lag + 1] {
             let before = correlation[lag - 1]
@@ -226,7 +242,8 @@ public struct ScribeVoiceprint: Equatable, Sendable {
             let after = correlation[lag + 1]
             let denominator = before - 2 * here + after
             let shift = denominator == 0 ? 0 : min(0.5, max(-0.5, 0.5 * (before - after) / denominator))
-            return Float(sampleRate) / (Float(lag) + shift)
+            let hz = Float(sampleRate) / (Float(lag) + shift)
+            return hz.isFinite && hz > 0 ? hz : nil
         }
         return nil
     }
@@ -234,29 +251,46 @@ public struct ScribeVoiceprint: Equatable, Sendable {
     // MARK: Vector math
 
     private static func norm(_ values: [Float]) -> Float {
-        var sum: Float = 0
-        for value in values { sum += value * value }
-        return sum.squareRoot()
+        var sum = 0.0
+        for value in values {
+            guard value.isFinite else { return 0 }
+            let scaled = Double(value)
+            sum += scaled * scaled
+        }
+        let root = sum.squareRoot()
+        return root.isFinite ? Float(min(root, Double(Float.greatestFiniteMagnitude))) : 0
     }
 
     private static func unit(_ values: [Float]) -> [Float] {
-        let length = norm(values)
-        guard length > 1e-9 else { return [Float](repeating: 0, count: values.count) }
-        return values.map { $0 / length }
+        var sum = 0.0
+        for value in values {
+            guard value.isFinite else { return [Float](repeating: 0, count: values.count) }
+            let scaled = Double(value)
+            sum += scaled * scaled
+        }
+        let length = sum.squareRoot()
+        guard length.isFinite, length > 1e-9 else { return [Float](repeating: 0, count: values.count) }
+        return values.map { Float(Double($0) / length) }
     }
 
     /// Nil when either block is empty (zero length), which is how a missing pitch shows.
     private static func cosine(_ a: [Float], _ b: [Float], _ range: Range<Int>) -> Float? {
-        var dot: Float = 0
-        var lengthA: Float = 0
-        var lengthB: Float = 0
+        var dot = 0.0
+        var lengthA = 0.0
+        var lengthB = 0.0
         for index in range {
-            dot += a[index] * b[index]
-            lengthA += a[index] * a[index]
-            lengthB += b[index] * b[index]
+            let av = Double(a[index])
+            let bv = Double(b[index])
+            guard av.isFinite, bv.isFinite else { return nil }
+            dot += av * bv
+            lengthA += av * av
+            lengthB += bv * bv
         }
-        guard lengthA > 1e-12, lengthB > 1e-12 else { return nil }
-        return dot / (lengthA.squareRoot() * lengthB.squareRoot())
+        let denom = lengthA.squareRoot() * lengthB.squareRoot()
+        guard lengthA > 1e-12, lengthB > 1e-12, denom.isFinite, denom > 0 else { return nil }
+        let value = dot / denom
+        guard value.isFinite else { return nil }
+        return Float(min(1.0, max(-1.0, value)))
     }
 }
 
@@ -379,18 +413,33 @@ public struct ScribeDiarizer: Sendable {
         /// Running mean; the pitch block only averages the members that had a pitch. A seed's own embedding
         /// counts as one member, so a saved voice drifts slowly.
         mutating func absorb(_ embedding: ScribeVoiceEmbedding) {
-            count += 1
             switch kind {
             case .handBuilt:
                 let print = ScribeVoiceprint(vector: embedding.vector)
                 let spectralBlock = print.spectralBlock
-                for index in spectral.indices { spectral[index] += (spectralBlock[index] - spectral[index]) / Float(count) }
-                if let block = print.pitchBlock {
+                guard spectralBlock.count == spectral.count else { return }
+                count += 1
+                for index in spectral.indices {
+                    let current = Double(spectral[index])
+                    let incoming = Double(spectralBlock[index])
+                    spectral[index] = Float(current + (incoming - current) / Double(count))
+                }
+                if let block = print.pitchBlock, block.count == pitch.count {
                     pitchCount += 1
-                    for index in pitch.indices { pitch[index] += (block[index] - pitch[index]) / Float(pitchCount) }
+                    for index in pitch.indices {
+                        let current = Double(pitch[index])
+                        let incoming = Double(block[index])
+                        pitch[index] = Float(current + (incoming - current) / Double(pitchCount))
+                    }
                 }
             case .wespeaker:
-                for index in mean.indices { mean[index] += (embedding.vector[index] - mean[index]) / Float(count) }
+                guard embedding.vector.count == mean.count else { return }
+                count += 1
+                for index in mean.indices {
+                    let current = Double(mean[index])
+                    let incoming = Double(embedding.vector[index])
+                    mean[index] = Float(current + (incoming - current) / Double(count))
+                }
             }
         }
     }
@@ -405,8 +454,10 @@ public struct ScribeDiarizer: Sendable {
         maxSpeakers: Int = 8,
         wespeakerThreshold: Float = ScribeVoiceEmbedding.defaultThreshold(for: .wespeaker)
     ) {
-        self.threshold = threshold
-        self.wespeakerThreshold = wespeakerThreshold
+        self.threshold = (threshold.isFinite && threshold > 0) ? threshold : ScribeDiarizer.defaultThreshold
+        self.wespeakerThreshold = (wespeakerThreshold.isFinite && wespeakerThreshold > 0)
+            ? wespeakerThreshold
+            : ScribeVoiceEmbedding.defaultThreshold(for: .wespeaker)
         self.maxSpeakers = max(1, maxSpeakers)
     }
 
@@ -414,11 +465,22 @@ public struct ScribeDiarizer: Sendable {
         kind == .handBuilt ? threshold : wespeakerThreshold
     }
 
+    private static func isUsable(_ embedding: ScribeVoiceEmbedding) -> Bool {
+        guard !embedding.vector.isEmpty, embedding.vector.allSatisfy(\.isFinite) else { return false }
+        switch embedding.kind {
+        case .handBuilt:
+            return true
+        case .wespeaker:
+            return embedding.vector.count == ScribeVoiceEmbedding.wespeakerDimension
+                && embedding.vector.contains(where: { $0 != 0 })
+        }
+    }
+
     /// Adds a remembered voice. A chunk within threshold of it takes `name`; until then it is not a speaker.
     /// Seeds of another kind than the audio's embeddings simply never match.
     public mutating func seed(name: String, embedding: ScribeVoiceEmbedding) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !embedding.vector.isEmpty else { return }
+        guard !trimmed.isEmpty, Self.isUsable(embedding) else { return }
         clusters.append(Cluster(source: nil, speaker: .participant(trimmed), embedding: embedding, isSeed: true))
     }
 
@@ -432,7 +494,7 @@ public struct ScribeDiarizer: Sendable {
     /// someone has been heard. Once `maxSpeakers` clusters exist a chunk joins the nearest cluster of its source
     /// whatever the distance; a source's first cluster is always allowed so the microphone can still be `.you`.
     public mutating func assign(source: ScribeAudioSource, embedding: ScribeVoiceEmbedding?) -> ScribeSpeaker {
-        guard let embedding else { return previous(for: source) }
+        guard let embedding, Self.isUsable(embedding) else { return previous(for: source) }
 
         var nearest: (index: Int, distance: Float)?
         var nearestActive: (index: Int, distance: Float)?
@@ -472,7 +534,7 @@ public struct ScribeDiarizer: Sendable {
     }
 
     public func classify(source: ScribeAudioSource, embedding: ScribeVoiceEmbedding?) -> ScribeSpeaker? {
-        guard let embedding else { return nil }
+        guard let embedding, Self.isUsable(embedding) else { return nil }
         var nearest: (speaker: ScribeSpeaker, distance: Float)?
         for cluster in clusters where cluster.serves(source) && cluster.kind == embedding.kind {
             let distance = cluster.centroid.distance(to: embedding)

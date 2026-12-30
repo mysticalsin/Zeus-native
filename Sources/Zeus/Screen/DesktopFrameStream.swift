@@ -125,17 +125,19 @@ final class DesktopFrameStore: @unchecked Sendable {
     @discardableResult
     func beginSession(displayBounds: DesktopRect, nowMs: Double, displayKey: String = "") -> Int {
         reset(displayBounds: displayBounds, nowMs: nowMs, displayKey: displayKey)
-        return lock.withLock { session }
     }
 
     /// The stream is gone. A dead stream proves nothing: the session moves on, so no mark taken before can match
     /// again, and the frame, its sequence and the change history are dropped with it.
     func endSession(nowMs: Double = DesktopFrameStream.nowMs()) {
-        reset(displayBounds: nil, nowMs: nowMs)
+        _ = reset(displayBounds: nil, nowMs: nowMs)
     }
 
-    private func reset(displayBounds: DesktopRect?, nowMs: Double, displayKey: String = "") {
-        let (released, stopped): ([Waiter], [Task<Void, Never>]) = lock.withLock {
+    private func reset(displayBounds: DesktopRect?, nowMs: Double, displayKey: String = "") -> Int {
+        let (sessionID, released, stopped): (Int, [Waiter], [Task<Void, Never>]) = lock.withLock {
+            if displayBounds == nil && !sessionIsRunning && latestBuffer == nil && waiters.isEmpty {
+                return (session, [], [])
+            }
             session += 1
             sequence = 0
             latestBuffer = nil
@@ -147,11 +149,10 @@ final class DesktopFrameStore: @unchecked Sendable {
                     sessionStartMs = nil
                 }
                 sessionIsRunning = false
-                let changes = history.filter { $0.mark.sequence > 1 }
-                if let last = changes.last?.atMs {
-                    let tail = changes.filter { $0.atMs >= last - DesktopEarlySettle.noisyWindowMs }.flatMap(\.dirtyRects)
-                    carriedNoise = Array(tail.suffix(Self.carriedRectLimit))
-                }
+                let tail = history
+                    .filter { $0.mark.sequence > 1 && $0.atMs >= nowMs - DesktopEarlySettle.noisyWindowMs }
+                    .flatMap(\.dirtyRects)
+                carriedNoise = Array(tail.suffix(Self.carriedRectLimit))
                 endedAtMs = nowMs
             } else {
                 let continues = endedAtMs.map { nowMs - $0 <= Self.carryLimitMs } == true
@@ -171,10 +172,11 @@ final class DesktopFrameStore: @unchecked Sendable {
             let pending = waiters
             let pendingTimers = pending.compactMap { timers.removeValue(forKey: $0.id) }
             waiters = []
-            return (pending, pendingTimers)
+            return (session, pending, pendingTimers)
         }
         stopped.forEach { $0.cancel() }
         for waiter in released { waiter.continuation.resume(returning: nil) }
+        return sessionID
     }
 
     /// A new image arrived from the stream of session `producedBy`. A frame from any other session (a stream
@@ -423,7 +425,13 @@ final class DesktopFrameStream {
 
     /// Feeds the lifecycle. The stream starts, stays up or stops accordingly.
     func note(_ event: DesktopFrameStreamLifecycle.Event) {
+        let hadIdleDeadline = lifecycle.stopAtMs != nil
         apply(lifecycle.handle(event, nowMs: Self.nowMs()))
+        if hadIdleDeadline, lifecycle.stopAtMs == nil, !lifecycle.isWanted,
+           !lifecycle.isRunActive, !lifecycle.isSessionActive, !lifecycle.isRunning,
+           event == .reviewClosed || event == .frameNeeded {
+            onIdleStop?()
+        }
         armIdleStop()
     }
 
@@ -496,6 +504,7 @@ final class DesktopFrameStream {
                   backingScale: Double(screen.backingScaleFactor)
               ) else { return failed("no display under the pointer") }
         let overlayIDs = GuidanceOverlayRegistry.shared.windowIDs
+        var startedSession = false
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
@@ -524,6 +533,7 @@ final class DesktopFrameStream {
                 displayBounds: DesktopCopilotExecutor.quartzBounds(for: screen.frame), nowMs: Self.nowMs(),
                 displayKey: "\(displayID)-\(size.width)x\(size.height)"
             )
+            startedSession = true
             let newOutput = DesktopFrameStreamOutput(store: store, session: session) { [weak self] endedSession in
                 Task { @MainActor in self?.streamEnded(session: endedSession) }
             }
@@ -549,6 +559,10 @@ final class DesktopFrameStream {
             startFailed = false
             return .started
         } catch {
+            if startedSession {
+                store.endSession()
+                note(.systemStopped)
+            }
             return failed(String(describing: error))
         }
     }
@@ -589,9 +603,9 @@ final class DesktopFrameStream {
         idleStopTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(wait))
             guard !Task.isCancelled, let self else { return }
-            let command = self.lifecycle.tick(nowMs: Self.nowMs())
+            let (command, expired) = self.lifecycle.expireIdle(nowMs: Self.nowMs())
             self.apply(command)
-            if command == .stop { self.onIdleStop?() }
+            if expired { self.onIdleStop?() }
         }
     }
 
