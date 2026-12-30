@@ -107,6 +107,7 @@ struct DrawingPageTests {
         "eval('x')", "new Function('x')", "localStorage.a = 1", "sessionStorage.a = 1", "indexedDB.open('x')", "document.cookie = 'a'",
         "window.open('x')", "location.href = 'x'", "location = 'x'", "webkit.messageHandlers.a", "parent.postMessage(1)",
         "document.write('x')", "new Image()", "new Audio()", "x.attachShadow({})", "document.createElement('iframe')",
+        "el.innerHTML = x", "new DOMParser()", "alert('x')", "caches.keys()", "new WebTransport('x')",
     ])
     func aScriptThatReachesOutIsRefused(_ line: String) {
         has(DrawingPageFixture.page(script: DrawingPageFixture.script + "\n" + line), .script)
@@ -187,6 +188,29 @@ struct DrawingPageTests {
         #expect(Set(list.map(\.detail)).count == list.count, "each problem is named once")
         #expect(list.allSatisfy { !$0.detail.isEmpty && $0.detail.count <= 200 })
         #expect(list.contains { $0.detail.contains("iframe") })
+    }
+
+    @Test func aPageCutOffAnywhereIsRefused() {
+        let whole = DrawingPageFixture.page()
+        #expect(refusals(whole + "<").map(\.rule) == [.markup])
+        #expect(refusals(whole + "</").map(\.rule) == [.markup])
+        let end = whole.utf8.count - "</script></body></html>".utf8.count
+        for length in stride(from: 0, to: end, by: 7) {
+            #expect(!refusals(String(decoding: whole.utf8.prefix(length), as: UTF8.self)).isEmpty, "cut at \(length)")
+        }
+    }
+
+    /// Pages that make a careless reader search the rest of the page again and again.
+    @Test(arguments: ["<!---->", "<script></script>", "<p>url(</p>", "<p>://</p>", "<p style=\"a\"></p>", "<p style=\"animation\"></p>",
+                      "<iframe></iframe>", "<p>< </p>", "<p title=\"&amp;\"></p>"])
+    func aPageFullOfOneThingIsReadQuickly(_ piece: String) {
+        let room = DrawingPage.maxBytes - DrawingPageFixture.page().utf8.count
+        let page = DrawingPageFixture.page(body: String(repeating: piece, count: room / piece.utf8.count))
+        #expect(page.utf8.count <= DrawingPage.maxBytes)
+        let time = ContinuousClock().measure { _ = refusals(page) }
+        #expect(time < .seconds(10), "took \(time)")
+        let words = "<style>" + String(repeating: "animation", count: room / 9 - 2) + "</style>"
+        #expect(ContinuousClock().measure { _ = refusals(DrawingPageFixture.page(head: words)) } < .seconds(10))
     }
 
     @Test func hostileNoiseNeverCrashesTheReader() {
