@@ -33,7 +33,7 @@ public enum VisualizeLessonTiming {
 
         return labels.map { label in
             guard let mentionIndex = firstMentionWordIndex(of: label, in: narrationWords) else { return 0 }
-            if let speechDuration, speechDuration > 0 {
+            if let speechDuration, speechDuration.isFinite, speechDuration > 0 {
                 return Double(mentionIndex) / Double(narrationWords.count) * speechDuration
             }
             return Double(mentionIndex) / wordsPerSecond
@@ -65,7 +65,8 @@ public enum VisualizeLessonTiming {
     }
 
     /// Lowercase words split on anything that is not a letter or digit (apostrophes dropped; an id's
-    /// underscores and camelCase humps split), with a plural "s" removed so "blades" matches "blade".
+    /// underscores and camelCase humps split), with plural suffixes normalized so "blades"/"brushes"/"batteries"
+    /// match their singular forms.
     static func normalizedWords(in text: String) -> [String] {
         var words: [String] = []
         var currentWord = ""
@@ -90,7 +91,14 @@ public enum VisualizeLessonTiming {
         }
         if !currentWord.isEmpty { words.append(currentWord) }
         return words.map { word in
-            word.count > 3 && word.hasSuffix("s") && !word.hasSuffix("ss") ? String(word.dropLast()) : word
+            if word.count > 4, word.hasSuffix("ies") {
+                return String(word.dropLast(3)) + "y"
+            }
+            if word.count > 4,
+               word.hasSuffix("shes") || word.hasSuffix("ches") || word.hasSuffix("xes") || word.hasSuffix("zes") {
+                return String(word.dropLast(2))
+            }
+            return word.count > 3 && word.hasSuffix("s") && !word.hasSuffix("ss") ? String(word.dropLast()) : word
         }
     }
 }

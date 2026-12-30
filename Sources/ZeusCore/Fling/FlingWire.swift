@@ -122,7 +122,10 @@ public enum FlingWire {
         case .offer(let m): return try json(.offer, m)
         case .accept(let m): return try json(.accept, m)
         case .decline(let m): return try json(.decline, m)
-        case .chunk(let m): return encode(chunk: m)
+        case .chunk(let m):
+            guard !m.bytes.isEmpty else { throw .malformed }
+            guard m.bytes.count + 4 <= FlingLimits.maxChunkPayloadBytes else { throw .frameTooLarge }
+            return encode(chunk: m)
         case .fileDone(let m): return try json(.fileDone, m)
         case .itemResult(let m): return try json(.itemResult, m)
         case .stackDone(let m): return try json(.stackDone, m)
@@ -180,10 +183,14 @@ public struct FlingFrameDecoder: Sendable {
         var offset = buffer.startIndex
         let end = buffer.endIndex
         while end - offset >= 5 {
-            let length = Int(buffer[offset]) << 24 | Int(buffer[offset + 1]) << 16 | Int(buffer[offset + 2]) << 8 | Int(buffer[offset + 3])
+            let rawLength = (UInt32(buffer[offset]) << 24)
+                | (UInt32(buffer[offset + 1]) << 16)
+                | (UInt32(buffer[offset + 2]) << 8)
+                | UInt32(buffer[offset + 3])
             let rawType = buffer[offset + 4]
             guard let type = FlingMessageType(rawValue: rawType) else { failed = true; buffer.removeAll(); throw .unknownType(rawType) }
-            guard length <= type.payloadCap else { failed = true; buffer.removeAll(); throw .frameTooLarge }
+            guard rawLength <= UInt32(type.payloadCap) else { failed = true; buffer.removeAll(); throw .frameTooLarge }
+            let length = Int(rawLength)
             guard end - offset >= 5 + length else { break }
             frames.append(FlingFrame(type: type, payload: Data(buffer[(offset + 5)..<(offset + 5 + length)])))
             offset += 5 + length
@@ -231,9 +238,11 @@ public enum FlingOfferRules {
         text.utf8.count == 64 && text.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }
 
-    /// http or https with a host, at most 2048 characters.
+    /// http or https with a host, at most 2048 characters, free of control characters.
     public static func isWebLink(_ text: String) -> Bool {
-        guard text.count <= FlingLimits.maxLinkLength, let url = URL(string: text),
+        guard text.count <= FlingLimits.maxLinkLength,
+              !text.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }),
+              let url = URL(string: text),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host, !host.isEmpty else { return false }
         return true

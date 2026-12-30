@@ -120,12 +120,14 @@ final class VoiceEnrollmentController {
         let run = generation
         phase = .judging
         guard let model else { phase = .failed("The voice model could not be loaded."); return }
+        let trimmed = VoiceIDTrim.window(samples: clip, windowStart: nil)
+        let sampleForModel = trimmed.isEmpty ? clip : trimmed
         let embedding: [Float]? = await Task.detached(priority: .userInitiated) {
-            guard SpeechSeconds.seconds(samples: clip) >= SpeechSeconds.minimum else { return nil }
-            return try? model.embedding(samples: clip)
+            guard SpeechSeconds.seconds(samples: sampleForModel) >= SpeechSeconds.minimum else { return nil }
+            return try? model.embedding(samples: sampleForModel)
         }.value
         guard run == generation else { return }
-        switch plan.offer(samples: clip, embedding: embedding) {
+        switch plan.offer(samples: sampleForModel, embedding: embedding) {
         case .accepted:
             hint = nil
             switch plan.outcome {

@@ -80,7 +80,7 @@ public enum WorldSerializer {
             if focus.isSecure {
                 parts.append((0, "focus secure"))
             } else if let id = focus.elementID {
-                let ref = (delta.added + delta.changed).first { $0.id == id }?.ref
+                let ref = delta.focusedRef ?? (delta.added + delta.changed).first { $0.id == id }?.ref
                 parts.append((0, ref.map { "focus \($0)" } ?? "focus moved"))
             } else {
                 parts.append((0, "focus moved"))

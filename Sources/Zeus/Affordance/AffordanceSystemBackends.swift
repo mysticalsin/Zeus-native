@@ -12,18 +12,25 @@ final class SystemAffordanceFileOperator: AffordanceFileOperating {
         let receipt: AffordanceFileReceipt
         switch operation {
         case .reveal(let path):
+            guard AffordancePathValidator.isSafePath(path) else { throw AffordanceFileOps.Failure.invalidPath }
             let url = URL(fileURLWithPath: path)
             NSWorkspace.shared.activateFileViewerSelecting([url])
             receipt = AffordanceFileReceipt(originalURL: url, restoreURL: nil, inverse: nil)
         case .open(let path):
+            guard AffordancePathValidator.isSafePath(path) else { throw AffordanceFileOps.Failure.invalidPath }
             let url = URL(fileURLWithPath: path)
-            NSWorkspace.shared.open(url)
+            guard NSWorkspace.shared.open(url) else { throw AffordanceFileOps.Failure.openFailed }
             receipt = AffordanceFileReceipt(originalURL: url, restoreURL: nil, inverse: nil)
         case .trash(let path):
+            guard AffordancePathValidator.isSafePath(path) else { throw AffordanceFileOps.Failure.invalidPath }
             receipt = try AffordanceFileOps.trash(URL(fileURLWithPath: path))
         case .move(let from, let to):
+            guard AffordancePathValidator.isSafePath(from), AffordancePathValidator.isSafePath(to) else {
+                throw AffordanceFileOps.Failure.invalidPath
+            }
             receipt = try AffordanceFileOps.move(from: URL(fileURLWithPath: from), to: URL(fileURLWithPath: to))
         case .createFolder(let path):
+            guard AffordancePathValidator.isSafePath(path) else { throw AffordanceFileOps.Failure.invalidPath }
             receipt = try AffordanceFileOps.createFolder(URL(fileURLWithPath: path))
         }
         if receipt.hasInverse { receipts.append(receipt) }

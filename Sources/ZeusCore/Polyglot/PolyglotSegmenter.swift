@@ -36,7 +36,19 @@ public struct PolyglotSegmenter: Sendable {
     private var speechFrames = 0
     private var floor: Float = 0
 
-    public init(config: Config = Config()) { self.config = config }
+    public init(config: Config = Config()) {
+        var sanitized = config
+        sanitized.sampleRate = max(1, config.sampleRate)
+        sanitized.frame = max(1, config.frame)
+        sanitized.threshold = (config.threshold.isFinite && config.threshold > 0) ? config.threshold : 0.012
+        sanitized.startFrames = max(1, config.startFrames)
+        sanitized.hangoverFrames = max(1, config.hangoverFrames)
+        sanitized.prerollFrames = max(0, config.prerollFrames)
+        sanitized.minSpeechFrames = max(1, config.minSpeechFrames)
+        sanitized.maxFrames = max(1, config.maxFrames)
+        sanitized.partialEveryFrames = max(1, config.partialEveryFrames)
+        self.config = sanitized
+    }
 
     public var isSpeaking: Bool { speaking }
 
@@ -69,14 +81,24 @@ public struct PolyglotSegmenter: Sendable {
 
     private func rms(_ frame: [Float]) -> Float {
         guard !frame.isEmpty else { return 0 }
-        return (frame.reduce(0) { $0 + $1 * $1 } / Float(frame.count)).squareRoot()
+        var sum = 0.0
+        var finiteCount = 0
+        for sample in frame where sample.isFinite {
+            let value = Double(sample)
+            sum += value * value
+            finiteCount += 1
+        }
+        guard finiteCount > 0 else { return 0 }
+        let root = (sum / Double(finiteCount)).squareRoot()
+        guard root.isFinite else { return 0 }
+        return Float(min(root, Double(Float.greatestFiniteMagnitude)))
     }
 
     private mutating func step(_ frame: [Float], into events: inout [Event]) {
         let level = rms(frame)
-        let loud = level > max(config.threshold, floor * 2.5)
+        let loud = level.isFinite && level > max(config.threshold, floor * 2.5)
         if !speaking {
-            if !loud { floor = floor * 0.95 + level * 0.05 }
+            if !loud, level.isFinite { floor = floor * 0.95 + level * 0.05 }
             preroll.append(frame)
             if preroll.count > config.prerollFrames { preroll.removeFirst() }
             loudRun = loud ? loudRun + 1 : 0

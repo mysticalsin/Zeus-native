@@ -35,15 +35,20 @@ public struct TileRect: Equatable, Hashable, Sendable {
         return TileRect(x: rect.x + dx, y: rect.y + dy, width: rect.width - 2 * dx, height: rect.height - 2 * dy)
     }
 
-    /// True when the two rects share area. Touching edges do not count, and an empty rect overlaps nothing.
+    /// True when the two rects share area. Touching edges do not count, and an empty or non-finite rect overlaps nothing.
     public func overlaps(_ other: TileRect) -> Bool {
-        guard !isEmpty, !other.isEmpty else { return false }
-        return minX < other.maxX && other.minX < maxX && minY < other.maxY && other.minY < maxY
+        let a = sanitized
+        let b = other.sanitized
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
     }
 
-    /// This rect, or an empty one at the origin when a part is not a number or the size is negative.
+    /// This rect, or an empty one at the origin when a part is not a number, negative, or overflows its far edge.
     var sanitized: TileRect {
-        guard x.isFinite, y.isFinite, width.isFinite, height.isFinite, width >= 0, height >= 0 else {
+        guard x.isFinite, y.isFinite, width.isFinite, height.isFinite,
+              width >= 0, height >= 0,
+              (x + width).isFinite, (y + height).isFinite
+        else {
             return TileRect(x: 0, y: 0, width: 0, height: 0)
         }
         return self
@@ -93,7 +98,7 @@ public enum TileFrames {
         var frame: TileRect {
             let left = roundHalfUp(minX), right = roundHalfUp(maxX)
             let top = roundHalfUp(minY), bottom = roundHalfUp(maxY)
-            return TileRect(x: left, y: top, width: right - left, height: bottom - top)
+            return TileRect(x: left, y: top, width: max(0, right - left), height: max(0, bottom - top))
         }
     }
 

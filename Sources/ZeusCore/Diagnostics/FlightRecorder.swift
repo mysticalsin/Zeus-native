@@ -19,10 +19,14 @@ public enum DiagnosticsRedactor {
     private static let patterns: [(NSRegularExpression, String)] = {
         func rx(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: pattern) }
         return [
+            // Quoted and double-escaped JSON values are matched whole before the unquoted token rule so a
+            // multi-word passphrase like `password: "correct horse battery"` cannot be only partially masked.
+            (rx("(?i)(?<![A-Za-z0-9_])(" + SecretPatterns.assignmentKeyName + ")([\"']?[ \\t]*[:=][ \\t]*)([\"'])(?:(?!\\3)[^\\\\\\n]|\\\\.){1,4096}\\3"), "$1$2$3" + mask + "$3"),
+            (rx("(?i)(?<![A-Za-z0-9_])(" + SecretPatterns.assignmentKeyName + ")(\\\\\"[ \\t]*[:=][ \\t]*\\\\\")(?:[^\"\\\\\\n]|\\\\[^\"\\n]){1,4096}(\\\\\")"), "$1$2" + mask + "$3"),
             // key = value pairs keep the key so the log still reads. The key may carry an identifier prefix
             // (DUST_API_KEY, GITLAB_TOKEN, AWS_SECRET_ACCESS_KEY); the prefix is capped so a long run of word
             // characters stays cheap. A Bearer or Basic scheme word is consumed with its value.
-            (rx("(?i)(" + SecretPatterns.assignmentKeyName + ")([\"']?\\s*[:=]\\s*[\"']?)((?:Bearer|Basic)\\s+)?[^\\s\"',;&}]+"), "$1$2" + mask),
+            (rx("(?i)(?<![A-Za-z0-9_])(" + SecretPatterns.assignmentKeyName + ")([\"']?\\s*[:=]\\s*[\"']?)((?:Bearer|Basic)\\s+)?[^\\s\"',;&}]+"), "$1$2" + mask),
             (rx("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=\\-]{8,}"), "Bearer " + mask),
             (rx("\\bsk-[A-Za-z0-9_\\-]{12,}"), mask),
             (rx("\\b(?:ghp|gho|ghs|github_pat|xox[abprs]|AIza|AKIA)[A-Za-z0-9_\\-]{10,}"), mask),

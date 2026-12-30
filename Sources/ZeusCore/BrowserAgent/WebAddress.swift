@@ -2,10 +2,30 @@ import Foundation
 
 /// An http or https page address. A missing scheme gets https. A mail link, a script, or a file does not.
 public enum WebAddress {
+    private static func hasUnsafeControlOrBidi(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let v = scalar.value
+            return v < 0x20 || v == 0x7f
+                || (v >= 0x80 && v <= 0x9f)
+                || v == 0x2028 || v == 0x2029
+                || v == 0x061C || v == 0x200E || v == 0x200F
+                || (v >= 0x202A && v <= 0x202E)
+                || (v >= 0x2066 && v <= 0x2069)
+        }
+    }
+
+    private static func authority(of urlString: String) -> Substring? {
+        guard let schemeRange = urlString.range(of: "://") else { return nil }
+        let rest = urlString[schemeRange.upperBound...]
+        if let end = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
+            return rest[..<end]
+        }
+        return rest
+    }
+
     public static func page(_ raw: String) -> String? {
         var text = WebAddressPageBox.trimmedPage(raw)
-        guard !text.isEmpty, text.count <= 2_048,
-              !text.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return nil }
+        guard !text.isEmpty, text.count <= 2_048, !hasUnsafeControlOrBidi(text) else { return nil }
         if !text.contains("://") {
             let lowered = text.lowercased()
             guard !lowered.hasPrefix("javascript:"), !lowered.hasPrefix("data:") else { return nil }
@@ -18,16 +38,21 @@ public enum WebAddress {
             guard name == "localhost" || text.contains(".") else { return nil }
             text = "https://" + text
         }
-        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+        guard let auth = authority(of: text), !auth.isEmpty, !auth.contains("\\"),
+              let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host?.isEmpty == false else { return nil }
         return text
     }
 
-    /// An http(s) page address safe for automated browser navigation: rejects embedded URL credentials (`user:pass@`).
+    /// An http(s) page address safe for automated browser navigation: rejects embedded URL credentials (`user:pass@`)
+    /// and authority differentials (`@`, `\`).
     public static func navigablePage(_ raw: String) -> String? {
         guard let candidate = page(raw),
-              let url = URL(string: candidate),
-              url.user == nil, url.password == nil else { return nil }
+              let auth = authority(of: candidate),
+              !auth.contains("@"), !auth.contains("\\"),
+              let comps = URLComponents(string: candidate),
+              comps.user == nil, comps.password == nil,
+              comps.host?.isEmpty == false else { return nil }
         return candidate
     }
 
