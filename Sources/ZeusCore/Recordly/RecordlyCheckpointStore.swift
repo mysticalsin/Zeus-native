@@ -619,16 +619,28 @@ public struct RecordlyCheckpointFlow: Sendable {
         for item in cutOff {
             let video = item.project.rawMediaPath
             if !recoveredUnfinished, item.videoPlays, item.project.createdAt > savedAt {
+                var recovered = item.project
+                let brokenMic = !item.microphonePlays ? item.project.micMediaPath : nil
+                if !item.microphonePlays {
+                    recovered.micMediaPath = nil
+                    recovered.micLeadSeconds = nil
+                }
                 // A save that fails leaves the saved project and the marker as they were.
-                if (try? store.save(item.project)) != nil {
+                if (try? store.save(recovered)) != nil {
                     RecordlyUnfinishedCapture.clear(videoPath: video)
                     recoveredUnfinished = true
+                    if let brokenMic, FileManager.default.fileExists(atPath: brokenMic) {
+                        kept.append(brokenMic)
+                    }
                 }
                 continue
             }
             RecordlyUnfinishedCapture.setAside(videoPath: video)
-            if item.videoPlays { kept.append(video) }
-            if item.microphonePlays, let mic = item.project.micMediaPath { kept.append(mic) }
+            if item.videoPlays || FileManager.default.fileExists(atPath: video) { kept.append(video) }
+            if let mic = item.project.micMediaPath,
+               item.microphonePlays || FileManager.default.fileExists(atPath: mic) {
+                kept.append(mic)
+            }
         }
         if !kept.isEmpty {
             let files = kept.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")

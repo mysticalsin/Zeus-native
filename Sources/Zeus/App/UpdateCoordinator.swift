@@ -95,18 +95,9 @@ final class UpdateCoordinator {
 
     /// Only the newest request writes the badge: an older check that finishes late is dropped.
     private func fetch(token: UInt64, current: ZeusVersion, feedOn: Bool, manual: Bool, feedURL: String, fake: String?) async {
-        var offer = await source.latestOffer(feedEnabled: feedOn || manual, feedURL: feedURL)
-        if manual, !Task.isCancelled {
-            if feedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                checkNote = "Add an update feed URL first."
-            } else if let offer {
-                manualOffer = offer
-                checkNote = offer.latest > current ? "Version \(offer.latest.displayShort) is available." : "Zeus is up to date."
-            } else {
-                checkNote = "Could not read the update feed. Check the URL and try again."
-            }
-        }
-        let fetchedLive = offer != nil
+        let liveOffer = await source.latestOffer(feedEnabled: feedOn || manual, feedURL: feedURL)
+        var offer = liveOffer
+        let fetchedLive = liveOffer != nil
         if offer == nil, let fake, let v = ZeusVersion(parsing: fake) {
             offer = UpdateOffer(latest: v)
         }
@@ -114,6 +105,18 @@ final class UpdateCoordinator {
         refreshState = next
         guard effects.contains(.apply(token: token)) else { return }
         refreshTask = nil
+        if manual {
+            if feedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                manualOffer = nil
+                checkNote = "Add an update feed URL first."
+            } else if let liveOffer {
+                manualOffer = liveOffer
+                checkNote = liveOffer.latest > current ? "Version \(liveOffer.latest.displayShort) is available." : "Zeus is up to date."
+            } else {
+                manualOffer = nil
+                checkNote = "Could not read the update feed. Check the URL and try again."
+            }
+        }
         if fetchedLive || !feedOn {
             lastFeedSucceeded = true
             retrySchedule.recordSuccess()

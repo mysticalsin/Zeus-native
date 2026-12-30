@@ -141,8 +141,8 @@ public enum AffordanceResolver {
     public static func resolve(intent: AffordanceIntent, target: AffordanceTarget, graph: AffordanceGraph?) -> AffordancePlan {
         var steps: [AffordanceStep] = []
 
-        // 1. file operation
-        if let operation = intent.fileOperation {
+        // 1. file operation (reject relative, traversing, root or control-character paths before creating a step)
+        if let operation = intent.fileOperation, hasSafePaths(operation) {
             steps.append(AffordanceStep(
                 tier: .fileOperation, action: .fileOperation(operation), risk: AffordanceRiskPolicy.classifyFileOperation(operation)
             ))
@@ -163,10 +163,19 @@ public enum AffordanceResolver {
             ))
         }
 
-        // 4. typed Apple Event, only for a vetted verb with valid parameters
-        if let request = intent.appleEvent, let risk = AppleEventTemplates.risk(of: request),
-           (try? AppleEventTemplates.validate(request)) != nil {
-            steps.append(AffordanceStep(tier: .typedAppleEvent, action: .appleEvent(request), risk: risk))
+        // 4. typed Apple Event, only for the target app's vetted verb with valid parameters; store the sanitised
+        //    parameters so the plan digest, review card and sent descriptor agree byte for byte.
+        if let request = intent.appleEvent,
+           request.bundleID == target.bundleID,
+           let validated = try? AppleEventTemplates.validate(request) {
+            let cleaned = AppleEventRequest(
+                bundleID: validated.template.bundleID,
+                verb: validated.template.verb,
+                parameters: validated.parameters
+            )
+            if let risk = AppleEventTemplates.risk(of: cleaned) {
+                steps.append(AffordanceStep(tier: .typedAppleEvent, action: .appleEvent(cleaned), risk: risk))
+            }
         }
 
         // 5 and 7. menu command, and the key equivalent printed in that same menu
@@ -213,7 +222,22 @@ public enum AffordanceResolver {
 
     // MARK: Helpers
 
+    private static func hasSafePaths(_ operation: AffordanceFileOperation) -> Bool {
+        switch operation {
+        case .reveal(let path), .open(let path), .trash(let path), .createFolder(let path):
+            return AffordancePathValidator.isSafePath(path)
+        case .move(let from, let to):
+            return AffordancePathValidator.isSafePath(from) && AffordancePathValidator.isSafePath(to)
+        }
+    }
+
     private static func isPlainWebURL(_ string: String) -> Bool {
+        guard !string.unicodeScalars.contains(where: { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: return true
+            default: return false
+            }
+        }) else { return false }
         guard let url = URL(string: string), let scheme = url.scheme?.lowercased() else { return false }
         return (scheme == "http" || scheme == "https") && url.host?.isEmpty == false
     }

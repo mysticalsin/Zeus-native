@@ -34,11 +34,12 @@ public protocol DecisionProvider: Sendable {
     func decide(_ request: SystemOneRequest) async throws -> Decision
 }
 
-/// Portable async URLSession data fetch: uses native async `data(for:)` on Apple SDKs and
-/// bridges `dataTask(with:completionHandler:)` on Linux `FoundationNetworking`.
+/// Portable async URLSession data fetch: uses the ephemeral no-redirect `AnyLLMHTTPTransport` on Apple SDKs
+/// (so a 307 redirect can never carry an Authorization header or request body off-host) and bridges
+/// `dataTask(with:completionHandler:)` on Linux `FoundationNetworking`.
 func decisionURLSessionData(for request: URLRequest) async throws -> (Data, URLResponse) {
     #if !canImport(FoundationNetworking)
-    return try await URLSession.shared.data(for: request)
+    return try await AnyLLMHTTPTransport.data(for: request)
     #else
     final class TaskBox: @unchecked Sendable {
         private let lock = NSLock()

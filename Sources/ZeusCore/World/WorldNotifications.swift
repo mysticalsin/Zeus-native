@@ -28,6 +28,10 @@ public struct WorldNotification: Equatable, Sendable {
         /// The app came to the front. Also the pid-change signal.
         case appActivated
         case appTerminated
+        /// Display arrangement or resolution changed: cached screen coordinates across all apps are stale.
+        case displayConfigurationChanged
+        /// The active macOS Space changed: cached windows across all apps are stale.
+        case activeSpaceChanged
     }
 
     public var kind: Kind
@@ -118,6 +122,8 @@ public final class WorldFeed: @unchecked Sendable {
     private var tail: Task<Void, Never>?
     private var coalescer: WorldNotificationCoalescer!
     private var appTerminatedHandler: (@Sendable (Int32) -> Void)?
+    /// Per-PID monotonic generation bumped on observe/stop/termination so a stale observe cannot re-enable a stopped or dead PID.
+    private var observationGenByPID: [Int32: UInt64] = [:]
 
     public init(
         source: WorldNotificationSource,
@@ -128,7 +134,12 @@ public final class WorldFeed: @unchecked Sendable {
         self.model = model
         coalescer = WorldNotificationCoalescer(schedule: schedule, deliver: { [weak self] batch in
             guard let self else { return }
-            let terminated = lock.withLock { appTerminatedHandler }
+            let terminated: (@Sendable (Int32) -> Void)? = lock.withLock {
+                for notification in batch where notification.kind == .appTerminated {
+                    observationGenByPID[notification.pid, default: 0] &+= 1
+                }
+                return appTerminatedHandler
+            }
             if let terminated {
                 for notification in batch where notification.kind == .appTerminated { terminated(notification.pid) }
             }
@@ -138,16 +149,31 @@ public final class WorldFeed: @unchecked Sendable {
         source.setHandler { coalescer.submit($0) }
     }
 
-    /// Starts watching `pid` and, only if that worked, tells the model its cache can now be told when it goes stale.
+    /// Starts watching `pid` and, only if that worked and no newer stop/termination superseded it, tells the model
+    /// its cache can now be told when it goes stale.
     @discardableResult
     public func observe(pid: Int32) -> Bool {
+        let gen: UInt64 = lock.withLock {
+            let next = observationGenByPID[pid, default: 0] &+ 1
+            observationGenByPID[pid] = next
+            return next
+        }
         guard source.startObserving(pid: pid) else { return false }
-        enqueue { model in await model.setObserving(pid: pid, true) }
+        let stillCurrent = lock.withLock { observationGenByPID[pid] == gen }
+        guard stillCurrent else {
+            source.stopObserving(pid: pid)
+            return false
+        }
+        enqueue { [weak self] model in
+            guard let self, self.lock.withLock({ self.observationGenByPID[pid] == gen }) else { return }
+            await model.setObserving(pid: pid, true)
+        }
         return true
     }
 
     /// Stops watching `pid`. Its cache is never served again until the next walk is observed.
     public func stopObserving(pid: Int32) {
+        lock.withLock { observationGenByPID[pid, default: 0] &+= 1 }
         source.stopObserving(pid: pid)
         enqueue { model in await model.setObserving(pid: pid, false) }
     }

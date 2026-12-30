@@ -122,7 +122,7 @@ public enum TileOps {
         let growsLater = direction == .right || direction == .down
         let axisMatches = (axis == .horizontal) == (direction == .left || direction == .right)
         guard axisMatches, inFirst == growsLater else { return (node, false) }
-        let moved = TileRatio.clamp(ratio + (growsLater ? delta : -delta))
+        let moved = TileRatio.clamp(TileRatio.clamp(ratio) + (growsLater ? delta : -delta))
         return (.split(axis: axis, ratio: moved, pinned: pinned, first: first, second: second), true)
     }
 
@@ -138,12 +138,16 @@ public enum TileOps {
     /// no frame, or its frame is empty. Windows with empty frames are never chosen. There is no wrap.
     public static func neighbour(of window: TileWindowID, direction: TileDirection,
                                  frames: [TileWindowID: TileRect], recency: [TileWindowID] = []) -> TileWindowID? {
-        guard let from = frames[window], !from.isEmpty else { return nil }
+        guard let rawFrom = frames[window] else { return nil }
+        let from = rawFrom.sanitized
+        guard !from.isEmpty else { return nil }
         var rank: [TileWindowID: Int] = [:]
         for (index, id) in recency.enumerated() where rank[id] == nil { rank[id] = index }
 
         var best: Candidate?
-        for (id, frame) in frames where id != window && !frame.isEmpty {
+        for (id, rawFrame) in frames where id != window {
+            let frame = rawFrame.sanitized
+            guard !frame.isEmpty else { continue }
             let distance: Double
             let overlap: Double
             switch direction {
