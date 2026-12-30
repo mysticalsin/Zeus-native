@@ -94,6 +94,39 @@ struct DrawingPageTests {
         has(DrawingPageFixture.page(head: head), .style)
     }
 
+    @Test(arguments: [
+        "@-webkit-keyframes k { to { opacity: 0 } }", "g { animation/**/: k 1s infinite }", "g { transition /* a */ : opacity 3s }",
+        "g { animation\(String(repeating: " ", count: 60)): k 1s }", "g { animation: none, k 1s }", "g { -webkit-animation-name: k }",
+    ])
+    func aStyleThatMovesOnItsOwnIsRefused(_ css: String) {
+        has(DrawingPageFixture.page(head: "<style>\(css)</style>"), .clock)
+    }
+
+    @Test func turningMotionOffIsFine() {
+        #expect(refusals(DrawingPageFixture.page(head: "<style>g { transition: none; animation:none } p { animation: none !important }</style>")) == [])
+    }
+
+    @Test func aLoadingWordIsRefusedInAnyAttribute() {
+        has(DrawingPageFixture.page(drawing: "<g id=\"key\"/><rect mask=\"image-set('//a.example/x.png' 1x)\"/>"), .style)
+        has(DrawingPageFixture.page(drawing: "<g id=\"key\"/><rect style=\"a:\\\u{301}72\"/>"), .style)
+        has(DrawingPageFixture.page(head: "<style>a { x:\u{600}&#65; }</style>"), .style)
+    }
+
+    /// WebKit stops nesting near 512 levels and moves what follows somewhere else.
+    @Test func deepNestingIsRefused() {
+        let deep = 510
+        has(DrawingPageFixture.page(body: String(repeating: "<div>", count: deep) + String(repeating: "</div>", count: deep)), .markup)
+        #expect(refusals(DrawingPageFixture.page(drawing: "<g id=\"key\">" + String(repeating: "<g>", count: 40)
+                                                 + String(repeating: "</g>", count: 40) + "</g>")) == [])
+    }
+
+    /// Each copy of a copy doubles the work: 17 levels in 1 KB froze layout for 9 seconds.
+    @Test func aCopyOfACopyIsRefused() {
+        has(DrawingPageFixture.page(drawing: "<g id=\"key\"/><g id=\"a\"><rect/></g><g id=\"b\"><g><use href=\"#a\"/></g></g><use href=\"#b\"/>"), .shape)
+        has(DrawingPageFixture.page(drawing: "<use href=\"#b\"/><g id=\"b\"><use href=\"#key\"/></g><g id=\"key\"/>"), .shape)
+        #expect(refusals(DrawingPageFixture.page(drawing: "<g id=\"key\"><use href=\"#a\"/><use href=\"#a\"/></g><g id=\"a\"/>")) == [])
+    }
+
     @Test func aStyleAttributeIsHeldToTheSameRule() {
         has(DrawingPageFixture.page(drawing: "<g id=\"key\" style=\"fill: url(x.png)\"></g>"), .style)
         has(DrawingPageFixture.page(drawing: "<g id=\"key\" fill=\"url(x.svg#a)\"></g>"), .style)
@@ -127,6 +160,23 @@ struct DrawingPageTests {
         const b = 'It\\'s eval(x)';
         """
         #expect(refusals(DrawingPageFixture.page(script: script)) == [])
+    }
+
+    /// Code a careful author would write. Refusing it costs a second try of a minute or more.
+    @Test(arguments: [
+        "const open = (deg) => deg; open(0);", "const valve = { location: 1200, open(level) { return level }, performance: 3 }; valve.open(1);",
+        "const label = `${3} kPa at the print (inlet), location = left, new Date()`;",
+        "const a = 'x'.replace(/'/g, '’'); // it's", "const parts = 'a/b'.split(/[/*]/);", "const q = /\"/g; const half = 4 / 2 / 1;",
+        "const l = [1, 2].map(x => x / 2), import_ = 1, cookies = 2;",
+    ])
+    func ordinaryCodeIsNotRefused(_ line: String) {
+        #expect(refusals(DrawingPageFixture.page(script: line + DrawingPageFixture.script)) == [])
+        #expect(refusals(DrawingPageFixture.page(script: DrawingPageFixture.script + "\n" + line)) == [])
+    }
+
+    @Test func codeInsideATemplateIsStillCode() {
+        has(DrawingPageFixture.page(script: DrawingPageFixture.script + "\nconst a = `it's ${ `x ${fetch('a')}` } now`;"), .script)
+        has(DrawingPageFixture.page(script: DrawingPageFixture.script + "\nconst a = /'/; fetch('a');"), .script)
     }
 
     @Test func anAddressIsRefusedWhereverItStands() {

@@ -66,6 +66,27 @@ struct DrawingCheckTests {
         #expect(faults(m) { $0[3].focus?.box = .init(x: 500, y: 300, width: 200, height: 0) } == [], "a level line has no height")
     }
 
+    @Test func aPartAtOrJustOverTheEdgeIsNotSeen() throws {
+        let m = try manifest()
+        #expect(faults(m) { $0[3].focus?.box.x = 1600 } == [.focusHidden(beat: 1, id: "key")])
+        #expect(faults(m) { $0[3].focus?.box.x = -199.5 } == [.focusHidden(beat: 1, id: "key")])
+        #expect(faults(m) { $0[3].focus?.box = .init(x: 800, y: 100, width: 0, height: 300) } == [], "an upright line has no width")
+    }
+
+    @Test func aPictureFullOfCollidingLabelsGivesAShortListAtOnce() throws {
+        let m = try manifest()
+        var list: [DrawingFault] = []
+        let time = ContinuousClock().measure {
+            list = faults(m) { samples in
+                for i in samples.indices {
+                    samples[i].texts = (0..<200).map { .init(content: "label \($0)", box: .init(x: 10, y: 10, width: 50, height: 20)) }
+                }
+            }
+        }
+        #expect(list.count == DrawingCheck.maxFaults)
+        #expect(time < .seconds(2), "took \(time)")
+    }
+
     @Test func aBeatThatSaysSomethingMovesMustMove() throws {
         let freeze: (inout [DrawingSample]) -> Void = { samples in
             for i in samples.indices where samples[i].moment.beat == 2 { samples[i].picture = "same" }

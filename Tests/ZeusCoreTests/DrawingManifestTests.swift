@@ -43,6 +43,8 @@ struct DrawingManifestTests {
             ("blank sentence", Self.json([Self.beat("  "), b, b, b, b])),
             ("long sentence", Self.json([Self.beat(Array(repeating: "word", count: 31).joined(separator: " ")), b, b, b, b])),
             ("one endless word", Self.json([Self.beat(String(repeating: "a", count: 301)), b, b, b, b])),
+            ("letters buried in accents", Self.json([Self.beat("a" + String(repeating: "\u{301}", count: 2500)), b, b, b, b])),
+            ("a beat nobody could follow", Self.json([Self.beat(seconds: "0.1"), b, b, b, b], duration: "12.1")),
             ("no time", Self.json([Self.beat(seconds: "0"), b, b, b, b], duration: "12")),
             ("negative time", Self.json([Self.beat(seconds: "-3"), b, b, b, b], duration: "9")),
             ("endless beat", Self.json([Self.beat(seconds: "21"), b, b, b, b], duration: "33")),
