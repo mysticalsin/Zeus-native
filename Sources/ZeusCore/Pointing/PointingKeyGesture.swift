@@ -39,11 +39,11 @@ public struct PointingKeyGesture: Sendable, Equatable {
     /// True while the chord is held but unusable (Control+Option with VoiceOver on).
     public private(set) var blockedByVoiceOver = false
     // Read by the walk of every press order (Tests/ZeusCoreTests/VoiceKeyWalkTests.swift) to key its states.
-    private(set) var state = ShortcutState()
-    private(set) var waitForRelease = false
-    private(set) var activeSince: TimeInterval?
+    package private(set) var state = ShortcutState()
+    package private(set) var waitForRelease = false
+    package private(set) var activeSince: TimeInterval?
     /// An exact hold that has not begun yet, since when.
-    private(set) var armedSince: TimeInterval?
+    package private(set) var armedSince: TimeInterval?
     private var controlDownAt: TimeInterval?
     private var controlTapClean = false
     private var lastControlTap: TimeInterval?

@@ -14,11 +14,11 @@ public struct TalkKeyPair: Sendable, Equatable {
 
     public enum Slot: Sendable, Equatable, Hashable {
         case primary, second
-        var other: Slot { self == .primary ? .second : .primary }
+        package var other: Slot { self == .primary ? .second : .primary }
     }
 
-    var primary = VoiceKeyMachine()
-    var second = VoiceKeyMachine()
+    package var primary = VoiceKeyMachine()
+    package var second = VoiceKeyMachine()
     /// The key whose turn is open. A turn is open from its `start` to its `send`, `cancel` or `abandon`.
     public internal(set) var owner: Slot?
     /// The number the owner's own machine gave that turn: an `abandon` of the pair's turn is forwarded under it.
@@ -26,26 +26,26 @@ public struct TalkKeyPair: Sendable, Equatable {
     /// How many `start` effects the pair has let through. The first is turn 1. An `abandon` names a turn by this number.
     public internal(set) var generation = 0
     /// The slot the pair bars from starting until every key is up: the other key, after a turn ended with a key still down (I11).
-    var bar: Slot?
+    package var bar: Slot?
     /// The search turns this off to prove it can see a pair that lets the other key's start through.
-    var arbitrate = true
+    package var arbitrate = true
     /// The timers that fell due before a key are delivered ahead of it, across both machines. The search turns this off to prove it
     /// can see a pair that does not.
-    var deliverInOrder = true
+    package var deliverInOrder = true
     /// Effects that belonged to no open turn (P5). The walk asserts it stays 0.
     public internal(set) var strays = 0
     /// What each slot's machine returned in the last call and whether the pair let it through. Read by the search only.
-    struct Raw: Equatable {
-        var slot: Slot
-        var effect: Effect
-        var emitted: Bool
+    package struct Raw: Equatable {
+        package var slot: Slot
+        package var effect: Effect
+        package var emitted: Bool
         /// Why a start was swallowed: the other key's turn was open (P2), or the bar (P3).
-        var cause: Cause?
+        package var cause: Cause?
         /// The effect came from a timer the pair ran ahead of a key (the key had not happened yet when it did).
-        var timed = false
-        enum Cause: Equatable { case owner, bar }
+        package var timed = false
+        package enum Cause: Equatable { case owner, bar }
     }
-    var trace: [Raw] = []
+    package var trace: [Raw] = []
 
     /// The key code a mouse button stands for inside the second key's machine: a foreign key that is down and up at once.
     public static let mouseCode: UInt16 = 0xFFF0
