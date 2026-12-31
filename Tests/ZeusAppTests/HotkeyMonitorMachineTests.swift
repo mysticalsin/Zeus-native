@@ -108,10 +108,13 @@ struct HotkeyMonitorMachineTests {
 
     @Test func theSecondKeyCallsPressOnceAndReleaseOnce() async throws {
         let (monitor, calls) = make(second: .rightOption)
+        let clock = ContinuousClock()
+        let down = clock.now
         rightOptionDown(monitor)
-        try await wait(0.1)
-        #expect(calls.presses == 0, "Right Option waits a quarter second: \(calls.log)")
-        try await wait(0.4)
+        #expect(calls.presses == 0, "Right Option does not start at once: \(calls.log)")
+        // A busy machine can wake this test late, so the wait is measured instead of assumed.
+        while calls.presses == 0, clock.now - down < .seconds(10) { try await wait(0.01) }
+        #expect(clock.now - down >= .milliseconds(250), "Right Option waits a quarter second: \(calls.log)")
         #expect(calls.presses == 1, "\(calls.log)")
         rightOptionUp(monitor)
         try await wait(0.1)

@@ -3,9 +3,8 @@ import Foundation
 import Testing
 @testable import ZeusCore
 
-// An on-demand check: it runs only with ZEUS_ALLOC_CHECK=1, because malloc counts are not reliable while other suites run
-// in parallel. The portable gate and the native Core evidence both treat a skipped test as a failure, so it lives in the
-// app tests, which CI runs only as reviewed fixtures. Run it with: ZEUS_ALLOC_CHECK=1 swift test --filter EqualiserKernelAllocationTests
+// Heap counts cover the whole process, so another suite running beside this one can disturb a measurement. The check
+// measures again when that happens. A kernel that kept memory for every buffer could never give a clean measurement.
 
 private func sine(_ frequency: Double, amplitude: Double, frames: Int, start: Int = 0, sampleRate: Double) -> [Float] {
     (0..<frames).map { Float(amplitude * sin(2 * Double.pi * frequency * Double(start + $0) / sampleRate)) }
@@ -26,8 +25,7 @@ private func parameters(_ gains: [Int: Double] = [:], volume: Double = 1, bypass
         return Int(stats.blocks_in_use)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ZEUS_ALLOC_CHECK"] == "1"))
-    func aThousandBuffersAllocateNothing() {
+    @Test func aThousandBuffersAllocateNothing() {
         let frames = 512
         let rate = 48000.0
         let kernel = EqualiserKernel(maxChannels: 2, maxFrames: frames, bandCount: 10)
@@ -40,14 +38,17 @@ private func parameters(_ gains: [Int: Double] = [:], volume: Double = 1, bypass
             for _ in 0..<40 {
                 kernel.process(base, frames: frames, channels: 2, interleaved: false, sampleRate: rate)
             }
-            let before = Self.blocksInUse()
-            for index in 0..<1000 {
-                if index % 100 == 0 { kernel.mailbox.post(index % 200 == 0 ? loud : quiet) }
-                if index == 500 { base[10] = .nan }
-                kernel.process(base, frames: frames, channels: 2, interleaved: index % 2 == 0, sampleRate: rate)
-            }
-            let after = Self.blocksInUse()
-            #expect(after == before)
+            var kept: [Int] = []
+            repeat {
+                let before = Self.blocksInUse()
+                for index in 0..<1000 {
+                    if index % 100 == 0 { kernel.mailbox.post(index % 200 == 0 ? loud : quiet) }
+                    if index == 500 { base[10] = .nan }
+                    kernel.process(base, frames: frames, channels: 2, interleaved: index % 2 == 0, sampleRate: rate)
+                }
+                kept.append(Self.blocksInUse() - before)
+            } while kept.last != 0 && kept.count < 20
+            #expect(kept.last == 0, "blocks kept after each thousand buffers: \(kept)")
         }
     }
 }

@@ -18293,6 +18293,10 @@
             {
               "file": "Tests/ZeusAppTests/PermissionSweepGuideTests.swift",
               "function": "aStepChangeWhileAnotherAppIsFrontmostDoesNotMakeThePanelKey"
+            },
+            {
+              "file": "Tests/ZeusAppTests/PermissionSweepGuideTests.swift",
+              "function": "showingTheGuideDoesNotActivateZeus"
             }
           ]
         },
