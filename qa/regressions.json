@@ -15738,6 +15738,18 @@
         "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
         "function": "aStyleThatMovesOnItsOwnIsRefused"
       }
+    },
+    {
+      "id": "REG-2649",
+      "failure": "A label that changed or moved between two looks at the same moment passed the picture check.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+        "function": "theSameMomentMustGiveTheSameWordsInTheSamePlaces"
+      }
     }
   ]
 }

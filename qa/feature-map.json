@@ -8979,6 +8979,53 @@
             {
               "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
               "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "theSameMomentMustGiveTheSameWordsInTheSamePlaces"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-frame",
+          "check": "portable-drawing-page",
+          "acceptance": "A model writes only words, parts and motion; Zeus puts them in its own frame, and the whole page still keeps every page rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "fourPiecesBecomeOnePageThatKeepsTheRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "wordsAndCodeFencesAroundThePiecesAreIgnored"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aMissingPieceIsNamed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theTitleIsTextAndNeverMarkup"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "thePiecesStillHaveToKeepThePageRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "thePartsMayNotTakeTheNamesOfTheFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aPieceCannotReachPastItsPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aHugeReplyIsRefusedAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theRequestHoldsTheSubjectOnOneLine"
             }
           ]
         },

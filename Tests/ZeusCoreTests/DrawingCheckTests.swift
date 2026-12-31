@@ -99,6 +99,15 @@ struct DrawingCheckTests {
         #expect(faults(try manifest()) { $0[20].picture = "different" } == [.notRepeatable(beat: 1)])
     }
 
+    @Test func theSameMomentMustGiveTheSameWordsInTheSamePlaces() throws {
+        let m = try manifest()
+        #expect(faults(m) { $0[4].texts[1].content = "Something else." } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts[1].box.x += 40 } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts.removeLast() } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts.swapAt(0, 1) } == [], "the order they are listed in is not part of the picture")
+        #expect(faults(m) { $0[4].texts[1].box.x += 0.25 } == [], "less than a pixel is rounding")
+    }
+
     @Test func aMomentThatWasNotMeasuredTwiceIsAFaultAndNotAPass() throws {
         let m = try manifest()
         #expect(DrawingCheck.faults(manifest: m, samples: []) == (0..<5).map { .notMeasured(beat: $0) })
