@@ -40,4 +40,19 @@ import ZeusCore
         let time = elapsed { for _ in 0..<20 { services.refresh() } }
         #expect(time < .milliseconds(750), "refresh runs on window open and must hand disk reads to a background task (took \(time))")
     }
+
+    @Test func aRepeatRefreshDoesNotAskMacOSOnTheMainThread() {
+        // Each status read is a round trip to a system daemon. Settings refreshes every 1.5 seconds, so only
+        // the first answer may be read on the main thread. The injected reads run on it, so they count those.
+        var reads = 0
+        let model = PermissionsModel(captureAccess: .init(
+            camera: { reads += 1; return .denied }, screen: { reads += 1; return .denied }, requestCamera: {}
+        ))
+        let services = OnboardingServices(permissions: model)
+        services.refresh()
+        let first = reads
+        #expect(first > 0, "the first refresh answers at once")
+        for _ in 0..<19 { services.refresh() }
+        #expect(reads == first, "a repeat refresh read the OS on the main thread \(reads - first) more times")
+    }
 }

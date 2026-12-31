@@ -43,7 +43,9 @@ struct DictationAutoInsertE2ETests {
         // Item D: a real "make that" self-correction, spoken out loud.
         let spoken = "Set a reminder for 3pm, make that 4pm"
         let wav = dir.appendingPathComponent("correction.wav")
-        guard speak(spoken, to: wav) else { return } // no `say` voice available: nothing to prove here
+        if !speak(spoken, to: wav) {
+            print("note: `say` wrote no WAV on this host, so this test proves the text pipeline only")
+        }
 
         let corrected = TranscriptPolish.selfCorrect(TranscriptPolish.tidy(spoken))
         #expect(corrected == "Set a reminder for 4pm")
@@ -51,7 +53,7 @@ struct DictationAutoInsertE2ETests {
         // A second shape in the same run: "sorry" splicing in the corrected target.
         let spoken2 = "Send it to Paul, sorry, to Marc"
         let wav2 = dir.appendingPathComponent("correction2.wav")
-        guard speak(spoken2, to: wav2) else { return }
+        _ = speak(spoken2, to: wav2)
         #expect(TranscriptPolish.selfCorrect(TranscriptPolish.tidy(spoken2)) == "Send it to Marc")
     }
 }

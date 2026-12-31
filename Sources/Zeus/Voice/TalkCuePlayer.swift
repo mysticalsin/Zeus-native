@@ -45,9 +45,21 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
     private var loggedAmbient = false
     private var ambient: AVAudioPlayer?
 
+    /// For tests: the object that plays a cue, and the one that plays the bed.
+    func heldPlayer(_ kind: TalkCueKind) -> AnyObject? {
+        switch cached[kind] {
+        case .file(let player): player
+        case .system(let sound): sound
+        case nil: nil
+        }
+    }
+    var heldAmbientPlayer: AnyObject? { ambient }
+
+    /// Loads each cue once and keeps its player. AVFAudio reports a player's state changes with a perform on
+    /// the main thread that it schedules from the audio queue's thread, so a player released while it plays
+    /// can be messaged after it is freed, which ends the process. Every talk press calls this.
     func preload() {
-        cached[.start] = load(.start)
-        cached[.end] = load(.end)
+        for kind in [TalkCueKind.start, .end] where cached[kind] == nil { cached[kind] = load(kind) }
     }
 
     func playStart() { play(.start) }
@@ -55,23 +67,22 @@ final class InstalledTalkCuePlayer: TalkCuePlaying {
 
     /// Loops the ambient bed. A second call while it is already playing only updates the volume.
     func startAmbient(volume: Float) {
-        guard !ZeusSound.isMutedForTesting, volume > 0 else { return }
+        guard volume > 0 else { return }
         if let ambient, ambient.isPlaying {
             ambient.volume = volume
             return
         }
-        guard let player = loadAmbient() else { return }
+        guard let player = ambient ?? loadAmbient() else { return }
         player.numberOfLoops = -1
         player.volume = volume
         player.currentTime = 0
-        player.play()
         ambient = player
+        guard !ZeusSound.isMutedForTesting else { return }
+        player.play()
     }
 
-    func stopAmbient() {
-        ambient?.stop()
-        ambient = nil
-    }
+    /// The player stays for the next hold (see `preload`).
+    func stopAmbient() { ambient?.stop() }
 
     private func play(_ kind: TalkCueKind) {
         guard !ZeusSound.isMutedForTesting else { return }

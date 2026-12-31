@@ -33,10 +33,14 @@ struct PermissionsAutomationTests {
         Automation.resetCacheForTesting()
         var calls = 0
         let target = "com.spotify.client"
+        // The check stays in flight until this test lets it go. A timed sleep could end before the
+        // assertions below on a busy main actor, and then nothing was pending to assert about.
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
         Automation.testStatusProvider = { id, _ in
             guard id == target else { return noErr }
             calls += 1
-            Thread.sleep(forTimeInterval: 3)
+            _ = release.wait(timeout: .now() + 30)
             return noErr
         }
         _ = Automation.allowed(target)
@@ -54,6 +58,7 @@ struct PermissionsAutomationTests {
         let afterTimeout = calls
         for _ in 0..<4 { _ = Automation.allowed(target) }
         #expect(calls == afterTimeout)
+        release.signal()
         Automation.resetCacheForTesting()
     }
 

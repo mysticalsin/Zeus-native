@@ -13963,6 +13963,54 @@
       }
     },
     {
+      "id": "REG-2430",
+      "failure": "A talk press replaced both cue players, so a player freed while it played was messaged afterwards and the process could end.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-TalkCuePlayerTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TalkCuePlayerTests.swift",
+        "function": "aSecondPreloadKeepsTheCuePlayers"
+      }
+    },
+    {
+      "id": "REG-2431",
+      "failure": "The repeating Settings refresh read four system permission daemons on the main thread on every pass.",
+      "features": [
+        "F13"
+      ],
+      "check": "native-SettingsFluidityTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/SettingsFluidityTests.swift",
+        "function": "aRepeatRefreshDoesNotAskMacOSOnTheMainThread"
+      }
+    },
+    {
+      "id": "REG-2432",
+      "failure": "A test run played sounds out loud on the Mac that ran it.",
+      "features": [
+        "F11"
+      ],
+      "check": "native-TestHostSilenceTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TestHostSilenceTests.swift",
+        "function": "aTestHostStartsMuted"
+      }
+    },
+    {
+      "id": "REG-2433",
+      "failure": "App test suites were compiled by CI but no check ran them.",
+      "features": [
+        "F13"
+      ],
+      "check": "closed-loop-selftests",
+      "guard": {
+        "file": "qa/closed-loop/tests/test_contracts.py",
+        "function": "test_every_app_test_suite_has_a_check_that_runs_it"
+      }
+    },
+    {
       "id": "REG-2060",
       "failure": "A password field focused at delivery could be pasted into and submitted.",
       "features": [
@@ -15629,6 +15677,18 @@
       "guard": {
         "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
         "function": "splitMix64Fuzz500SeedsTimingMetricsAndCompilerStayFiniteAndValid"
+      }
+    },
+    {
+      "id": "REG-2639",
+      "failure": "The focus ring sat 4 points too low around a window that touches the menu bar, because AppKit moves a panel that reaches under it.",
+      "features": [
+        "F09"
+      ],
+      "check": "native-TilingOverlayTests",
+      "guard": {
+        "file": "Tests/ZeusAppTests/TilingOverlayTests.swift",
+        "function": "theRingStaysAroundAWindowThatTouchesTheMenuBar"
       }
     },
     {

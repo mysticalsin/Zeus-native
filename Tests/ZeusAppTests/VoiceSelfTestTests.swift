@@ -8,6 +8,11 @@ import ZeusCore
 /// transcript is supplied and the other stages (file, activity, wake split, routing) run for real.
 @Suite("Voice self-test")
 struct VoiceSelfTestTests {
+    /// A host whose `say` cannot write a WAV proves nothing about the stages, and the log says so.
+    private static func noVoice(_ voice: String) {
+        print("note: `say` wrote no WAV with \(voice) on this host, so the WAV stages were not run")
+    }
+
     @MainActor @Test func wavThroughTheStages() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("zeus.voice.\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -17,15 +22,18 @@ struct VoiceSelfTestTests {
         say.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         say.arguments = ["-o", wav.path, "--file-format=WAVE", "--data-format=LEI16@16000", "Hey Zeus, what time is it"]
         say.standardError = FileHandle.nullDevice
-        guard (try? say.run()) != nil else { return }
-        say.waitUntilExit()
-        guard say.terminationStatus == 0, FileManager.default.fileExists(atPath: wav.path) else { return } // no voice installed: nothing to test
-
         setenv("ZEUS_LOG_DIR", dir.path, 1)
-        let code = await VoiceSelfTest.run(wav: wav, transcript: "Hey Zeus, what time is it", speak: false)
-        #expect(code == 0)
         let missing = await VoiceSelfTest.run(wav: dir.appendingPathComponent("nope.wav"), transcript: nil, speak: false)
         #expect(missing == 2)
+
+        guard (try? say.run()) != nil else { return Self.noVoice("the default voice") }
+        say.waitUntilExit()
+        guard say.terminationStatus == 0, FileManager.default.fileExists(atPath: wav.path) else {
+            return Self.noVoice("the default voice")
+        }
+
+        let code = await VoiceSelfTest.run(wav: wav, transcript: "Hey Zeus, what time is it", speak: false)
+        #expect(code == 0)
     }
 
     /// Item 6, QA7: QA's own repro used `say -v Daniel` (a non-default voice) through the
@@ -39,9 +47,11 @@ struct VoiceSelfTestTests {
         say.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         say.arguments = ["-v", "Daniel", "-o", wav.path, "--file-format=WAVE", "--data-format=LEI16@16000", "Hey Zeus, open notes"]
         say.standardError = FileHandle.nullDevice
-        guard (try? say.run()) != nil else { return }
+        guard (try? say.run()) != nil else { return Self.noVoice("Daniel") }
         say.waitUntilExit()
-        guard say.terminationStatus == 0, FileManager.default.fileExists(atPath: wav.path) else { return } // Daniel not installed: nothing to test
+        guard say.terminationStatus == 0, FileManager.default.fileExists(atPath: wav.path) else {
+            return Self.noVoice("Daniel")
+        }
 
         setenv("ZEUS_LOG_DIR", dir.path, 1)
         let code = await VoiceSelfTest.run(wav: wav, transcript: "Hey Zeus, open notes", speak: false)

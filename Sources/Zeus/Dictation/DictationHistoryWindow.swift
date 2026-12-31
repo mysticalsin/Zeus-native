@@ -111,6 +111,7 @@ final class DictationHistoryState {
             note = "Audio could not be played."
             return
         }
+        player.volume = ZeusSound.audible(1)
         player.prepareToPlay()
         guard player.play() else {
             note = "Audio could not be played."

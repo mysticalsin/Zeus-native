@@ -230,7 +230,7 @@ final class HandsHUD {
         let board = NSPasteboard.general
         board.clearContents()
         board.setString(text, forType: .string)
-        NSSound.beep()
+        if !ZeusSound.isMutedForTesting { NSSound.beep() }
     }
 
     private func applyToSelection(_ text: String) -> Bool {

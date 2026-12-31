@@ -1104,7 +1104,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
         guard chain.prepare() else {
             guard mayCommitAudio() else { return nil }
             markAudioReady()
-            synthesizer.speak(utterance())
+            synthesizer.speak(ZeusSound.audible(utterance()))
             return name + " (no audio output for the effect)"
         }
         let (stream, continuation) = AsyncStream<SystemVoiceRender.Box>.makeStream()
@@ -1166,7 +1166,7 @@ final class Speaker: SentenceSpeaking, LineSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
             VoiceLog.log("speak", "system voice gave no buffers; speaking it directly")
             markAudioReady()
-            synthesizer.speak(utterance())
+            synthesizer.speak(ZeusSound.audible(utterance()))
         }
         return name
     }

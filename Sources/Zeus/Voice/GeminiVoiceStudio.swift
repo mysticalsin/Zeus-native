@@ -385,6 +385,7 @@ final class GeminiVoiceStudio {
                 }
             }
             audioPlayer.delegate = delegate
+            audioPlayer.volume = ZeusSound.audible(1)
             tempAudioURL = url
             player = audioPlayer
             playerDelegate = delegate

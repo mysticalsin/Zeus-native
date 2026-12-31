@@ -193,7 +193,7 @@ final class AgentEventServer {
         let settings = AgentSettings.shared
         let outcome = AgentQuietPolicy.outcome(for: .completion, fullScreen: FullScreenDetector.frontAppIsFullScreen(),
                                                quietEnabled: settings.quietInFullScreen, soundsEnabled: settings.completionSound)
-        if outcome.sound { NSSound(named: NSSound.Name("Glass"))?.play() }
+        if outcome.sound, !ZeusSound.isMutedForTesting { NSSound(named: NSSound.Name("Glass"))?.play() }
         guard outcome.present else { return }
         guard settings.completionCards, notch.model.approval == nil else {
             // No card to show: a macOS banner (when Settings > Notifications allows it) says it finished.

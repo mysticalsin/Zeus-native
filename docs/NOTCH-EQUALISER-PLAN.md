@@ -116,8 +116,8 @@ New file `Sources/ZeusCore/Audio/EqualiserDSP.swift`:
 6. Volume 0 gives exact zeros once the 20 ms ramp completes; the ramp is monotonic at 44.1, 48 and 96 kHz.
 7. Mono, stereo, interleaved and planar give the same result per channel. Inside `withLockHeldForTesting`,
    `take(into:)` returns false and the kernel keeps its previous values.
-8. `EqualiserKernelAllocationTests`: 1000 buffers leave `malloc_zone_statistics` `blocks_in_use` unchanged; enabled
-   only with `ZEUS_ALLOC_CHECK=1` and run alone with `--no-parallel`, so other suites cannot skew it.
+8. `EqualiserKernelAllocationTests`: 1000 buffers leave `malloc_zone_statistics` `blocks_in_use` unchanged. It
+   measures again, up to 20 times, when another suite in the same process disturbs the count.
 
 ## B1b. Settings model and presets
 
@@ -390,7 +390,7 @@ rebases its one feature-map entry. Every ticket claims REG ids in merge order; c
 
 1. Tests are committed before the code and shown failing on the base (the build fails on the ticket's own new names).
 2. `swift build --build-tests`, then `swift test --filter` per new suite, and
-   `ZEUS_ALLOC_CHECK=1 swift test --no-parallel --filter EqualiserKernelAllocationTests` alone.
+   `swift test --filter EqualiserKernelAllocationTests`.
 3. The whole `ZeusCoreTests` module on the branch and on the base, compared, with known failures recounted after the
    earlier waves merge.
 4. `python3 -m unittest discover -s qa/closed-loop/tests -p 'test_*.py'`, the settings generator and its check,

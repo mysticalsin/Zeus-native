@@ -306,7 +306,10 @@ extension ScribeMeetingCardHosted {
             let began = uptime()
             let deadline = began + total
             card.render(countdown(deadline: deadline))
-            let marks: [TimeInterval] = [0.9, 1.5, 3.0, 4.9]
+            // The ring fades in with the card, so a read before the entrance has landed sees a dimmer ring and takes it
+            // for an emptier one. A ring that ran on the entrance spring would be empty by then, and never seen falling.
+            try await waitUntilLanded(try #require(card.window))
+            let marks: [TimeInterval] = [0.9, 1.5, 2.2, 3.0, 3.8, 4.9]
             let shares = try await watch(began: began, deadline: deadline, marks: marks,
                                          render: { card.render(countdown(deadline: $0)) },
                                          read: { share(try light(try #require(card.window?.contentView), center: cardRingCenter), reference) })

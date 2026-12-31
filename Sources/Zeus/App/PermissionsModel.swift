@@ -64,16 +64,24 @@ final class PermissionsModel {
         var camera: () -> PermissionState
         var screen: () -> PermissionState
         var requestCamera: () async -> Void
+        /// The camera and screen answers read off the main thread. Nil for an injected boundary.
+        var offMain: (@Sendable () -> (camera: PermissionState, screen: PermissionState))? = nil
 
         static var live: Self {
-            Self(
-                camera: { CapturePermissions.cameraState(authorizationRaw: AVCaptureDevice.authorizationStatus(for: .video).rawValue) },
-                screen: {
-                    CapturePermissions.screenRecordingState(
-                        preflightGranted: CGPreflightScreenCaptureAccess(),
-                        requestAttempted: UserDefaults.standard.bool(forKey: PermissionsModel.screenRequestKey))
-                },
-                requestCamera: { _ = await AVCaptureDevice.requestAccess(for: .video) }
+            let key = PermissionsModel.screenRequestKey
+            let camera: @Sendable () -> PermissionState = {
+                CapturePermissions.cameraState(authorizationRaw: AVCaptureDevice.authorizationStatus(for: .video).rawValue)
+            }
+            let screen: @Sendable () -> PermissionState = {
+                CapturePermissions.screenRecordingState(
+                    preflightGranted: CGPreflightScreenCaptureAccess(),
+                    requestAttempted: UserDefaults.standard.bool(forKey: key))
+            }
+            return Self(
+                camera: camera,
+                screen: screen,
+                requestCamera: { _ = await AVCaptureDevice.requestAccess(for: .video) },
+                offMain: { (camera(), screen()) }
             )
         }
     }
@@ -291,14 +299,57 @@ final class PermissionsModel {
         chromeHostInstalled = ChromeInstaller.isInstalled()
     }
 
+    /// What macOS answers for the grants that need no injected boundary. Each read is a round trip to a
+    /// system daemon (about 10 ms for some), so only a caller that must have the answer now reads on main.
+    private nonisolated static func readSystemGrants() -> [Kind: Bool] {
+        [
+            .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            .speech: SFSpeechRecognizer.authorizationStatus() == .authorized,
+            .accessibility: AXIsProcessTrusted(),
+            .calendar: EKEventStore.authorizationStatus(for: .event) == .fullAccess,
+            .reminders: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess,
+        ]
+    }
+
+    @ObservationIgnored private var grantsGeneration: UInt64 = 0
+    @ObservationIgnored private var grantsProbe: Task<Void, Never>?
+
+    private func publish(_ grants: [Kind: Bool]) {
+        for (kind, on) in grants where granted[kind] != on { granted[kind] = on }
+    }
+
+    /// Reads every grant now. Callers act on the answer at once (after a click, in the permission sweep).
     func refresh() {
-        granted[.microphone] = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        granted[.speech] = SFSpeechRecognizer.authorizationStatus() == .authorized
-        granted[.accessibility] = AXIsProcessTrusted()
-        granted[.camera] = cameraPermissionState == .authorized
-        granted[.screen] = screenPermissionState == .authorized
-        granted[.calendar] = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-        granted[.reminders] = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        grantsGeneration &+= 1
+        publish(Self.readSystemGrants())
+        publish([.camera: cameraPermissionState == .authorized, .screen: screenPermissionState == .authorized])
+        refreshRest()
+    }
+
+    /// For a repeat read such as the Settings poll: the grants are read off the main thread and published
+    /// when they arrive. The first read has nothing to show yet, so it answers at once. A newer `refresh` wins.
+    func refreshWithoutWaiting() {
+        guard granted[.microphone] != nil else { return refresh() }
+        refreshRest()
+        guard grantsProbe == nil else { return }
+        let generation = grantsGeneration
+        let capture = captureAccess.offMain
+        grantsProbe = Task { [weak self] in
+            let grants = await Task.detached(priority: .userInitiated) { () -> [Kind: Bool] in
+                var grants = Self.readSystemGrants()
+                if let states = capture?() {
+                    grants[.camera] = states.camera == .authorized
+                    grants[.screen] = states.screen == .authorized
+                }
+                return grants
+            }.value
+            guard let self else { return }
+            self.grantsProbe = nil
+            if generation == self.grantsGeneration { self.publish(grants) }
+        }
+    }
+
+    private func refreshRest() {
         refreshAutomationOnly()
         refreshInstallFlagsInBackground()
         Task { chromeConnected = await ChromeBridge.isConnected() }

@@ -195,7 +195,7 @@ final class LockChimeController {
                 focusKnown: focus.known) { return }
         }
         guard let buffer = chosen[event] ?? builtIn[event], prepareEngine() else { return }
-        player.volume = Float(min(max(settings.volume, 0), 1))
+        player.volume = ZeusSound.audible(Float(min(max(settings.volume, 0), 1)))
         if !engine.isRunning {
             do { try engine.start() } catch {
                 log.error("chime engine did not start")

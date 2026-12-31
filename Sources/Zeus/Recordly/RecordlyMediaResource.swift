@@ -167,6 +167,7 @@ final class RecordlyMediaPreviewModel {
             }
         }
         player = AVPlayer(playerItem: item)
+        player?.isMuted = ZeusSound.isMutedForTesting
     }
 
     func stop(owner: UUID? = nil) {
