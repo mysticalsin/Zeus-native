@@ -1829,6 +1829,7 @@
     {"id": "portable-show-layout", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-layout"},
     {"id": "portable-show-ink", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-ink"},
     {"id": "portable-show-script", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "show-script"},
+    {"id": "portable-drawing-page", "kind": "portable", "tier": "contract", "scope": "Pure rules for a model-written drawing page with fixtures; no web view, model or window.", "group": "drawing-page"},
     {"id": "portable-voice-effect-spec", "kind": "portable", "tier": "contract", "scope": "Pure show and voice logic with fixtures; no model, audio or window.", "group": "voice-effect-spec"},
     {"id": "native-AdversarialSwarmWave2AppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AdversarialSwarmWave2AppTests", "file": "Tests/ZeusAppTests/AdversarialSwarmWave2AppTests.swift", "scope": "Own-process settings import and permission audit keys on disposable stores. No permission prompt or real preference write."},
     {"id": "native-AgentStatusTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AgentStatusTests", "file": "Tests/ZeusAppTests/AgentStatusTests.swift", "scope": "Own-process agent status rules and stores with a fake clock. No real agent process."},
@@ -9152,6 +9153,211 @@
             {
               "file": "Tests/ZeusCoreTests/VisualMarkLabelTests.swift",
               "function": "repeatedWordingIsSpokenOnce"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-page-policy",
+          "check": "portable-drawing-page",
+          "acceptance": "A model-written drawing page is accepted only when it holds nothing but a drawing that Zeus drives, and the network lock comes before all of it.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aPageThatKeepsTheContractPasses"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "theNetworkLockComesBeforeAnythingTheModelWrote"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "anElementThatIsNotOnTheListIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aDrawingHoldsOnlyDrawingElements"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "anAttributeThatRunsOrLoadsIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aStyleThatLoadsIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aStyleAttributeIsHeldToTheSameRule"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aScriptThatReachesOutIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aPageThatKeepsItsOwnTimeIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "wordsInASentenceOrACommentAreNotCode"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "anAddressIsRefusedWhereverItStands"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "markupABrowserMayReadDifferentlyIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "textElementsCannotHideMarkup"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aMetaTagMayOnlyNameTheTextEncodingOrTheViewport"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "thePageMustHoldOneDrawingOfTheRightSizeAndAScriptThatCanBeDriven"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aPageOverTheSizeLimitIsRefusedWithoutBeingRead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "refusalsSayWhatToChangeAndStayShort"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aPageCutOffAnywhereIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aPageFullOfOneThingIsReadQuickly"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "hostileNoiseNeverCrashesTheReader"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aStyleThatMovesOnItsOwnIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "turningMotionOffIsFine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aLoadingWordIsRefusedInAnyAttribute"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "deepNestingIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "aCopyOfACopyIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "ordinaryCodeIsNotRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+              "function": "codeInsideATemplateIsStillCode"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-manifest",
+          "check": "portable-drawing-page",
+          "acceptance": "What a page says about its beats is read within bounds or refused with the change to make.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "aGoodManifestIsReadWithItsTimes"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "aBeatMovesOnlyWhenItsDrivingValuesChange"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "somethingElseIsRefused"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "everyBoundIsHeld"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "anOversizedAnswerIsRefusedBeforeItIsParsed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingManifestTests.swift",
+              "function": "aProblemNamesTheBeatSoTheModelCanFixIt"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-check",
+          "check": "portable-drawing-page",
+          "acceptance": "Overlapping or cut-off text, a missing part, a still beat, an unrepeatable or unmeasured picture is a fault.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "everyBeatIsLookedAtAtItsStartMiddleAndEnd"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aGoodDrawingHasNoFaults"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "overlappingTextIsCaughtAndTouchingTextIsNot"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aSmallLabelInsideABigOneIsCaught"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "textOutsideTheFrameIsCaught"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "theFocusedPartMustExistAndBeSeen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aBeatThatSaysSomethingMovesMustMove"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "theSameMomentMustGiveTheSamePicture"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aMomentThatWasNotMeasuredTwiceIsAFaultAndNotAPass"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "numbersThatAreNotNumbersAreAFault"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "theRepairListNamesEachProblemOnceInTheWordsOfTheBeat"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aPartAtOrJustOverTheEdgeIsNotSeen"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
             }
           ]
         },
