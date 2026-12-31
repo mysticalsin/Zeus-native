@@ -150,8 +150,8 @@ GROUPS = {
     ),
     # Model-written drawings: what a page may hold, what it says about itself, and what its picture must keep.
     "drawing-page": (
-        core("Show/DrawingPage.swift", "Show/DrawingManifest.swift", "Show/DrawingCheck.swift"),
-        tests("DrawingPageTests", "DrawingManifestTests", "DrawingCheckTests"),
+        core("Show/DrawingPage.swift", "Show/DrawingFrame.swift", "Show/DrawingManifest.swift", "Show/DrawingCheck.swift"),
+        tests("DrawingPageTests", "DrawingFrameTests", "DrawingManifestTests", "DrawingCheckTests"),
     ),
     "voice-dsp": (
         core("Voice/VoiceEffectSpec.swift", "Voice/UltronEffectParameters.swift",

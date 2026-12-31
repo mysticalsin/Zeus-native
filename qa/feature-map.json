@@ -3,6 +3,7 @@
   "scope": "Finite acceptance obligations for the user-requested Friday13 and Sunday6 checklist, not an exhaustive inventory of all Zeus app features. Every obligation is mandatory for full mode; contract passes never imply device acceptance.",
   "checks": [
     {"id": "native-CLILockdownTests", "kind": "native-fixture", "tier": "native-integration", "scope": "Fake CLI executables record argv and environment, spawn a grandchild and flood output. No real CLI, model or network.", "suite": "CLILockdownTests", "file": "Tests/ZeusAppTests/CLILockdownTests.swift"},
+    {"id": "native-DrawingFrameBrowserTests", "kind": "native-fixture", "tier": "native-integration", "suite": "DrawingFrameBrowserTests", "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift", "scope": "Fixture drawings in an own-process web view that is never shown, with no data store or address. No model, network or window."},
     {"id": "native-AffordanceActuatorReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceActuatorReviewFindingsAppTests", "file": "Tests/ZeusAppTests/AffordanceActuatorReviewFindingsAppTests.swift", "scope": "Own-process actuator review findings with recording backends: approval tokens, live menu item re-read, terminal indeterminate outcomes, frontmost check for key chords. No real input."},
     {"id": "native-MenuIndexerReviewFindingsAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "MenuIndexerReviewFindingsAppTests", "file": "Tests/ZeusAppTests/MenuIndexerReviewFindingsAppTests.swift", "scope": "Own-process menu indexer on a fake menu tree: truncation, pruning, invalidation, exclusions, main-thread freedom. No real Accessibility call."},
     {"id": "native-AffordanceReviewGateAppTests", "kind": "native-fixture", "tier": "native-integration", "suite": "AffordanceReviewGateAppTests", "file": "Tests/ZeusAppTests/AffordanceReviewGateAppTests.swift", "scope": "Own-process review gate with a recording presenter: tokens only after a full-text card, fail-closed on text the card cannot show, and a source scan that only the gate calls issue. No real card."},
@@ -8979,6 +8980,116 @@
             {
               "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
               "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+              "function": "theSameMomentMustGiveTheSameWordsInTheSamePlaces"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-frame",
+          "check": "portable-drawing-page",
+          "acceptance": "A model writes only words, parts and motion; Zeus puts them in its own frame, and the whole page still keeps every page rule.",
+          "cases": [
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "fourPiecesBecomeOnePageThatKeepsTheRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "wordsAndCodeFencesAroundThePiecesAreIgnored"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aMissingPieceIsNamed"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theTitleIsTextAndNeverMarkup"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "thePiecesStillHaveToKeepThePageRules"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "thePartsMayNotTakeTheNamesOfTheFrame"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aPieceCannotReachPastItsPlace"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aHugeReplyIsRefusedAtOnce"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theRequestHoldsTheSubjectOnOneLine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theRequestAsksForEveryWordInTheLanguageOfTheSubject"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theUsualWaysToWriteAPieceAreAllRead"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aSecondDrawingIsNamedAsTheProblem"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "aStyleOutsideTheDrawingIsRefusedAndNotLost"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theTitleIsTheOneTheModelMeant"
+            }
+          ]
+        },
+        {
+          "id": "F09.drawing-frame-browser",
+          "check": "native-DrawingFrameBrowserTests",
+          "acceptance": "In a real browser engine the framed drawing stays inside the picture, points at its parts and draws the same picture for the same time.",
+          "cases": [
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "aPartThatSwingsOutAndBackStaysInThePicture"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "theFitLooksAtWhatCanBeSeen"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "aShapeThatIsNotThereDoesNotStopTheDrawing"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "theLeaderEndsOnThePartAndNotOnItsWindow"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "theLabelShowsHoweverTheBeatsAreDeclared"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "aModelMayBringItsOwnHelpers"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "looksSetOnTheWholeDrawingOrOnAPartAreKept"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "theSameTimeGivesTheSamePictureWhateverCameBefore"
+            },
+            {
+              "file": "Tests/ZeusAppTests/DrawingFrameBrowserTests.swift",
+              "function": "aPartWithManyShapesAndALongSentenceStayQuick"
             }
           ]
         },

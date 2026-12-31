@@ -25,6 +25,14 @@ struct DrawingCheckTests {
         return DrawingCheck.faults(manifest: manifest, samples: samples)
     }
 
+    /// The same change in both looks at one moment: the drawing itself is like that.
+    private func faults(_ manifest: DrawingManifest, atMoment index: Int, _ change: (inout DrawingSample) -> Void) -> [DrawingFault] {
+        faults(manifest) { samples in
+            change(&samples[index])
+            change(&samples[index + samples.count / 2])
+        }
+    }
+
     @Test func everyBeatIsLookedAtAtItsStartMiddleAndEnd() throws {
         let moments = DrawingCheck.moments(of: try manifest())
         #expect(moments.count == 15)
@@ -41,20 +49,20 @@ struct DrawingCheckTests {
 
     @Test func overlappingTextIsCaughtAndTouchingTextIsNot() throws {
         let m = try manifest()
-        #expect(faults(m) { $0[4].texts[1].box = .init(x: 100, y: 40, width: 300, height: 40) }
+        #expect(faults(m, atMoment: 4) { $0.texts[1].box = .init(x: 100, y: 40, width: 300, height: 40) }
                 == [.textOverlap(beat: 1, first: "How a lock works", second: "The key lifts each pin.")])
-        #expect(faults(m) { $0[4].texts[1].box = .init(x: 40, y: 69, width: 400, height: 40) } == [])
+        #expect(faults(m, atMoment: 4) { $0.texts[1].box = .init(x: 40, y: 69, width: 400, height: 40) } == [])
     }
 
     @Test func aSmallLabelInsideABigOneIsCaught() throws {
-        #expect(faults(try manifest()) { $0[0].texts.append(.init(content: "pin", box: .init(x: 60, y: 40, width: 20, height: 12))) }
+        #expect(faults(try manifest(), atMoment: 0) { $0.texts.append(.init(content: "pin", box: .init(x: 60, y: 40, width: 20, height: 12))) }
                 == [.textOverlap(beat: 0, first: "How a lock works", second: "pin")])
     }
 
     @Test func textOutsideTheFrameIsCaught() throws {
         let m = try manifest()
-        #expect(faults(m) { $0[0].texts[0].box.x = -30 } == [.textOutside(beat: 0, text: "How a lock works")])
-        #expect(faults(m) { $0[0].texts[1].box.y = 880 } == [.textOutside(beat: 0, text: "The key lifts each pin.")])
+        #expect(faults(m, atMoment: 0) { $0.texts[0].box.x = -30 } == [.textOutside(beat: 0, text: "How a lock works")])
+        #expect(faults(m, atMoment: 0) { $0.texts[1].box.y = 880 } == [.textOutside(beat: 0, text: "The key lifts each pin.")])
     }
 
     @Test func theFocusedPartMustExistAndBeSeen() throws {
@@ -97,6 +105,15 @@ struct DrawingCheckTests {
 
     @Test func theSameMomentMustGiveTheSamePicture() throws {
         #expect(faults(try manifest()) { $0[20].picture = "different" } == [.notRepeatable(beat: 1)])
+    }
+
+    @Test func theSameMomentMustGiveTheSameWordsInTheSamePlaces() throws {
+        let m = try manifest()
+        #expect(faults(m) { $0[4].texts[1].content = "Something else." } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts[1].box.x += 40 } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts.removeLast() } == [.notRepeatable(beat: 1)])
+        #expect(faults(m) { $0[4].texts.swapAt(0, 1) } == [], "the order they are listed in is not part of the picture")
+        #expect(faults(m) { $0[4].texts[1].box.x += 0.25 } == [], "less than a pixel is rounding")
     }
 
     @Test func aMomentThatWasNotMeasuredTwiceIsAFaultAndNotAPass() throws {
