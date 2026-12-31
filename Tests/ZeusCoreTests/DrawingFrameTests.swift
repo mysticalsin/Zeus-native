@@ -93,6 +93,32 @@ struct DrawingFrameTests {
         #expect(refusals(reply(art: "<svg></g></g></body><g id=\"pin\"></g></svg>")) != [])
     }
 
+    @Test func theUsualWaysToWriteAPieceAreAllRead() throws {
+        let plain = try DrawingFrame.page(reply: reply())
+        #expect(try DrawingFrame.page(reply: reply(beats: Self.beats.replacingOccurrences(of: "<script>", with: "<script type=\"text/javascript\">"))) == plain)
+        #expect(try DrawingFrame.page(reply: reply(art: Self.art.replacingOccurrences(of: "svg>", with: "SVG>"))) == plain)
+        #expect(try DrawingFrame.page(reply: reply(title: "<TITLE>How a lock works</TITLE>")) == plain)
+        let noted = Self.art.replacingOccurrences(of: "<g id=\"pin\">", with: "<!-- the pin </svg> --><g id=\"pin\">")
+        #expect(try DrawingFrame.page(reply: reply(art: noted)).sealedHTML.contains("<g id=\"pin\">"))
+    }
+
+    @Test func aSecondDrawingIsNamedAsTheProblem() {
+        let nested = Self.art.replacingOccurrences(of: "<g id=\"pin\">", with: "<g id=\"pin\"><svg><rect width=\"5\" height=\"5\"></rect></svg>")
+        #expect(refusals(reply(art: nested)).first?.detail.contains("exactly one <svg>") == true)
+    }
+
+    @Test func aStyleOutsideTheDrawingIsRefusedAndNotLost() {
+        #expect(refusals(reply(art: "<style>.a{fill:#cc0000}</style>" + Self.art)).map(\.rule) == [.style])
+    }
+
+    @Test func theTitleIsTheOneTheModelMeant() throws {
+        let html = try DrawingFrame.page(reply: "Here are the <title>, beats, drawing and pose:\n" + reply()).sealedHTML
+        #expect(html.contains(">How a lock works</text>"))
+        let coded = try DrawingFrame.page(reply: reply(title: "<title>Why can&#39;t &lt;x&gt; &quot;fly&quot;</title>")).sealedHTML
+        #expect(coded.contains(">Why can't &lt;x&gt; \"fly\"</text>"))
+        #expect(try DrawingFrame.page(reply: reply(title: "<title>&amp;lt;</title>")).sealedHTML.contains(">&amp;lt;</text>"))
+    }
+
     @Test func aHugeReplyIsRefusedAtOnce() {
         let started = ContinuousClock.now
         #expect(refusals(reply(art: "<svg>" + String(repeating: "<g></g>", count: 200_000) + "</svg>")).map(\.rule) == [.size])
