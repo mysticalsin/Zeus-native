@@ -65,7 +65,7 @@ public enum DrawingFrame {
 
     Reply with exactly these four pieces, in this order, and nothing else:
 
-    <title>How ...</title>
+    <title>...</title>
 
     <script>
     const beats = [ {say:"...", seconds:5, from:{a:0}, to:{a:0}, focus:"part-id", label:"Part name", labelAt:[x,y]}, ... ];
@@ -79,6 +79,8 @@ public enum DrawingFrame {
     <script>
     function pose(q) { ... }
     </script>
+
+    Title: at most eight words. Write the title, every say and every label in the language of the subject.
 
     Beats: five to seven. say is one spoken sentence of at most 22 words. from and to give every driving value at the start and end of the beat, and each beat starts where the last one ended. focus is the id of one <g>. labelAt is an empty spot near that part; leave label out when it adds nothing.
 

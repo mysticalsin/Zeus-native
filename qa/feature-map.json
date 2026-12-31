@@ -9026,6 +9026,10 @@
             {
               "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
               "function": "theRequestHoldsTheSubjectOnOneLine"
+            },
+            {
+              "file": "Tests/ZeusCoreTests/DrawingFrameTests.swift",
+              "function": "theRequestAsksForEveryWordInTheLanguageOfTheSubject"
             }
           ]
         },
