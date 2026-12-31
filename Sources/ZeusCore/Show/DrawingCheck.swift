@@ -28,6 +28,10 @@ public struct DrawingBox: Equatable, Sendable {
 
     var isMeasured: Bool { [x, y, width, height].allSatisfy(\.isFinite) && width >= 0 && height >= 0 }
 
+    func isWithinAPixel(of other: DrawingBox) -> Bool {
+        [x - other.x, y - other.y, width - other.width, height - other.height].allSatisfy { abs($0) < 1 }
+    }
+
     /// The size of the part both boxes cover; negative in a direction where they do not meet.
     func shared(with other: DrawingBox) -> (width: Double, height: Double) {
         (min(x + width, other.x + other.width) - max(x, other.x), min(y + height, other.y + other.height) - max(y, other.y))
@@ -139,10 +143,21 @@ public enum DrawingCheck {
                     _ = add(.focusMissing(beat: index, id: beat.focus))
                 }
             }
-            if looks.contains(where: { Set($0.map(\.picture)).count > 1 }) { _ = add(.notRepeatable(beat: index)) }
+            if looks.contains(where: { look in look.dropFirst().contains { !isSamePicture($0, look[0]) } }) { _ = add(.notRepeatable(beat: index)) }
             if beat.moves, Set(looks.joined().map(\.picture)).count == 1 { _ = add(.nothingMoves(beat: index)) }
         }
         return faults
+    }
+
+    /// The same shapes, and the same words within a pixel of the same places, in whatever order they were listed.
+    private static func isSamePicture(_ one: DrawingSample, _ other: DrawingSample) -> Bool {
+        guard one.picture == other.picture, one.texts.count == other.texts.count else { return false }
+        var left = other.texts
+        for text in one.texts {
+            guard let match = left.firstIndex(where: { $0.content == text.content && $0.box.isWithinAPixel(of: text.box) }) else { return false }
+            left.remove(at: match)
+        }
+        return true
     }
 
     private static func isMeasured(_ sample: DrawingSample) -> Bool {

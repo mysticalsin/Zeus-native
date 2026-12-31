@@ -52,14 +52,17 @@ struct DrawingFrameTests {
     }
 
     @Test func aMissingPieceIsNamed() {
-        #expect(refusals(reply(title: "")).map(\.rule) == [.shape])
-        #expect(refusals(reply(title: "")).first?.detail.contains("<title>") == true)
-        #expect(refusals(reply(beats: "")).first?.detail.contains("beats") == true)
-        #expect(refusals(reply(art: "")).first?.detail.contains("<svg>") == true)
-        #expect(refusals(reply(pose: "")).first?.detail.contains("pose") == true)
-        #expect(refusals("I cannot draw that.").map(\.rule) == [.shape])
-        // A reply cut off in the middle of its last piece.
-        #expect(refusals(String(reply().dropLast(12))).first?.detail.contains("pose") == true)
+        let cases = [
+            (reply(title: ""), "<title>"), (reply(beats: ""), "beats <script>"), (reply(art: ""), "<svg>"), (reply(pose: ""), "pose <script>"),
+            ("I cannot draw that.", "<title>"),
+            // A reply cut off in the middle of its last piece.
+            (String(reply().dropLast(12)), "pose <script>"),
+        ]
+        for (reply, name) in cases {
+            let found = refusals(reply)
+            #expect(found.map(\.rule) == [.shape])
+            #expect(found.first?.detail.hasPrefix("The reply has no complete \(name).") == true, "\(name): \(found)")
+        }
     }
 
     @Test func theTitleIsTextAndNeverMarkup() throws {
