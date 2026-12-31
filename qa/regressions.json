@@ -15630,6 +15630,114 @@
         "file": "Tests/ZeusCoreTests/VisualizeLessonL3FuzzTests.swift",
         "function": "splitMix64Fuzz500SeedsTimingMetricsAndCompilerStayFiniteAndValid"
       }
+    },
+    {
+      "id": "REG-2640",
+      "failure": "A drawing page that ended in a bare < made the reader loop forever.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aPageCutOffAnywhereIsRefused"
+      }
+    },
+    {
+      "id": "REG-2641",
+      "failure": "Markup a browser reads differently from Zeus must be refused, or a page could hide an element from the check.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "markupABrowserMayReadDifferentlyIsRefused"
+      }
+    },
+    {
+      "id": "REG-2642",
+      "failure": "The network lock must stand before anything the model wrote.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "theNetworkLockComesBeforeAnythingTheModelWrote"
+      }
+    },
+    {
+      "id": "REG-2643",
+      "failure": "A moment of a drawing that was not measured must be a fault, never a pass.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+        "function": "aMomentThatWasNotMeasuredTwiceIsAFaultAndNotAPass"
+      }
+    },
+    {
+      "id": "REG-2644",
+      "failure": "A page full of one repeated piece must not make the reader search the whole page for each one.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aPageFullOfOneThingIsReadQuickly"
+      }
+    },
+    {
+      "id": "REG-2645",
+      "failure": "A drawing with hundreds of colliding labels made a list of 99,500 faults in 19 seconds.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingCheckTests.swift",
+        "function": "aPictureFullOfCollidingLabelsGivesAShortListAtOnce"
+      }
+    },
+    {
+      "id": "REG-2646",
+      "failure": "Elements nested past the browser's limit were moved out of the drawing Zeus had checked.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "deepNestingIsRefused"
+      }
+    },
+    {
+      "id": "REG-2647",
+      "failure": "A 1 KB page of copies of copies froze layout for 9 seconds.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aCopyOfACopyIsRefused"
+      }
+    },
+    {
+      "id": "REG-2648",
+      "failure": "A comment inside a CSS property let a page animate on its own clock.",
+      "features": [
+        "F09"
+      ],
+      "check": "portable-drawing-page",
+      "guard": {
+        "file": "Tests/ZeusCoreTests/DrawingPageTests.swift",
+        "function": "aStyleThatMovesOnItsOwnIsRefused"
+      }
     }
   ]
 }
